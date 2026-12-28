@@ -7,7 +7,7 @@
 
 Add signed receipts to the harness. With `createHarness({ receipts: { signer, store, secrets, onError } })`, each turn that changed something outside or had a call refused gets a signed record in a store of your own. So does each such call of your own code, and each command that a person was asked to run again outside the sandbox. After a crash, the session's next turn writes the missing receipt.
 
-When `store` refuses a receipt, the session's later turns pass the same one to it again. The harness waits up to `receipts.timeoutMs` for each answer of `store`, `secrets` and the signer, 5 seconds by default.
+When `store` refuses a receipt, the session's later turns pass the same one to it again. The harness waits up to `receipts.timeoutMs` for each answer of `store`, `secrets` and the signer, 5 seconds by default. If you purge a call while the store has yet to take its receipt, that receipt is deleted too, and `onError` gets the code `receipt_purged`.
 
 **Update every process that opens a session before you turn receipts on.** The log gains three entry types, `receipts_switched`, `receipt_written` and `receipt_data`, and older versions refuse a log that holds them with `session_corrupt`. Without the setting, the harness writes none of them.
 

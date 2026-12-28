@@ -1,7 +1,8 @@
 /**
- * What a session's log keeps so that another process can write the receipt too: what the checks saw and said, before
- * the session waits for a person, and an input that the app's code changed, before the tool runs. The known secrets are
- * blanked out first. When they can't be read, nothing of it is written, and this process alone still knows it.
+ * What a session's log keeps so that another process can write the receipt too: what this process alone knows about the
+ * calls, before the session waits for a person or when a receipt can't be written, and an input that the app's code
+ * changed, before the tool runs. The known secrets are blanked out first. When they can't be read, no text is written,
+ * and this process alone still knows it.
  */
 import type { Origin, SessionEntry } from "@buildanagent/protocol";
 import { canonicalInputHash } from "@buildanagent/sdk";
@@ -12,7 +13,13 @@ import type { RegisteredTool, ToolWrapper } from "../tools/types.js";
 import { callsIn } from "./receipt-calls.js";
 import { type AppendData, appendReceiptData } from "./receipt-data.js";
 import { ReceiptHost } from "./receipt-host.js";
-import { type DecisionMemory, type ReceiptState, receiptStateOf, rememberEntry } from "./receipt-memory.js";
+import {
+  type DecisionMemory,
+  type ReceiptState,
+  receiptStateOf,
+  rememberEntry,
+  type SavedNote,
+} from "./receipt-memory.js";
 import { scrubbedMemory, turnsOf } from "./receipts.js";
 import type { Session } from "./session.js";
 
@@ -30,35 +37,45 @@ function scrubbedDecision({ reason, checked }: DecisionMemory, patterns: readonl
 }
 
 /**
- * Writes what this process alone knows about a session's decisions, so that the receipt shows it after a restart too.
- * It rejects only when the log can't be written.
+ * Writes what this process alone knows about a session's entries, so that the receipt shows it after a restart too.
+ * `readSecrets` reports a failure itself and then gives `undefined`. It rejects only when the log can't be written.
  */
-export async function saveDecisions(state: ReceiptState, host: ReceiptHost, append: AppendData): Promise<void> {
-  const unsaved = [...state.notes].flatMap(([entryId, { decision, mustOutlastWait }]) =>
-    decision !== undefined && mustOutlastWait === true ? [{ entryId, decision }] : [],
-  );
-  if (unsaved.length === 0) return;
-  let patterns: readonly string[];
-  try {
-    patterns = secretForms(await host.secrets());
-  } catch (error) {
-    host.report({ error });
-    return;
-  }
-  for (const { entryId, decision } of unsaved) {
-    const json = JSON.stringify(scrubbedDecision(decision, patterns));
-    await appendReceiptData(append, { about: "checks", subjectId: entryId, json });
+export async function saveNotes(
+  state: ReceiptState,
+  readSecrets: () => Promise<readonly string[] | undefined>,
+  append: AppendData,
+): Promise<void> {
+  const save = async (entryId: string, note: SavedNote) => {
+    await appendReceiptData(append, { about: "checks", subjectId: entryId, json: JSON.stringify(note) });
     state.notes.delete(entryId);
+  };
+  const unsaved = [...state.notes].filter(([, note]) => note.mustOutlastProcess === true);
+  const decisions: [entryId: string, decision: DecisionMemory][] = [];
+  for (const [entryId, { decision, ran }] of unsaved) {
+    if (decision !== undefined) decisions.push([entryId, decision]);
+    // It holds no text of the app, so it needs no secrets.
+    else await save(entryId, ran === undefined ? {} : { ran });
   }
+  const secrets = decisions.length === 0 ? undefined : await readSecrets();
+  if (secrets === undefined) return;
+  const patterns = secretForms(secrets);
+  for (const [entryId, decision] of decisions) await save(entryId, scrubbedDecision(decision, patterns));
 }
+
+/**
+ * A text that is the same for two inputs only when they are the same: the hash that a receipt uses, or the JSON of an
+ * input that it can't be made of, such as one with half a character. JSON never looks like a hash.
+ */
+const fingerprintOf = (input: unknown): Promise<string> =>
+  canonicalInputHash(input).catch(() => JSON.stringify(jsonCopyOf(input)));
 
 /** Saves what the receipts of one turn, or of one code call, need. */
 export class ReceiptSaver {
   readonly #session: Session;
   readonly #host: ReceiptHost;
   readonly #write: WriteInOneGo;
-  /** The hashes of the inputs that the log shows for each call id. A message can use an id twice. */
-  readonly #shown = new Map<string, Promise<string | undefined>[]>();
+  /** The fingerprints of the inputs that the log shows for each call id. A message can use an id twice. */
+  readonly #shown = new Map<string, Promise<string>[]>();
 
   constructor(session: Session, host: ReceiptHost, write: WriteInOneGo) {
     this.#session = session;
@@ -70,8 +87,7 @@ export class ReceiptSaver {
   noteShown(calls: readonly { readonly callId: string; readonly input: unknown }[]): void {
     for (const { callId } of calls) this.#shown.delete(callId);
     for (const { callId, input } of calls) {
-      const hash = canonicalInputHash(input).catch(() => undefined);
-      this.#shown.set(callId, [...(this.#shown.get(callId) ?? []), hash]);
+      this.#shown.set(callId, [...(this.#shown.get(callId) ?? []), fingerprintOf(input)]);
     }
   }
 
@@ -89,31 +105,41 @@ export class ReceiptSaver {
   /** Saves the input that a call is about to get, unless the log shows it already. */
   async saveInput(callId: string, input: unknown): Promise<void> {
     const copy = jsonCopyOf(input);
-    const hash = await canonicalInputHash(copy);
+    const fingerprint = await fingerprintOf(copy);
     const shown = await Promise.all(this.#shown.get(callId) ?? []);
-    if (shown.includes(hash)) return;
+    if (shown.includes(fingerprint)) return;
     const json = await this.#scrubbedJson(copy);
     const entryId = await this.#write((append) =>
       appendReceiptData((body) => append("harness", body), { about: "input", subjectId: callId, json }),
     );
     if (json === "") rememberEntry(this.#session, entryId, { input: copy });
-    this.#shown.set(callId, [Promise.resolve(hash)]);
+    this.#shown.set(callId, [Promise.resolve(fingerprint)]);
   }
 
   /** `value` as JSON without the known secrets, or an empty text when they can't be read. */
   async #scrubbedJson(value: unknown): Promise<string> {
+    const secrets = await this.#readSecrets();
+    return secrets === undefined ? "" : JSON.stringify(scrubValue(value, secretForms(secrets)));
+  }
+
+  /** The known secrets, or `undefined` when they can't be read, which the app then hears. */
+  async #readSecrets(): Promise<readonly string[] | undefined> {
     try {
-      return JSON.stringify(scrubValue(value, secretForms(await this.#host.secrets())));
+      return await this.#host.secrets();
     } catch (error) {
       this.#host.report({ error });
-      return "";
+      return undefined;
     }
   }
 
-  /** Saves what the session's checks saw and said. Call it before the session waits for a person. */
-  saveDecisions(): Promise<void> {
+  /** Saves what this process alone knows about the session's calls. Call it before the session waits for a person. */
+  saveNotes(): Promise<void> {
     return this.#write((append) =>
-      saveDecisions(receiptStateOf(this.#session), this.#host, (body) => append("harness", body)),
+      saveNotes(
+        receiptStateOf(this.#session),
+        () => this.#readSecrets(),
+        (body) => append("harness", body),
+      ),
     );
   }
 }

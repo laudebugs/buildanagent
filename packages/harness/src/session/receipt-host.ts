@@ -20,40 +20,41 @@ const timeout = (what: string, why: string) =>
 /** Whether `error` says that a function of the app gave no answer in time. */
 export const isReceiptTimeout = (error: unknown): boolean => isHarnessError(error) && error.code === "receipt_timeout";
 
-/** What ends the waits of one writing of receipts, besides the limit of each. */
-interface WaitEnd {
+/** What the waits of one turn share, its helpers' included, besides the limit of each. */
+interface Waits {
   /** Stops the wait. */
   readonly signal?: AbortSignal | undefined;
   /** When a turn that was stopped before the writing began waits no longer. */
   readonly deadline?: number;
+  /** The error of each function that gave no answer, by its name, so that the receipts after it don't wait too. */
+  readonly unanswered: Map<string, unknown>;
 }
 
-/** What ends the waits for a turn with `signal`, from now on. */
-function waitEndOf(signal: AbortSignal | undefined): WaitEnd {
+/** The waits for a turn with `signal`, from now on. */
+function waitsOf(signal: AbortSignal | undefined): Waits {
+  const unanswered = new Map<string, unknown>();
   // The receipt of a stopped turn matters too, so a stop from before the writing ends no wait at once.
-  return signal?.aborted === true ? { deadline: Date.now() + STOPPED_TURN_MS } : { signal };
+  return signal?.aborted === true ? { deadline: Date.now() + STOPPED_TURN_MS, unanswered } : { signal, unanswered };
 }
 
 /** The app's functions for as long as one writing of receipts takes. */
 export class ReceiptHost {
   readonly settings: ReceiptSettings;
-  readonly #end: WaitEnd;
-  /** Set once `store` gave no answer, so that the receipts after it don't wait too. */
-  #storeError: unknown;
+  readonly #waits: Waits;
 
-  constructor(settings: ReceiptSettings, signal: AbortSignal | undefined, end: WaitEnd = waitEndOf(signal)) {
+  constructor(settings: ReceiptSettings, signal: AbortSignal | undefined, waits: Waits = waitsOf(signal)) {
     this.settings = settings;
-    this.#end = end;
+    this.#waits = waits;
   }
 
   /** The functions of a helper's harness, whose receipts are written in the same time as this one's. */
   withSettings(settings: ReceiptSettings): ReceiptHost {
-    return settings === this.settings ? this : new ReceiptHost(settings, undefined, this.#end);
+    return settings === this.settings ? this : new ReceiptHost(settings, undefined, this.#waits);
   }
 
   /** Whether the turn was stopped and no more time is left, so that no function of the app is called any more. */
   isOver(): boolean {
-    const { signal, deadline } = this.#end;
+    const { signal, deadline } = this.#waits;
     return signal?.aborted === true || (deadline !== undefined && Date.now() >= deadline);
   }
 
@@ -67,38 +68,52 @@ export class ReceiptHost {
     }
   }
 
+  /** The known secrets. A turn needs them for each changed input, so it asks again after a wait without an answer. */
   async secrets(): Promise<readonly string[]> {
     const known: unknown = await this.#answerOf("secrets", () => this.settings.secrets());
     if (Array.isArray(known) && known.every((secret) => typeof secret === "string")) return known;
     throw new TypeError("receipts.secrets must return a list of texts, so nothing was written for a receipt");
   }
 
+  /** The known secrets for receipts. Once `secrets` gave no answer, it isn't called again. */
+  secretsForReceipts(): Promise<readonly string[]> {
+    return this.#unlessUnanswered("secrets", () => this.secrets());
+  }
+
+  /** Signs a receipt. Once the signer gave no answer, it isn't called again. */
   sign(fields: ReceiptFields, options: SignReceiptOptions): Promise<SignedReceipt> {
-    return this.#answerOf("signer", () => signReceipt(fields, this.settings.signer, options));
+    const answer = () => this.#answerOf("signer", () => signReceipt(fields, this.settings.signer, options));
+    return this.#unlessUnanswered("signer", answer);
   }
 
   /**
    * Passes a receipt to the app's store and returns what the store gives back. An answer that comes after the wait has
    * ended goes to `onLateAnswer`. Once `store` gave no answer, it isn't called again.
    */
-  async store(receipt: SignedReceipt, onLateAnswer: (held: unknown) => void): Promise<unknown> {
-    if (this.#storeError !== undefined) throw this.#storeError;
+  store(receipt: SignedReceipt, onLateAnswer: (held: unknown) => void): Promise<unknown> {
+    const answer = () => this.#answerOf<unknown>("store", () => this.settings.store(receipt), onLateAnswer);
+    return this.#unlessUnanswered("store", answer);
+  }
+
+  async #unlessUnanswered<T>(what: string, answer: () => Promise<T>): Promise<T> {
+    const { unanswered } = this.#waits;
+    if (unanswered.has(what)) throw unanswered.get(what);
     try {
-      return await this.#answerOf<unknown>("store", () => this.settings.store(receipt), onLateAnswer);
+      return await answer();
     } catch (error) {
-      if (isReceiptTimeout(error)) this.#storeError = error;
+      if (isReceiptTimeout(error)) unanswered.set(what, error);
       throw error;
     }
   }
 
   #limitMs(): number {
     const { timeoutMs = DEFAULT_RECEIPT_TIMEOUT_MS } = this.settings;
-    const { deadline } = this.#end;
+    const { deadline } = this.#waits;
     return deadline === undefined ? timeoutMs : Math.min(timeoutMs, deadline - Date.now());
   }
 
   #answerOf<T>(what: string, ask: () => T | Promise<T>, onLateAnswer?: (answer: T) => void): Promise<T> {
-    const { signal } = this.#end;
+    const { signal } = this.#waits;
     const isOver = this.isOver();
     const limitMs = this.#limitMs();
     return new Promise<T>((resolve, reject) => {

@@ -379,7 +379,8 @@ export interface ReceiptWrittenEntry {
   hash: string;
   /**
    * False when the app's store has yet to take the receipt. `receipt_data` entries then hold it, and the harness tries
-   * again after each turn. Once the store has it, another entry with the same `receiptId` says `true`.
+   * again after each turn. Once the store has it, another entry with the same `receiptId` says `true`. A second entry
+   * that says `false` means that a purge emptied the log's copy, and that the app was told so.
    */
   stored: boolean;
 }
@@ -388,8 +389,10 @@ export interface ReceiptWrittenEntry {
  * One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed. A long text is
  * cut into parts that follow each other in the log, because a store limits the size of an entry.
  *
- * - `about: "checks"`: what the checks of the `permission_decision` entry `subjectId` were given and found, and why the
- *   decision fell as it did. It is written before a turn waits for a person.
+ * - `about: "checks"`: what only the process that wrote the entry `subjectId` knew about it. For a
+ *   `permission_decision`: what its checks were given and found, and why the decision fell as it did. For a
+ *   `tool_result`: whether the tool ran. For a `turn_end`: an empty object, which shows that no crash ended the turn. It
+ *   is written before a turn waits for a person, and when a receipt can't be written.
  * - `about: "input"`: the input that the call `subjectId` ran with, after the app's code changed the model's.
  * - `about: "receipt"`: the signed receipt with the id `subjectId`, which the app's store has yet to take.
  */

@@ -6,11 +6,13 @@
 import { receiptHash, type SignedReceipt } from "@buildanagent/agent-safety";
 import type { ReceiptDataEntry, ReceiptWrittenEntry, SessionEntry } from "@buildanagent/protocol";
 import type { Clock } from "@buildanagent/sdk/testing";
+import { HarnessError } from "../errors.js";
 import type { OwnLog } from "./own-log.js";
 import { appendReceiptData, receiptDataIn } from "./receipt-data.js";
 import { isReceiptTimeout, type ReceiptHost } from "./receipt-host.js";
 import { type ReceiptState, recallCall } from "./receipt-memory.js";
 import { type HelperStart, receiptParentOf } from "./receipt-parent.js";
+import { saveNotes } from "./receipt-saving.js";
 import type { ReceiptUnit } from "./receipt-units.js";
 import {
   approvalLogOf,
@@ -75,6 +77,21 @@ async function hashOfHeld(held: unknown, { receiptId, sessionId, turnId }: Signe
   return receiptHash(given);
 }
 
+/**
+ * The receipts that the app was told its store never gets. The log notes a receipt once as not stored when the store
+ * refuses it, and once more after that.
+ */
+function givenUpIn(entries: readonly SessionEntry[]): Set<string> {
+  const refused = new Set<string>();
+  const givenUp = new Set<string>();
+  for (const entry of entries) {
+    if (entry.type !== "receipt_written" || entry.stored) continue;
+    if (refused.has(entry.receiptId)) givenUp.add(entry.receiptId);
+    refused.add(entry.receiptId);
+  }
+  return givenUp;
+}
+
 /** Thrown in place of an error that `onError` has heard of. */
 const ALREADY_REPORTED = new Error("the secrets couldn't be read");
 
@@ -85,8 +102,10 @@ export class Series {
   readonly #start: HelperStart | undefined;
   /** The latest note of each receipt, in the order the receipts were signed. */
   readonly #notes: Map<string, ReceiptWrittenEntry>;
+  /** The ids of the receipts that the store never took and never will, which the app was told. */
+  readonly #givenUp: Set<string>;
   readonly #inherited: ReadonlySet<string>;
-  /** What another process may have saved of the calls' checks. */
+  /** What a process has saved of its notes on the log's entries. */
   readonly #savedChecks: ReadonlyMap<string, string>;
   readonly #approvals: ReceiptSource["approvals"];
   #secrets: Promise<readonly string[]> | undefined;
@@ -99,15 +118,15 @@ export class Series {
     this.#notes = new Map(
       log.own.flatMap((entry) => (entry.type === "receipt_written" ? [[entry.receiptId, entry]] : [])),
     );
+    this.#givenUp = givenUpIn(log.own);
     this.#inherited = new Set(log.inherited.map((entry) => entry.id));
     this.#savedChecks = receiptDataIn(whole, "checks");
     this.#approvals = approvalLogOf(whole);
   }
 
-  /** Whether the app's store has every receipt of the session that it can still get. */
+  /** Whether the app's store has every receipt of the session, but for those that the app was told it won't get. */
   isStored(): boolean {
-    const copies = receiptDataIn(this.#log.own, "receipt");
-    return [...this.#notes.values()].every(({ stored, receiptId }) => stored || copies.get(receiptId) === "");
+    return [...this.#notes.values()].every(({ stored, receiptId }) => stored || this.#givenUp.has(receiptId));
   }
 
   async #append(body: ReceiptDataEntry | ReceiptWrittenEntry): Promise<SessionEntry> {
@@ -127,7 +146,7 @@ export class Series {
   /** The known secrets, read once. One failure keeps every receipt back, and is one failure. */
   #readSecrets(): Promise<readonly string[]> {
     const { host } = this.#context;
-    this.#secrets ??= host.secrets().catch((error: unknown) => {
+    this.#secrets ??= host.secretsForReceipts().catch((error: unknown) => {
       host.report({ error });
       throw ALREADY_REPORTED;
     });
@@ -179,7 +198,8 @@ export class Series {
   #isReplyLost({ entries, state }: LoggedTurn): boolean {
     if (state === "open") return true;
     const end = entries.findLast((entry) => entry.type === "turn_end");
-    return end?.type === "turn_end" && end.stopReason === "aborted" && !this.#context.state.notes.has(end.id);
+    if (end?.type !== "turn_end" || end.stopReason !== "aborted") return false;
+    return !this.#context.state.notes.has(end.id) && !this.#savedChecks.has(end.id);
   }
 
   async #sign(unit: ReceiptUnit, body: ReceiptBody, secrets: readonly string[]): Promise<SignedReceipt> {
@@ -297,15 +317,37 @@ export class Series {
     return this.#forEach(missing, (unit) => this.#write(unit));
   }
 
+  /** Saves what this process alone knows of receipts that aren't written yet, so that it may end before they are. */
+  async saveUnwritten(): Promise<void> {
+    const { state } = this.#context;
+    // The app has heard why the secrets can't be read.
+    const readSecrets = () => this.#readSecrets().catch(() => undefined);
+    await saveNotes(state, readSecrets, (body) => this.#append(body));
+  }
+
+  /** Tells the app once that the store never gets a receipt, because a purge has emptied the log's copy. */
+  async #giveUp({ type, turnId, lastEntryId, receiptId, hash }: ReceiptWrittenEntry): Promise<void> {
+    const { host, state } = this.#context;
+    const why = "a purge deleted data that it may hold, and receipts.store hadn't confirmed it yet";
+    const message = `the receipt ${receiptId} of the turn or call ${turnId} is gone from the session log: ${why}`;
+    host.report({ error: new HarnessError("receipt_purged", message) });
+    state.unstored.delete(receiptId);
+    this.#givenUp.add(receiptId);
+    await this.#note({ type, turnId, lastEntryId, receiptId, hash, stored: false });
+  }
+
   /** Passes the receipts that the store refused to it again, the oldest first and each as it was signed. */
   async retryUnstored(): Promise<void> {
-    const unstored = [...this.#notes.values()].filter(({ stored }) => !stored);
+    const unstored = [...this.#notes.values()].filter(({ stored, receiptId }) => {
+      return !stored && !this.#givenUp.has(receiptId);
+    });
     if (unstored.length === 0) return;
     const copies = receiptDataIn(this.#log.own, "receipt");
-    await this.#forEach(unstored, async ({ turnId, lastEntryId, receiptId, hash }) => {
+    await this.#forEach(unstored, async (note) => {
+      const { turnId, lastEntryId, receiptId, hash } = note;
       const json = copies.get(receiptId);
-      // A purge emptied the copy, because the receipt held what had to go.
-      if (json === undefined || json === "") return;
+      if (json === undefined) return;
+      if (json === "") return this.#giveUp(note);
       const receipt = JSON.parse(json) as SignedReceipt;
       if ((await receiptHash(receipt)) !== hash) {
         throw new Error(`the session log's copy of the receipt ${receiptId} isn't the one that was signed`);

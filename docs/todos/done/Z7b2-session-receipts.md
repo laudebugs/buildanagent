@@ -75,7 +75,13 @@ Give the owner a record of what the agent did outside, which stays readable when
 - An app can mark a text that it sends during a turn as its own. Without the mark, the text counts as the person's.
 - A turn that is answered after the session went on gets a second receipt with only what is new. Both name the same turn.
 - When the store refuses a receipt, the harness tries again with the next turn. The receipt stays the same, byte for byte.
-- Waiting for the store has a time limit that apps can change. After it, the turn goes on, the app gets the error, and the receipt counts as not stored. Stopping the turn ends the wait too, and the same limit holds for `secrets` and the signer. A store that answers late must not lead to two receipts.
+- Waiting for the store has a time limit that apps can change. After it, the turn goes on, the app gets the error, and the receipt counts as not stored. Stopping the turn ends the wait too.
+
+**What the owner decided on 2026-12-28, after the second review:**
+
+- Stopping a turn still leaves up to 1 second for its receipt to be stored.
+- When a call's data is purged while its receipt still waits for the store, the receipt is deleted too. The series then shows a gap, and the app is told why.
+- When the secrets can't be read as a changed input is to be saved, the tool still runs, and the log says only that the input was changed.
 
 **Where the log and the format differ:**
 
@@ -160,7 +166,11 @@ The rows follow the owner's answers above, except three that the builder chose: 
 | The store never answers | Each turn waits for one limit, and `onError` hears once of each receipt |
 | The store answers after the limit | Its answer counts, and it isn't asked again |
 | The turn is stopped while it waits for the store | The wait ends, and the next turn tries again |
-| A purge marks a call whose receipt the store has yet to take | The log's copy of the receipt is emptied, and nothing is stored |
+| A purge marks a call whose receipt the store has yet to take | The log's copy of the receipt is emptied, nothing is stored, and the app hears why once |
+| The signer fails at the end of a turn, and the process then restarts | The receipt of the next turn's process shows what the checks saw and said |
+| A helper is done, its parent waits, and the process restarts | The helper's receipt shows what its checks saw and said |
+| An input holds half a character | The tool runs as it does without receipts |
+| The store never answers, and three helpers have receipts too | The turn waits for one limit |
 | A person goes back to an answered pause and answers differently | A second receipt with only what is new |
 | The secrets can't be read | Nothing is stored, the app gets the error, and the next turn tries again |
 | Two processes go on with one session and write the same missing receipt | Both use one id, and the store keeps the first |
@@ -245,12 +255,16 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - A helper writes receipts only when its own harness has the setting. A helper of a turn that nobody ends has no receipt, like the turn itself.
 - The names: `inputOrigin: "user" | "operator"` for a steer and a follow-up, as for a turn, and `receipts.timeoutMs` for the limit. It is a whole number from 1 to 60,000, and 5,000 when left out. The error has the code `receipt_timeout`.
 - One entry type, `receipt_data`, holds all three kinds of saved text, cut into parts where a store limits an entry's size.
-- A turn that was already stopped waits for its receipts for a second in all.
-- Once `store` gave no answer, the same turn doesn't ask it again for the other receipts.
+- The time limit holds for `secrets` and the signer too, and not only for the store.
+- A store that answers late doesn't lead to two receipts: its answer counts at the next turn.
+- The second that a stopped turn leaves is one for all its receipts, its helpers' included. A stop that comes while the receipts are being written ends the wait at once.
+- Once `store`, `secrets` or the signer gave no answer, it isn't asked again for the other receipts written at that moment. That holds for the turn's helpers too, also when their harness has functions of its own.
+- When a receipt can't be written at the end of a turn, the log saves what only this process knows: the decisions' checks and reasons, whether a tool ran whose result reads as if it hadn't, and that a stopped turn didn't crash. The last two need no secrets.
+- `onError` tells of a purged receipt with the code `receipt_purged`, at the end of the session's next turn, because `purgeSession()` knows no harness. A second `receipt_written` entry with `stored: false` notes it, so the app hears of it once, whatever process goes on.
 - `onError` hears of a refused receipt once in each process, however often it fails.
 - A receipt that keeps failing doesn't hold up the ones after it.
-- A purge empties the log's copy of a refused receipt when the marked call may be in it. The app's store then never gets that receipt.
-- An input that couldn't be saved is replaced by a sentence in the receipt of another process. The tool runs all the same.
+- A purge can't see which calls a refused receipt holds, so it empties each copy from after the marked call.
+- An input that couldn't be saved is replaced by a sentence in the receipt of another process.
 - A tool without any permission decision that claims a refusal counts as run after a crash. A refusal by an app's own hook then reads `not_reported` too.
 - Several `createChecks()` for one call put their evidence in one list. Evidence with no JSON form is replaced by a sentence.
 - Reads aren't listed. What the app gave the checks stands in the evidence step, so the facts of a read that a check relied on show there.

@@ -91,13 +91,16 @@ async function runPass(pass: Pass, harness: Harness<never> | undefined): Promise
   for (const entryId of state.notes.keys()) if (logUnits.isLeftOut(entryId)) state.notes.delete(entryId);
   await writeHelpers(pass, log, logUnits);
   const start = await helperStartOf(session, log);
+  const series = new Series(pass, log, start);
   if (start !== undefined && pass.isParentDone !== true && isParentTurnOpen(start)) {
     if (harness !== undefined) state.helper = { session, harness };
+    await series.saveUnwritten();
     return false;
   }
-  const series = new Series(pass, log, start);
   if (pass.withRetries) await series.retryUnstored();
   const areAllWritten = await series.writeMissing(logUnits.units);
+  // The app has heard of a failure already, and the log's own is often the same one.
+  if (!areAllWritten) await series.saveUnwritten().catch(() => undefined);
   const isDone = areAllWritten && series.isStored();
   // The parent's next turn writes what is left of a helper's receipts, with the helper's own harness.
   if (isDone) delete state.helper;

@@ -605,3 +605,11 @@
 **Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped first.
 
 **Fix.** Nothing is lost: the session's next turn tries again. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
+
+## `receipt_purged`
+
+**What happened.** Your store never gets a receipt that it had refused or not confirmed. No turn throws this error; `receipts.onError` gets it once. The message names the receipt's id and its `turnId`, and nothing of what was deleted.
+
+**Why.** The session log kept the signed receipt for another try. Then a purge deleted the data of a call that the receipt may hold, so it emptied that copy too.
+
+**Fix.** Nothing needs fixing, and the action itself still happened. The series shows a gap where the receipt was. If you kept the receipt from an earlier `onError`, or your store took it after all, delete it there too.

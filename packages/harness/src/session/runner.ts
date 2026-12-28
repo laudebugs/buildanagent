@@ -61,7 +61,7 @@ import {
   unansweredCalls,
 } from "./resume.js";
 import type { Session } from "./session.js";
-import { findSticky, stickyDecision } from "./sticky.js";
+import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
 
 /** One call to a `client_request` tool, as `TurnOptions.clientTool` receives it. */
@@ -589,7 +589,7 @@ class EventRecorder {
         // The tool that asks a question ran first, and the question outlasts this process, so its outcome goes with it.
         const outcome = this.#outcomes.get(event.request.callId)?.latest;
         // The answer can come in another process, which then writes the receipt.
-        this.#saver?.saveDecisions().catch(() => undefined);
+        this.#saver?.saveNotes().catch(() => undefined);
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
         this.#queue("harness", {
           type: "approval_requested",
@@ -629,7 +629,7 @@ class EventRecorder {
         }
         return;
       case "run_end":
-        // The empty note marks that this process saw the run end, so its receipt doesn't call an aborted reply lost.
+        // The note marks that this process saw the run end, so its receipt doesn't call an aborted reply lost.
         this.#queueNoted(
           "harness",
           {
@@ -638,7 +638,7 @@ class EventRecorder {
             stopReason: event.result.stopReason,
             steps: event.result.steps,
           },
-          {},
+          { mustOutlastProcess: event.result.stopReason === "aborted" },
         );
         return;
       default:
@@ -656,8 +656,10 @@ class EventRecorder {
   }
 
   /** What the log won't say about a call: whether its tool ran since the turn began or went on. */
-  #noteOf(callId: string): EntryNote {
-    return this.#sharedIds.has(callId) ? {} : { ran: this.#outcomes.get(callId)?.ranHere === true };
+  #noteOf(callId: string, { details }: { readonly details?: unknown }): EntryNote {
+    if (this.#sharedIds.has(callId)) return {};
+    // Without such details, the log's entries show that the tool ran.
+    return { ran: this.#outcomes.get(callId)?.ranHere === true, mustOutlastProcess: marksNotRun(details) };
   }
 
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
@@ -666,7 +668,7 @@ class EventRecorder {
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
     // Before #takeOutcome(), which forgets the call's runs.
-    const note = this.#noteOf(event.callId);
+    const note = this.#noteOf(event.callId, result);
     const outcome = this.#takeOutcome(event);
     const spill = this.#spillOf?.(event.callId);
     this.#queueNoted(
@@ -958,7 +960,7 @@ async function settleTurn(
     runError = error;
   }
   // A call can be decided after another one of its message has asked.
-  if (result !== undefined && PAUSES.has(result.stopReason)) await saver?.saveDecisions().catch(() => undefined);
+  if (result !== undefined && PAUSES.has(result.stopReason)) await saver?.saveNotes().catch(() => undefined);
   await writer.settled();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
   const failed = writer.failure();

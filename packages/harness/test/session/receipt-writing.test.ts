@@ -34,7 +34,7 @@ import {
   setUp,
   withChecks,
 } from "./receipt-harness.js";
-import { assertSeries, itemsOf, notesIn, receiptSignerOf, receiptStore } from "./receipt-helpers.js";
+import { assertSeries, itemsOf, notesIn, receiptSigner, receiptSignerOf, receiptStore } from "./receipt-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
 describe("at the end of a turn", () => {
@@ -865,6 +865,43 @@ describe("a helper's session", () => {
       [false, true],
     );
     assert.equal(set.failures.length, 2);
+  });
+
+  test("has what its checks said in its log while the parent's turn goes on", async () => {
+    const left = memoryBackend();
+    const copyOf = async (sessionId: string) =>
+      left.store.append(
+        { userId: KEY.userId, sessionId },
+        (await loadAll(set.backend, sessionId)).map(({ seq: _seq, ...entry }) => entry),
+      );
+    const set = await withHelper(
+      async (child, helper) => {
+        await go(child, await withChecks(helper, ["export"], [{ status: "verdict", verdict: "YES", reason: "Fine." }]));
+        await copyOf(KEY.sessionId);
+        await copyOf(child.key.sessionId);
+      },
+      [delegating("d1"), say("Done.")],
+    );
+    await go(set.session, set.harness);
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...left, key: KEY }), next.harness);
+    const [receipt] = next.all().filter(({ parent }) => parent !== undefined);
+    assert.deepEqual(itemsOf(receipt, "evidence"), [{ callId: "h1", evidence: "the page" }]);
+  });
+
+  test("costs the turn one limit with the others when a function never answers, whatever their settings", async () => {
+    const never = () => new Promise<never>(() => undefined);
+    for (const broken of [{ store: never }, { secrets: never }, { signer: { ...receiptSigner, sign: never } }]) {
+      const hanging = () => ({ ...receiptStore().settings, timeoutMs: 1000, ...broken }) as ReceiptSettings;
+      const set = await withHelper(
+        (child, { pipeline: _pipeline, ...helper }) => go(child, { ...helper, receipts: hanging() }),
+        [delegating("d1"), delegating("d2"), delegating("d3"), say("Done.")],
+      );
+      const start = performance.now();
+      await go(set.session, { ...set.harness, receipts: hanging() });
+      const waitedMs = performance.now() - start;
+      assert.ok(waitedMs > 900 && waitedMs < 1900, `${Object.keys(broken)} took ${waitedMs} ms`);
+    }
   });
 
   test("a code call made while a turn runs gets its receipt when the turn ends", async () => {

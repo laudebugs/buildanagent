@@ -24,13 +24,16 @@ export interface DecisionMemory {
 export interface EntryNote {
   /** Of a decision, until the log holds it too. */
   readonly decision?: DecisionMemory;
-  /** Whether a receipt may show the decision, so that it must outlast this process while the turn waits. */
-  readonly mustOutlastWait?: boolean;
+  /** Whether a receipt can read otherwise without the note, so that the log must hold it when this process may end. */
+  readonly mustOutlastProcess?: boolean;
   /** Of a result: whether the tool's `execute` was called. Left out when that isn't certain. */
   readonly ran?: boolean;
   /** Of an entry that says only that an input was changed: the input. */
   readonly input?: unknown;
 }
+
+/** What the log keeps of a note, as JSON. An empty one still says that the process which wrote the entry lived on. */
+export type SavedNote = DecisionMemory & Pick<EntryNote, "ran">;
 
 /** A signed receipt that the app's store has yet to take. */
 export interface UnstoredReceipt {
@@ -139,9 +142,9 @@ export function policySessionFor<H>(
       const note = decisionNoteOf(entry);
       const decision = note === undefined ? {} : decisionMemoryOf(note);
       // A read that was allowed is in no receipt, and a turn can have many.
-      const mustOutlastWait =
+      const mustOutlastProcess =
         entry.decision !== "allow" || decision.checked !== undefined || mayHaveWritten(registry.get(entry.tool));
-      rememberEntry(session, stored.id, { decision, mustOutlastWait });
+      rememberEntry(session, stored.id, { decision, mustOutlastProcess });
       return stored;
     },
   });
@@ -166,15 +169,15 @@ function inputKept({ json, entryId }: ChangedInput, notes: ReceiptState["notes"]
   return input;
 }
 
-/** What a decision's `receipt_data` says about it. */
-function savedDecision(json: string | undefined): DecisionMemory | undefined {
+/** What an entry's `receipt_data` says about it. */
+function savedNote(json: string | undefined): SavedNote | undefined {
   // Only this package writes these entries, and a purged one is empty.
-  return json === undefined ? undefined : (parsedOrNothing(json) as DecisionMemory | undefined);
+  return json === undefined ? undefined : (parsedOrNothing(json) as SavedNote | undefined);
 }
 
 /**
  * What is known of a call beside its log entries: from this process, or from `savedChecks`, which holds the JSON of what
- * the log keeps by the decision's entry id. When neither knows a decision, a crash took what its checks said. An
+ * the log keeps by the entry's id. When neither knows a decision, a crash took what its checks said. An
  * earlier answer that covers a call is a decision of its own, and no check ran for it.
  */
 export function recallCall(
@@ -182,14 +185,14 @@ export function recallCall(
   { notes }: ReceiptState,
   savedChecks: ReadonlyMap<string, string>,
 ): CallMemory {
-  const decisionOf = ({ id }: { readonly id: string }) => notes.get(id)?.decision ?? savedDecision(savedChecks.get(id));
+  const decisionOf = ({ id }: { readonly id: string }) => notes.get(id)?.decision ?? savedNote(savedChecks.get(id));
   const decisions = events.filter((event) => event.type === "permission_decision");
   const last = decisions.at(-1);
   const judged = decisions.findLast(({ by }) => by !== "sticky");
   const judgedDecision = judged === undefined ? undefined : decisionOf(judged);
   const checked = judged !== undefined && judgedDecision === undefined ? "lost" : judgedDecision?.checked;
   const reason = last === undefined ? undefined : decisionOf(last)?.reason;
-  const ran = result === undefined ? undefined : notes.get(result.id)?.ran;
+  const ran = result === undefined ? undefined : (notes.get(result.id) ?? savedNote(savedChecks.get(result.id)))?.ran;
   const input = changedInput === undefined ? undefined : inputKept(changedInput, notes);
   return {
     ...(ran === undefined ? {} : { ran }),

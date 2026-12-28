@@ -8,7 +8,11 @@ const MAX_RECEIPT_TIMEOUT_MS = 60_000;
 
 /** What went wrong with a receipt. The turn or the call it is about has succeeded or failed on its own. */
 export interface ReceiptFailure {
-  /** What the app's function threw. A `HarnessError` with the code `receipt_timeout` says that it gave no answer. */
+  /**
+   * What the app's function threw. A `HarnessError` with the code `receipt_timeout` says that it gave no answer. One
+   * with the code `receipt_purged` says that `store` never gets a receipt it had refused, because a purge deleted data
+   * that the receipt may hold. It names the receipt by its id, and `receipt` is then left out.
+   */
   readonly error: unknown;
   /**
    * The finished receipt, when the harness signed one and `store` failed. The session log keeps it, and the harness
@@ -38,7 +42,8 @@ export interface ReceiptSettings {
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**
-   * Hears of each failure. A receipt that `store` keeps refusing is reported once by each process. The harness doesn't
+   * Hears of each failure. A receipt that `store` keeps refusing is reported once by each process, and one that a purge
+   * deleted before `store` had it is reported once. The harness doesn't
    * await what it returns, and ignores an error it throws.
    */
   readonly onError: (failure: ReceiptFailure) => void;

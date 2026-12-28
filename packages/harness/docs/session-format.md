@@ -303,7 +303,7 @@ A receipt was signed for a turn, a code call or a rerun outside the sandbox. The
 | `lastEntryId` | string | The last entry the receipt covers. After a crash, the harness sees by it which receipt is missing. |
 | `receiptId` | string | The receipt's id. |
 | `hash` | string | The receipt's `receiptHash()`, which the session's next receipt names. |
-| `stored` | boolean | `false` when the app's store has yet to take the receipt. Once it does, a second entry with the same `receiptId` says `true`. |
+| `stored` | boolean | `false` when the app's store has yet to take the receipt. Once it does, a second entry with the same `receiptId` says `true`. A second entry that says `false` means that a purge emptied the log's copy, and that the app was told so. |
 
 ### `receipt_data`
 
@@ -317,7 +317,10 @@ One part of a JSON text that a receipt needs and no other entry holds, with the 
 | `parts` | number | How many parts the text has. |
 | `json` | string | This part of the text. |
 
-- **`checks`:** what a decision's checks were given and found, and the decision's reason. `subjectId` is the id of the `permission_decision` entry. The harness writes it before the session waits for a person.
+- **`checks`:** what only the process that wrote the entry `subjectId` knew about it. The harness writes it before the session waits for a person, and when a receipt can't be written.
+  - Of a `permission_decision`: what its checks were given and found, and its reason.
+  - Of a `tool_result` that reads as if the tool never ran: `ran`, which says whether it did.
+  - Of a `turn_end` with the stop reason `aborted`: an empty object, which shows that no crash ended the turn.
 - **`input`:** the input that a call ran with, after the app's code changed the model's. `subjectId` is the call's id. The harness writes it before the tool runs.
 - **`receipt`:** a signed receipt that the app's store has yet to take. `subjectId` is the receipt's id. The harness writes it before the first `receipt_written` entry of that receipt.
 

@@ -2,16 +2,24 @@
 // after the app's code changed it. Another process then writes the receipt that this one would have written.
 import assert from "node:assert/strict";
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
-import { createHarness, type Harness } from "@buildanagent/harness/server";
-import { openSession, purgeSession, type ReceiptDataEntry, type SessionEntry } from "@buildanagent/harness/session";
+import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
+import {
+  openSession,
+  purgeSession,
+  type ReceiptDataEntry,
+  runTurn,
+  type SessionEntry,
+} from "@buildanagent/harness/session";
 import { blockingApprovals } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { appendReceiptData } from "../../src/session/receipt-data.js";
 import { receiptStateOf } from "../../src/session/receipt-memory.js";
 import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
+import { codeCallHarness } from "../permissions/code-call-fixture.js";
+import type { Backend } from "./memory-backend.js";
 import { answer, calls, cutBefore, exporting, go, input, movedTo, setUp, withChecks } from "./receipt-harness.js";
-import { itemsOf } from "./receipt-helpers.js";
-import { KEY, say } from "./session-helpers.js";
+import { itemsOf, receiptSigner, receiptStore } from "./receipt-helpers.js";
+import { KEY, memoryBackend, say } from "./session-helpers.js";
 
 const SECRET = "pw-12345";
 const YES: CheckResult = { status: "verdict", verdict: "YES", reason: `The total is ${SECRET}.`, span: SECRET };
@@ -175,7 +183,96 @@ const changing = (harness: Harness, changed: unknown): Harness => ({
 
 const shownInput = (receipt: Parameters<typeof itemsOf>[0]) => itemsOf(receipt, "policy")[0]?.input;
 
+describe("a turn whose receipt can't be signed", () => {
+  const signer = { ...receiptSigner, algorithm: "Ed25519" as const, sign: () => Promise.reject(new Error("no key")) };
+
+  /** The receipt that another process writes for the session, after this one ended as it should. */
+  async function receiptElsewhere(backend: Backend) {
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...(await movedTo(backend)), key: KEY }), next.harness);
+    assert.deepEqual(next.failures, []);
+    return next.all()[0];
+  }
+
+  test("has what its checks said saved, without the known secrets", async () => {
+    const { session, harness, backend, failures } = await setUp(exporting(), { signer, secrets: () => [SECRET] });
+    await go(session, await withChecks(harness, ["export"], [YES], () => `Total: ${SECRET}`));
+    assert.equal(failures.length, 1);
+    assert.ok(!JSON.stringify(dataIn(await session.path())).includes(SECRET));
+    const receipt = await receiptElsewhere(backend);
+    assert.deepEqual(itemsOf(receipt, "evidence"), [{ callId: "c1", evidence: "Total: [REDACTED]" }]);
+    assert.equal(itemsOf(receipt, "check")[0]?.status, undefined);
+  });
+
+  test.each([
+    ["the signer fails", { signer }],
+    ["the secrets can't be read", { secrets: () => Promise.reject(new Error("the vault is locked")) }],
+  ])("doesn't call its reply lost when a person stopped it and %s", async (_when, broken) => {
+    const stop = new AbortController();
+    const { harness: plain } = await codeCallHarness({
+      steps: exporting(),
+      exportBytes: 100,
+      onExport: () => stop.abort(),
+    });
+    const backend = memoryBackend();
+    const session = await openSession({ ...backend, key: KEY });
+    const harness = { ...plain, receipts: { ...receiptStore().settings, ...broken } };
+    await runTurn(session, harness, { input: "Go.", signal: stop.signal });
+    const receipt = await receiptElsewhere(backend);
+    const reply = receipt?.steps.find(({ step }) => step === "reply");
+    assert.equal((reply as { status?: unknown } | undefined)?.status, "none");
+  });
+
+  test("shows elsewhere too that the app's own hook refused a call", async () => {
+    const refusing = async (receipts: Partial<ReceiptSettings>) => {
+      const { harness, ...set } = await setUp([calls(["c1", "export"]), say("I can't.")], receipts);
+      const { pipeline: _pipeline, ...bare } = harness;
+      const interceptors: Harness["interceptors"] = {
+        beforeToolCall: async () => ({ decision: "deny", reason: "Not today." }),
+      };
+      await go(set.session, { ...bare, interceptors } as Harness);
+      assert.equal(set.runs.length, 0);
+      return set;
+    };
+    const signed = await refusing({});
+    const unsigned = await refusing({ signer });
+    const receipt = await receiptElsewhere(unsigned.backend);
+    assert.deepEqual(itemsOf(receipt, "effect"), itemsOf(signed.all()[0], "effect"));
+  });
+});
+
 describe("an input that the app's code changes", () => {
+  test("runs or not as it does without receipts when it holds half a character", async () => {
+    const step = {
+      content: [{ type: "tool_call" as const, callId: "c1", name: "export", input: { orderId: "\ud800" } }],
+    };
+    const outcomeOf = async (isJudged: boolean, hasReceipts: boolean) => {
+      const { session, harness, plain, runs, failures } = await setUp([step, say("Done.")]);
+      const { pipeline, ...bare } = hasReceipts ? harness : plain;
+      const { stopReason } = await go(session, { ...bare, ...(isJudged ? { pipeline } : {}) } as Harness);
+      const types = typesIn(await session.path()).filter((type) => !type.startsWith("receipt"));
+      return { runs: runs.length, stopReason, failures, types };
+    };
+    for (const isJudged of [false, true]) {
+      assert.deepEqual(await outcomeOf(isJudged, true), await outcomeOf(isJudged, false));
+    }
+    assert.equal((await outcomeOf(false, true)).runs, 1);
+  });
+
+  test("is saved when it differs from the model's only in half a character", async () => {
+    const step = {
+      content: [{ type: "tool_call" as const, callId: "c1", name: "export", input: { orderId: "\ud800" } }],
+    };
+    const { session, harness, runs } = await setUp([step, say("Done.")]);
+    const { pipeline: _pipeline, ...bare } = harness;
+    await go(session, changing(bare as Harness, { orderId: "\ud801" }));
+    assert.equal(runs.length, 1);
+    assert.deepEqual(
+      dataIn(await session.path()).map(({ json }) => json),
+      ['{"orderId":"\\ud801"}'],
+    );
+  });
+
   test("is saved before the tool runs, so the receipt shows it after a crash", async () => {
     const { session, harness, backend, all } = await setUp(exporting(), { secrets: () => [SECRET] });
     await go(session, changing(harness, { orderId: "o2", note: SECRET }));
@@ -294,5 +391,14 @@ test("a purge blanks what the log keeps for the receipt of a marked call", async
   // The receipt that holds the call can't be stored later. The app got it when the store failed.
   const next = await setUp([say("Hello.")]);
   await go(reopened, next.harness);
-  assert.deepEqual([next.all(), next.failures], [[], []]);
+  assert.deepEqual(next.all(), []);
+  const [failure, ...others] = next.failures;
+  assert.equal((failure?.error as { code?: unknown } | undefined)?.code, "receipt_purged");
+  assert.deepEqual([failure?.receipt, others], [undefined, []]);
+  assert.ok(!/private|export/.test(String(failure?.error)), "the message holds nothing of the deleted call");
+  // The log notes that the app was told, so another process doesn't tell it again.
+  const later = await setUp([say("Hello.")]);
+  await reopened.close();
+  await go(await openSession({ ...backend, key: KEY }), later.harness);
+  assert.deepEqual(later.failures, []);
 });

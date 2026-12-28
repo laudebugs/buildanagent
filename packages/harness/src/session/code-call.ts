@@ -396,7 +396,7 @@ async function ask<H>(
     { generateId: io.newId, now: () => new Date(io.clock.now()) },
   );
   // The answer can come in another process, which then writes the receipt.
-  await saverOf(harness, io, decision.signal)?.saveDecisions();
+  await saverOf(harness, io, decision.signal)?.saveNotes();
   await io.write("harness", { type: "approval_requested", request: pending, input: call.input, ...bound });
   return { status: "awaiting_approval", callId: call.callId, pending, effectKey: decision.effectKey };
 }
