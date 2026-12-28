@@ -525,7 +525,8 @@ async function check<H>(
   const { harness } = machine;
   const waiting = path.filter((record) => record.result === undefined && !record.answered && !record.started);
   const byRequest = new Map(waiting.map((record) => [record.requested.request.id, record]));
-  checkAnswers(harness, byRequest, [resolution], options.requesterId);
+  const requests = waiting.map(({ requested }) => requested.request);
+  checkAnswers(harness, requests, [resolution], options.requesterId);
   const found = byRequest.get(resolution.requestId) as EscalationLogRecord;
   const refuse = (cause: string) =>
     new HarnessError(

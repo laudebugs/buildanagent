@@ -219,14 +219,26 @@ export function answersByRequest(path: readonly SessionEntry[]): Map<string, Res
   return answers;
 }
 
+/** The kinds of answer a resolution gives. The types allow one, but a host's data may hold more, or an undefined one. */
+function answerKindsOf(resolution: Resolution): string[] {
+  const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
+  return Object.entries({ decision, answer, report }).flatMap(([kind, value]) => (value === undefined ? [] : [kind]));
+}
+
+const refusedAnswer = (requestId: string, cause: string) =>
+  new HarnessError(
+    "approval_refused",
+    `the answer to request ${requestId} failed its check (${cause}), so nothing was written`,
+  );
+
 /**
  * Refuses an answer set that can't be applied: no signer, an answer twice, a request that doesn't wait, a
- * self-approval, or an answer signed with the harness's own name, which would keep a person's denial out of the
- * lockout's count.
+ * self-approval, an answer signed with the harness's own name, which would keep a person's denial out of the
+ * lockout's count, or an answer of two kinds, such as an allow that also reports a handoff.
  */
 export function checkAnswers<H>(
   harness: Harness<H>,
-  waiting: ReadonlyMap<string, unknown>,
+  waiting: readonly SignedPendingRequest[],
   resolutions: readonly Resolution[],
   requesterId: string | undefined,
 ): void {
@@ -234,13 +246,15 @@ export function checkAnswers<H>(
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
   refuseEd25519Signer(harness.signer);
+  const requests = new Map(waiting.map((request) => [request.id, request]));
   const named = new Set<string>();
   for (const resolution of resolutions) {
     if (named.has(resolution.requestId)) {
       throw new HarnessError("approval_not_pending", `request ${resolution.requestId} is answered twice in one resume`);
     }
     named.add(resolution.requestId);
-    if (!waiting.has(resolution.requestId)) {
+    const request = requests.get(resolution.requestId);
+    if (request === undefined) {
       throw new HarnessError("approval_not_pending", `no request ${resolution.requestId} is waiting in this session`);
     }
     if (resolution.by === POLICY_APPROVER) {
@@ -249,10 +263,12 @@ export function checkAnswers<H>(
         `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
       );
     }
-    // The person who asked the agent is usually the one who signs in, so a report on a handoff may be theirs.
-    if (requesterId !== undefined && resolution.by === requesterId && !("report" in resolution)) {
+    // The person who asked the agent is usually the one who signs in, so they may answer a handoff. The request decides
+    // that, never the answer: a report added to an allow would otherwise let them approve their own request.
+    if (requesterId !== undefined && resolution.by === requesterId && request.kind !== "handoff") {
       throw new HarnessError("approver_is_requester", `the approver ${resolution.by} is the one who asked`);
     }
+    if (answerKindsOf(resolution).length > 1) throw refusedAnswer(request.id, "resolution_mismatch");
   }
 }
 
@@ -261,6 +277,7 @@ export function checkAnswers<H>(
  * handoff. A quorum policy sees no other, because `quorumOf()` counts every answer that isn't a denial.
  */
 function fitsRequest({ kind }: SignedPendingRequest, resolution: Resolution): boolean {
+  if (answerKindsOf(resolution).length !== 1) return false;
   const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
   if (kind === "approval") return decision === "allow" || decision === "deny";
   if (kind === "handoff") return report === "finished" || report === "cancelled";
@@ -280,17 +297,16 @@ async function checkFit<H>(
   const pendingById = new Map(waiting.map((pending) => [pending.request.id, pending]));
   for (const resolution of resolutions) {
     const { request, input } = pendingById.get(resolution.requestId) as PendingApproval;
-    if (request.kind !== "handoff" && fitsRequest(request, resolution)) continue;
+    if (request.kind !== "handoff") {
+      if (fitsRequest(request, resolution)) continue;
+      throw refusedAnswer(request.id, "resolution_mismatch");
+    }
     const check = await verifyResolution(request, resolution, {
       signer: harness.signer as NonNullable<Harness<H>["signer"]>,
       call: { callId: request.callId, tool: request.tool, input },
       ...(hostContext === undefined ? {} : { app: hostContext }),
     });
-    if (check.ok) continue;
-    throw new HarnessError(
-      "approval_refused",
-      `the answer to request ${request.id} failed its check (${check.cause}), so nothing was written`,
-    );
+    if (!check.ok) throw refusedAnswer(request.id, check.cause);
   }
 }
 
@@ -413,7 +429,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
       const waiting = pendingApprovals(path);
       checkAnswers(
         harness,
-        new Map(waiting.map((entry) => [entry.request.id, entry])),
+        waiting.map(({ request }) => request),
         resolutions,
         options.requesterId,
       );
@@ -452,7 +468,8 @@ const reuseOf = <H>(harness: Harness<H>, tool: string): ApprovalReuse =>
 
 /**
  * The group each waiting request belongs to: its requests, and the id each request's group has. A handoff is a group of
- * its own, because a report on one step says nothing about another.
+ * its own, because a report on one step says nothing about another. An approval and a question never share a group,
+ * because neither takes the other's answer.
  */
 async function groupsOf<H>(harness: Harness<H>, waiting: readonly PendingApproval[]) {
   const groups = new Map<string, string[]>();
@@ -552,7 +569,12 @@ async function resolveCodeCall<H>(
 ): Promise<ResolveResult> {
   const path = await session.path();
   const waiting = pendingCodeCalls(path);
-  checkAnswers(harness, new Map(waiting.map((entry) => [entry.request.id, entry])), [resolution], options.requesterId);
+  checkAnswers(
+    harness,
+    waiting.map(({ request }) => request),
+    [resolution],
+    options.requesterId,
+  );
   const call = waiting.find((entry) => entry.request.id === resolution.requestId) as WaitingCodeCall;
   const effectKey = () => codeCallEffectKey(session, harness, harness.registry.get(call.call.tool), call.call);
   const locked = lockedAnswers(lockout.lockedRequests(path, [call]), [resolution.requestId]);

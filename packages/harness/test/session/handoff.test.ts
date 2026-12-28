@@ -13,7 +13,7 @@ import {
   type Session,
   type SessionEntry,
 } from "@buildanagent/harness/session";
-import type { HandoffCheck } from "@buildanagent/sdk";
+import type { HandoffCheck, Resolution } from "@buildanagent/sdk";
 import { test } from "vitest";
 import { testEnv } from "../sandbox/home.js";
 import { calls, handoffHarness, LOGIN, type Steps } from "./handoff-fixture.js";
@@ -358,6 +358,39 @@ test("a report on a waiting code call is refused with nothing written, and the c
   });
   assert.deepEqual(await pathOf(session), before);
   assert.deepEqual(ran, []);
+  await session.close();
+});
+
+test.each<[string, object, string]>([
+  [
+    "an allow that also carries a report",
+    { decision: "allow", report: "finished", by: "ada" },
+    "approver_is_requester",
+  ],
+  ["an allow with an undefined report", { decision: "allow", report: undefined, by: "ada" }, "approver_is_requester"],
+  ["another person's allow with a report", { decision: "allow", report: "finished", by: "bob" }, "approval_refused"],
+])("the requester's code call doesn't run on %s, and nothing is written", async (_, given, code) => {
+  const session = await open(memoryBackend());
+  const { harness, ran } = handoffHarness([]);
+  const asked = await harness.invokeTool(session, { tool: "refund", input: {} });
+  assert.ok(asked.status === "awaiting_approval");
+  const before = await pathOf(session);
+  const answer = { requestId: asked.pending.id, ...given } as Resolution;
+  await assert.rejects(createApprovals(harness).resolve(session, [answer], { requesterId: "ada" }), { code });
+  assert.deepEqual(await pathOf(session), before);
+  assert.deepEqual(ran, []);
+  await session.close();
+});
+
+test("an unfit answer to an approval with a card is refused for the answer, not for the card", async () => {
+  const { session, approvals, requestFor } = await pausedTurn([calls("refund")], {
+    approvalCard: () => ({ action: "refund", merchantOrTarget: "shop" }),
+  });
+  const requestId = await requestFor("c1");
+  await assert.rejects(approvals.resolve(session, [{ requestId, answer: "yes" }]), {
+    code: "approval_refused",
+    message: /resolution_mismatch/,
+  });
   await session.close();
 });
 
