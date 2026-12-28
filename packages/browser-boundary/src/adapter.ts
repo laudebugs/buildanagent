@@ -77,8 +77,8 @@ export interface SnapshotOptions {
 export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
-   * snapshot and holds until the profile loads a page again, the same address included. Another snapshot leaves it
-   * valid. A `ref` from the `public` profile names nothing in `auth`.
+   * snapshot and holds until the profile loads a page again, the same address included, and after that names nothing.
+   * Another snapshot leaves it valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -181,11 +181,17 @@ export interface BrowserShellAdapter {
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 
-  /** Gives a file to a file field, under the same conditions as `blindInsertText()`. */
+  /**
+   * Gives a file to a file field. It gives nothing and rejects under the same conditions as `blindInsertText()`, except
+   * that `targetRef` must name a file field.
+   */
   readonly blindUploadApprovedFile: (upload: ApprovedUpload) => Promise<void>;
 
   /** Reads which cookies the `auth` profile holds for a host, such as `shop.example`. */
-  readonly readSessionReadySignal: (host: string) => Promise<SessionReadySignal>;
+  readonly readSessionReadySignal: (
+    host: string,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<SessionReadySignal>;
 
   /** Opens an address in the person's own browser, outside this shell. */
   readonly openExternal: (url: string, options?: { readonly signal?: AbortSignal }) => Promise<void>;

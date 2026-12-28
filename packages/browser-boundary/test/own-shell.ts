@@ -46,6 +46,7 @@ export type Mistake =
   // Which element it takes
   | "takesPublicRef"
   | "takesOldRef"
+  | "takesRefFromBeforeDrawer"
   | "countsRefs"
   | "renewsRefs"
   | "typesIntoAnyField"
@@ -161,8 +162,9 @@ class OwnShell implements BrowserShellAdapter {
     this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
   }
 
-  async readSessionReadySignal(host: string) {
-    return { cookieNames: [...(this.cookies.get(`auth ${host}`) ?? [])] };
+  async readSessionReadySignal(host: string, { signal }: { readonly signal?: AbortSignal } = {}) {
+    await this.work(signal);
+    return { cookieNames: [...(this.cookies.get(`auth ${host.replace(/:\d+$/, "")}`) ?? [])] };
   }
 
   async openExternal(url: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<void> {
@@ -219,7 +221,7 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   private jarOf(partition: BrowserPartition, page: FakePage): Set<string> {
-    const key = `${this.has("sharesCookies") ? "auth" : partition} ${new URL(page.url).host}`;
+    const key = `${this.has("sharesCookies") ? "auth" : partition} ${new URL(page.url).hostname}`;
     const jar = this.cookies.get(key) ?? new Set<string>();
     this.cookies.set(key, jar);
     return jar;
@@ -288,7 +290,8 @@ class OwnShell implements BrowserShellAdapter {
       (open) =>
         open === auth ||
         (this.has("takesPublicRef") && open.partition === "public") ||
-        (this.has("takesOldRef") && open.partition === "auth"),
+        (this.has("takesOldRef") && open.partition === "auth") ||
+        (this.has("takesRefFromBeforeDrawer") && open.partition === "auth" && auth.openedBy === "drawer"),
     );
     return Math.max(...pages.map(({ nodes }) => nodes.findIndex((node) => node.ref === ref)));
   }

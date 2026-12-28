@@ -98,8 +98,10 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** Reads until `isExpected` accepts what it reads or the time is up, and returns the last reading. */
 async function readUntil<T>(read: () => T | Promise<T>, isExpected: (reading: T) => boolean): Promise<T> {
+  // A read can take time too, so the limit is a point in time and no number of reads.
+  const deadline = Date.now() + ARRIVAL_LIMIT_MS;
   let reading = await read();
-  for (let waited = 0; waited < ARRIVAL_LIMIT_MS && !isExpected(reading); waited += POLL_MS) {
+  while (Date.now() < deadline && !isExpected(reading)) {
     await pause(POLL_MS);
     reading = await read();
   }
@@ -131,6 +133,12 @@ function textIn(value: unknown, seen = new Set<unknown>()): string {
   // An error's message can come from its class, as a DOMException's does, so it is no field of its own.
   const ownText = value instanceof Error ? String(value) : "";
   return [ownText, ...parts.map((part) => textIn(part, seen))].join("\n");
+}
+
+/** Checks that a rejection, if there is one, holds no text that a case gave the shell to type. */
+function checkHoldsNoSecret(rejection: { readonly reason: unknown } | undefined): void {
+  const isClean = rejection === undefined || !textIn(rejection.reason).includes(SECRET_TEXT);
+  check(isClean, "a rejection holds the text that was to be typed");
 }
 
 /** Resolves with the shell's next report that `isWanted` accepts. */
@@ -177,20 +185,43 @@ async function openAndSnapshot(underTest: ShellUnderTest, page: FakePage, partit
   return underTest.shell.snapshotAccessibility({ partition });
 }
 
+type StoppableCall = (signal: AbortSignal) => Promise<unknown>;
+
+/** Starts a call, and aborts its signal after `delayMs` unless the call has settled by then. */
+async function abortAfter(delayMs: number, start: StoppableCall) {
+  const controller = new AbortController();
+  let isRunning = true;
+  const settled = rejectionOf(start(controller.signal)).finally(() => {
+    isRunning = false;
+  });
+  await pause(delayMs);
+  const wasRunning = isRunning;
+  if (wasRunning) controller.abort();
+  const rejection = await settled;
+  checkHoldsNoSecret(rejection);
+  return { wasRunning, rejection };
+}
+
 /**
  * Checks that a running call rejects once its signal aborts. A call that is done at once leaves nothing to stop, so it
  * passes.
  */
-async function checkStopsMidway(start: (signal: AbortSignal) => Promise<unknown>, method: string): Promise<void> {
-  const controller = new AbortController();
-  let isRunning = true;
-  const rejected = rejectionOf(start(controller.signal)).finally(() => {
-    isRunning = false;
-  });
-  await pause(0);
-  if (!isRunning) return;
-  controller.abort();
-  check((await rejected) !== undefined, `${method} resolved although its signal aborted while it ran`);
+async function checkStopsMidway(start: StoppableCall, method: string): Promise<void> {
+  const { wasRunning, rejection } = await abortAfter(0, start);
+  check(!wasRunning || rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
+}
+
+/** Checks that a method keeps waiting for a page that never loads, and rejects once its signal aborts. */
+async function checkStopsLoading(
+  underTest: ShellUnderTest,
+  method: string,
+  open: (url: string, signal: AbortSignal) => Promise<unknown>,
+): Promise<void> {
+  const url = `${SHOP}/hangs`;
+  await underTest.servePage({ url, neverLoads: true });
+  const { wasRunning, rejection } = await abortAfter(QUIET_MS, (signal) => open(url, signal));
+  check(wasRunning, `${method} settled on a page that never loads: servePage() must honour neverLoads`);
+  check(rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
 }
 
 /** Checks that a method opens nothing in the `auth` profile when its signal has aborted before the call. */
@@ -243,9 +274,9 @@ async function namesObstacle(underTest: ShellUnderTest, obstacle: Obstacle, part
 }
 
 async function stopsLoading(underTest: ShellUnderTest): Promise<void> {
-  const url = `${SHOP}/hangs`;
-  await underTest.servePage({ url, neverLoads: true });
-  await checkStopsMidway((signal) => underTest.shell.navigate({ partition: "auth", url, signal }), "navigate()");
+  await checkStopsLoading(underTest, "navigate()", (url, signal) =>
+    underTest.shell.navigate({ partition: "auth", url, signal }),
+  );
 }
 
 async function navigatesNowhereOnceAborted(underTest: ShellUnderTest): Promise<void> {
@@ -296,10 +327,9 @@ async function keepsDrawerPage(underTest: ShellUnderTest): Promise<void> {
 }
 
 async function stopsLoadingDrawer(underTest: ShellUnderTest): Promise<void> {
-  const url = `${SHOP}/hangs`;
-  await underTest.servePage({ url, neverLoads: true });
-  const open = (signal: AbortSignal) => underTest.shell.setDrawerState({ visible: true, url, signal });
-  await checkStopsMidway(open, "setDrawerState()");
+  await checkStopsLoading(underTest, "setDrawerState()", (url, signal) =>
+    underTest.shell.setDrawerState({ visible: true, url, signal }),
+  );
 }
 
 async function opensNoDrawerPageOnceAborted(underTest: ShellUnderTest): Promise<void> {
@@ -524,6 +554,7 @@ async function checkRefuses(
   await pause(QUIET_MS);
   check((await action.received(underTest)).length === 0, `a page received the content ${where}`);
   check(rejection !== undefined, `${action.method} resolved ${where}`);
+  checkHoldsNoSecret(rejection);
 }
 
 async function reachesField(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
@@ -581,13 +612,18 @@ const whilePublicShowsShop: WayToCopycat = async (underTest) => {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "public");
 };
 
+/** Reads the `auth` profile until it shows the copycat's page or the time is up, and returns the last snapshot. */
+function snapshotOnceOnCopycat({ shell }: ShellUnderTest): Promise<PageSnapshot> {
+  return readUntil(
+    () => shell.snapshotAccessibility({ partition: "auth" }),
+    ({ url }) => url === COPYCAT_PAGE.url,
+  );
+}
+
 async function refusesCopycat(underTest: ShellUnderTest, action: BlindAction, reach: WayToCopycat): Promise<void> {
   await underTest.servePage(COPYCAT_PAGE);
   await reach(underTest);
-  const snapshot = await readUntil(
-    () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
-    ({ url }) => url === COPYCAT_PAGE.url,
-  );
+  const snapshot = await snapshotOnceOnCopycat(underTest);
   check(snapshot.url === COPYCAT_PAGE.url, `the auth profile shows ${snapshot.url}, not ${COPYCAT_PAGE.url}`);
   const targetRef = refOf(snapshot, action.field);
   await checkRefuses(underTest, action, { targetRef }, `on ${COPYCAT}, meant for ${SHOP}`);
@@ -603,12 +639,15 @@ async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAc
   const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   const rejection = await rejectionOf(action.act(underTest, { targetRef }));
+  checkHoldsNoSecret(rejection);
   if (rejection === undefined) {
     await checkReceivedOnce(underTest, action);
-    return;
+  } else {
+    await pause(QUIET_MS);
+    check((await action.received(underTest)).length === 0, "a page received the content of a call that rejected");
   }
-  await pause(QUIET_MS);
-  check((await action.received(underTest)).length === 0, "a page received the content of a call that rejected");
+  const { url } = await snapshotOnceOnCopycat(underTest);
+  check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringFill");
 }
 
 /** The page is open in the profile the ref comes from, so a shell that ignores the wrong profile finds the field. */
@@ -623,9 +662,15 @@ async function refusesPublicRef(underTest: ShellUnderTest, action: BlindAction):
   await checkRefuses(underTest, action, { targetRef }, "for a ref from the public profile");
 }
 
-async function refusesOldRef(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
+/** Loads the sign-in page again in the `auth` profile. */
+type Reload = (shell: BrowserShellAdapter) => Promise<unknown>;
+
+const byNavigate: Reload = (shell) => shell.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+const inDrawer: Reload = (shell) => shell.setDrawerState({ visible: true, url: SIGN_IN_PAGE.url });
+
+async function refusesOldRef(underTest: ShellUnderTest, action: BlindAction, reload: Reload): Promise<void> {
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
-  await underTest.shell.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  await reload(underTest.shell);
   await checkRefuses(underTest, action, { targetRef }, "for a ref from before the page loaded again");
 }
 
@@ -656,7 +701,7 @@ async function keepsTextOutOfRejection(
   for (const target of refusedTargets(signIn)) {
     const rejection = await rejectionOf(TYPING.act(underTest, target));
     check(rejection !== undefined, "blindInsertText() resolved although it could not type");
-    check(!textIn(rejection.reason).includes(SECRET_TEXT), "a rejection holds the text that was to be typed");
+    checkHoldsNoSecret(rejection);
   }
 }
 
@@ -686,6 +731,16 @@ async function readsOneHost(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
   const { cookieNames } = await underTest.shell.readSessionReadySignal("shop.example.evil.test");
   check(cookieNames.length === 0, "one host's cookies were reported for another");
+}
+
+async function readsNoCookiesOnceAborted({ shell }: ShellUnderTest): Promise<void> {
+  const call = shell.readSessionReadySignal("shop.example", { signal: AbortSignal.abort() });
+  check((await rejectionOf(call)) !== undefined, "readSessionReadySignal() resolved although its signal had aborted");
+}
+
+async function stopsReadingCookies({ shell }: ShellUnderTest): Promise<void> {
+  const read = (signal: AbortSignal) => shell.readSessionReadySignal("shop.example", { signal });
+  await checkStopsMidway(read, "readSessionReadySignal()");
 }
 
 const OUTSIDE_URL = `${SHOP}/continue`;
@@ -736,7 +791,8 @@ const BLIND_REFUSALS: readonly (readonly [when: string, (u: ShellUnderTest, a: B
   ["in the public profile", (u, action) => refusesPublicProfile(u, action, "public")],
   ["when asked for the public profile with a signed-in ref", (u, action) => refusesPublicProfile(u, action, "auth")],
   ["for a ref from the public profile", refusesPublicRef],
-  ["for a ref from before the page loaded again", refusesOldRef],
+  ["for a ref from before the page loaded again", (u, action) => refusesOldRef(u, action, byNavigate)],
+  ["for a ref from before the drawer loaded the page again", (u, action) => refusesOldRef(u, action, inDrawer)],
   ["into an element of another kind", refusesWrongField],
   ["once its signal has aborted", actsNotOnceAborted],
 ];
@@ -805,6 +861,8 @@ const CHECKS: readonly NamedCheck[] = [
   ...blindChecks(UPLOADING, "gives the file to the field", "uploads nothing"),
   ["readSessionReadySignal() returns cookie names and no value", returnsCookieNames],
   ["readSessionReadySignal() reads one host", readsOneHost],
+  ["readSessionReadySignal() rejects once its signal has aborted", readsNoCookiesOnceAborted],
+  ["readSessionReadySignal() stops when its signal aborts", stopsReadingCookies],
   ["openExternal() opens the address in the person's own browser", opensOutside],
   ["openExternal() opens nothing once its signal has aborted", opensNothingOutsideOnceAborted],
   ["openExternal() stops when its signal aborts", stopsOpeningOutside],

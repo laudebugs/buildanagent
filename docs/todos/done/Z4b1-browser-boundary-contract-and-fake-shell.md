@@ -121,7 +121,7 @@ Names that neither a question nor a source above covers are proposals.
 
 ## Implementation Record
 
-`@buildanagent/browser-boundary` holds the contract for browser shells, a fake shell for tests and a suite of 85 cases that every shell must pass. It depends on no other package, and it stays private until `Z4b5`.
+`@buildanagent/browser-boundary` holds the contract for browser shells, a fake shell for tests and a suite of 89 cases that every shell must pass. It depends on no other package, and it stays private until `Z4b5`.
 
 **What the owner decided on 2026-12-27:**
 
@@ -147,7 +147,7 @@ After the first review, the owner also decided:
 17. The names stay without `experimental_`. ADR 0066 and the TypeScript guidelines record the exception, because the README warns that the whole package will change.
 18. A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
 19. An upload carries the file and the expected site, and no hash, because our code has already checked the file.
-20. Everything that can hang can be stopped: the drawer, fills, uploads and `openExternal()` take a `signal` too. After a stopped fill or upload, nobody knows whether it reached the page.
+20. Everything that can hang can be stopped: the drawer, fills, uploads, `openExternal()` and `readSessionReadySignal()` take a `signal` too. After a stopped fill or upload, nobody knows whether it reached the page.
 
 **What links this pull request to a release.** The package is `private` at version 0.0.0, so Changesets and the changeset gate skip it. `release.yml` and `release-plan.mjs` name their six packages one by one, and neither changed. One link remains: the release's `pack` job runs the tests of every folder in `packages/`, this one included, as it does for `evals`. A failing test of this package would stop the release of the other six.
 
@@ -213,10 +213,12 @@ After the first review, the owner also decided:
 - The suite waits up to 5 seconds for something that must arrive, and 50 ms before it concludes that nothing did.
 - An upload follows the same https rule as a fill. A shell refuses one for a heading, and the fake takes uploads only on an element with the role `button`, which browsers give a file field.
 - `site` is compared as an exact text, so `https://shop.example/` with a slash is refused.
-- A call whose `signal` has aborted before it starts does nothing and rejects. `readSessionReadySignal()` takes no `signal`.
+- A call whose `signal` has aborted before it starts does nothing and rejects.
 - `cookieNames` holds what the profile would send to the host, so a parent domain's cookie counts.
 - `FakePage` gained `movesTo`, `movesDuringFill` and `needsCookie`. The last one lets a case see that a sign-in stays out of `public`.
-- The fake refuses a `maxNodes` that is negative or no whole number.
+- The fake refuses a `maxNodes` that is negative or no whole number, and a page that moves by itself more than 20 times.
+- The fake ignores the port for cookies, as browsers do.
+- The suite fails a setup whose `servePage()` ignores `neverLoads` or `movesDuringFill`, because those cases would test nothing.
 - The README lists what the suite can't check.
 - `FakeShell` throws plain errors, and rejects for an address that no page is scripted for.
 - The docs list the package on their "Packages and entry points" page only. Its API reference, guides and changelog page come with `Z4b5`, because each of them tells readers to install it.
@@ -228,7 +230,7 @@ After the first review, the owner also decided:
 
 **Changed besides the target files:** `scripts/package-docs.mjs` no longer asks a private package for guides and a snippet. The pack test still checks the six published packages by name. `.jscpd.json` covers the new folder.
 
-**Tests:** The fake shell passes all 85 cases, and so does a second shell in `test/own-shell.ts`, built unlike the fake, in six correct variants. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake, and all 24 of the first review's are among them. Removing a rule from the fake shell, such as the check of the site or of a `signal`, makes a test fail. Everything runs offline.
+**Tests:** The fake shell passes all 89 cases, and so does a second shell in `test/own-shell.ts`, built unlike the fake, in six correct variants. Each broken shell in `conformance.test.ts` fails the case that must catch its mistake, and all 24 of the first review's are among them. Removing a rule from the fake shell, such as the check of the site or of a `signal`, makes a test fail. Everything runs offline.
 
 ## Definition of done
 

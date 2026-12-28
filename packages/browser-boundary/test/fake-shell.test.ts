@@ -144,6 +144,17 @@ test("a page that asks for a cookie loads with 401 and no elements without it", 
   assert.equal((await open(orders.url)).status, 200);
 });
 
+test("a cookie holds for every port of its host, as in a browser", async () => {
+  const signIn = { ...CART, url: `${SHOP}:8443/sign-in`, cookies: { sid: "made-up" } };
+  const orders = { url: `${SHOP}/orders`, needsCookie: "sid" };
+  const shell = fakeShell({ pages: [signIn, orders] });
+  await shell.navigate({ partition: "auth", url: signIn.url });
+  assert.equal((await shell.navigate({ partition: "auth", url: orders.url })).status, 200);
+  for (const host of ["shop.example", "shop.example:8443", "shop.example:9000"]) {
+    assert.deepEqual(await shell.readSessionReadySignal(host), { cookieNames: ["sid"] });
+  }
+});
+
 test("maxNodes must be a whole number, and 0 returns no element", async () => {
   const { shell } = await openSignIn(SHOP);
   for (const maxNodes of [-1, 1.5, Number.NaN]) {

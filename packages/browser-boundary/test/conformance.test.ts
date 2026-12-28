@@ -14,6 +14,7 @@ import type {
   VerifiedOrigin,
 } from "@buildanagent/browser-boundary";
 import {
+  type FakePage,
   type FakeShell,
   fakeShell,
   runShellConformance,
@@ -38,7 +39,7 @@ const factoryOf =
         snapshotAccessibility: (options) => shell.snapshotAccessibility(options),
         blindInsertText: (fill) => shell.blindInsertText(fill),
         blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(upload),
-        readSessionReadySignal: (host) => shell.readSessionReadySignal(host),
+        readSessionReadySignal: (host, options) => shell.readSessionReadySignal(host, options),
         openExternal: (url, options) => shell.openExternal(url, options),
         ...breakShell(shell),
       },
@@ -157,10 +158,66 @@ const deafMethods: readonly BrokenShell[] = [
     breakShell: (shell) => ({ openExternal: (url) => shell.openExternal(url) }),
     failsCase: "openExternal() opens nothing once its signal has aborted",
   },
+  {
+    mistake: "reads cookie names although its signal has aborted",
+    breakShell: (shell) => ({ readSessionReadySignal: (host) => shell.readSessionReadySignal(host) }),
+    failsCase: "readSessionReadySignal() rejects once its signal has aborted",
+  },
+];
+
+/** A `blindInsertText()` that names the text in its rejection when `isLeaky` says so. */
+const leakingFill =
+  (isLeaky: (message: string, fill: BlindTextFill, shell: FakeShell) => boolean | Promise<boolean>) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    blindInsertText: async (fill) => {
+      try {
+        await shell.blindInsertText(fill);
+      } catch (error) {
+        const hasLeak = error instanceof Error && (await isLeaky(error.message, fill, shell));
+        throw hasLeak ? new Error(`could not type ${fill.text}`) : error;
+      }
+    },
+  });
+
+/** Each leaks the text on one path only. */
+const leakingShells: readonly BrokenShell[] = [
+  {
+    mistake: "names the text when the page moved during the call",
+    breakShell: leakingFill((message) => message.startsWith("the page at https://shop.example.evil.test")),
+    failsCase: "blindInsertText() types nothing into another site when the page moves during the call",
+  },
+  {
+    mistake: "names the text when the field is an ordinary one",
+    breakShell: leakingFill(async (_message, { targetRef }, shell) => {
+      const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+      return nodes.some(({ ref, name }) => ref === targetRef && name === "Email");
+    }),
+    failsCase: "blindInsertText() types nothing into an element of another kind",
+  },
+  {
+    mistake: "names the text when the ref is old",
+    breakShell: leakingFill((message, { targetRef }) => {
+      return message.startsWith("the page has no element") && targetRef !== "no-such-element";
+    }),
+    failsCase: "blindInsertText() types nothing for a ref from before the page loaded again",
+  },
+  {
+    mistake: "names the text when it is stopped midway",
+    breakShell: (shell) => ({
+      blindInsertText: async (fill) => {
+        fill.signal?.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (fill.signal?.aborted) throw new Error(`stopped while typing ${fill.text}`);
+        await shell.blindInsertText(fill);
+      },
+    }),
+    failsCase: "blindInsertText() stops when its signal aborts",
+  },
 ];
 
 const BROKEN_SHELLS: readonly BrokenShell[] = [
   ...deafMethods,
+  ...leakingShells,
   { mistake: "has an empty name", breakShell: () => ({ kind: "" }), failsCase: "kind is a short name" },
   {
     mistake: "returns the address it was asked for after a redirect",
@@ -418,6 +475,10 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindUploadApprovedFile() uploads nothing for a ref from the public profile",
   ],
   takesOldRef: ["blindInsertText() types nothing for a ref from before the page loaded again"],
+  takesRefFromBeforeDrawer: [
+    "blindInsertText() types nothing for a ref from before the drawer loaded the page again",
+    "blindUploadApprovedFile() uploads nothing for a ref from before the drawer loaded the page again",
+  ],
   countsRefs: [
     "blindInsertText() types nothing for a ref from the public profile",
     "blindInsertText() types nothing for a ref from before the page loaded again",
@@ -448,8 +509,12 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindInsertText() stops when its signal aborts",
     "blindUploadApprovedFile() stops when its signal aborts",
     "openExternal() stops when its signal aborts",
+    "readSessionReadySignal() stops when its signal aborts",
   ],
-  ignoresSignal: ["snapshotAccessibility() rejects once its signal has aborted"],
+  ignoresSignal: [
+    "snapshotAccessibility() rejects once its signal has aborted",
+    "readSessionReadySignal() rejects once its signal has aborted",
+  ],
 };
 
 describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases) => {
@@ -472,6 +537,44 @@ const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
   assert.deepEqual((await runOnFakeClock(() => ownShellUnderTest(traits))).failed, []);
+});
+
+/** A page field that a setup may forget, the cases that then test nothing, and what they must say. */
+const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePage; cases: string[]; error: RegExp }[] =
+  [
+    {
+      field: "movesDuringFill",
+      forget: ({ movesDuringFill, movesTo, ...page }) =>
+        movesTo === undefined || movesDuringFill ? page : { ...page, movesTo },
+      cases: [
+        "blindInsertText() types nothing into another site when the page moves during the call",
+        "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
+      ],
+      error: /the page did not move: servePage\(\) must honour movesDuringFill$/,
+    },
+    {
+      field: "neverLoads",
+      forget: ({ neverLoads: _forgotten, ...page }) => page,
+      cases: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
+      error: /servePage\(\) must honour neverLoads$/,
+    },
+  ];
+
+describe.each(FORGOTTEN_FIELDS)("a setup that ignores $field", ({ forget, cases, error }) => {
+  test.each([
+    ["the fake shell", factoryOf()],
+    ["a slower shell", () => ownShellUnderTest({ delayMs: 20 })],
+  ])("fails the cases that need it, with %s", async (_name, factory) => {
+    const { failed } = await runOnFakeClock(async () => {
+      const underTest = await factory();
+      return { ...underTest, servePage: (page) => underTest.servePage(forget(page)) };
+    });
+    assert.deepEqual(
+      failed.map(({ name }) => name),
+      cases,
+    );
+    for (const failure of failed) assert.match(failure.error, error);
+  });
 });
 
 test("the clock of a case starts once its shell is made", async () => {

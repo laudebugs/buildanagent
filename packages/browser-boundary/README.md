@@ -66,7 +66,7 @@ The contract compares the site of the whole page. It has no rule yet for a field
 
 ### A signal stops a call that hangs
 
-Every method that returns a promise takes a `signal`, except `readSessionReadySignal`. A call whose signal has aborted before it starts does nothing and rejects.
+Every method that returns a promise takes a `signal`. A call whose signal has aborted before it starts does nothing and rejects.
 
 If you stop a fill or an upload while it runs, nobody knows whether the text or the file reached the page. Look at the page before you try again.
 
@@ -85,12 +85,13 @@ const { failed } = await runShellConformance(makeShell);
 for (const { name, error } of failed) console.error(`${name}: ${error}`);
 ```
 
-You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do four things:
+You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do five things:
 
 1. Make a shell with nothing open.
-2. Serve the pages that a case asks for, without a request leaving the machine.
+2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything.
 3. Show what the pages received and what opened in the person's own browser. The functions for that may return promises.
-4. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
+4. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
+5. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
 To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it takes longer than 10 seconds with its shell, so a method that never settles can't hold up the rest.
 
@@ -101,6 +102,9 @@ A shell that passes can still break the contract in these ways:
 - **A page that moves during a fill.** One case moves the page while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **Frames.** No case has a field in a frame from another site.
+- **The user.** No case has the user change the address.
+- **A field that changes.** No case changes a password field into another field before the fill.
+- **Other buttons.** No case uploads into a button that isn't a file field.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** The suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
 - **Late mistakes.** The suite waits 50 milliseconds before it concludes that nothing was typed, uploaded or opened.

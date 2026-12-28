@@ -27,7 +27,10 @@ export interface FakePage {
   readonly url: string;
   /** The HTTP status. The default is 200. */
   readonly status?: number;
-  /** The elements, in order. The shell gives each its `ref`. */
+  /**
+   * The elements, in order. The shell gives each its `ref`. A button that a case uploads to stands for a file field, so
+   * build it as one.
+   */
   readonly nodes?: readonly Omit<SnapshotNode, "ref">[];
   /** What is in the way as soon as the page has loaded. */
   readonly obstacle?: Obstacle;
@@ -102,7 +105,7 @@ class ScriptedShell implements FakeShell {
   drawer: Omit<DrawerState, "signal"> | undefined;
   private readonly pages = new Map<string, FakePage>();
   private readonly openPages = new Map<BrowserPartition, OpenPage>();
-  /** The cookie names that each host has set, by profile. */
+  /** The cookie names that each host has set, by profile and without the port, which browsers ignore for cookies. */
   private readonly cookies = { public: new Map<string, Set<string>>(), auth: new Map<string, Set<string>>() };
   private readonly listeners = new Set<(origin: VerifiedOrigin) => void>();
   private lastRef = 0;
@@ -178,8 +181,13 @@ class ScriptedShell implements FakeShell {
     this.uploaded.push({ field: field.name, artifactPath });
   }
 
-  async readSessionReadySignal(host: string): Promise<SessionReadySignal> {
-    return { cookieNames: [...(this.cookies.auth.get(host) ?? [])] };
+  async readSessionReadySignal(
+    host: string,
+    { signal }: { readonly signal?: AbortSignal } = {},
+  ): Promise<SessionReadySignal> {
+    signal?.throwIfAborted();
+    const hostname = host.replace(/:\d+$/, "");
+    return { cookieNames: [...(this.cookies.auth.get(hostname) ?? [])] };
   }
 
   async openExternal(url: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<void> {
@@ -226,12 +234,12 @@ class ScriptedShell implements FakeShell {
 
   /** Puts the page in the profile, stores its cookies there and reports the new address. */
   private open(partition: BrowserPartition, scripted: FakePage): OpenPage {
-    const { host, protocol } = new URL(scripted.url);
-    const names = this.cookies[partition].get(host) ?? new Set();
+    const { host, hostname, protocol } = new URL(scripted.url);
+    const names = this.cookies[partition].get(hostname) ?? new Set();
     const isRefused = scripted.needsCookie !== undefined && !names.has(scripted.needsCookie);
     const page: FakePage = isRefused ? { url: scripted.url, status: 401 } : scripted;
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
-    this.cookies[partition].set(host, names);
+    this.cookies[partition].set(hostname, names);
     const nodes = (page.nodes ?? []).map((node) => ({ ref: this.nextRef(), ...node }));
     const open: OpenPage = { page, nodes };
     this.openPages.set(partition, open);
