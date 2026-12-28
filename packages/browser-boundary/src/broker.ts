@@ -203,15 +203,15 @@ function mayBeStep(address: string): boolean {
 
 /** Settles as `work` does. It rejects when `limitMs` have passed, and as soon as `stop` aborts. */
 async function withinLimit<T>(work: Promise<T>, limitMs: number, stop: AbortSignal): Promise<T> {
-  const limit = Promise.withResolvers<never>();
-  const timer = setTimeout(() => limit.reject(new Error(`no answer within ${limitMs} ms`)), limitMs);
-  const end = () => limit.reject(stop.reason);
-  stop.addEventListener("abort", end, { once: true });
+  const gaveUp = Promise.withResolvers<never>();
+  const timer = setTimeout(() => gaveUp.reject(new Error(`no answer within ${limitMs} ms`)), limitMs);
+  const giveUp = () => gaveUp.reject(stop.reason);
+  stop.addEventListener("abort", giveUp, { once: true });
   try {
-    return await Promise.race([work, limit.promise]);
+    return await Promise.race([work, gaveUp.promise]);
   } finally {
     clearTimeout(timer);
-    stop.removeEventListener("abort", end);
+    stop.removeEventListener("abort", giveUp);
   }
 }
 
@@ -362,8 +362,9 @@ class ListedSitesBroker implements BrowserBroker {
         const { partition, url } = this.#stepOf(stepNumber);
         // The secrets come first, because a store can take long and the look must be as fresh as possible.
         const secrets = await this.#readSecrets(stop);
+        const holdsSecret = scrubString(url, secrets) !== url;
         // The shell can put the address into its own error.
-        const causeOf = (error: unknown) => (scrubString(url, secrets) === url ? error : cleanedError(error, secrets));
+        const causeOf = (error: unknown) => (holdsSecret ? cleanedError(error, secrets) : error);
         await this.#look({ partition, maxNodes: 0 }, stop, causeOf);
         // The look settled whether the page still asks for the step. Nothing may wait from here until the shell opens it.
         this.#stepOf(stepNumber);
@@ -496,6 +497,7 @@ class ListedSitesBroker implements BrowserBroker {
   /**
    * Takes the step that a look found on the shown page, unless a newer look has settled it. It returns the step's
    * number, or `undefined` when the look found nothing that may open. A step that is still there keeps its number.
+   * An older look gets the number too when the newer one found the same address.
    */
   #settleStep(profile: Profile, look: number, obstacle: Obstacle | undefined): number | undefined {
     const url = obstacle?.externalUrl;
@@ -505,12 +507,12 @@ class ListedSitesBroker implements BrowserBroker {
     }
     if (look >= profile.newestLook) {
       profile.newestLook = look;
-      profile.step = { number: this.#numberFor(url, profile.step), url };
+      profile.step = { number: this.#reuseOrIssueNumber(url, profile.step), url };
     }
     return profile.step?.url === url ? profile.step.number : undefined;
   }
 
-  #numberFor(url: string, shown: Step | undefined): number {
+  #reuseOrIssueNumber(url: string, shown: Step | undefined): number {
     if (shown?.url === url) return shown.number;
     this.#stepCount += 1;
     return this.#stepCount;
@@ -527,6 +529,7 @@ class ListedSitesBroker implements BrowserBroker {
     const { blocked } = judgeAddress(url, partition, this.#sites);
     profile.showing = { url, blocked };
     if (blocked !== undefined) profile.lastBlocked = profile.showing;
+    // A new address ends the step, whichever look found it.
     profile.step = undefined;
     // A look at the page before this one says nothing about this one's step.
     profile.newestLook = 0;
@@ -549,8 +552,8 @@ class ListedSitesBroker implements BrowserBroker {
   async #readSecrets(stop: AbortSignal): Promise<readonly string[]> {
     stop.throwIfAborted();
     try {
-      const secrets = this.#secrets;
-      const answer = (async () => secrets())();
+      const readAppSecrets = this.#secrets;
+      const answer = (async () => readAppSecrets())();
       return readSecrets(await withinLimit(answer, this.#secretsTimeoutMs, stop));
     } catch (cause) {
       throw notCleaned("The app's secrets can't be read, so nothing of a page is shown and no step opens.", cause);
