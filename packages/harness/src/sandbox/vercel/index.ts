@@ -9,8 +9,9 @@
  *
  * @module @buildanagent/harness/sandbox/vercel
  */
+
+import { headerSecretParts, scrubString } from "@buildanagent/agent-safety/secrets";
 import type { EgressPolicy } from "../../credentials/egress-policy.js";
-import { headerSecretParts, scrubString } from "../../credentials/scrub.js";
 import { HarnessError } from "../../errors.js";
 import { SandboxUnavailableError } from "../errors.js";
 import { checkLayout, egressFor, finishSandbox } from "../remote-policy.js";

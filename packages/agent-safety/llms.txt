@@ -223,6 +223,15 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Exports from `@buildanagent/agent-safety/agents`
 
 
+## Exports from `@buildanagent/agent-safety/secrets`
+
+- `headerSecretParts()`: The values to keep out of a sandbox and scrub from what it returns, for credentials that travel as header values: each value, and the token after its scheme, such as the `ghp_…` of `Bearer ghp_…`, which a command could carry without the scheme.
+- `REDACTED`: What replaces a secret.
+- `scrubCutString()`: `text`, the start of a longer text that was cut, with every form of each secret replaced and any start of one left at its end removed, so a secret that the cut split leaks none of its first characters.
+- `scrubString()`: `text` with every form of each secret replaced, for a host-side tool that returns text it fetched.
+- `scrubValue()`: A copy of a plain value, such as parsed JSON, with every form of each secret replaced in every string and every key, at any depth.
+- `secretForms()`: The forms a secret takes when something copies it: as written, percent-encoded, escaped inside JSON, and base64 (which is how a Basic authorization header carries one).
+
 ## Exports from `@buildanagent/agent-safety/stores/cloudflare`
 
 - `createCloudflareTables()`: Creates the two tables if they are not there, as every store of this module needs; call it once per object.

@@ -63,6 +63,11 @@
       "types": "./dist/agents/index.d.ts",
       "default": "./dist/agents/index.js"
     },
+    "./secrets": {
+      "source": "./src/secrets.ts",
+      "types": "./dist/secrets.d.ts",
+      "default": "./dist/secrets.js"
+    },
     "./stores/cloudflare": {
       "source": "./src/stores/cloudflare.ts",
       "types": "./dist/stores/cloudflare.d.ts",
@@ -105,6 +110,10 @@
       "./agents": {
         "types": "./dist/agents/index.d.ts",
         "default": "./dist/agents/index.js"
+      },
+      "./secrets": {
+        "types": "./dist/secrets.d.ts",
+        "default": "./dist/secrets.js"
       },
       "./stores/cloudflare": {
         "types": "./dist/stores/cloudflare.d.ts",

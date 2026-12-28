@@ -4,7 +4,7 @@
  * variable and file is scanned for the credential values the firewall injects, which never enter the sandbox. The
  * underlying `@vercel/sandbox` object lives in a private field, so the handle serializes to its id alone.
  */
-import { headerSecretParts, scrubCutString, scrubString, secretForms } from "../../credentials/scrub.js";
+import { headerSecretParts, scrubCutString, scrubString, secretForms } from "@buildanagent/agent-safety/secrets";
 import { HarnessError } from "../../errors.js";
 import { SandboxDeniedError, SandboxUnsupportedError } from "../errors.js";
 import { checkCommand, checkEnvironment, checkOptions, TIMEOUT_EXIT_CODE } from "../exec-checks.js";

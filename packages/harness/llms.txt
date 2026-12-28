@@ -535,7 +535,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `isPublicAddress()`: Whether `address` is a public one a proxy may connect to.
 - `isValidRefName()`: Whether `name` is a ref name git itself would accept, by `git check-ref-format`'s rules, under `refs/`.
 - `pushVerdict()`: The route's verdict on the start of a push body: `incomplete` while the command list hasn't reached its flush, `allowed` once every command creates or updates a ref the patterns allow, or the reason it is refused.
-- `REDACTED`: What replaces a secret.
+- `REDACTED`: re-exported from `@buildanagent/agent-safety/secrets`.
 - `scrubSecrets()`: Returns a copy of `entry` with every secret replaced by `[REDACTED]`, in every string value and every key, at any depth.
 - `startEgressProxy()`: Starts the egress proxy on `127.0.0.1` with a port the system picks, or on `socketPath`.
 
