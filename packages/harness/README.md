@@ -652,7 +652,7 @@ The pipeline reads leases only when `leasesEnabled` is `true`. Set `leases` to a
 - **Price.** `maxUnitPriceUsd` needs a `unitPrice` function, and only a known price in `USD` meets it. Read the price from the shop or your own records, never from the call's input, because the model writes that. The pipeline asks for the price at both checks. It can still change between the second check and the shop's own processing, so have a tool that buys send the price it expects, if the shop accepts one. The cap is for one unit: a lease limits neither the quantity in a call nor the total spent.
 - **Daily limit.** `maxDailyOps` limits the calls the lease approves, not the calls that run. The lease keeps the count when the tool then fails, and when another gate or a person then refuses the call. A count is given back when the lease doesn't approve the call after all: another lease refuses it, the lease is revoked or expires after the count, or the store fails before the decision is made. It is also given back when the check right before the call finds that the lease no longer covers it, and when the decision can't be written to the log. A process that crashes in between leaves the count taken. A new count starts each UTC day. Shadow mode takes none.
 - **One count for each call.** A call that is decided again, such as when a turn resumes after an approval or right before the call runs, takes nothing more. A changed input, a fork or a re-run is a new call. The harness's own turns supply what the pipeline needs to recognise a call. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count. `pipeline.gate()` takes one count for a call even without them.
-- **Checks.** A lease's `requireCheckPass` lists check ids. Your `leases.checkVerdicts` function returns a verdict for each id, and the lease approves only when every one is `YES`. It runs at both checks.
+- **Checks.** A lease's `requireCheckPass` lists check ids. The `leases.checkVerdicts` function returns a verdict for each id, and the lease approves only when every one is `YES`. The pipeline asks for the verdicts when it decides the call, and again right before a call that a lease allowed runs. [`createChecks()`](#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide) makes this function for you.
 
 `leases.store` keeps the counts and the revocations. `memoryLeaseStore()` forgets both when the process ends, so use it only in tests. `fileLeaseStore()` keeps them in a folder that every process on the machine can share. Its `revokeLease()` takes the lease's `leaseId`, a random one unless you chose it, and stops the lease from then on. A call that it allowed but that hasn't started goes back to your other rules:
 
@@ -686,7 +686,7 @@ const call = { tool: "add_to_cart", input: { item: "socks" } };
 const result = await runner.run({ call, evidence: { items: ["socks"] } });
 ```
 
-The runner only reports what the check says. No permission rule reads the result yet, so your app decides what to do with it, for example in a hook.
+The runner only reports what the check says. To let checks decide about your agent's calls, give them to [`createChecks()`](#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide).
 
 - **What a result says.** `status` is `verdict`, `broken` or `folder_changed`. Only a `verdict` says anything about the call, so refuse the call on the other two.
 - **The verdict.** It is `YES`, `NO` or `CANNOT_ASSESS`, with a `reason` that isn't blank. A check may add a `span`, a quotation that supports its verdict. The quotation must be word for word in one of the evidence's texts, or the check is `broken`. Two spellings of the same accented letter count as the same.
@@ -719,6 +719,45 @@ The runner only reports what the check says. No permission rule reads the result
 - **A real folder for the check.** Keep it outside the `app.asar` archive, for example in `app.asar.unpacked`, because no process can start inside an archive.
 
 We test the runner on every pull request in a real Electron 45 app on Linux, both from a folder and packaged. The same tests pass on macOS, where we run them by hand.
+
+## `createChecks()` judges calls, and asks a person when a check can't decide
+
+`createChecks()` puts your checks in front of your tools. It takes one list, starts a runner for each check, and returns a `hook` for the pipeline and a `checkVerdicts` function for its leases. `registry` is your tool registry, with every tool that the checks name already in it:
+
+```ts
+import { createChecks } from "@buildanagent/harness/permissions";
+import { createCheckRunner } from "@buildanagent/harness/permissions/node";
+const list = [{ id: "known-item", file: "/app/checks/known-item/check.mjs", tools: ["add_to_cart"] }];
+const evidence = () => ({ items: ["socks"] });
+const checks = await createChecks({ checks: list, createRunner: createCheckRunner, evidence, registry });
+```
+
+Put `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) shows both. A hook comes before every rule and lease, so the checks decide like this:
+
+- **`NO` refuses the call**, whatever a lease or a person's earlier answer allows. A check that is broken, or whose folder changed, refuses it too. The model reads the check's reason.
+- **`CANNOT_ASSESS` asks a person**, even when a lease covers the call. The question names each check that can't decide and gives its reason. A check that runs out of time counts as one that can't decide.
+- **`YES` leaves the call to your other rules.** A lease with `requireCheckPass` approves only when every check it names said `YES`.
+- **One run for each decision.** All checks that cover a call run at the same time, and the hook and the leases share the results. A call that a lease allowed is decided again right before it runs, so its checks run again too.
+- **A person's answer counts.** When an approval resumes a paused turn or code call, the checks run once more. A check that then can't decide doesn't stop the call, whichever rule asked the question. An earlier answer that covers the call, such as one for the session, works the same way. A `NO` still refuses.
+- **The log.** The decision's `rule` is `check:<id>`, with the id of the first check on your list that refused the call or, when none did, the first that couldn't decide.
+
+**Evidence.** Your `evidence` function supplies the facts, and every check of the call gets the same ones. Read them from the shop or your own records, never from what the model wrote. When the function throws, the call is refused, its `rule` is that of the hook, such as `hook[0]`, and the model reads the error's message. Nothing limits how long it may take, so set a time limit of your own.
+
+**What the person reads.** Text from a page may try to mislead, so a quotation (`span`) comes last in the question, labelled as text from the page. Double quotation marks in it, and marks that look like them, become `'`, so only ours are real ones. Two single quotes in a row can still look like a double one.
+
+A reason and a quotation are both cut at 200 characters and marked as cut, and line breaks and repeated spaces become single spaces. One that holds hidden characters, or others that can reorder text, is left out, and a sentence says so. A reason isn't labelled as page text, so a check must quote a page only in `span`.
+
+**Startup.** `createChecks()` rejects with a `PermissionConfigError` when two checks share an id, an id is blank, or a check names no tool or one that isn't registered. A misspelled tool name would otherwise switch the check off without a word. It also rejects when a runner can't be made. Each check takes an optional `timeoutMs`.
+
+**Five limits:**
+
+- The checks judge every call of a step before the first one runs. Only a call that a lease allowed is judged again right before it runs. So when an earlier call of the step changes a price, the checks of a later one don't notice.
+- With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer. What changed in the meantime goes unnoticed.
+- When another hook asks first, the person sees that hook's question and not the check's. That is why the checks' hook goes first.
+- Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
+- Each run starts a process, which takes a fraction of a second.
+
+You don't have to close anything. No process of a check runs between two calls, and one that is running when your app ends is stopped soon after.
 
 ## A session belongs to a user, and every store call names both
 

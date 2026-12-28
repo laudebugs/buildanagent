@@ -182,6 +182,11 @@ test("an angle-bracket reference-style target is read the same way as a bare one
   assert.deepEqual(checkLinks(files), []);
 });
 
+test("a footnote definition is prose, not a link definition", () => {
+  const files = tree({ "a.md": "Text.[^1]\n\n[^1]: Weights are numbers a model learned.\n" });
+  assert.deepEqual(checkLinks(files), []);
+});
+
 // --- Skipped sources ---
 
 test("a file under a skipped directory is not scanned for outgoing links, even a broken one", () => {

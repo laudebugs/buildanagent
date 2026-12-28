@@ -21,6 +21,8 @@ interface Props {
   bodyClass?: string;
 }
 const { title, description, bodyClass } = Astro.props;
+// The page's own address, so a copy on another site or host counts as a copy of this one.
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
 // The two faces above the fold: the headline's display face and the body face. The rest load when used.
 const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fonts/literata/literata-roman.woff2"];
 ---
@@ -32,6 +34,7 @@ const PRELOAD = ["/fonts/instrument-serif/instrument-serif-regular.woff2", "/fon
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
     <meta name="theme-color" content={themeColors.light} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={themeColors.dark} media="(prefers-color-scheme: dark)" />
     <!-- Blocking on purpose, as in the manual: it applies a stored theme before the first paint, so no page flashes
