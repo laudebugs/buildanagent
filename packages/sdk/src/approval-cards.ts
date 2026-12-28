@@ -3,6 +3,7 @@
  * approves; the run signs that card's hash with the request, and builds the card again before an approved call runs, so
  * a call that no longer matches what the person saw is refused.
  */
+import { messageOf } from "./errors.js";
 import type { AgentEventBody, ResolutionRejectionCause } from "./events.js";
 import { frozenCopy } from "./freeze.js";
 import type { MaybePromise } from "./hooks.js";
@@ -91,7 +92,7 @@ export async function rebuiltCardRejection(
   try {
     current = await cardFor(ctx.approvalCard, { ...call, app: ctx.app });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = messageOf(error);
     ctx.send({ type: "hook_error", hook: "approvalCard", error: message });
     return { cause: "card_mismatch", cardChanged: false };
   }

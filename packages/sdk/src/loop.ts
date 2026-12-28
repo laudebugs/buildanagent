@@ -29,7 +29,7 @@ import {
 } from "@buildanagent/gateway";
 import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
-import { isSdkError, SdkError } from "./errors.js";
+import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { type HandoffCheck, withReported } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
@@ -440,7 +440,7 @@ async function retryWait(state: LoopState, delayMs: number): Promise<void> {
   try {
     await state.setup.sleep(delayMs, state.setup.signal);
   } catch (error) {
-    state.send({ type: "hook_error", hook: "sleep", error: error instanceof Error ? error.message : String(error) });
+    state.send({ type: "hook_error", hook: "sleep", error: messageOf(error) });
   }
 }
 

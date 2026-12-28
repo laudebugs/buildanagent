@@ -8,7 +8,7 @@ import type { AssistantMessage, Message } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
 import { type ApprovalCheck, needsCardCheck, rebuiltCardRejection, rejectionCause } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
-import { SdkError } from "./errors.js";
+import { messageOf, SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
 import { type HandoffContext, handoffResult, isOrWasHandoff } from "./handoffs.js";
 import { denied, textOf } from "./hook-runner.js";
@@ -374,7 +374,7 @@ async function policyBlock(
     // request or input that can't be copied fails the check closed.
     answer = await recheck(structuredClone(request), structuredClone(input));
   } catch (error) {
-    ctx.send({ type: "hook_error", hook: "recheck", error: error instanceof Error ? error.message : String(error) });
+    ctx.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
     return "the policy check failed";
   }
   if (answer === "allow") return undefined;

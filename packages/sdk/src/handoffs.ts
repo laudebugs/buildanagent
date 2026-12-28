@@ -5,8 +5,9 @@
  */
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
+import { messageOf } from "./errors.js";
 import { frozenCopy } from "./freeze.js";
-import { ABORTED, messageOf, textOf, unlessAborted } from "./hook-runner.js";
+import { ABORTED, textOf, unlessAborted } from "./hook-runner.js";
 import type { ToolResult } from "./tools/types.js";
 import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
 import type { OutcomeKind } from "./vendor/agent-safety/outcome.js";

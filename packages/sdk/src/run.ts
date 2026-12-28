@@ -16,7 +16,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudgetOption } from "./budget.js";
 import { CAPABILITIES } from "./capabilities.js";
 import { DEFAULTS_HASH, SDK_DEFAULTS } from "./defaults.js";
-import { RunStoppedError, SdkError } from "./errors.js";
+import { messageOf, RunStoppedError, SdkError } from "./errors.js";
 import type { AgentEvent, AgentEventBody } from "./events.js";
 import type { HandoffCheck } from "./handoffs.js";
 import type { CallOptions, Interceptors, Observer } from "./hooks.js";
@@ -296,10 +296,6 @@ export interface Run<S = unknown> extends AsyncIterable<AgentEvent> {
    * policy that stops it, its output tool, an abort or `maxSteps`. The receipt works as for `steer()`.
    */
   followUp(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt>;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function checkObserver(observer: unknown): void {

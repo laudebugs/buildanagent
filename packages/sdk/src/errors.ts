@@ -62,6 +62,15 @@ export function isSdkError(error: unknown): error is SdkError {
   return typeof error === "object" && error !== null && (error as Record<symbol, unknown>)[SDK_ERROR] === true;
 }
 
+/** The text of anything that app code threw. Some values, such as `Object.create(null)`, throw when turned into one. */
+export function messageOf(error: unknown): string {
+  try {
+    return String(error instanceof Error ? error.message : error);
+  } catch {
+    return "it threw a value that has no text form";
+  }
+}
+
 const RUN_STOPPED_ERROR = Symbol.for("buildanagent.sdk.RunStoppedError");
 
 /**

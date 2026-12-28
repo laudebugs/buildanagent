@@ -7,7 +7,7 @@ import { compile, type Validator } from "@earendil-works/pi-schema";
 import { formats } from "@earendil-works/pi-schema/formats";
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import { fillTemplate, SDK_DEFAULTS } from "../defaults.js";
-import { SdkError } from "../errors.js";
+import { messageOf, SdkError } from "../errors.js";
 import type { JsonSchema, SchemaIssue, ToolSchema } from "./types.js";
 
 /** The outcome of validating one input: the value `execute` receives, or the issues. */
@@ -93,7 +93,7 @@ function prepareStandardSchema(tool: string, schema: StandardToolSchema): Prepar
       } catch (error) {
         // A validator that throws is the schema library's failure, not the model's, but the model still needs an
         // error result, so the throw becomes one issue at the root.
-        const message = error instanceof Error ? error.message : String(error);
+        const message = messageOf(error);
         return {
           ok: false,
           issues: [{ path: "", message: fillTemplate(SDK_DEFAULTS.toolErrors.validatorThrew, { message }) }],

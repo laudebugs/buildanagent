@@ -18,7 +18,7 @@ import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@
 import { isHashable } from "./app-data.js";
 import { type ApprovalCardBuilder, cardFor, needsCardCheck, rebuiltCardRejection } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
-import { isSdkError, SdkError } from "./errors.js";
+import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
 import {
@@ -74,15 +74,6 @@ export class HookFailure extends SdkError {
   constructor(hook: string, cause: unknown) {
     super("hook_failed", `the ${hook} hook failed: ${messageOf(cause)}`, { cause });
     this.hook = hook;
-  }
-}
-
-/** The text of anything that app code threw. Some values, such as `Object.create(null)`, throw when turned into one. */
-export function messageOf(error: unknown): string {
-  try {
-    return String(error instanceof Error ? error.message : error);
-  } catch {
-    return "it threw a value that has no text form";
   }
 }
 
