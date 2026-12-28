@@ -4,7 +4,7 @@
  * time, counting each until its response has gone out, so a client that sends faster than it reads is refused with
  * `QueueFull` instead of growing the queue. At most `limit` refusals wait to go out, and past that the connection is
  * closed, because a client that neither reads nor waits would otherwise grow the queue with refusals. What waits also
- * bounds the server requests the connection holds: one per pending approval or clarification of a session it watches,
+ * bounds the server requests the connection holds: one per pending request for a person in a session it watches,
  * and one per `client_request` tool call that a turn it started makes.
  */
 import {
@@ -48,7 +48,7 @@ export type ServerAnswer = { readonly result: unknown } | { readonly error: RpcE
 /** A server request the client has not answered yet. */
 export interface Asked {
   readonly session: string;
-  /** For an approval or a clarification, the signed request it asks about. */
+  /** For an approval, a clarification or a handoff, the signed request it asks about. */
   readonly signedRequest?: SignedPendingRequest;
   /** Called once with the client's answer. */
   answer(answer: ServerAnswer): void;
@@ -245,12 +245,12 @@ export class ServerConnection {
     this.#outbox.push(request);
   }
 
-  /** Whether an approval or clarification about this signed request waits for this client's answer. */
+  /** Whether an approval, clarification or handoff about this signed request waits for this client's answer. */
   asking(requestId: string): boolean {
     return this.askedAbout(requestId) !== undefined;
   }
 
-  /** The approval or clarification about this signed request that waits for this client's answer. */
+  /** The approval, clarification or handoff about this signed request that waits for this client's answer. */
   askedAbout(requestId: string): Asked | undefined {
     for (const asked of this.#asked.values()) if (asked.signedRequest?.id === requestId) return asked;
     return undefined;

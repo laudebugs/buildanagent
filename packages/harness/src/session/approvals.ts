@@ -1,15 +1,16 @@
 /**
  * `createApprovals()`: the pause and resume of a call that waits for a person. A gate `ask` ends a turn
- * `awaiting_approval` with the signed request in the log, as an `approval_requested` entry written before the harness's
- * own observers hear of it, and a code call that asks writes the same entry. `pending()` reads the requests that still
- * wait, and `resolve()` answers them from any process that can open the session and load the key ring, because the log
- * holds everything the resume needs. A turn's answers resume the turn; a code call's answer runs the call with no model
- * step. An answer may also cover more than its own call (sticky and grouped answers), and a quorum policy may need
- * several answers before a call runs. If the app names lockout owners, several denials in a row by a person make the
- * denial lockout refuse every answer to that tool's requests until an owner unlocks it.
+ * `awaiting_approval`, and a tool that asks a person to take over ends one `awaiting_handoff`. Either way the signed
+ * request is in the log, as an `approval_requested` entry written before the harness's own observers hear of it, and a
+ * code call that asks writes the same entry. `pending()` reads the requests that still wait, and `resolve()` answers
+ * them from any process that can open the session and load the key ring, because the log holds everything the resume
+ * needs. A turn's answers resume the turn; a code call's answer runs the call with no model step. An answer may also
+ * cover more than its own call (sticky and grouped answers), and a quorum policy may need several answers before a call
+ * runs. If the app names lockout owners, several denials in a row by a person make the denial lockout refuse every
+ * answer to that tool's requests until an owner unlocks it.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
-import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
+import { type Resolution, type SignedPendingRequest, verifyResolution } from "@buildanagent/sdk";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
@@ -105,12 +106,15 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
   readonly commandPrefix?: readonly string[];
   /**
    * Counts the answers as one, where the tool's `approvalReuse` allows it. `true` applies each answer to every pending
-   * request of the step that has the same tool, the same input and the same approval card. `"named"` adds no request:
-   * the resolutions must already name requests of one such group, each with the one answer a person gave for all of
-   * them.
+   * request of the step that has the same tool, the same input and the same approval card. A question must also have the
+   * same wording, and never shares an answer with an approval. `"named"` adds no request: the resolutions must already
+   * name requests of one such group, each with the one answer a person gave for all of them.
    */
   readonly group?: boolean | "named";
-  /** Who asked. An approver equal to it is refused: nobody approves their own request. */
+  /**
+   * Who asked the agent. An answer whose `by` is this id is refused with `approver_is_requester`, because nobody
+   * approves their own request. A handoff is the exception: whoever asked may report it as finished or cancelled.
+   */
   readonly requesterId?: string;
 }
 
@@ -125,7 +129,7 @@ export type ResolveResult = (TurnResult | CodeCallResult) & {
 
 /** The options of `createApprovals()`. */
 export interface ApprovalsOptions extends DenialLockoutOptions {
-  /** When a request has enough answers. Default `oneResolution`. */
+  /** When a request has enough answers. Default `oneResolution`. It is never asked about a handoff. */
   readonly quorum?: QuorumPolicy;
   /** The secret values the host's credential store knows. A sticky allowance that covers one is refused. */
   readonly secrets?: () => readonly string[] | Promise<readonly string[]>;
@@ -142,10 +146,11 @@ export interface Approvals<H = unknown> {
    * Answers waiting requests and resumes the turn. Each answer is written as an `approval_resolved` entry first. The
    * quorum policy then decides each request: `met` goes to the SDK, which verifies the request's signature, call and
    * input, so a tampered request runs nothing and is asked again; `rejected` and `expired` become denials; `pending`
-   * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the permission
-   * pipeline again, and a deny now turns the approval into a denial. Calling it with no answers evaluates the policy
-   * for every request of a paused turn, which is how such a request expires. It leaves a code call's request waiting:
-   * the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
+   * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the
+   * permission pipeline again, and a deny now turns the approval into a denial. Calling it with no answers evaluates
+   * the policy for every request of a paused turn, which is how such a request expires. It leaves a code call's request
+   * waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back
+   * `denied`.
    *
    * An answer to a code call's request resolves that call alone and returns a `CodeCallResult`. The request is checked
    * against its signature, the host context it binds, the call's recorded input and its card before anything is
@@ -155,6 +160,12 @@ export interface Approvals<H = unknown> {
    * deny it; `pending` returns `awaiting_approval`. A request whose call already has a result, or started before a
    * crash, no longer waits, so its tool runs at most once.
    *
+   * A handoff takes `{ requestId, report }`, with the report `finished` or `cancelled`, and its tool doesn't run again.
+   * After `finished`, the harness's `checkHandoff` says what really happened. A handoff's signature, host context and
+   * input are checked before anything is written, and one that fails throws `approval_refused` and keeps waiting. One
+   * report is enough: the quorum policy is never asked, so it can't expire a handoff either. The denial lockout, a
+   * sticky allowance and a grouped answer never cover one.
+   *
    * Once `ApprovalsOptions.lockoutOwners` names someone, a person who denies one tool three times in a row locks it
    * (`maxConsecutiveDenials` and `denialCaseId` change the number and what is counted). Without owners nothing ever
    * locks. While a tool is locked, an answer to any of its requests, a denial included, is not applied and not written.
@@ -162,6 +173,9 @@ export interface Approvals<H = unknown> {
    * same call are applied. The locked requests keep waiting, whatever the quorum policy says, until
    * `unlockDenialLockout()`, and a session whose turn waits on one takes no new turn. The model may still ask, and
    * calls that need no approval still run.
+   *
+   * An approval takes a `decision`, a question an `answer` and a handoff a `report`. Any other answer, and one that
+   * gives two of them, throws `approval_refused` before anything is written.
    *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
    * `approver_is_requester` when an approver is the requester, `approver_name_reserved` for a `by` of `policy`, the
@@ -213,13 +227,27 @@ export function answersByRequest(path: readonly SessionEntry[]): Map<string, Res
 }
 
 /**
+ * The kinds of answer a resolution gives. Its type allows one, but a host's data may hold more, or an undefined one.
+ */
+function answerKindsOf(resolution: Resolution): string[] {
+  const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
+  return Object.entries({ decision, answer, report }).flatMap(([kind, value]) => (value === undefined ? [] : [kind]));
+}
+
+const refusedAnswer = (requestId: string, cause: string) =>
+  new HarnessError(
+    "approval_refused",
+    `the answer to request ${requestId} failed its check (${cause}), so nothing was written`,
+  );
+
+/**
  * Refuses an answer set that can't be applied: no signer, an answer twice, a request that doesn't wait, a
- * self-approval, or an answer signed with the harness's own name, which would keep a person's denial out of the
- * lockout's count.
+ * self-approval, an answer signed with the harness's own name, which would keep a person's denial out of the
+ * lockout's count, or an answer of two kinds, such as an allow that also reports a handoff.
  */
 export function checkAnswers<H>(
   harness: Harness<H>,
-  waiting: ReadonlyMap<string, unknown>,
+  waiting: readonly SignedPendingRequest[],
   resolutions: readonly Resolution[],
   requesterId: string | undefined,
 ): void {
@@ -227,13 +255,15 @@ export function checkAnswers<H>(
     throw new HarnessError("approval_unavailable", "the harness has no signer, so no approval can be checked");
   }
   refuseEd25519Signer(harness.signer);
+  const requests = new Map(waiting.map((request) => [request.id, request]));
   const named = new Set<string>();
   for (const resolution of resolutions) {
     if (named.has(resolution.requestId)) {
       throw new HarnessError("approval_not_pending", `request ${resolution.requestId} is answered twice in one resume`);
     }
     named.add(resolution.requestId);
-    if (!waiting.has(resolution.requestId)) {
+    const request = requests.get(resolution.requestId);
+    if (request === undefined) {
       throw new HarnessError("approval_not_pending", `no request ${resolution.requestId} is waiting in this session`);
     }
     if (resolution.by === POLICY_APPROVER) {
@@ -242,9 +272,55 @@ export function checkAnswers<H>(
         `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
       );
     }
-    if (requesterId !== undefined && resolution.by === requesterId) {
+    // The person who asked the agent is usually the one who signs in, so they may answer a handoff. The request decides
+    // that, never the answer: a report added to an allow would otherwise let them approve their own request.
+    if (requesterId !== undefined && resolution.by === requesterId && request.kind !== "handoff") {
       throw new HarnessError("approver_is_requester", `the approver ${resolution.by} is the one who asked`);
     }
+    if (answerKindsOf(resolution).length > 1) throw refusedAnswer(request.id, "resolution_mismatch");
+  }
+}
+
+/**
+ * Whether an answer is of the one kind that an approval or a question takes: a decision or a text. A handoff's answer
+ * gets the full check of `refuseUnusableAnswers()` instead. A quorum policy sees no answer that fails this, because
+ * `quorumOf()` counts every answer that isn't a denial. `fitsKind()` in agent-safety holds the same rule, but it is
+ * private to `verifyResolution()`, so a change to one needs a change to the other.
+ */
+function fitsRequest({ kind }: SignedPendingRequest, resolution: Resolution): boolean {
+  if (answerKindsOf(resolution).length !== 1) return false;
+  // The value comes from a host or an older log, so its type is no proof of what it holds.
+  const { decision, answer } = resolution as Partial<Record<"decision" | "answer", unknown>>;
+  return kind === "approval" ? decision === "allow" || decision === "deny" : typeof answer === "string";
+}
+
+/**
+ * Throws `approval_refused`, with the cause, for the first answer that could not count, so that the log never holds it:
+ * one of a kind its request doesn't take, or any answer to a handoff whose signature, host context or input fails its
+ * check. An approval's signature is checked later, when the turn resumes, because a tampered one is asked again. Call
+ * `checkAnswers()` first: it makes sure that there is a signer and that every answer names a waiting request.
+ */
+async function refuseUnusableAnswers<H>(
+  harness: Harness<H>,
+  waiting: readonly PendingApproval[],
+  resolutions: readonly Resolution[],
+  hostContext: H | undefined,
+): Promise<void> {
+  const pendingById = new Map(waiting.map((pending) => [pending.request.id, pending]));
+  for (const resolution of resolutions) {
+    // `checkAnswers()` refused every answer to a request that doesn't wait.
+    const { request, input } = pendingById.get(resolution.requestId) as PendingApproval;
+    if (request.kind !== "handoff") {
+      if (fitsRequest(request, resolution)) continue;
+      throw refusedAnswer(request.id, "resolution_mismatch");
+    }
+    const check = await verifyResolution(request, resolution, {
+      // `checkAnswers()` refused a harness without a signer.
+      signer: harness.signer as NonNullable<Harness<H>["signer"]>,
+      call: { callId: request.callId, tool: request.tool, input },
+      ...(hostContext === undefined ? {} : { app: hostContext }),
+    });
+    if (!check.ok) throw refusedAnswer(request.id, check.cause);
   }
 }
 
@@ -284,10 +360,11 @@ function outcomeOf(
 }
 
 /**
- * What each waiting request gets once the quorum policy has looked at it: the answer the SDK applies for `met`, a denial
- * for `rejected` and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash
- * of this resume never counts them as given. The records returned are the entries to write, denials by the policy
- * included, so the log tells an expiry from any other refusal.
+ * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets
+ * its report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial for `rejected`
+ * and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash of this resume never
+ * counts them as given. The records returned are the entries to write, denials by the policy included, so the log tells
+ * an expiry from any other refusal.
  */
 export async function settled(
   policy: QuorumPolicy,
@@ -299,7 +376,16 @@ export async function settled(
   const out: ResolutionRecord[] = [];
   for (const { request } of waiting) {
     const fresh = records.filter((record) => record.resolution.requestId === request.id);
-    const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)];
+    if (request.kind === "handoff") {
+      // One person's report settles a handoff, and nothing else does: a denial would say nothing about what they did.
+      forRun.push(...fresh.map((record) => record.resolution));
+      out.push(...fresh);
+      continue;
+    }
+    // A log from an earlier release may hold an answer that doesn't fit.
+    const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)].filter((answer) =>
+      fitsRequest(request, answer),
+    );
     const outcome = outcomeOf(await policy.evaluate(request, answers), request.id, answers, fresh);
     if (outcome.forRun !== undefined) forRun.push(outcome.forRun);
     out.push(...outcome.records);
@@ -357,10 +443,11 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
       const waiting = pendingApprovals(path);
       checkAnswers(
         harness,
-        new Map(waiting.map((entry) => [entry.request.id, entry])),
+        waiting.map(({ request }) => request),
         resolutions,
         options.requesterId,
       );
+      await refuseUnusableAnswers(harness, waiting, resolutions, options.hostContext);
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
       const caseByLockedRequest = lockout.lockedRequests(path, waiting);
       const locked = lockedAnswers(
@@ -393,12 +480,16 @@ const nameOf = <H>(harness: Harness<H>, tool: string): string => harness.registr
 const reuseOf = <H>(harness: Harness<H>, tool: string): ApprovalReuse =>
   harness.registry.get(tool)?.approvalReuse ?? "both";
 
-/** The group each waiting request belongs to: its requests, and the id each request's group has. */
+/**
+ * The group each waiting request belongs to: its requests, and the id each request's group has. A handoff is a group of
+ * its own, because a report on one step says nothing about another. An approval and a question never share a group,
+ * because neither takes the other's answer.
+ */
 async function groupsOf<H>(harness: Harness<H>, waiting: readonly PendingApproval[]) {
   const groups = new Map<string, string[]>();
   const groupOf = new Map<string, string>();
   for (const { request, input } of waiting) {
-    const id = await groupIdOf(nameOf(harness, request.tool), input, request);
+    const id = request.kind === "handoff" ? request.id : await groupIdOf(nameOf(harness, request.tool), input, request);
     groupOf.set(request.id, id);
     groups.set(id, [...(groups.get(id) ?? []), request.id]);
   }
@@ -449,7 +540,7 @@ async function recordsFor<H>(
   if (options.group === "named" && new Set(resolutions.map(({ requestId }) => groupOf.get(requestId))).size > 1) {
     throw new HarnessError(
       "approval_reuse_refused",
-      "one answer to named requests must be for calls that are the same and show the same card",
+      "one answer to named requests must be for calls that are the same and show the same card, and questions must ask the same thing",
     );
   }
   const byId = new Map(waiting.map((entry) => [entry.request.id, entry]));
@@ -492,7 +583,12 @@ async function resolveCodeCall<H>(
 ): Promise<ResolveResult> {
   const path = await session.path();
   const waiting = pendingCodeCalls(path);
-  checkAnswers(harness, new Map(waiting.map((entry) => [entry.request.id, entry])), [resolution], options.requesterId);
+  checkAnswers(
+    harness,
+    waiting.map(({ request }) => request),
+    [resolution],
+    options.requesterId,
+  );
   const call = waiting.find((entry) => entry.request.id === resolution.requestId) as WaitingCodeCall;
   const effectKey = () => codeCallEffectKey(session, harness, harness.registry.get(call.call.tool), call.call);
   const locked = lockedAnswers(lockout.lockedRequests(path, [call]), [resolution.requestId]);

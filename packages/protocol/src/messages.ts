@@ -158,6 +158,8 @@ export interface ClientResultMap {
 export interface ServerResultMap {
   "approval/request": { resolutions: Resolution[] };
   "clarification/request": { resolutions: Resolution[] };
+  /** Exactly one resolution, with the report `finished` or `cancelled` and an optional `by`. */
+  "handoff/request": { resolutions: Resolution[] };
   "tool/call": { content: ModelContent[]; isError: boolean };
 }
 
@@ -186,6 +188,13 @@ export type ServerRequest =
       jsonrpc: "2.0";
       id: string;
       method: "clarification/request";
+      params: { session: string; request: SignedPendingRequest };
+    }
+  | {
+      jsonrpc: "2.0";
+      id: string;
+      method: "handoff/request";
+      /** `request.handoff` holds the site, what is in the way and, if there is one, the address to open. */
       params: { session: string; request: SignedPendingRequest };
     }
   | {

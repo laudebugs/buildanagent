@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { isHarnessError } from "@buildanagent/harness";
 import { createApprovals, oneResolution, type QuorumPolicy, quorumOf, runTurn } from "@buildanagent/harness/session";
+import { createToolRegistry } from "@buildanagent/harness/tools";
+import { clarificationTool, type Resolution } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { BACKENDS } from "../session/session-helpers.js";
 import { asTurn } from "./helpers.js";
@@ -33,16 +35,112 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
-  test("an approver equal to the requester is rejected before anything is written", async () => {
+  test.each<[string, object]>([
+    ["a text answer", { answer: "yes" }],
+    ["a report on a handoff", { report: "finished" }],
+    ["a decision that is neither allow nor deny", { decision: "maybe" }],
+    ["no answer at all", {}],
+    ["an allow that also carries a report", { decision: "allow", report: "finished" }],
+    ["an allow that also carries a text", { decision: "allow", answer: "yes" }],
+    ["a text that also carries a report", { answer: "yes", report: "finished" }],
+  ])("%s to an approval is refused before anything is written, so it is no approver of a quorum", async (_, given) => {
     const backend = make();
     const { session, id } = await paused(backend);
-    const before = (await entriesOf(backend)).length;
-    const approvals = createApprovals(reuseSetup([done()]).harness);
+    const second = reuseSetup([done()]);
+    const approvals = createApprovals(second.harness, { quorum: quorumOf(2) });
+    const before = await entriesOf(backend);
     await assert.rejects(
-      () => approvals.resolve(session, [{ requestId: id, decision: "allow", by: "ada" }], { requesterId: "ada" }),
+      () => approvals.resolve(session, [{ requestId: id, ...given, by: "bob" } as Resolution]),
+      (error) => isHarnessError(error) && error.code === "approval_refused",
+    );
+    assert.deepEqual(await entriesOf(backend), before);
+    const one = await approvals.resolve(session, [{ requestId: id, decision: "allow", by: "ada" }]);
+    assert.equal(asTurn(one).stopReason, "awaiting_approval");
+    assert.deepEqual(second.runs, [], "one allow is not enough");
+    await session.close();
+  });
+
+  test("a text answer that an earlier release logged for an approval is no approver either", async () => {
+    const backend = make();
+    const { session, id } = await paused(backend);
+    await session.append([
+      {
+        id: "old-answer",
+        parentId: session.head(),
+        timestamp: "2026-11-22T00:00:00.000Z",
+        origin: "user",
+        type: "approval_resolved",
+        resolution: { requestId: id, answer: "yes", by: "bob" },
+        quorum: "pending",
+      },
+    ]);
+    const second = reuseSetup([done()]);
+    const approvals = createApprovals(second.harness, { quorum: quorumOf(2) });
+    const one = await approvals.resolve(session, [{ requestId: id, decision: "allow", by: "ada" }]);
+    assert.equal(asTurn(one).stopReason, "awaiting_approval");
+    assert.deepEqual(second.runs, []);
+    await session.close();
+  });
+
+  test.each<[string, object]>([
+    ["the decision allow", { decision: "allow" }],
+    ["the decision deny", { decision: "deny" }],
+    ["a text that also carries a report", { answer: "o1", report: "finished" }],
+    ["a text that also carries a decision", { answer: "o1", decision: "allow" }],
+  ])("a question refuses %s before anything is written", async (_, given) => {
+    const backend = make();
+    const registry = createToolRegistry();
+    registry.register({ name: "ask_user", source: "builtin", definition: clarificationTool() as never });
+    const session = await open(backend);
+    const { harness } = reuseSetup([
+      { content: [{ type: "tool_call", callId: "c1", name: "ask_user", input: { question: "Which order?" } }] },
+      done(),
+    ]);
+    const asking = { ...harness, registry, pipeline: undefined } as unknown as typeof harness;
+    assert.equal((await runTurn(session, asking, { input: "refund" })).stopReason, "clarification_requested");
+    const approvals = createApprovals(asking, { quorum: quorumOf(2) });
+    const id = (await approvals.pending(session))[0]?.request.id as string;
+    const before = await entriesOf(backend);
+    await assert.rejects(
+      () => approvals.resolve(session, [{ requestId: id, ...given, by: "bob" } as Resolution]),
+      (error) => isHarnessError(error) && error.code === "approval_refused",
+    );
+    assert.deepEqual(await entriesOf(backend), before);
+    await session.close();
+  });
+
+  test.each<[string, object]>([
+    ["their allow", {}],
+    ["their allow with a report that is undefined", { report: undefined }],
+  ])("the requester may not approve: %s is refused before anything is written", async (_, extra) => {
+    const backend = make();
+    const { session, id } = await paused(backend);
+    const before = await entriesOf(backend);
+    const second = reuseSetup([done()]);
+    const answer = { requestId: id, decision: "allow", by: "ada", ...extra } as Resolution;
+    await assert.rejects(
+      () => createApprovals(second.harness).resolve(session, [answer], { requesterId: "ada" }),
       (error) => isHarnessError(error) && error.code === "approver_is_requester",
     );
-    assert.equal((await entriesOf(backend)).length, before);
+    assert.deepEqual(await entriesOf(backend), before);
+    assert.deepEqual(second.runs, []);
+    await session.close();
+  });
+
+  test("a report doesn't let the requester approve, alone or as one of two approvers", async () => {
+    const backend = make();
+    const { session, id } = await paused(backend);
+    const before = await entriesOf(backend);
+    const second = reuseSetup([done()]);
+    const answer = { requestId: id, decision: "allow", report: "finished", by: "ada" } as Resolution;
+    for (const quorum of [oneResolution, quorumOf(2)]) {
+      await assert.rejects(
+        () => createApprovals(second.harness, { quorum }).resolve(session, [answer], { requesterId: "ada" }),
+        (error) => isHarnessError(error) && error.code === "approver_is_requester",
+      );
+    }
+    assert.deepEqual(await entriesOf(backend), before);
+    assert.deepEqual(second.runs, []);
     await session.close();
   });
 

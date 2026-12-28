@@ -46,6 +46,19 @@ describe("the span tree", () => {
     assert.equal(wait.attributes["buildanagent.approval.decision"], "allow");
   });
 
+  test("the approval-wait span of a handoff says how the person ended it", async () => {
+    const asked = entries.find((entry) => entry.type === "approval_requested");
+    for (const report of ["finished", "cancelled"] as const) {
+      const reported = entries.map((entry) =>
+        entry.type === "approval_resolved"
+          ? { ...entry, resolution: { requestId: asked?.request.id as string, report } }
+          : entry,
+      );
+      const wait = (await exportSpans(reported)).find((span) => span.name === "approval_wait");
+      assert.equal(wait?.attributes["buildanagent.approval.decision"], report);
+    }
+  });
+
   test("a call that waited for a person ends in the turn that resumed it, under the call's own span", async () => {
     const spans = await exportSpans(entries);
     const refund = spans.find((span) => span.name === "execute_tool refund");

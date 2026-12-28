@@ -181,6 +181,12 @@ const ServerRequest = z.union([
   z.strictObject({
     jsonrpc: rpc,
     id: z.string(),
+    method: z.literal("handoff/request"),
+    params: z.strictObject({ session: z.string(), request: SignedPendingRequest }),
+  }),
+  z.strictObject({
+    jsonrpc: rpc,
+    id: z.string(),
     method: z.literal("tool/call"),
     params: z.strictObject({ session: z.string(), callId: z.string(), tool: z.string(), input: z.unknown() }),
   }),

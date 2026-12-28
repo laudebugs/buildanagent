@@ -4,9 +4,12 @@
  * warnings as they happen, and how each turn settled.
  */
 import type { TurnResultSummary } from "@buildanagent/protocol";
+import type { SignedPendingRequest } from "@buildanagent/sdk";
+import { handoffPlace } from "./ask.js";
 import { type Host, openHost } from "./host.js";
 import { Meter, readingText, warningText } from "./meter.js";
 import { modelFromSpec } from "./model.js";
+import { callsNotRun } from "./not-run.js";
 import type { CommandContext } from "./options.js";
 import { Output } from "./output.js";
 import { liveRenderer } from "./render.js";
@@ -97,6 +100,44 @@ export async function withLive<T>(live: Live, body: () => Promise<T>): Promise<T
   live.watch.stop();
   await live.host.close();
   return result;
+}
+
+/** What a request waits for, such as `checkout waits for you at https://bank.example: login`. */
+function waitingText(request: SignedPendingRequest): string {
+  const tool = visible(request.tool);
+  if (request.kind === "handoff") return `${tool} waits for you at ${handoffPlace(request)}`;
+  return `${tool} waits for your ${request.kind === "approval" ? "approval" : "answer"}`;
+}
+
+/**
+ * Says on standard error which sites wait for the person, for a command that asks nobody. With `--json` the
+ * `approval_requested` entry has already gone out as an event.
+ */
+export function noteWaitingHandoffs({ out, watch }: Live): void {
+  if (out.json) return;
+  for (const { method, params } of watch.asked.values()) {
+    if (method === "handoff/request") out.note(waitingText(params.request), {});
+  }
+}
+
+const NOT_USED = "Your answer was not used.";
+
+/**
+ * Stops the session's turns and says on standard error what still waits for the person, once nobody is asked any more.
+ * The stop also ends a resume that is still applying the person's last answers. A step whose answer it cut off may
+ * wait again, and an approved call may be cancelled before it runs, so both get a line that says the answer was not
+ * used. The log decides which, so it is read after the stop. With `--json` nothing is said, as in
+ * `noteWaitingHandoffs()`.
+ */
+export async function stopAndNoteWaiting({ host, out, watch }: Live): Promise<void> {
+  watch.stop();
+  const { path, waiting } = await host.stop(watch.session);
+  if (out.json) return;
+  const hasAnswered = (requestId: string) => watch.hasAnswered(requestId);
+  for (const { tool } of callsNotRun(path, hasAnswered)) out.note(`${visible(tool)} was not run. ${NOT_USED}`, {});
+  for (const { request } of waiting) {
+    out.note(`${waitingText(request)}${hasAnswered(request.id) ? `. ${NOT_USED}` : ""}`, {});
+  }
 }
 
 /** Reports how a turn settled, with the meter's totals. */

@@ -9,6 +9,7 @@ import { addCost, addUsage, type ContentBlock, type Message, type Model, type Mo
 import { FORMAT_VERSION, type Origin, type SessionEntry, type ToolResultEntry } from "@buildanagent/protocol";
 import {
   type AgentEvent,
+  CAPABILITIES,
   type CallOptions,
   composeInterceptors,
   continueRun,
@@ -46,7 +47,6 @@ import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
-import { patchWithoutHandoff, SESSION_CAPABILITIES, withoutHandoff } from "./handoffs.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
@@ -277,13 +277,10 @@ function wrapperOf<H>(
 }
 
 /**
- * `wrap` with each tool's `execute` noting in `outcomes` what the call did, and with a handoff turned into an error. A
- * call that runs again after a question of its own notes its latest run only.
+ * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
+ * its own notes its latest run only.
  */
-function notingOutcomesAndRefusingHandoffs<H>(
-  wrap: ToolWrapper<H> | undefined,
-  outcomes: CallOutcomes,
-): ToolWrapper<H> {
+function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
   return (tool, hostContext) => {
     const definition = wrap === undefined ? tool.definition : wrap(tool, hostContext);
     return {
@@ -295,7 +292,7 @@ function notingOutcomesAndRefusingHandoffs<H>(
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
           const kind = result?.outcome?.kind;
           if (kind !== undefined) noteRun(outcomes, ctx.callId, kind);
-          return withoutHandoff(tool.canonicalName, result);
+          return result;
         } catch (error) {
           if (mayHaveWritten(tool)) noteRun(outcomes, ctx.callId, "unknown");
           throw error;
@@ -327,10 +324,7 @@ function toolsOf<H>(
   outcomes: CallOutcomes,
 ): ToolDefinition<unknown, unknown, unknown>[] {
   const all = harness.registry
-    .definitions(
-      notingOutcomesAndRefusingHandoffs(wrapperOf(harness, options.clientTool, outcomes), outcomes),
-      options.hostContext as H,
-    )
+    .definitions(notingOutcomes(wrapperOf(harness, options.clientTool, outcomes), outcomes), options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));
   if (options.tools === undefined) return all;
   const allowed = new Set<string>();
@@ -363,7 +357,7 @@ export async function recordSessionStart<H>(
       harnessVersion: harness.harnessVersion,
       sdkVersion: SDK_VERSION,
       defaultsHash: DEFAULTS_HASH,
-      capabilities: [...SESSION_CAPABILITIES],
+      capabilities: [...CAPABILITIES],
       ablationHash: harness.ablationHash,
     });
   }
@@ -704,12 +698,8 @@ function interceptorsOf<H>(
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
   const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
-  const { afterToolCall } = composed;
   return {
     ...composed,
-    ...(afterToolCall === undefined
-      ? {}
-      : { afterToolCall: async (event) => patchWithoutHandoff(event, (await afterToolCall(event)) ?? undefined) }),
     async beforeModelCall(event) {
       isBeforeFirstModelCall = false;
       const patch = await inner?.(event);
@@ -872,6 +862,7 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
     ...(options.budgetUsd === undefined ? {} : { budgetUsd: options.budgetUsd }),
     ...(harness.signer === undefined ? {} : { signer: harness.signer }),
     ...cardRunOption(harness),
+    ...(harness.checkHandoff === undefined ? {} : { checkHandoff: harness.checkHandoff }),
   };
 }
 

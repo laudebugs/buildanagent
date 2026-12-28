@@ -3,7 +3,7 @@
  * be at the terminal: the turn ends waiting, the exit status is 3, and `resume` answers it later.
  */
 import { CliError } from "../errors.js";
-import { exitStatus, reportSettled, startLive, withLive } from "../live.js";
+import { exitStatus, noteWaitingHandoffs, reportSettled, startLive, withLive } from "../live.js";
 import type { CommandContext } from "../options.js";
 import { runTurn } from "../watch.js";
 
@@ -14,6 +14,7 @@ export async function runCommand(context: CommandContext, words: readonly string
   const live = await startLive(context, false);
   return withLive(live, async () => {
     const result = await runTurn(live.host.client, live.watch, prompt);
+    noteWaitingHandoffs(live);
     reportSettled(live, result);
     return exitStatus(result);
   });
