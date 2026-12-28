@@ -296,8 +296,8 @@ export function appPayload(app: unknown): Uint8Array {
  * `pendingPayload()` lists with the signer's current key, and returns the request to store. The input itself isn't stored.
  *
  * Throws a `SafetyError`, code `invalid_pending`, for a blank or malformed field, a field that doesn't belong to the
- * request's kind, an Ed25519 signer or a `now()` that returns no valid time, code `invalid_input` for an input with no
- * canonical JSON form, and the codes of `buildCanonicalApprovalCard()` for a card it would not have built.
+ * request's kind, an Ed25519 signer or a `now()` that returns no valid time. An input with no canonical JSON form gives
+ * code `invalid_input`. A card that `buildCanonicalApprovalCard()` would not have built gives that function's codes.
  */
 export async function signPending(
   fields: PendingFields,

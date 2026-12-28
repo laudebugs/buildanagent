@@ -147,6 +147,7 @@ const FULL_APPROVAL = {
           card: { action: "run", merchantOrTarget: "git", warnings: ["Final Sale"] },
           at: AT,
         },
+        { kind: "approval", decision: "allow", heldFor: "run", commandPrefix: ["ls"], reason: "ok", at: AT },
         { kind: "clarification", question: "Which one?", answer: "All", by: "ada", at: AT },
       ],
     },
@@ -219,6 +220,7 @@ test("version 1 keeps its layout: a stored receipt still verifies", async () => 
   });
   const receipt = await sign({}, rfcSigner);
   assert.equal(receipt.steps[6]?.previousHash, PINNED.lastPreviousHash);
+  assert.equal(receipt.lastStepHash, PINNED.lastStepHash);
   assert.equal(receipt.signature, PINNED.signature);
   assert.equal(await receiptHash(receipt), PINNED.receiptHash);
 });
@@ -236,10 +238,8 @@ test("a change to any value makes the receipt fail, and a change to a step names
     const verdict = await verdictOn(changed);
     assert.notEqual(verdict, "ok", path.join("."));
     const step = path[0] === "steps" ? receipt.steps[Number(path[1])]?.step : undefined;
-    // The signature proves the last step's hash, so it is the signature that a changed reply breaks. A step without its
-    // own name is a missing one.
-    if (step !== undefined && step !== "reply" && key !== "step")
-      assert.equal(verdict, `${step} changed`, path.join("."));
+    // A step without its own name is a missing one.
+    if (step !== undefined && key !== "step") assert.equal(verdict, `${step} changed`, path.join("."));
   }
 });
 
@@ -255,6 +255,21 @@ test("a value added to or removed from any part makes the receipt fail", async (
     delete parentOf(removed, path)[path.at(-1) as string];
     assert.notEqual(await verdictOn(removed), "ok", `removed ${path.join(".")}`);
   }
+});
+
+test("a changed last hash is a changed signature, and a receipt without one is malformed", async () => {
+  const receipt = await sign();
+  assert.equal(await verdictOn({ ...receipt, lastStepHash: HASH }), "invalid_signature");
+  // A changed reply with a hash that fits it is still not what was signed.
+  const other = await sign({ steps: withStep({ step: "reply", text: "I bought nothing." }) });
+  assert.equal(
+    await verdictOn({ ...receipt, steps: other.steps, lastStepHash: other.lastStepHash }),
+    "invalid_signature",
+  );
+  assert.equal(await verdictOn({ ...receipt, steps: other.steps }), "reply changed");
+  const { lastStepHash: _lastStepHash, ...without } = receipt;
+  assert.equal(await verdictOn(without), "malformed");
+  await refuses({ lastStepHash: HASH }, /unknown field, "lastStepHash"/);
 });
 
 test("when several steps changed, the check names one that did", async () => {
@@ -341,7 +356,7 @@ async function signedElsewhere(fields: Record<string, unknown>, firstHash: strin
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
-  const { steps, signature: _signature, ...ownFields } = fields as Json;
+  const { steps, signature: _signature, lastStepHash: _lastStepHash, ...otherFields } = fields as Json;
   const linked: unknown[] = [];
   let previousHash = firstHash;
   for (const step of steps) {
@@ -350,7 +365,8 @@ async function signedElsewhere(fields: Record<string, unknown>, firstHash: strin
     linked.push(linkedStep);
     previousHash = await digest(["buildanagent.receipt-step.v1", canonical(linkedStep)]);
   }
-  const payload = JSON.stringify(["buildanagent.receipt.v1", canonical(ownFields), previousHash]);
+  const ownFields = { ...otherFields, lastStepHash: previousHash };
+  const payload = JSON.stringify(["buildanagent.receipt.v1", canonical(ownFields)]);
   return { ...ownFields, steps: linked, signature: await signer.sign(new TextEncoder().encode(payload)) };
 }
 
@@ -387,7 +403,15 @@ const holdersIn = (value: unknown, path: readonly string[] = []): (readonly stri
 
 test("an unknown field or entry at any level is refused, in signing and in checking", async () => {
   const full = await sign({ steps: withStep(FULL_APPROVAL) });
-  const { version: _v, receiptId: _r, createdAt: _c, keyId: _k, signature: _s, ...toSign } = copyOf(full);
+  const {
+    version: _v,
+    receiptId: _r,
+    createdAt: _c,
+    keyId: _k,
+    signature: _s,
+    lastStepHash: _l,
+    ...toSign
+  } = copyOf(full);
   for (const step of toSign.steps) delete step.previousHash;
   const withExtra = (record: object, path: readonly string[]) => {
     const copy = JSON.parse(JSON.stringify(record));
@@ -537,6 +561,29 @@ test("an approval step can hold a lease and what the person answered later", asy
   const [leased, other] = FULL_APPROVAL.calls;
   const emptied = withStep({ step: "approval", calls: [{ ...leased, answers: [] }, other] });
   await refuses({ steps: emptied }, /answers must not be empty; leave it out/);
+});
+
+test("an approval can say how long it holds, and for which commands", async () => {
+  const stepOf = (answer: object) =>
+    withStep({
+      step: "approval",
+      calls: [
+        { callId: "c1", answers: [{ kind: "approval", at: AT, ...answer }] },
+        { callId: "c2", ...NONE },
+      ],
+    });
+  const commandPrefix = ["git", "status"];
+  for (const held of [
+    { decision: "allow", heldFor: "session", commandPrefix },
+    { decision: "allow", heldFor: "run", by: "ada", reason: "ok" },
+  ]) {
+    assert.equal(await verdictOn(await sign({ steps: stepOf(held) })), "ok");
+  }
+  await refuses({ steps: stepOf({ decision: "allow", heldFor: "ever" }) }, /heldFor must be one of "run", "session"/);
+  await refuses({ steps: stepOf({ decision: "allow", commandPrefix }) }, /heldFor must be one of "run", "session"/);
+  await refuses({ steps: stepOf({ decision: "allow", heldFor: "run", commandPrefix: [] }) }, /leave it out/);
+  await refuses({ steps: stepOf({ decision: "deny", heldFor: "run" }) }, /unknown field, "heldFor"/);
+  await refuses({ steps: stepOf({ decision: "maybe" }) }, /decision must be one of "allow", "deny"/);
 });
 
 test("an earlier approval names the beginning of the commands that it allowed", async () => {
@@ -826,6 +873,7 @@ test("a repeated receipt, two with one predecessor and another session's are tol
 /** What version 1 gives for the sample. If these change, every receipt that anyone stored stops verifying. */
 const PINNED = {
   lastPreviousHash: "05948997385b2e24b7b1345c912c1335ba28519a78dab1f276343bedd0af5f57",
-  signature: "6aGVftCxztfqFCZsVZfJlHhqoNovUl9rjMfhCigS1CCg1p2Ps50d5YQlKLDvhJzR3TtAWLXEhbkrb5ZsD_rBBg",
-  receiptHash: "ce3e1aeaeb1dee67a69c0023a7ac3d988f0f475923bc7598cfb44f95dd8ddac6",
+  lastStepHash: "e71606841ec87f0fedfc7f9de551bd72f9c65381f5f1d6af74db657461a5d858",
+  signature: "LQzYjZBxytW5CMSxLpRxu6H1KPNBd7JxVq15wxta5PQnLG-_5t_PEwy-9-IkGRWKuBGel6pUqZnow7pQy_R4Dw",
+  receiptHash: "c801a0ee13164049ef64ea076e6a17480808b153b619b146065360fe203ee0cf",
 };

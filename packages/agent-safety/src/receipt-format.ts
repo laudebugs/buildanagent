@@ -34,6 +34,13 @@ type PersonsAnswer = {
   | {
       readonly kind: "approval";
       readonly decision: "allow" | "deny";
+      /** Set when an "allow" also covers later calls: how long it holds, for its run or for the whole session. */
+      readonly heldFor?: "run" | "session";
+      /**
+       * Set beside `heldFor` when the person allowed every command with one beginning: the words of that beginning.
+       * Without it, the "allow" covers only later calls with the same input.
+       */
+      readonly commandPrefix?: readonly string[];
       readonly reason?: string;
       readonly card?: CanonicalApprovalCard;
     }
@@ -190,6 +197,8 @@ export interface SignedReceipt extends Omit<ReceiptFields, "steps"> {
   /** When the receipt was signed, by the app's clock, as a UTC timestamp. */
   readonly createdAt: string;
   readonly steps: readonly ReceiptStep[];
+  /** The hash of the last step, the reply. No later step holds it, so the receipt does. */
+  readonly lastStepHash: string;
   /** The id of the key that made `signature`. */
   readonly keyId: string;
   /** The Ed25519 signature, as base64url. */
@@ -310,14 +319,24 @@ const CARD = objectOf(
 );
 const HANDOFF = objectOf({ site: text, obstacle: text, partition: oneOf(["public", "auth"]) }, { externalUrl: text });
 
+const HELD_FOR = oneOf(["run", "session"]);
+const COMMAND_PREFIX = filledListOf(word, INSTEAD_OF_OPTIONAL);
+const APPROVAL = { kind: text, decision: text, at: time };
+const APPROVAL_DETAILS = { by: text, reason: text, card: CARD };
+const HELD_APPROVAL = objectOf(
+  { ...APPROVAL, heldFor: HELD_FOR },
+  { ...APPROVAL_DETAILS, commandPrefix: COMMAND_PREFIX },
+);
+
 const ANSWER = byWord("kind", {
-  approval: objectOf(
-    { kind: text, decision: oneOf(["allow", "deny"]), at: time },
-    { by: text, reason: text, card: CARD },
-  ),
+  approval: byWord("decision", {
+    // A prefix says what a held answer covers, so it means nothing without `heldFor`.
+    allow: byField({ heldFor: HELD_APPROVAL, commandPrefix: HELD_APPROVAL }, objectOf(APPROVAL, APPROVAL_DETAILS)),
+    deny: objectOf(APPROVAL, APPROVAL_DETAILS),
+  }),
   earlier_approval: objectOf(
-    { kind: text, heldFor: oneOf(["run", "session"]), at: time },
-    { by: text, card: CARD, commandPrefix: filledListOf(word, INSTEAD_OF_OPTIONAL) },
+    { kind: text, heldFor: HELD_FOR, at: time },
+    { by: text, card: CARD, commandPrefix: COMMAND_PREFIX },
   ),
   clarification: objectOf({ kind: text, answer: text, at: time }, { by: text, question: text }),
   handoff: objectOf({ kind: text, handoff: HANDOFF, report: oneOf(["finished", "cancelled"]), at: time }, { by: text }),
@@ -384,6 +403,7 @@ const OWN_FIELDS = objectOf(
     previousReceiptHash: hashOrNull,
     createdAt: time,
     steps: anyValue,
+    lastStepHash: sha256,
   },
   {
     parent: byField(
