@@ -1,5 +1,15 @@
 # @buildanagent/cli
 
+## 0.1.0-alpha.66
+
+### Patch Changes
+
+- Updated dependencies [d16b687]
+  - @buildanagent/harness@0.1.0-alpha.66
+  - @buildanagent/sdk@0.1.0-alpha.66
+  - @buildanagent/gateway@0.1.0-alpha.66
+  - @buildanagent/protocol@0.1.0-alpha.66
+
 ## 0.1.0-alpha.65
 
 ### Minor Changes
