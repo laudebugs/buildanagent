@@ -144,12 +144,12 @@ function assertUsable(checks: readonly Check[], registry: ToolRegistry): void {
  *   can't decide. Text that the check quotes is shown with the question, labelled as text from the page.
  * - `YES` leaves the call to the other rules.
  *
- * The checks run again when an approval resumes a paused turn or code call. The person's answer then covers a check that
- * can't decide, and so does an earlier answer for the session. A `NO` still refuses the call. Under
- * `blockingApprovals()`, where the run waits for the answer, the checks don't run again after it.
+ * The checks run again right before a call that a person approved, on a resume and under `blockingApprovals()` alike. The
+ * person's answer then covers a check that can't decide, and so does an earlier answer for the session. A `NO` still
+ * refuses the call.
  *
- * The checks judge every call of a step before the first one runs. Only a call that a lease allowed is judged again right
- * before it runs, so a check doesn't see what an earlier call of the step changed for any other call.
+ * The checks judge every call of a step before the first one runs. Only a call that a lease allowed or a person approved
+ * is judged again right before it runs, so a check doesn't see what an earlier call of the step changed for any other.
  *
  * It makes one runner for each check at startup, and a change to a check's folder after that refuses the calls it
  * covers. A runner holds no process between runs, so nothing has to be closed. Aborting a turn doesn't stop a check

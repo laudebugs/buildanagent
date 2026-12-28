@@ -196,9 +196,11 @@ const isOnlyClaimed = (call: KnownCall): boolean =>
 /** Whether a rule, a hook or a person refused the call. */
 function wasRefused(call: KnownCall): boolean {
   if (decisionsOf(call).at(-1)?.decision === "deny" || lastApproval(call) === "deny") return true;
-  if (isOnlyClaimed(call)) return false;
-  if (call.result === undefined || call.memory.ran === true) return false;
-  return !wasLetRun(call) && resultSaysRefused(call.result);
+  if (isOnlyClaimed(call) || call.result === undefined) return false;
+  const { ran } = call.memory;
+  if (ran === true || !resultSaysRefused(call.result)) return false;
+  // When this process saw that the tool never ran, its details are true. The app can refuse a call after a person's yes.
+  return ran === false || !wasLetRun(call);
 }
 
 /** The last request that the tool itself made: it asks a question or hands over only while it runs. */
@@ -208,9 +210,13 @@ const requestByTool = (call: LoggedCall): EntryOf<"approval_requested"> | undefi
       event.type === "approval_requested" && event.request.kind !== "approval",
   );
 
+/** Whether the harness ended the call because its run failed before the call started. */
+const wasNeverStarted = ({ result }: LoggedCall): boolean =>
+  result?.origin === "harness" && result.outcome === "not_applied";
+
 /** Whether the call's tool ran, or may have before a crash. */
 function hasRun(call: KnownCall): boolean {
-  if (call.shadowed) return false;
+  if (call.shadowed || wasNeverStarted(call)) return false;
   if (call.started !== undefined) return call.started;
   // A tool that asked ran, even when its call was refused later.
   if (call.wasCutOff || requestByTool(call) !== undefined || call.result?.outcome !== undefined) return true;

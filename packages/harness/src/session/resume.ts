@@ -86,8 +86,6 @@ export interface CallRuns {
   readonly latest: OutcomeKind | undefined;
   /** Whether a run before the current turn reported `applied`. */
   readonly appliedEarlier: boolean;
-  /** Whether a run was in this process. Left out for runs that only the log tells of. */
-  readonly ranHere?: true;
 }
 
 /**
@@ -184,6 +182,62 @@ export function unansweredCalls(
   return calls.filter(
     (call) => includePaused || !paused.has(call.turn) || crashed.has(requestOf.get(call.callId) ?? ""),
   );
+}
+
+/** The unanswered calls whose tools ran, by id: a tool runs before it asks a question or hands over to a person. */
+export function callsThatRan(path: readonly SessionEntry[]): Set<string> {
+  const ran = new Set<string>();
+  for (const entry of path) {
+    if (entry.type === "tool_result") ran.delete(entry.callId);
+    if (entry.type === "approval_requested" && entry.request.kind !== "approval") ran.add(entry.request.callId);
+  }
+  return ran;
+}
+
+/**
+ * The calls that a failed run leaves with no `tool_result`, though they never ran. A call whose request waits from an
+ * earlier turn is left out, unless a person has answered it. One that the failed run itself asked about doesn't wait,
+ * because that run never paused.
+ */
+function callsNeverRun(path: readonly SessionEntry[]): { callId: string; name: string }[] {
+  const failedRun = path.findLastIndex((entry) => entry.type === "turn_start");
+  const answered = new Set(
+    path.flatMap((entry) =>
+      entry.type === "approval_resolved" && entry.quorum !== "pending" ? [entry.resolution.requestId] : [],
+    ),
+  );
+  const waiting = new Map<string, boolean>();
+  for (const [index, entry] of path.entries()) {
+    if (entry.type !== "approval_requested") continue;
+    waiting.set(entry.request.callId, index < failedRun && !answered.has(entry.request.id));
+  }
+  const ran = callsThatRan(path);
+  return unansweredCalls(path, true).filter(({ callId }) => !ran.has(callId) && waiting.get(callId) !== true);
+}
+
+/**
+ * Settles a run that failed before it started some of its calls. Each call that never ran gets a result that says so,
+ * so that the next turn doesn't take it for one that a crash may have cut off. The turn gets its end, so that a question
+ * it was to ask again keeps waiting. `ranInRun` tells whether the failed run started a call.
+ */
+export async function settleFailedRun(
+  path: readonly SessionEntry[],
+  write: WriteEntry,
+  ranInRun: (callId: string) => boolean,
+): Promise<void> {
+  for (const { callId, name } of callsNeverRun(path)) {
+    if (ranInRun(callId)) continue;
+    await write("harness", {
+      type: "tool_result",
+      callId,
+      tool: name,
+      content: [{ type: "text", text: "The call did not run." }],
+      isError: true,
+      outcome: "not_applied",
+      trust: "trusted",
+    });
+  }
+  await closeTurn(path, write, 0);
 }
 
 /**

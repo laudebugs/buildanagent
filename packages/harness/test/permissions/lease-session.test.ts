@@ -1,5 +1,5 @@
-// A lease in a real session: a call that is decided again when a paused turn resumes keeps its one count, and a fork,
-// a second call and a code call each take a count of their own.
+// A lease in a real session: a call that a person approves on a resume adds nothing to the count it had, also in a fork,
+// while a call that a fork makes by itself, a second call and a code call each take a count of their own.
 import assert from "node:assert/strict";
 import { signLease } from "@buildanagent/agent-safety";
 import { createModel, type Model } from "@buildanagent/gateway";
@@ -64,7 +64,7 @@ async function shop(steps: ConstructorParameters<typeof ScriptedModel>[0], asks:
   return { harness, keys, session: await openSession({ store: sessions, index, lock, key: KEY }) };
 }
 
-test("a call that is counted, paused and decided again on resume is counted once, and its fork counts apart", async () => {
+test("a call that is counted, paused and then approved keeps its one count, also when a fork is approved too", async () => {
   const { harness, keys, session } = await shop([add(), say("Added."), say("Added.")], () => true);
   const paused = await runTurn(session, harness, { input: "add it" });
   assert.equal(paused.stopReason, "awaiting_approval");
@@ -77,11 +77,18 @@ test("a call that is counted, paused and decided again on resume is counted once
     );
   };
   assert.equal((await answer(session)).stopReason, "done");
-  assert.equal(keys.length, 2, "the call was decided twice");
-  assert.equal(keys[0], keys[1]);
+  assert.equal(keys.length, 1, "the lease counted the call before the pause, and not again");
   assert.equal((await answer(fork)).stopReason, "done");
-  assert.equal(keys.length, 3);
-  assert.notEqual(keys[2], keys[0], "the fork ran the call a second time");
+  assert.equal(keys.length, 1, "a person approved the fork's call too");
+});
+
+test("the same call made in a session and in its fork is counted apart", async () => {
+  const { harness, keys, session } = await shop([say("Hello."), add(), say("Added."), add(), say("Added.")]);
+  await runTurn(session, harness, { input: "hello" });
+  const fork = await session.fork(session.head() as string);
+  for (const target of [session, fork]) await runTurn(target, harness, { input: "add it" });
+  assert.equal(keys.length, 4, "each call is decided twice");
+  assert.equal(new Set(keys).size, 2);
 });
 
 test("two calls with one id in one session are counted apart, and so are two code calls", async () => {

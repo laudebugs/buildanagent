@@ -8,7 +8,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isHarnessError } from "@buildanagent/harness";
-import type { PermissionHook, PolicyContext, ToolCall } from "@buildanagent/harness/permissions";
+import {
+  type LeaseStore,
+  memoryLeaseStore,
+  type PermissionHook,
+  type PolicyContext,
+  type ToolCall,
+} from "@buildanagent/harness/permissions";
 import * as sandboxModule from "@buildanagent/harness/sandbox";
 import {
   ESCALATION_EVENTS,
@@ -41,6 +47,7 @@ import { createPendingRequest, defineTool, hmacSigner, type Resolution, verifyRe
 import { describe, test } from "vitest";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
 import { tamper } from "../permissions/helpers.js";
+import { leaseOf, leasing, ZARA } from "../permissions/web-helpers.js";
 import { type Backend, KEY, memoryBackend } from "../session/session-helpers.js";
 import { BASE_POLICY, ESCALATION_KEYS, escalationHarness, ROOT } from "./escalation-fixture.js";
 
@@ -348,7 +355,7 @@ describe("under on-request", () => {
     await session.close();
   });
 
-  test("the rerun is decided in its session and branch, under an id the log holds, so a lease can count it", async () => {
+  test("the rerun is decided in its session and branch, under an id the log holds", async () => {
     const seen: { call: ToolCall; ctx: PolicyContext }[] = [];
     const hook: PermissionHook = async (call, ctx) => {
       seen.push({ call, ctx });
@@ -364,6 +371,37 @@ describe("under on-request", () => {
       requested.map((entry) => entry.request.callId),
       [call.callId],
     );
+    await session.close();
+  });
+
+  test("the rerun takes no count of the lease that covers it, because a person approved it", async () => {
+    const memory = memoryLeaseStore();
+    const counted: string[] = [];
+    const store: LeaseStore = {
+      ...memory,
+      reserveOperation(operation) {
+        counted.push(operation.callKey);
+        return memory.reserveOperation(operation);
+      },
+    };
+    const lease = await leaseOf({ scope: { tools: ["run"], maxDailyOps: 1 } });
+    const rules: (string | undefined)[] = [];
+    const permissions = {
+      webAccess: { run: () => ({ urls: [ZARA], method: "POST" }) },
+      ...leasing([lease], { store }),
+    };
+    const { asked, session, machine, spy } = await paused(memoryBackend(), { permissions });
+    expectStatus(await machine.resolve(session, allow(asked.pending.id), resolveWith(spy.client)), "ran");
+    for (const entry of await session.path()) if (entry.type === "permission_decision") rules.push(entry.rule);
+    assert.deepEqual(rules, ["lease:lease-1"]);
+    assert.deepEqual(counted, []);
+    await session.close();
+  });
+
+  test("with interactive: false, a person's yes lets the rerun start when no rule covers it", async () => {
+    const permissions = { interactive: false, allow: [] };
+    const { asked, session, machine, spy } = await paused(memoryBackend(), { permissions });
+    expectStatus(await machine.resolve(session, allow(asked.pending.id), resolveWith(spy.client)), "ran");
     await session.close();
   });
 

@@ -8,6 +8,7 @@ import { createCheckRunner } from "@buildanagent/harness/permissions/node";
 import { createHarness } from "@buildanagent/harness/server";
 import { createApprovals, openSession, type ResolveOptions, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
+import { blockingApprovals, type Interceptors } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { test, vi } from "vitest";
 import { base, tool } from "../permissions/helpers.js";
@@ -39,7 +40,11 @@ const buys = (callId: string, readsFirst = false) => ({
 });
 
 /** A session that shops with one check. `shop.prices` may change between and during turns. */
-async function openShop(steps: ConstructorParameters<typeof ScriptedModel>[0], start: Prices, onRead?: () => void) {
+async function openShop(
+  steps: ConstructorParameters<typeof ScriptedModel>[0],
+  start: Prices,
+  { onRead, interceptors }: { onRead?: () => void; interceptors?: Interceptors } = {},
+) {
   const shop = { prices: start, runs: 0 };
   const leases: SignedCapabilityLease[] = [];
   const registry = createToolRegistry();
@@ -66,7 +71,14 @@ async function openShop(steps: ConstructorParameters<typeof ScriptedModel>[0], s
     registry,
   );
   const model = createModel({ adapter: new ScriptedModel(steps), id: "scripted-model", retries: 0 }) as Model;
-  const harness = createHarness({ registry, model, system: "You shop.", signer, pipeline });
+  const harness = createHarness({
+    registry,
+    model,
+    system: "You shop.",
+    signer,
+    pipeline,
+    ...(interceptors === undefined ? {} : { interceptors }),
+  });
   const { store, index, lock } = memoryBackend();
   const session = await openSession({ store, index, lock, key: KEY });
   const approvals = createApprovals(harness);
@@ -118,8 +130,10 @@ test("a check's NO stops the purchase that a lease covers, and asks nobody", asy
 });
 
 test("a price that an earlier call of the step raised is caught right before the purchase", async () => {
-  const shop = await openShop([buys("c1", true), say("The price went up.")], REAL_SALE, () => {
-    shop.prices = FAKE_SALE;
+  const shop = await openShop([buys("c1", true), say("The price went up.")], REAL_SALE, {
+    onRead: () => {
+      shop.prices = FAKE_SALE;
+    },
   });
   shop.leases.push(await leaseWithCheck());
   assert.equal(await shop.turn(), "done");
@@ -172,5 +186,33 @@ test("an answer for the session covers the check's next question on the same pur
   assert.equal(await shop.turn(), "done");
   assert.equal(shop.runs, 2);
   assert.deepEqual(await shop.rulesFor("c3"), ["check:sale-price"]);
+  await shop.session.close();
+});
+
+test("under blockingApprovals(), a NO after the person's yes refuses the purchase", async () => {
+  const shop = await openShop([buys("c1"), say("It isn't a real sale.")], NO_HISTORY, {
+    interceptors: blockingApprovals(async (request) => {
+      shop.prices = FAKE_SALE;
+      return { requestId: request.id, decision: "allow", by: "ada" };
+    }),
+  });
+  assert.equal(await shop.turn(), "done");
+  assert.equal(shop.runs, 0);
+  assert.deepEqual(await shop.rulesFor("c1"), ["check:sale-price", "check:sale-price"]);
+  await shop.session.close();
+});
+
+test("under blockingApprovals(), the person's yes counts when the check still can't decide", async () => {
+  let questions = 0;
+  const shop = await openShop([buys("c1"), say("Added.")], NO_HISTORY, {
+    interceptors: blockingApprovals(async (request) => {
+      questions += 1;
+      return { requestId: request.id, decision: "allow", by: "ada" };
+    }),
+  });
+  assert.equal(await shop.turn(), "done");
+  assert.equal(questions, 1);
+  assert.equal(shop.runs, 1);
+  assert.deepEqual(await shop.rulesFor("c1"), ["check:sale-price", "check:sale-price"]);
   await shop.session.close();
 });

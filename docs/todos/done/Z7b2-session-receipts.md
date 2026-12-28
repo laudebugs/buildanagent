@@ -173,6 +173,8 @@ The rows follow the owner's answers above and the builder's choices in the Imple
 | The secrets can't be read, a call is purged, and the secrets can be read again | The receipt shows nothing that was deleted, and the other calls keep their checks |
 | A purge marks a waiting call that had no input | The log notes the purge, and the receipt shows nothing of the call's checks |
 | A tool returns the text that a purge writes | The call doesn't count as purged |
+| A person allows a call, and the app's own `recheck` then refuses it | The receipt shows the call with no effect |
+| A turn stops because it would lose a gate's `recheck` | The calls that never ran aren't in a receipt |
 | A turn writes a receipt that a crash left, and its own, and the store never answers | The turn waits for one limit, and the app gets both receipts |
 | A purge marks a call whose receipt the store has yet to take | The log's copy of the receipt is emptied, nothing is stored, and the app hears why once |
 | The signer fails at the end of a turn, and the process then restarts | The receipt of the next turn's process shows what the checks saw and said |

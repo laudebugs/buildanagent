@@ -4,12 +4,14 @@
  * the decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
 import type { PermissionDecisionEntry } from "@buildanagent/protocol";
-import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
+import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { noteDecision } from "./decision-notes.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
+import { markAnswered, needsPersonsYes } from "./needs-persons-yes.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
+import { answerOf, type GivenAnswer, withOnPersonAsked } from "./sdk-links.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
   Decision,
@@ -49,6 +51,9 @@ interface LeaseContext {
   readonly earlier: LeasedCall | undefined;
   readonly runReportingFailure: RunReportingFailure;
 }
+
+/** What `gate()` is given: a function that says what a decision on a call may read. */
+type GateContext = Parameters<PermissionPipeline["gate"]>[0];
 
 /** A gate's answer before a `confirm` is added to it. An ask or a deny is also what a `confirm` may return. */
 type GateAnswer = ConfirmDecision | { readonly decision: "allow"; readonly reason: string };
@@ -110,8 +115,8 @@ class Pipeline implements PermissionPipeline {
     readInput: () => Promise<PolicyInput>,
     earlier?: LeasedCall,
   ): Promise<RecordedDecision> {
-    const { mode, policyVersion, leases } = this.#config;
-    const runReportingFailure = failureReporter(leases, this.#namesOf(call.tool)[0] ?? call.tool);
+    const { mode, policyVersion } = this.#config;
+    const runReportingFailure = this.#failureReporterFor(call.tool);
     const hashed = await this.#hash(call.input);
     let ctx: PolicyContext;
     let settled: Decision | LeaseApproval;
@@ -168,27 +173,59 @@ class Pipeline implements PermissionPipeline {
     return shadowWrapper(session, this.#config.mode);
   }
 
-  gate(context: Parameters<PermissionPipeline["gate"]>[0]): ReturnType<PermissionPipeline["gate"]> {
+  gate(context: GateContext): ReturnType<PermissionPipeline["gate"]> {
     return {
       beforeToolCall: async (event) => {
         const { answer, leased } = await this.#decideForGate(event, context);
-        if (answer.decision !== "allow" || leased === undefined) return answer;
-        return {
+        if (answer.decision === "deny") return answer;
+        let lastLeased: LeasedCall | undefined = leased;
+        const giveBackCounts = async (): Promise<void> => {
+          const given = lastLeased;
+          lastLeased = undefined;
+          await given?.giveBack(this.#failureReporterFor(event.tool));
+        };
+        const recheck: Recheck = async (request, input) => {
+          // They are given back already, unless an app's own gate rebuilt this allow and lost its link to the SDK.
+          await giveBackCounts();
+          return this.#decideAfterAnswer({ ...event, input }, context, answerOf(request));
+        };
+        if (answer.decision === "ask" || leased === undefined) return { ...answer, recheck };
+        const allow = {
           ...answer,
+          recheck,
           // An earlier call of the step may have changed what the lease rests on, such as a price.
-          confirm: async () => {
-            const { answer: second } = await this.#decideForGate(event, context, leased);
-            return second.decision === "allow" ? undefined : second;
+          confirm: async (): Promise<ConfirmDecision | undefined> => {
+            const second = await this.#decideForGate(event, context, lastLeased);
+            lastLeased = second.leased;
+            return second.answer.decision === "allow" ? undefined : second.answer;
           },
         };
+        // The lease doesn't decide a call that a person is asked about, so it gives its counts back at once.
+        return withOnPersonAsked(allow, giveBackCounts);
       },
     };
+  }
+
+  /** Decides the call again after an answer allowed it, whichever gate asked. Only a deny then stops the call. */
+  async #decideAfterAnswer(
+    approvedEvent: ToolCallEvent,
+    context: GateContext,
+    answer: GivenAnswer | undefined,
+  ): Promise<"allow" | { deny: string }> {
+    const second = await this.#decideForGate(approvedEvent, async (event) =>
+      markAnswered(event, await context(event), answer),
+    );
+    return second.answer.decision === "deny" ? { deny: second.answer.reason } : "allow";
+  }
+
+  #failureReporterFor(tool: string): RunReportingFailure {
+    return failureReporter(this.#config.leases, this.#namesOf(tool)[0] ?? tool);
   }
 
   /** Decides a call for `gate()`. A decision that throws has given back its counts, and refuses the call. */
   async #decideForGate(
     event: ToolCallEvent,
-    context: Parameters<PermissionPipeline["gate"]>[0],
+    context: GateContext,
     earlier?: LeasedCall,
   ): Promise<{ readonly answer: GateAnswer; readonly leased?: LeasedCall | undefined }> {
     const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
@@ -274,7 +311,7 @@ class Pipeline implements PermissionPipeline {
       this.#byMode(target, ctx.mode) ??
       this.#byAllowRule(target) ??
       (await this.#byHostCallback(call, ctx)) ??
-      this.#noMatch()
+      this.#noMatch(call, ctx)
     );
   }
 
@@ -356,8 +393,9 @@ class Pipeline implements PermissionPipeline {
     }
   }
 
-  #noMatch(): Decision {
-    return this.#config.interactive
+  /** Asks when a person can answer, and also when one has: the yes they gave then covers the question. */
+  #noMatch(call: ToolCall, ctx: PolicyContext): Decision {
+    return this.#config.interactive || needsPersonsYes(call, ctx)
       ? { decision: "ask", reason: "No rule covers this call, so a person decides.", rule: "no_match" }
       : deny("No rule covers this call and nobody can be asked, so it is refused.", "no_match");
   }
