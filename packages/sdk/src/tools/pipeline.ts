@@ -81,7 +81,7 @@ export interface PipelineContext {
    */
   readonly approved?: boolean;
   /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
-  beforeRunOf?(call: ToolCall): BeforeRun | undefined;
+  beforeRunOf?(call: ToolCall, tool: AnyTool): BeforeRun | undefined;
   /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
   offers?(call: ToolCall, tool: AnyTool): boolean;
 }
@@ -383,7 +383,7 @@ async function prepareCall(
   }
   // Checked before validation, so a cancelled run starts no `repair`, and again after, because `repair` may await.
   if (ctx.signal.aborted) return { kind: "done", call, result: notRun(call, tool, "run_aborted") };
-  if (ctx.approved === true) return prepareApproved(call, tool, ctx.beforeRunOf?.(call));
+  if (ctx.approved === true) return prepareApproved(call, tool, ctx.beforeRunOf?.(call, tool));
   const checked = await checkInput(tool, call);
   if (!checked.ok) return { kind: "done", call, result: checked.result };
   if (ctx.signal.aborted) return { kind: "done", call, result: notRun(call, tool, "run_aborted") };

@@ -520,7 +520,7 @@ export class HookRunner {
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
       const beforeRun = async () => {
         const refused =
-          recheck === undefined ? undefined : await this.#recheck(recheck, request, { ...call, input }, definition);
+          recheck === undefined ? undefined : await this.recheck(recheck, request, { ...call, input }, definition);
         if (refused !== undefined) return refused;
         if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
@@ -537,10 +537,11 @@ export class HookRunner {
   }
 
   /**
-   * Asks the `recheck` of an ask about the call a person allowed. An abort ends the wait for it, so that one that never
-   * answers can't hold the run. A joined gate's wrong return shape is a programmer error here as anywhere.
+   * Asks `recheck` about a call that a person allowed, and returns the result of a call it blocks. An abort ends the
+   * wait for it, so that one that never answers can't hold the run. A joined gate's wrong return shape is a programmer
+   * error here as anywhere.
    */
-  async #recheck(
+  async recheck(
     recheck: Recheck,
     request: SignedPendingRequest,
     call: ToolCall,
