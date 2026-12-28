@@ -142,7 +142,7 @@ The docs name two limits: a series check can't count the receipts that a gap hid
 **Choices by the builder, which the owner was not asked about:**
 
 - `none`, `lost` and `not_reported` stand in a field `status`, in place of the step's content. `userId` uses the same form, `{ status: "none" }`, so a user whose id is the word "none" can't be mistaken for no user.
-- `userId` follows the harness's `SessionKey`. No other name for the app's user exists in the packages.
+- `userId` follows the harness's `SessionKey`. The CLI and the stores use the same name, and the Postgres column is `user_id`. The `tenant` beside them is not the user.
 - An effect can't say `lost`, because the outcome `unknown` already covers it.
 - A policy item always holds `tool` and `input`, also when its decision is missing.
 - An answer to a question may hold the question, and an answer to a handoff holds the site and the obstacle, because the owner wants a receipt that can be read alone.
