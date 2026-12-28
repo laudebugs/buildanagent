@@ -32,6 +32,7 @@ export const UNUSED_EXAMPLES: ReadonlyMap<string, string> = new Map([
     "packages/harness/examples/retention-prune.ts",
     "tested in test/examples/retention-prune.test.ts; no page shows it yet",
   ],
+  ["packages/harness/examples/say-do.ts", "the harness README shows it; tested in test/examples/say-do.test.ts"],
   [
     "packages/harness/examples/triage-tools.ts",
     "the tools of the harness's support-triage capstone; its test/capstone.test.ts runs them",
