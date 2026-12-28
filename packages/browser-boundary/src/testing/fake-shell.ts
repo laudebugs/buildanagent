@@ -35,8 +35,17 @@ export interface FakePage {
   readonly obstacleAfterLoad?: Obstacle;
   /** The address of another scripted page that this one redirects to. */
   readonly redirectsTo?: string;
-  /** The cookies the page sets, by name, each with `HttpOnly`. */
+  /** The cookies the page sets for its own host, by name, each with `HttpOnly`. */
   readonly cookies?: Readonly<Record<string, string>>;
+  /** The name of a cookie the page asks for. A profile that doesn't send it gets status 401 and an empty page. */
+  readonly needsCookie?: string;
+  /** The address of another scripted page that this one moves to by itself, as a script on it could. */
+  readonly movesTo?: string;
+  /**
+   * When the page moves. Left out, it moves as soon as it is open. When true, it stays until a fill or an upload into it
+   * has begun, so that the move falls between the shell's check and its typing.
+   */
+  readonly movesDuringFill?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
 }
@@ -53,23 +62,23 @@ export interface FakeShellOptions {
 export interface FakeShell extends BrowserShellAdapter {
   /** Adds a page, or replaces the one with the same address. */
   servePage(page: FakePage): void;
-  /** Each text that was typed, with the accessible name of its field. */
+  /** Each text that was typed, with the accessible name of its field. The next snapshot holds it as the field's value. */
   readonly typed: readonly { readonly field: string; readonly text: string }[];
   /** Each file that was uploaded, with the accessible name of its field. */
   readonly uploaded: readonly { readonly field: string; readonly artifactPath: string }[];
   /** Each address that was opened in the person's own browser. */
   readonly openedExternally: readonly string[];
-  /** The last state given to `setDrawerState()`, or `undefined` before the first. */
-  readonly drawer: DrawerState | undefined;
+  /** The last state given to `setDrawerState()` without its signal, or `undefined` before the first. */
+  readonly drawer: Omit<DrawerState, "signal"> | undefined;
 }
 
 /** A page as one profile shows it, with the refs its elements got when it opened. */
 interface OpenPage {
   readonly page: FakePage;
-  readonly nodes: readonly SnapshotNode[];
+  nodes: readonly SnapshotNode[];
 }
 
-/** As many redirects as Chromium follows before it gives up. */
+/** As many redirects as Chromium follows before it gives up. A page may move by itself as often. */
 const MAX_REDIRECTS = 20;
 
 /** Settles only when `signal` aborts, as a page that never loads does. */
@@ -79,16 +88,22 @@ function abortOf(signal: AbortSignal | undefined): Promise<never> {
   });
 }
 
+/** Whether a fill or an upload meant for `site` may go to the page at `url`. */
+function isSafeTarget(url: string, site: string): boolean {
+  const page = new URL(url);
+  return page.protocol === "https:" && page.origin === site;
+}
+
 class ScriptedShell implements FakeShell {
   readonly kind: string;
   readonly typed: { field: string; text: string }[] = [];
   readonly uploaded: { field: string; artifactPath: string }[] = [];
   readonly openedExternally: string[] = [];
-  drawer: DrawerState | undefined;
+  drawer: Omit<DrawerState, "signal"> | undefined;
   private readonly pages = new Map<string, FakePage>();
   private readonly openPages = new Map<BrowserPartition, OpenPage>();
-  /** The cookie names that each host has set in the `auth` profile. */
-  private readonly authCookies = new Map<string, Set<string>>();
+  /** The cookie names that each host has set, by profile. */
+  private readonly cookies = { public: new Map<string, Set<string>>(), auth: new Map<string, Set<string>>() };
   private readonly listeners = new Set<(origin: VerifiedOrigin) => void>();
   private lastRef = 0;
 
@@ -103,9 +118,9 @@ class ScriptedShell implements FakeShell {
 
   async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
     signal?.throwIfAborted();
-    const page = this.pageAfterRedirects(url);
-    if (page.neverLoads) return abortOf(signal);
-    this.show(partition, page);
+    const scripted = this.pageAfterRedirects(url);
+    if (scripted.neverLoads) return abortOf(signal);
+    const { page } = this.openWithMoves(partition, scripted);
     return {
       finalUrl: page.url,
       status: page.status ?? 200,
@@ -113,8 +128,11 @@ class ScriptedShell implements FakeShell {
     };
   }
 
-  async setDrawerState(state: DrawerState): Promise<void> {
-    if (state.url !== undefined) await this.navigate({ partition: "auth", url: state.url });
+  async setDrawerState({ signal, ...state }: DrawerState): Promise<void> {
+    signal?.throwIfAborted();
+    if (state.url !== undefined) {
+      await this.navigate({ partition: "auth", url: state.url, ...(signal === undefined ? {} : { signal }) });
+    }
     this.drawer = state;
   }
 
@@ -129,6 +147,9 @@ class ScriptedShell implements FakeShell {
 
   async snapshotAccessibility({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> {
     signal?.throwIfAborted();
+    if (maxNodes !== undefined && (!Number.isInteger(maxNodes) || maxNodes < 0)) {
+      throw new Error("maxNodes must be a whole number, 0 or more");
+    }
     const { page, nodes } = this.currentPage(partition);
     const obstacle = page.obstacleAfterLoad ?? page.obstacle;
     return {
@@ -139,21 +160,30 @@ class ScriptedShell implements FakeShell {
     };
   }
 
-  async blindInsertText({ partition, targetRef, site, text }: BlindTextFill): Promise<void> {
-    const field = this.fieldFor(partition, targetRef, site);
-    this.typed.push({ field, text });
+  async blindInsertText({ partition, targetRef, site, text, signal }: BlindTextFill): Promise<void> {
+    signal?.throwIfAborted();
+    const field = this.elementFor(partition, targetRef, site);
+    if (field.isPassword !== true) throw new Error(`${targetRef} is not a password field`);
+    const open = this.currentPage(partition);
+    open.nodes = open.nodes.map((node) => (node === field ? { ...node, value: text } : node));
+    this.typed.push({ field: field.name, text });
   }
 
-  async blindUploadApprovedFile({ partition, targetRef, site, artifactPath }: ApprovedUpload): Promise<void> {
-    const field = this.fieldFor(partition, targetRef, site);
-    this.uploaded.push({ field, artifactPath });
+  async blindUploadApprovedFile(upload: ApprovedUpload): Promise<void> {
+    const { partition, targetRef, site, artifactPath, signal } = upload;
+    signal?.throwIfAborted();
+    const field = this.elementFor(partition, targetRef, site);
+    // Browsers give a file field the role of a button.
+    if (field.role !== "button") throw new Error(`${targetRef} is not a file field`);
+    this.uploaded.push({ field: field.name, artifactPath });
   }
 
   async readSessionReadySignal(host: string): Promise<SessionReadySignal> {
-    return { cookieNames: [...(this.authCookies.get(host) ?? [])] };
+    return { cookieNames: [...(this.cookies.auth.get(host) ?? [])] };
   }
 
-  async openExternal(url: string): Promise<void> {
+  async openExternal(url: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<void> {
+    signal?.throwIfAborted();
     this.openedExternally.push(url);
   }
 
@@ -168,18 +198,46 @@ class ScriptedShell implements FakeShell {
     throw new Error(`${url} redirects more than ${MAX_REDIRECTS} times`);
   }
 
-  /** Puts the page in the profile, stores its cookies there and reports the new address. */
-  private show(partition: BrowserPartition, page: FakePage): void {
-    const nodes = (page.nodes ?? []).map((node) => ({ ref: this.nextRef(), ...node }));
-    this.openPages.set(partition, { page, nodes });
-    const { host, protocol } = new URL(page.url);
-    if (partition === "auth") {
-      const names = this.authCookies.get(host) ?? new Set();
-      for (const name of Object.keys(page.cookies ?? {})) names.add(name);
-      this.authCookies.set(host, names);
+  /** The pages that follow `page` as soon as it is open, found before it opens so that a gap in the script rejects. */
+  private movesAfter(page: FakePage): readonly FakePage[] {
+    const moves: FakePage[] = [];
+    let last = page;
+    while (last.movesTo !== undefined && !last.movesDuringFill) {
+      if (moves.length === MAX_REDIRECTS) throw new Error(`${page.url} moves more than ${MAX_REDIRECTS} times`);
+      last = this.pageAfterRedirects(last.movesTo);
+      moves.push(last);
     }
+    return moves;
+  }
+
+  /** Opens a page, and then each page it moves to by itself unless something else has opened in between. */
+  private openWithMoves(partition: BrowserPartition, page: FakePage): OpenPage {
+    const moves = this.movesAfter(page);
+    const first = this.open(partition, page);
+    queueMicrotask(() => {
+      let current = first;
+      for (const next of moves) {
+        if (this.openPages.get(partition) !== current) return;
+        current = this.open(partition, next);
+      }
+    });
+    return first;
+  }
+
+  /** Puts the page in the profile, stores its cookies there and reports the new address. */
+  private open(partition: BrowserPartition, scripted: FakePage): OpenPage {
+    const { host, protocol } = new URL(scripted.url);
+    const names = this.cookies[partition].get(host) ?? new Set();
+    const isRefused = scripted.needsCookie !== undefined && !names.has(scripted.needsCookie);
+    const page: FakePage = isRefused ? { url: scripted.url, status: 401 } : scripted;
+    for (const name of Object.keys(page.cookies ?? {})) names.add(name);
+    this.cookies[partition].set(host, names);
+    const nodes = (page.nodes ?? []).map((node) => ({ ref: this.nextRef(), ...node }));
+    const open: OpenPage = { page, nodes };
+    this.openPages.set(partition, open);
     const origin: VerifiedOrigin = { url: page.url, host, isHttps: protocol === "https:", partition };
     for (const listener of [...this.listeners]) listener(origin);
+    return open;
   }
 
   private nextRef(): string {
@@ -193,16 +251,20 @@ class ScriptedShell implements FakeShell {
     return open;
   }
 
-  /** The accessible name of the field a fill or an upload may use now. Throws when the profile or the site is wrong. */
-  private fieldFor(partition: BrowserPartition, targetRef: string, site: string): string {
+  /**
+   * The element that a fill or an upload names, on the page as it is after any move that the call sets off. Throws when
+   * the profile, the site or the ref is wrong.
+   */
+  private elementFor(partition: BrowserPartition, targetRef: string, site: string): SnapshotNode {
     // The type allows only `auth`, but a caller in plain JavaScript can pass anything.
     if (partition !== "auth") throw new Error("the shell types and uploads only in the auth profile");
+    const { movesTo, movesDuringFill } = this.currentPage(partition).page;
+    if (movesTo !== undefined && movesDuringFill) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
     const { page, nodes } = this.currentPage(partition);
-    const currentSite = new URL(page.url).origin;
-    if (currentSite !== site) throw new Error(`the page belongs to ${currentSite}, not to ${site}`);
+    if (!isSafeTarget(page.url, site)) throw new Error(`the page at ${page.url} is not on ${site} over https`);
     const node = nodes.find(({ ref }) => ref === targetRef);
     if (node === undefined) throw new Error(`the page has no element ${targetRef}`);
-    return node.name;
+    return node;
   }
 }
 

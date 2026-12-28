@@ -49,6 +49,8 @@ export interface DrawerState {
   readonly url?: string;
   /** Whether the drawer shows the page's address to the user. */
   readonly showLocationBar?: boolean;
+  /** Stops the call when it aborts, such as while `url` still loads. */
+  readonly signal?: AbortSignal;
 }
 
 /** An address that a profile now shows, as the browser itself reports it and never the page. */
@@ -65,7 +67,7 @@ export interface VerifiedOrigin {
 /** What to read, for `snapshotAccessibility()`. */
 export interface SnapshotOptions {
   readonly partition: BrowserPartition;
-  /** The most elements to return. Left out, the shell returns them all. */
+  /** The most elements to return, counted from the page's first. Left out, the shell returns them all. */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
   readonly signal?: AbortSignal;
@@ -75,7 +77,8 @@ export interface SnapshotOptions {
 export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
-   * snapshot and holds until the profile loads a page again, the same address included.
+   * snapshot and holds until the profile loads a page again, the same address included. Another snapshot leaves it
+   * valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -89,8 +92,8 @@ export interface SnapshotNode {
 }
 
 /**
- * A page as a list of its elements. It holds what the page holds, secrets included, so remove those before a model
- * reads it.
+ * A page as a list of its elements. The shell passes on what the page holds, secrets included, and marks password
+ * fields. Remove the secrets before a model reads it.
  */
 export interface PageSnapshot {
   /** The address the profile shows. */
@@ -103,18 +106,20 @@ export interface PageSnapshot {
   readonly obstacle?: Obstacle;
 }
 
-/** A text to type that the agent never sees, such as a password. */
+/** A password to type, or another text that the agent never sees. */
 export interface BlindTextFill {
   readonly partition: "auth";
-  /** The `ref` of the field, from a snapshot of the page. */
+  /** The `ref` of a password field, from a snapshot of the page. */
   readonly targetRef: string;
   /** The site the text belongs to, as an `https` origin such as `https://shop.example`. */
   readonly site: string;
   /** The text itself. */
   readonly text: string;
+  /** Stops the call when it aborts. Nobody then knows whether the text reached the page. */
+  readonly signal?: AbortSignal;
 }
 
-/** A file to upload that the user approved. */
+/** A file to upload that the user approved. It carries no hash, because the app has already checked the file. */
 export interface ApprovedUpload {
   readonly partition: "auth";
   /** The `ref` of the file field, from a snapshot of the page. */
@@ -123,11 +128,16 @@ export interface ApprovedUpload {
   readonly site: string;
   /** The path of the private copy to upload. The app has already compared its fingerprint with the approved one. */
   readonly artifactPath: string;
+  /** Stops the call when it aborts. Nobody then knows whether the file reached the page. */
+  readonly signal?: AbortSignal;
 }
 
 /** What a shell can say about a sign-in. The app knows which cookie name means that the user is signed in. */
 export interface SessionReadySignal {
-  /** The names of the host's cookies in the `auth` profile, `HttpOnly` ones included, and never a value. */
+  /**
+   * The names of the cookies that the `auth` profile would send to the host, and never a value. `HttpOnly` cookies
+   * count, and so does one that a parent domain set for its subdomains, such as `example.com` for `shop.example.com`.
+   */
   readonly cookieNames: readonly string[];
 }
 
@@ -135,38 +145,48 @@ export interface SessionReadySignal {
  * One browser window, as the app drives it. A shell implements every method and offers both profiles. A rejection from
  * any method means that the call failed. No part of it, whether message, stack, cause or another property, holds the
  * `text` of a `BlindTextFill`.
+ *
+ * A call whose `signal` has aborted before it starts does nothing and rejects. When the signal aborts while the call
+ * runs, the call rejects, and the shell may already have done what was asked.
  */
 export interface BrowserShellAdapter {
+  // The methods are properties with a function type, because the compiler then refuses a shell that takes only one of
+  // the two profiles. In a method's own notation it would accept one.
+
   /** A short name for the shell, such as `electron`: 1 to 64 characters. */
   readonly kind: string;
 
   /** Opens a page in one profile, and resolves once it has loaded. */
-  navigate(target: NavigateTarget): Promise<NavigateResult>;
+  readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
 
   /** Shows or hides the drawer, and opens `url` in it when the state names one. */
-  setDrawerState(state: DrawerState): Promise<void>;
+  readonly setDrawerState: (state: DrawerState) => Promise<void>;
 
   /**
-   * Calls `listener` whenever a profile's address changes, whoever changed it. Returns a function that removes the
-   * listener.
+   * Calls `listener` whenever a profile's address changes, whoever changed it: a call, a redirect, the user or the page
+   * itself. Returns a function that removes the listener.
    */
-  onVerifiedOriginChanged(listener: (origin: VerifiedOrigin) => void): () => void;
+  readonly onVerifiedOriginChanged: (listener: (origin: VerifiedOrigin) => void) => () => void;
 
   /** Reads the page that a profile shows. */
-  snapshotAccessibility(options: SnapshotOptions): Promise<PageSnapshot>;
+  readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<PageSnapshot>;
 
   /**
-   * Types a text into a field. The shell compares `site` with the page in the same step as it types: when they differ,
-   * or `partition` isn't `auth`, it types nothing and rejects.
+   * Types a text into a password field of the page that the `auth` profile shows. The shell types nothing and rejects
+   * unless all of these hold at the moment it types:
+   *
+   * - `partition` is `auth`, and `site` is an `https` origin;
+   * - the page is `https`, and its origin is exactly `site`;
+   * - `targetRef` names a password field of that page.
    */
-  blindInsertText(fill: BlindTextFill): Promise<void>;
+  readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 
-  /** Gives a file to a file field, under the same two conditions as `blindInsertText()`. */
-  blindUploadApprovedFile(upload: ApprovedUpload): Promise<void>;
+  /** Gives a file to a file field, under the same conditions as `blindInsertText()`. */
+  readonly blindUploadApprovedFile: (upload: ApprovedUpload) => Promise<void>;
 
   /** Reads which cookies the `auth` profile holds for a host, such as `shop.example`. */
-  readSessionReadySignal(host: string): Promise<SessionReadySignal>;
+  readonly readSessionReadySignal: (host: string) => Promise<SessionReadySignal>;
 
   /** Opens an address in the person's own browser, outside this shell. */
-  openExternal(url: string): Promise<void>;
+  readonly openExternal: (url: string, options?: { readonly signal?: AbortSignal }) => Promise<void>;
 }

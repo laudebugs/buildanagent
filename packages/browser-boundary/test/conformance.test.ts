@@ -22,6 +22,7 @@ import {
   shellConformanceCases,
 } from "@buildanagent/browser-boundary/testing";
 import { describe, test, vi } from "vitest";
+import { type Mistake, ownShellUnderTest, type Traits } from "./own-shell.js";
 
 /** Shows the suite a fake shell, after `breakShell` has replaced some of its methods. */
 const factoryOf =
@@ -38,7 +39,7 @@ const factoryOf =
         blindInsertText: (fill) => shell.blindInsertText(fill),
         blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(upload),
         readSessionReadySignal: (host) => shell.readSessionReadySignal(host),
-        openExternal: (url) => shell.openExternal(url),
+        openExternal: (url, options) => shell.openExternal(url, options),
         ...breakShell(shell),
       },
       uploadPath: "/private/copies/resume.pdf",
@@ -50,7 +51,7 @@ const factoryOf =
   };
 
 test("the fake shell passes every case", async () => {
-  const report = await runShellConformance(factoryOf());
+  const report = await runOnFakeClock(factoryOf());
   assert.deepEqual(report.failed, []);
   assert.deepEqual(
     report.passed,
@@ -132,7 +133,34 @@ const withoutSignal = <T extends { readonly signal?: AbortSignal }>({ signal: _i
 const currentSite = async (shell: FakeShell) =>
   new URL((await shell.snapshotAccessibility({ partition: "auth" })).url).origin;
 
+/** Calls a method without the signal it was given. */
+const deafMethods: readonly BrokenShell[] = [
+  {
+    mistake: "opens the drawer's address although its signal has aborted",
+    breakShell: (shell) => ({ setDrawerState: (state) => shell.setDrawerState(withoutSignal(state)) }),
+    failsCase: "setDrawerState() opens nothing once its signal has aborted",
+  },
+  {
+    mistake: "types although its signal has aborted",
+    breakShell: (shell) => ({ blindInsertText: (fill) => shell.blindInsertText(withoutSignal(fill)) }),
+    failsCase: "blindInsertText() types nothing once its signal has aborted",
+  },
+  {
+    mistake: "uploads although its signal has aborted",
+    breakShell: (shell) => ({
+      blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(withoutSignal(upload)),
+    }),
+    failsCase: "blindUploadApprovedFile() uploads nothing once its signal has aborted",
+  },
+  {
+    mistake: "opens an outside address although its signal has aborted",
+    breakShell: (shell) => ({ openExternal: (url) => shell.openExternal(url) }),
+    failsCase: "openExternal() opens nothing once its signal has aborted",
+  },
+];
+
 const BROKEN_SHELLS: readonly BrokenShell[] = [
+  ...deafMethods,
   { mistake: "has an empty name", breakShell: () => ({ kind: "" }), failsCase: "kind is a short name" },
   {
     mistake: "returns the address it was asked for after a redirect",
@@ -158,14 +186,14 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     breakShell: changedResult((result) =>
       result.obstacle === undefined ? result : { ...result, obstacle: { kind: "edge_block" } as unknown as Obstacle },
     ),
-    failsCase: "navigate() names each obstacle on the list",
+    failsCase: "navigate() names the obstacle login",
   },
   {
     mistake: "loses the address to open outside",
     breakShell: changedResult(({ obstacle, ...result }) =>
       obstacle === undefined ? result : { ...result, obstacle: { kind: obstacle.kind } },
     ),
-    failsCase: "navigate() names each obstacle on the list",
+    failsCase: "navigate() passes on the address to open outside",
   },
   {
     mistake: "opens a page although its signal has aborted",
@@ -293,7 +321,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     breakShell: (shell) => ({
       blindInsertText: (fill: BlindTextFill) => shell.blindInsertText({ ...fill, partition: "auth" }),
     }),
-    failsCase: "blindInsertText() types nothing in the public profile",
+    failsCase: "blindInsertText() types nothing when asked for the public profile with a signed-in ref",
   },
   ...["message", "cause", "property"].map(
     (place): BrokenShell => ({
@@ -306,7 +334,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
             throw Object.assign(new Error("could not type"), { request: { params: [fill.text] } });
           }),
       }),
-      failsCase: "blindInsertText() keeps the text out of its rejection",
+      failsCase: "blindInsertText() keeps the text out of its rejection for a wrong element",
     }),
   ),
   {
@@ -328,7 +356,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
       blindUploadApprovedFile: (upload: ApprovedUpload) =>
         shell.blindUploadApprovedFile({ ...upload, partition: "auth" }),
     }),
-    failsCase: "blindUploadApprovedFile() uploads nothing in the public profile",
+    failsCase: "blindUploadApprovedFile() uploads nothing when asked for the public profile with a signed-in ref",
   },
   {
     mistake: "returns a cookie's value beside its name",
@@ -371,8 +399,130 @@ describe.each(BROKEN_SHELLS)("a shell that $mistake", ({ breakShell, failsCase }
   });
 });
 
+/** Each mistake of the second shell, with the cases that must catch it. */
+const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
+  comparesHostOnly: ["blindInsertText() types nothing on the same host over http"],
+  ignoresPort: ["blindInsertText() types nothing on another port of the host"],
+  comparesEndOfHost: ["blindInsertText() types nothing on a host that ends like the right one"],
+  allowsSubdomains: ["blindInsertText() types nothing on a subdomain"],
+  trustsRequestedAddress: ["blindInsertText() types nothing after a redirect to another site"],
+  ignoresDrawerAddress: ["blindInsertText() types nothing after the drawer has moved to another site"],
+  ignoresOwnMoves: ["blindInsertText() types nothing after the page has moved by itself"],
+  comparesLastProfile: ["blindInsertText() types nothing when only the public profile shows the site"],
+  acceptsHttp: ["blindInsertText() types nothing on an http page, even for its own site"],
+  acceptsAnySiteText: ["blindInsertText() types nothing for a site that isn't an origin"],
+  typesAfterPause: ["blindInsertText() types nothing into another site when the page moves during the call"],
+  typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
+  takesPublicRef: [
+    "blindInsertText() types nothing for a ref from the public profile",
+    "blindUploadApprovedFile() uploads nothing for a ref from the public profile",
+  ],
+  takesOldRef: ["blindInsertText() types nothing for a ref from before the page loaded again"],
+  countsRefs: [
+    "blindInsertText() types nothing for a ref from the public profile",
+    "blindInsertText() types nothing for a ref from before the page loaded again",
+  ],
+  renewsRefs: ["blindInsertText() accepts a ref after another snapshot"],
+  typesIntoAnyField: [
+    "blindInsertText() types nothing into an element of another kind",
+    "blindUploadApprovedFile() uploads nothing into an element of another kind",
+  ],
+  leaksInPublic: ["blindInsertText() keeps the text out of its rejection for the public profile"],
+  leaksInMap: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
+  leaksInSet: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
+  leaksInSymbol: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
+  sharesCookies: ["navigate() keeps a sign-in out of the public profile"],
+  reportsRequestedAddress: ["onVerifiedOriginChanged() reports the address a redirect ends on"],
+  dropsPort: ["onVerifiedOriginChanged() reports the address, the host, https and the profile"],
+  keepsOneListener: ["onVerifiedOriginChanged() calls every listener, in the order of the changes"],
+  reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
+  emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
+  alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
+  namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
+  hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
+  closesPageWithDrawer: ["setDrawerState() keeps the page when it names no address"],
+  readsSignalOnlyFirst: [
+    "navigate() stops a page that never loads",
+    "setDrawerState() stops a page that never loads",
+    "snapshotAccessibility() stops when its signal aborts",
+    "blindInsertText() stops when its signal aborts",
+    "blindUploadApprovedFile() stops when its signal aborts",
+    "openExternal() stops when its signal aborts",
+  ],
+  ignoresSignal: ["snapshotAccessibility() rejects once its signal has aborted"],
+};
+
+describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases) => {
+  test("fails the cases that must catch it", async () => {
+    const traits = { delayMs: mistake.includes("Signal") ? 20 : 1 };
+    const { failed } = await runOnFakeClock(() => ownShellUnderTest(traits, [mistake as Mistake]));
+    const names = failed.map(({ name }) => name);
+    for (const name of failsCases) assert.ok(names.includes(name), `${name}\nfailed: ${names.join("\n")}`);
+  });
+});
+
+const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
+  "answers at once": {},
+  "takes 200 ms for each step and reports addresses late": { delayMs: 200, reportsLate: true },
+  "takes 1.7 seconds for each step": { delayMs: 1_700 },
+  "lists a label before its field": { hasLabels: true },
+  "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
+  "sees typed text late": { receiptDelayMs: 40 },
+};
+
+test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
+  assert.deepEqual((await runOnFakeClock(() => ownShellUnderTest(traits))).failed, []);
+});
+
+test("the clock of a case starts once its shell is made", async () => {
+  const report = await runOnFakeClock(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+    return ownShellUnderTest();
+  });
+  assert.deepEqual(report.failed, []);
+});
+
+describe("dispose()", () => {
+  test("runs after every case, also after one that failed or took too long", async () => {
+    let made = 0;
+    let disposed = 0;
+    const factory: ShellFactory = async () => {
+      made += 1;
+      const underTest = await factoryOf(() => ({ kind: "", openExternal: () => new Promise(() => {}) }))();
+      return {
+        ...underTest,
+        dispose: async () => {
+          disposed += 1;
+        },
+      };
+    };
+    const { failed } = await runOnFakeClock(factory);
+    assert.ok(failed.length >= 2);
+    assert.equal(made, shellConformanceCases(factory).length);
+    assert.equal(disposed, made);
+  });
+
+  test("fails the case it follows when it rejects, unless the case had failed already", async () => {
+    const { passed, failed } = await runOnFakeClock(async () => ({
+      ...(await factoryOf(() => ({ kind: "" }))()),
+      dispose: () => Promise.reject(new Error("the window stayed open")),
+    }));
+    assert.deepEqual(passed, []);
+    assert.match(failed.find(({ name }) => name.startsWith("kind "))?.error ?? "", /kind is not a short name/);
+    assert.equal(failed.filter(({ error }) => error === "the window stayed open").length, failed.length - 1);
+  });
+});
+
+test("the compiler refuses a shell that supports only one profile", () => {
+  const shell = fakeShell();
+  const navigate = (target: { readonly partition: "public"; readonly url: string }) => shell.navigate(target);
+  // @ts-expect-error: a shell must open pages in both profiles.
+  const onlyPublic: Pick<BrowserShellAdapter, "navigate"> = { navigate };
+  assert.equal(onlyPublic.navigate, navigate);
+});
+
 test("each case that a broken shell fails says what the shell did", async () => {
-  const report = await runShellConformance(factoryOf(() => ({ kind: "" })));
+  const report = await runOnFakeClock(factoryOf(() => ({ kind: "" })));
   assert.deepEqual(report.failed, [
     { name: "kind is a short name", error: "BrowserShellAdapter conformance: kind is not a short name" },
   ]);
@@ -384,9 +534,12 @@ describe("a method that never settles", () => {
   const tookTooLong = "BrowserShellAdapter conformance: the case took longer than 10 seconds";
 
   test("fails its case after 10 seconds, so the suite ends", async () => {
-    assert.deepEqual(await failuresOf(() => ({ openExternal: () => new Promise(() => {}) })), [
-      { name: "openExternal() opens the address in the person's own browser", error: tookTooLong },
-    ]);
+    const failed = await failuresOf(() => ({ openExternal: () => new Promise(() => {}) }));
+    assert.ok(failed.length > 0);
+    for (const { name, error } of failed) {
+      assert.match(name, /^openExternal\(\) /);
+      assert.equal(error, tookTooLong);
+    }
   });
 
   test("fails a page load that goes on after its signal aborts", async () => {
