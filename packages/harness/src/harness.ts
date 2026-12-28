@@ -8,7 +8,14 @@
 import type { ApprovalCardFields } from "@buildanagent/agent-safety";
 import type { Model } from "@buildanagent/gateway";
 import type { ApprovalPolicy, PermissionMode, SandboxTier } from "@buildanagent/protocol";
-import type { ApprovalSigner, Interceptors, Observer, SignedPendingRequest, ToolResult } from "@buildanagent/sdk";
+import type {
+  ApprovalSigner,
+  HandoffCheck,
+  Interceptors,
+  Observer,
+  SignedPendingRequest,
+  ToolResult,
+} from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
 import type { AblationConfig } from "./ablation.js";
 import type { ContextPolicy } from "./context/types.js";
@@ -117,6 +124,12 @@ export interface HarnessOptions<H = unknown> {
    * escalation never has one.
    */
   readonly approvalCard?: ApprovalCardFunction<H>;
+  /**
+   * Finds out what happened after a person says that they finished a handoff, such as a login that a tool asked them to
+   * do. Every turn and every resume gets it, and its `app` is the host context. Without it, the model reads that nobody
+   * confirmed the step. It never runs for a cancelled handoff.
+   */
+  readonly checkHandoff?: HandoffCheck;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */

@@ -1,15 +1,16 @@
 /**
  * `createApprovals()`: the pause and resume of a call that waits for a person. A gate `ask` ends a turn
- * `awaiting_approval` with the signed request in the log, as an `approval_requested` entry written before the harness's
- * own observers hear of it, and a code call that asks writes the same entry. `pending()` reads the requests that still
- * wait, and `resolve()` answers them from any process that can open the session and load the key ring, because the log
- * holds everything the resume needs. A turn's answers resume the turn; a code call's answer runs the call with no model
- * step. An answer may also cover more than its own call (sticky and grouped answers), and a quorum policy may need
- * several answers before a call runs. If the app names lockout owners, several denials in a row by a person make the
- * denial lockout refuse every answer to that tool's requests until an owner unlocks it.
+ * `awaiting_approval`, and a tool that asks a person to take over ends one `awaiting_handoff`. Either way the signed
+ * request is in the log, as an `approval_requested` entry written before the harness's own observers hear of it, and a
+ * code call that asks writes the same entry. `pending()` reads the requests that still wait, and `resolve()` answers
+ * them from any process that can open the session and load the key ring, because the log holds everything the resume
+ * needs. A turn's answers resume the turn; a code call's answer runs the call with no model step. An answer may also
+ * cover more than its own call (sticky and grouped answers), and a quorum policy may need several answers before a call
+ * runs. If the app names lockout owners, several denials in a row by a person make the denial lockout refuse every
+ * answer to that tool's requests until an owner unlocks it.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
-import type { Resolution, SignedPendingRequest } from "@buildanagent/sdk";
+import { type Resolution, type SignedPendingRequest, verifyResolution } from "@buildanagent/sdk";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
@@ -155,6 +156,11 @@ export interface Approvals<H = unknown> {
    * deny it; `pending` returns `awaiting_approval`. A request whose call already has a result, or started before a
    * crash, no longer waits, so its tool runs at most once.
    *
+   * A handoff takes `{ requestId, report }`, with the report `finished` or `cancelled`, and its tool doesn't run again.
+   * After `finished`, the harness's `checkHandoff` says what really happened. An answer that doesn't fit a handoff, or
+   * whose request fails its check, throws `approval_refused` before anything is written, and the handoff keeps waiting.
+   * The denial lockout, a sticky allowance and a grouped answer never cover a handoff.
+   *
    * Once `ApprovalsOptions.lockoutOwners` names someone, a person who denies one tool three times in a row locks it
    * (`maxConsecutiveDenials` and `denialCaseId` change the number and what is counted). Without owners nothing ever
    * locks. While a tool is locked, an answer to any of its requests, a denial included, is not applied and not written.
@@ -245,6 +251,34 @@ export function checkAnswers<H>(
     if (requesterId !== undefined && resolution.by === requesterId) {
       throw new HarnessError("approver_is_requester", `the approver ${resolution.by} is the one who asked`);
     }
+  }
+}
+
+/**
+ * Refuses an answer to a handoff that would not count, and a report on a request that is no handoff, before the log holds
+ * it. The check covers the signature, the host context the request binds, the call's input and the answer's kind. Throws
+ * `approval_refused` with the cause.
+ */
+async function checkReports<H>(
+  harness: Harness<H>,
+  waiting: readonly PendingApproval[],
+  resolutions: readonly Resolution[],
+  hostContext: H | undefined,
+): Promise<void> {
+  const pendingById = new Map(waiting.map((pending) => [pending.request.id, pending]));
+  for (const resolution of resolutions) {
+    const { request, input } = pendingById.get(resolution.requestId) as PendingApproval;
+    if (request.kind !== "handoff" && !("report" in resolution)) continue;
+    const check = await verifyResolution(request, resolution, {
+      signer: harness.signer as NonNullable<Harness<H>["signer"]>,
+      call: { callId: request.callId, tool: request.tool, input },
+      ...(hostContext === undefined ? {} : { app: hostContext }),
+    });
+    if (check.ok) continue;
+    throw new HarnessError(
+      "approval_refused",
+      `the answer to request ${request.id} failed its check (${check.cause}), so nothing was written`,
+    );
   }
 }
 
@@ -361,6 +395,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
         resolutions,
         options.requesterId,
       );
+      await checkReports(harness, waiting, resolutions, options.hostContext);
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
       const caseByLockedRequest = lockout.lockedRequests(path, waiting);
       const locked = lockedAnswers(
@@ -393,12 +428,15 @@ const nameOf = <H>(harness: Harness<H>, tool: string): string => harness.registr
 const reuseOf = <H>(harness: Harness<H>, tool: string): ApprovalReuse =>
   harness.registry.get(tool)?.approvalReuse ?? "both";
 
-/** The group each waiting request belongs to: its requests, and the id each request's group has. */
+/**
+ * The group each waiting request belongs to: its requests, and the id each request's group has. A handoff is a group of
+ * its own, because a report on one step says nothing about another.
+ */
 async function groupsOf<H>(harness: Harness<H>, waiting: readonly PendingApproval[]) {
   const groups = new Map<string, string[]>();
   const groupOf = new Map<string, string>();
   for (const { request, input } of waiting) {
-    const id = await groupIdOf(nameOf(harness, request.tool), input, request);
+    const id = request.kind === "handoff" ? request.id : await groupIdOf(nameOf(harness, request.tool), input, request);
     groupOf.set(request.id, id);
     groups.set(id, [...(groups.get(id) ?? []), request.id]);
   }

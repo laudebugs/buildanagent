@@ -111,9 +111,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides the question below.
-
-- **Before the start: which value does telemetry record for a report?** The span of each wait says how it ended: `allow`, `deny`, or `answer` for a clarification. A: the report itself, `finished` or `cancelled`, so a dashboard can tell the two apart. B: one word for both, such as `report`. Recommendation: A, because allow and deny are recorded the same way.
+**What the owner decided on 2026-12-28:** telemetry records the report itself, `finished` or `cancelled`, on the span of a handoff's wait. A dashboard can then tell the two apart, as it can for `allow` and `deny`.
 
 Names that neither a question nor a source above covers are proposals.
 

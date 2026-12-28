@@ -286,7 +286,7 @@ function ranBy(entry: SessionEntry, requestId: string, callId: string): boolean 
       // A second answer to the same request means that the first one was refused with the request left waiting.
       return entry.resolution.requestId === requestId ? false : undefined;
     case "approval_requested":
-      return entry.request.callId === callId ? entry.request.kind === "clarification" : undefined;
+      return entry.request.callId === callId ? entry.request.kind !== "approval" : undefined;
     case "permission_decision":
       // Current policy may deny a call that a person approved, or fail to decide it, which denies it too.
       return entry.callId === callId && entry.decision === "deny" ? false : undefined;

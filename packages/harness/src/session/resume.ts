@@ -145,7 +145,7 @@ async function endDanglingMessages<H>(
   return dangling.size;
 }
 
-const PAUSES = new Set(["awaiting_approval", "clarification_requested"]);
+const PAUSES = new Set(["awaiting_approval", "awaiting_handoff", "clarification_requested"]);
 
 /**
  * The calls the path's assistant blocks make that no `tool_result` answers, in the order the model made them. A turn

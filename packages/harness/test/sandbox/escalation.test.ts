@@ -787,6 +787,15 @@ describe("an answer fails closed", () => {
   const recordOf = async (backend: Backend) =>
     (await entriesOf(backend)).find((entry) => entry.type === "approval_requested")?.input as Record<string, unknown>;
 
+  test("a report on a handoff doesn't answer an escalation", async () => {
+    const backend = memoryBackend();
+    const fixture = await paused(backend);
+    const requestId = fixture.asked.pending.id;
+    const error = await refused(backend, fixture, { requestId, report: "finished", by: "ada" });
+    assert.match(error.message, /resolution_mismatch/);
+    await fixture.session.close();
+  });
+
   test("a forged signature is refused, and the error holds neither the signature nor the key", async () => {
     const backend = memoryBackend();
     const fixture = await paused(backend);
