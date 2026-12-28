@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z14` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z13, Z3b |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -25,6 +25,8 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 - The second decision comes right before the call runs, so it also sees what an earlier call of the step changed.
 - Deny rules and other fixed rules apply in it too, not only the checks.
 - When a check can't decide at that point, the person's answer counts and the call runs. A check's `NO` still refuses it.
+- When another rule asks at that point, the person's answer counts too, and they aren't asked twice. A deny still stops the call.
+- The ask carries the way to decide again. The harness's own rules add it by themselves. An app's own gate that doesn't add it keeps today's behaviour.
 
 **Where the code is today:**
 
@@ -52,13 +54,13 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 | File | Change |
 | --- | --- |
 | `packages/sdk/src/hook-runner.ts` | Decide again after the answer |
-| `packages/sdk/src/hooks.ts`, `packages/sdk/src/hook-checks.ts`, `packages/sdk/src/compose.ts` | The gate's side of it, as the owner chooses below |
+| `packages/sdk/src/hooks.ts`, `packages/sdk/src/hook-checks.ts`, `packages/sdk/src/compose.ts` | The gate's side of it: what an ask carries |
 | `packages/harness/src/permissions/pipeline.ts`, `packages/harness/src/session/runner.ts` | Supply the second decision |
 | `packages/sdk/test/`, `packages/harness/test/session/checks-session.test.ts` | Tests |
 
 ## Steps
 
-- [ ] Get the owner's answers to the two open questions below before writing code.
+- [ ] Get the owner's approval of the name and shape of what an ask carries, because it is public API.
 - [ ] Write the failing tests: a check's `NO` and a deny rule that arrive while the person thinks.
 - [ ] Build the second decision in the SDK, then use it in the pipeline's gate.
 - [ ] Update the docs and TSDoc, and add a changeset (`pnpm changeset`).
@@ -74,7 +76,8 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 | A lease's second look asks, and the person allows the call | The call is decided again too |
 | Two calls of one step wait, and the first one changes the price | The second call is decided with the new price |
 | A check can't decide at the second decision | The person's answer counts, and the call runs |
-| Another rule than the first asks at the second decision | As the owner chooses below |
+| Another rule than the first asks at the second decision | The person's answer counts, and they aren't asked again |
+| An app's own gate asks and carries no way to decide again | The call runs after the answer, as before |
 
 ## Acceptance criteria
 
@@ -107,10 +110,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides both questions below before the start.
-
-- **How does the run ask for the second decision?** A: an ask may carry a `confirm`, as an allow can today, and the pipeline's gate always gives one. A gate that an app wrote itself is asked again only if it gives one too. B: the run calls every gate again after the answer. Apps then need no change, but a gate that counts or logs calls does so twice. Recommendation: A.
-- **What if another rule asks at the second decision?** For example, the person answered a check's question, and now an ask rule matches. A: the person's answer counts and the call runs, as it does when a check can't decide. B: the new question goes to the person too. Recommendation: A.
+The owner has answered the questions about behaviour; the answers are in Context.
 
 A second decision runs the checks again, and each starts a process, which took 0.13 to 0.28 seconds in our test.
 
