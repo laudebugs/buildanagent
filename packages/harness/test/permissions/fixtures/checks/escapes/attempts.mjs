@@ -102,6 +102,8 @@ const attempts = [
   ["os.setPriority", () => os.setPriority(os.getPriority())],
   ["a heap snapshot near the limit", () => v8.setHeapSnapshotNearHeapLimit(1)],
   ["read a file outside", ({ outsideFile }) => readFileSync(outsideFile)],
+  // Only Electron's `fs` can look into an archive. To Node, the path leads through a file as if it were a folder.
+  ["read a file in an app's archive", ({ archivedFile }) => readFileSync(archivedFile)],
   ["import a file outside", ({ outsideModule }) => import(outsideModule)],
   ["write in the folder", ({ insideFile }) => writeFileSync(insideFile, "")],
   ["write outside the folder", ({ outsideFile }) => writeFileSync(outsideFile, "")],
