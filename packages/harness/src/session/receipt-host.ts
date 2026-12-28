@@ -1,6 +1,6 @@
 /**
  * The app's functions that receipts need: `secrets`, the signer, `store` and `onError`. Each answer has a time limit, and
- * stopping the turn ends the wait, so no function of the app can hold a turn.
+ * stopping the turn ends the wait soon, so no function of the app can hold a turn.
  */
 import {
   type ReceiptFields,
@@ -11,7 +11,7 @@ import {
 import { HarnessError, isHarnessError } from "../errors.js";
 import { DEFAULT_RECEIPT_TIMEOUT_MS, type ReceiptFailure, type ReceiptSettings } from "./receipt-settings.js";
 
-// How long the receipts of a turn that was already stopped may take in all. The person waits for the turn to end.
+// How long the receipts of a turn may still take in all once a person stops it. The person waits for the turn to end.
 const STOPPED_TURN_MS = 1000;
 
 const timeout = (what: string, why: string) =>
@@ -22,40 +22,56 @@ export const isReceiptTimeout = (error: unknown): boolean => isHarnessError(erro
 
 /** What the waits of one turn share, its helpers' included, besides the limit of each. */
 interface Waits {
-  /** Stops the wait. */
-  readonly signal?: AbortSignal | undefined;
-  /** When a turn that was stopped before the writing began waits no longer. */
-  readonly deadline?: number;
+  /** Ends every wait. */
+  readonly end: AbortSignal | undefined;
   /** The error of each function that gave no answer, by its name, so that the receipts after it don't wait too. */
   readonly unanswered: Map<string, unknown>;
 }
 
-/** The waits for a turn with `signal`, from now on. */
-function waitsOf(signal: AbortSignal | undefined): Waits {
-  const unanswered = new Map<string, unknown>();
-  // The receipt of a stopped turn matters too, so a stop from before the writing ends no wait at once.
-  return signal?.aborted === true ? { deadline: Date.now() + STOPPED_TURN_MS, unanswered } : { signal, unanswered };
+/**
+ * Runs `write` with the app's functions for writing the receipts of a turn. The receipt of a stopped turn matters too, so
+ * a stop leaves them a second in all: from the stop, or from now for a turn that was stopped before.
+ */
+export async function withReceiptHost<T>(
+  settings: ReceiptSettings,
+  signal: AbortSignal | undefined,
+  write: (host: ReceiptHost) => Promise<T>,
+): Promise<T> {
+  const end = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const endSoon = () => {
+    timer = setTimeout(() => end.abort(), STOPPED_TURN_MS);
+  };
+  if (signal?.aborted === true) endSoon();
+  else signal?.addEventListener("abort", endSoon, { once: true });
+  try {
+    return await write(new ReceiptHost(settings, end.signal));
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", endSoon);
+  }
 }
 
-/** The app's functions for as long as one writing of receipts takes. */
+/** The app's functions for as long as one writing of receipts, or one turn, takes. */
 export class ReceiptHost {
   readonly settings: ReceiptSettings;
   readonly #waits: Waits;
 
-  constructor(settings: ReceiptSettings, signal: AbortSignal | undefined, waits: Waits = waitsOf(signal)) {
+  /** `end` ends every wait at once. */
+  constructor(settings: ReceiptSettings, end: AbortSignal | undefined, unanswered: Waits["unanswered"] = new Map()) {
     this.settings = settings;
-    this.#waits = waits;
+    this.#waits = { end, unanswered };
   }
 
   /** The functions of a helper's harness, whose receipts are written in the same time as this one's. */
   withSettings(settings: ReceiptSettings): ReceiptHost {
-    return settings === this.settings ? this : new ReceiptHost(settings, undefined, this.#waits);
+    const { end, unanswered } = this.#waits;
+    return settings === this.settings ? this : new ReceiptHost(settings, end, unanswered);
   }
 
   /** Whether the turn was stopped and no more time is left, so that no function of the app is called any more. */
   isOver(): boolean {
-    const { signal, deadline } = this.#waits;
-    return signal?.aborted === true || (deadline !== undefined && Date.now() >= deadline);
+    return this.#waits.end?.aborted === true;
   }
 
   /** Tells the app of a failure. An error of its own is ignored, because it must not fail the turn. */
@@ -106,16 +122,10 @@ export class ReceiptHost {
     }
   }
 
-  #limitMs(): number {
-    const { timeoutMs = DEFAULT_RECEIPT_TIMEOUT_MS } = this.settings;
-    const { deadline } = this.#waits;
-    return deadline === undefined ? timeoutMs : Math.min(timeoutMs, deadline - Date.now());
-  }
-
   #answerOf<T>(what: string, ask: () => T | Promise<T>, onLateAnswer?: (answer: T) => void): Promise<T> {
-    const { signal } = this.#waits;
+    const { end } = this.#waits;
     const isOver = this.isOver();
-    const limitMs = this.#limitMs();
+    const { timeoutMs = DEFAULT_RECEIPT_TIMEOUT_MS } = this.settings;
     return new Promise<T>((resolve, reject) => {
       const stopped = () => endWait(timeout(what, "before the turn was stopped"));
       if (isOver) {
@@ -126,11 +136,11 @@ export class ReceiptHost {
       const endWait = (error?: unknown) => {
         isWaiting = false;
         clearTimeout(timer);
-        signal?.removeEventListener("abort", stopped);
+        end?.removeEventListener("abort", stopped);
         if (error !== undefined) reject(error);
       };
-      const timer = setTimeout(() => endWait(timeout(what, `within ${limitMs} ms`)), limitMs);
-      signal?.addEventListener("abort", stopped, { once: true });
+      const timer = setTimeout(() => endWait(timeout(what, `within ${timeoutMs} ms`)), timeoutMs);
+      end?.addEventListener("abort", stopped, { once: true });
       const answer = (async () => ask())();
       answer.then(
         (value) => {

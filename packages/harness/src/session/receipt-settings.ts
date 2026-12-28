@@ -50,7 +50,7 @@ export interface ReceiptSettings {
   /**
    * How long the harness waits for each answer of `secrets`, the signer and `store`, in milliseconds: a whole number
    * from 1 to 60,000. Default 5,000. After it, the turn goes on, and `onError` gets an error with the code
-   * `receipt_timeout`. Aborting the turn ends the wait too.
+   * `receipt_timeout`. Aborting the turn leaves its receipts one more second in all.
    */
   readonly timeoutMs?: number;
 }

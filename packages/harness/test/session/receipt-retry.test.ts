@@ -211,18 +211,34 @@ describe("the app's functions that don't answer", () => {
     );
   });
 
-  test("stopping the turn ends the wait", async () => {
+  /** A turn that is stopped while its store has the receipt, and how long the turn took in all. */
+  async function stoppedWhileStoring(store: (receipt: SignedReceipt) => Promise<SignedReceipt>) {
     const stop = new AbortController();
-    const { session, harness, failures } = await setUp(exporting(), {
+    const set = await setUp(exporting(), {
       timeoutMs: 60_000,
-      store: () => {
-        setTimeout(() => stop.abort(), 10);
-        return never<SignedReceipt>();
+      store: (receipt) => {
+        stop.abort();
+        return store(receipt);
       },
     });
-    assert.ok((await timed(runTurn(session, harness, { input: "Go.", signal: stop.signal }))) < 2000);
+    const time = await timed(runTurn(set.session, set.harness, { input: "Go.", signal: stop.signal }));
+    return { ...set, time };
+  }
+
+  test("stopping the turn while its receipt is being stored leaves the store a second at most", async () => {
+    const { session, failures, time } = await stoppedWhileStoring(never<SignedReceipt>);
+    assert.ok(time > 900 && time < 3000, String(time));
     assert.equal(failures.length, 1);
     assert.equal(notesIn(await session.path())[0]?.stored, false);
+  });
+
+  test("a receipt is stored when its store answers soon after the stop", async () => {
+    const { session, failures } = await stoppedWhileStoring(async (receipt) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return receipt;
+    });
+    assert.deepEqual(failures, []);
+    assert.equal(notesIn(await session.path())[0]?.stored, true);
   });
 
   test("a turn that was stopped still gets its receipt, and waits a second for it at most", async () => {

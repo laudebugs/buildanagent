@@ -889,6 +889,33 @@ describe("a helper's session", () => {
     assert.deepEqual(itemsOf(receipt, "evidence"), [{ callId: "h1", evidence: "the page" }]);
   });
 
+  test("holds nothing that a purge deleted from its log before the parent's turn ended", async () => {
+    let isLocked = true;
+    const secrets = () => {
+      if (isLocked) throw new Error("the vault is locked");
+      return [];
+    };
+    const set = await withHelper(
+      async (child, helper) => {
+        const receipts = { ...(helper.receipts as ReceiptSettings), secrets };
+        const verdict: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
+        const checked = await withChecks(helper, ["export"], [verdict], () => "a private page");
+        await go(child, { ...checked, receipts });
+        const start = (await child.path()).find((entry) => entry.type === "turn_start");
+        const runId = start?.type === "turn_start" ? start.runId : "";
+        await child.close();
+        const marks = [{ runId, callId: "h1", tool: "export" }];
+        assert.ok((await purgeSession({ ...set.backend, key: child.key, marks })).purged);
+        isLocked = false;
+      },
+      [delegating("d1"), say("Done.")],
+    );
+    await go(set.session, set.harness);
+    const [receipt] = set.all().filter(({ parent }) => parent !== undefined);
+    assert.deepEqual(itemsOf(receipt, "evidence"), [{ callId: "h1", status: "lost" }]);
+    assert.ok(!JSON.stringify(set.all()).includes("private"));
+  });
+
   test("costs the turn one limit with the others when a function never answers, whatever their settings", async () => {
     const never = () => new Promise<never>(() => undefined);
     for (const broken of [{ store: never }, { secrets: never }, { signer: { ...receiptSigner, sign: never } }]) {

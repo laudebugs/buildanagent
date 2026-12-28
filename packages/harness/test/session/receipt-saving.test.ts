@@ -5,15 +5,20 @@ import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
 import {
   openSession,
+  PURGED_TEXT,
   purgeSession,
   type ReceiptDataEntry,
+  rerunFrom,
   runTurn,
   type SessionEntry,
 } from "@buildanagent/harness/session";
-import { blockingApprovals } from "@buildanagent/sdk";
+import { blockingApprovals, canonicalInputHash } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import { ESCALATION_TOOL } from "../../src/session/escalation-log.js";
+import type { CallEvent, LoggedCall } from "../../src/session/receipt-calls.js";
 import { appendReceiptData } from "../../src/session/receipt-data.js";
 import { receiptStateOf } from "../../src/session/receipt-memory.js";
+import { isPurged } from "../../src/session/receipt-purged.js";
 import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
 import type { Backend } from "./memory-backend.js";
@@ -407,4 +412,105 @@ test("a purge blanks what the log keeps for the receipt of a marked call", async
   await reopened.close();
   await go(await openSession({ ...backend, key: KEY }), later.harness);
   assert.deepEqual(later.failures, []);
+});
+
+describe("a purge in the process that still knows what was checked", () => {
+  const PRIVATE: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
+
+  /** Runs `steps` while the secrets can't be read, purges the call c1, and opens the session again. */
+  async function purgedWhileLocked(steps: Parameters<typeof setUp>[0], tools: string[], isPurged = true) {
+    let isLocked = true;
+    const secrets = () => {
+      if (isLocked) throw new Error("the vault is locked");
+      return [];
+    };
+    const set = await setUp(steps, { secrets });
+    let page = 0;
+    const evidence = () => {
+      page += 1;
+      return `private page ${page}`;
+    };
+    const harness = await withChecks(set.harness, tools, [PRIVATE, PRIVATE], evidence);
+    await go(set.session, harness);
+    const start = (await set.session.path()).find((entry) => entry.type === "turn_start");
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    await set.session.close();
+    const marks = tools.map((tool) => ({ runId, callId: "c1", tool }));
+    if (isPurged) assert.ok((await purgeSession({ ...set.backend, key: KEY, marks })).purged);
+    isLocked = false;
+    return { ...set, harness, session: await openSession({ ...set.backend, key: KEY }) };
+  }
+
+  test("keeps what was deleted out of the receipt and the log, and shows the other calls", async () => {
+    const steps = [calls(["c1", "export"], ["c2", "export"]), say("Done."), say("Hello.")];
+    const { session, harness, all } = await purgedWhileLocked(steps, ["export"]);
+    await go(session, harness);
+    assert.deepEqual(itemsOf(all()[0], "evidence"), [
+      { callId: "c1", status: "lost" },
+      { callId: "c2", evidence: "private page 2" },
+    ]);
+    assert.equal(itemsOf(all()[0], "policy")[0]?.reason, undefined);
+    assert.ok(!JSON.stringify([all(), await session.path()]).includes("private page 1"));
+  });
+
+  test("keeps the deleted input of an app's change out too", async () => {
+    let isLocked = true;
+    const secrets = () => {
+      if (isLocked) throw new Error("the vault is locked");
+      return [];
+    };
+    const { session, harness, backend, all } = await setUp([...exporting(), say("Hello.")], { secrets });
+    await go(session, changing(harness, { orderId: "o2-private" }));
+    const start = (await session.path()).find((entry) => entry.type === "turn_start");
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    await session.close();
+    await purgeSession({ ...backend, key: KEY, marks: [{ runId, callId: "c1", tool: "export" }] });
+    isLocked = false;
+    await go(await openSession({ ...backend, key: KEY }), harness);
+    assert.equal(all().length, 1);
+    assert.ok(!JSON.stringify(all()).includes("o2-private"));
+  });
+
+  test("holds for a call that still waits when the session leaves it behind", async () => {
+    const { session, harness, all } = await purgedWhileLocked([calls(["c1", "refund"]), say("Hello.")], ["refund"]);
+    const first = (await session.path()).find((entry) => entry.type === "message_block");
+    await rerunFrom(session, harness, first?.parentId ?? "", { input: "Never mind." });
+    assert.ok(!JSON.stringify([all(), await session.path()]).includes("private"));
+  });
+
+  test("keeps it out of what the log saves when the turn goes on and waits again", async () => {
+    const steps = [calls(["c1", "export"], ["c2", "refund"], ["c3", "refund"]), say("Done.")];
+    const { session, harness } = await purgedWhileLocked(steps, ["export"]);
+    await answer(session, harness);
+    const saved = dataIn(await session.path());
+    assert.ok(saved.length > 0);
+    assert.ok(!JSON.stringify(saved).includes("private"));
+  });
+
+  test("lets a waiting call keep its checks when nothing was deleted", async () => {
+    const steps = [calls(["c1", "refund"]), say("Done.")];
+    const { session, harness, all } = await purgedWhileLocked(steps, ["refund"], false);
+    await answer(session, harness, "deny");
+    assert.match(String(itemsOf(all()[0], "evidence")[0]?.evidence), /private page/);
+  });
+
+  test("tells a purged call by its entries, and never one that had no input", async () => {
+    const madeAt = "2026-12-28T00:00:00.000Z";
+    const base = { entryId: "e1", callId: "c1", tool: "refund", input: {}, madeAt, shadowed: false };
+    const decision = async (about: unknown) =>
+      ({ type: "permission_decision", inputHash: await canonicalInputHash(about) }) as CallEvent;
+    const result = (text: string) =>
+      ({ type: "tool_result", content: [{ type: "text", text }] }) as NonNullable<LoggedCall["result"]>;
+    const isGone = (call: Partial<LoggedCall>) => isPurged({ ...base, events: [], ...call } as LoggedCall);
+    assert.equal(await isGone({ events: [await decision({})] }), false);
+    assert.equal(await isGone({ events: [await decision(input)] }), true);
+    assert.equal(await isGone({ events: [await decision(input)], result: result("Refunded.") }), false);
+    assert.equal(await isGone({ events: [await decision(input)], input }), false);
+    assert.equal(await isGone({ result: result(PURGED_TEXT) }), true);
+    assert.equal(await isGone({ changedInput: { json: "", entryId: "e2" } }), true);
+    const asked = { type: "approval_requested", input, request: {} } as CallEvent;
+    assert.equal(await isGone({ changedInput: { json: "", entryId: "e2" }, events: [asked] }), false);
+    assert.equal(await isGone({ changedInput: { json: "{}", entryId: "e2" } }), false);
+    assert.equal(await isGone({ tool: ESCALATION_TOOL }), true);
+  });
 });

@@ -235,8 +235,8 @@ function purgedEntry(entry: SessionEntry): SessionEntry {
   }
 }
 
-/** Whether a marked entry, as read back, still holds content that `purgedEntry()` would remove. */
-function keepsContent(entry: SessionEntry): boolean {
+/** Whether an entry of a marked call, as read back, still holds content that `purgedEntry()` would remove. */
+export function keepsContent(entry: SessionEntry): boolean {
   const empty = (value: unknown) => JSON.stringify(value) === "{}";
   switch (entry.type) {
     case "message_block":

@@ -165,7 +165,8 @@ The rows follow the owner's answers above, except three that the builder chose: 
 | The store fails for several receipts, and the process restarts | Each goes to the store again as it was signed, the oldest first and before new ones, and the series holds |
 | The store never answers | Each turn waits for one limit, and `onError` hears once of each receipt |
 | The store answers after the limit | Its answer counts, and it isn't asked again |
-| The turn is stopped while it waits for the store | The wait ends, and the next turn tries again |
+| The turn is stopped while it waits for the store | The store has one more second, and then the next turn tries again |
+| The secrets can't be read, a call is purged, and the secrets can be read again | The receipt shows nothing that was deleted, and the other calls keep their checks |
 | A purge marks a call whose receipt the store has yet to take | The log's copy of the receipt is emptied, nothing is stored, and the app hears why once |
 | The signer fails at the end of a turn, and the process then restarts | The receipt of the next turn's process shows what the checks saw and said |
 | A helper is done, its parent waits, and the process restarts | The helper's receipt shows what its checks saw and said |
@@ -257,7 +258,9 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - One entry type, `receipt_data`, holds all three kinds of saved text, cut into parts where a store limits an entry's size.
 - The time limit holds for `secrets` and the signer too, and not only for the store.
 - A store that answers late doesn't lead to two receipts: its answer counts at the next turn.
-- The second that a stopped turn leaves is one for all its receipts, its helpers' included. A stop that comes while the receipts are being written ends the wait at once.
+- The second that a stopped turn leaves is one for all its receipts, its helpers' included. It runs from the stop when that comes while the receipts are being written, and otherwise from when the writing begins.
+- When a session is opened again, the process drops what it still holds of each purged call: the evidence, the verdicts, the reason and the changed input. The receipt then says `lost` for that call, and the session's other calls keep theirs. A purge leaves no entry of its own, so the call's emptied entries tell that it was purged.
+- The log can't tell for a waiting call whose input was empty from the start. Such a call counts as not purged. A result that has exactly the text of a purged one, of a call without input, counts as purged.
 - Once `store`, `secrets` or the signer gave no answer, it isn't asked again for the other receipts written at that moment. That holds for the turn's helpers too, also when their harness has functions of its own.
 - When a receipt can't be written at the end of a turn, the log saves what only this process knows: the decisions' checks and reasons, whether a tool ran whose result reads as if it hadn't, and that a stopped turn didn't crash. The last two need no secrets.
 - `onError` tells of a purged receipt with the code `receipt_purged`, at the end of the session's next turn, because `purgeSession()` knows no harness. A second `receipt_written` entry with `stored: false` notes it, so the app hears of it once, whatever process goes on.
