@@ -1,0 +1,6 @@
+{
+  "name": "check-runner-electron-app",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs"
+}

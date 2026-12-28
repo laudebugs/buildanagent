@@ -67,6 +67,28 @@ jobs:
       # pnpm test rewrites results/run-examples.json; fail only if something other than timings changed.
       - run: node scripts/ci/results-drift.mjs
 
+  # Tests the check runner of @buildanagent/harness/permissions/node in a real Electron app (docs/plans/ci.md §3i). Only
+  # this job downloads the Electron program: the `electron` package has no install script, so `pnpm install` leaves it
+  # out, and `pnpm test:electron` fetches it and compares it with the checksum that the package holds.
+  electron:
+    name: Checks in real Electron
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      # No pnpm cache, for the reason the changesets job gives.
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Chromium's own sandbox needs unprivileged user namespaces, as in the checks job.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm install --frozen-lockfile --filter . --filter "@buildanagent/harness..."
+      - run: pnpm test:electron
+
   # Fails when a change to a package's src/, package.json or tsconfig.build.json (changedFilePatterns in
   # .changeset/config.json) comes without a changeset; changes anywhere else, docs included, need none. On since the
   # first release (L4b), because every changeset merged to main publishes a release. A change that only moves the
