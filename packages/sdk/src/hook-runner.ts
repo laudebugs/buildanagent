@@ -428,7 +428,7 @@ export class HookRunner {
     const outcome = await this.#sign(tool.name, fields, input);
     if (!block || this.#blocking === undefined || !("paused" in outcome)) return outcome;
     const waiting = { ...outcome, recheck: decision.recheck, unchanged: decision.input === undefined };
-    return this.#waitFor(this.#blocking, call, tool.name, waiting);
+    return this.#waitFor(this.#blocking, call, tool, waiting);
   }
 
   /** Signs one pending request through the one signing path, or blocks the call when it can't be signed. */
@@ -473,10 +473,11 @@ export class HookRunner {
   async #waitFor(
     handler: ApprovalHandler,
     call: ToolCall,
-    tool: string,
+    definition: AnyTool,
     { paused: request, input, card, recheck, unchanged }: WaitingCall,
   ): Promise<GateOutcome | undefined> {
     const { signal, signer } = this.#setup;
+    const tool = definition.name;
     const shown = { input, ...(card === undefined ? {} : { card }) };
     this.#setup.send({ type: "approval_request", request, ...shown });
     const refuseWith = (text: string, error: string): { readonly blocked: ToolResult } => {
@@ -518,7 +519,8 @@ export class HookRunner {
       if (recheck === undefined && !mustCheckCard) return allowed;
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
       const beforeRun = async () => {
-        const refused = recheck === undefined ? undefined : await this.#recheck(recheck, request, { ...call, input });
+        const refused =
+          recheck === undefined ? undefined : await this.#recheck(recheck, request, { ...call, input }, definition);
         if (refused !== undefined) return refused;
         if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
@@ -542,6 +544,7 @@ export class HookRunner {
     recheck: Recheck,
     request: SignedPendingRequest,
     call: ToolCall,
+    tool: AnyTool,
   ): Promise<{ readonly blocked: ToolResult } | undefined> {
     const { signal } = this.#setup;
     const onError = (error: unknown) => {
@@ -551,7 +554,7 @@ export class HookRunner {
     };
     const reason = await unlessAborted(policyBlock(recheck, request, call.input, onError), signal);
     if (reason === undefined) return undefined;
-    if (reason === ABORTED) return { blocked: notRun(call, undefined, "run_aborted") };
+    if (reason === ABORTED) return { blocked: notRun(call, tool, "run_aborted") };
     return { blocked: deniedByPolicy(call.name, reason, request.id) };
   }
 

@@ -175,6 +175,23 @@ describe("an ask's recheck", () => {
     assert.deepEqual(refund.inputs, []);
   });
 
+  test("that an abort cuts short gives the call the tool's own error text", async () => {
+    const abort = new AbortController();
+    const recheck = () => {
+      abort.abort();
+      return new Promise<never>(() => {});
+    };
+    const tool = {
+      ...recordingTool("refund").tool,
+      formatError: (failure: { kind: string }) => [{ type: "text" as const, text: `custom ${failure.kind}` }],
+    };
+    const { model } = scripted([calls(["refund", { order: 1 }, "c1"])]);
+    const interceptors = composeInterceptors(asks(recheck), person().answers);
+    const options = { model, system: "s", input: "Go.", tools: [tool], interceptors, signer: processSigner() };
+    const { result } = await drive(run({ ...options, signal: abort.signal }));
+    assert.equal(toolTexts(result.context.messages).c1, "custom not_run");
+  });
+
   test("sees the input that runs, when the tool's schema changes an input that the gate put in place", async () => {
     for (const asksInConfirm of [false, true]) {
       const seen: unknown[] = [];
