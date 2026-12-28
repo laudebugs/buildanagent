@@ -27,6 +27,7 @@ import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
+import { withoutHandoff } from "./handoffs.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
@@ -307,7 +308,7 @@ async function runTool<H>(
   // A wrapper that throws is recorded like a tool that throws, so the call that was let run still gets a result.
   try {
     const definition = harness.wrap === undefined ? tool.definition : harness.wrap(tool, options.hostContext as H);
-    const result = withOutcome(await definition.execute(call.input, ctx));
+    const result = withOutcome(withoutHandoff(tool.canonicalName, await definition.execute(call.input, ctx)));
     ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
     ran = { result: thrownResult(tool, error), outcome: mayHaveWritten(tool) ? "unknown" : undefined };

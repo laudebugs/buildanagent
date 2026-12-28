@@ -34,6 +34,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [A gate that asks ends the run with a signed pending request](README.md#a-gate-that-asks-ends-the-run-with-a-signed-pending-request)
   - [Resume a pause with `continueRun()` and a resolution for each request](README.md#resume-a-pause-with-continuerun-and-a-resolution-for-each-request)
   - [`approvalCard` binds what the person saw to the request](README.md#approvalcard-binds-what-the-person-saw-to-the-request)
+  - [A tool can hand the browser to a person](README.md#a-tool-can-hand-the-browser-to-a-person)
   - [`blockingApprovals()` answers inside the run, where the person waits with the process](README.md#blockingapprovals-answers-inside-the-run-where-the-person-waits-with-the-process)
   - [Pass `hmacSigner()` wherever a pause may resume in another process](README.md#pass-hmacsigner-wherever-a-pause-may-resume-in-another-process)
   - [Sign a pause outside a run with `createPendingRequest()`](README.md#sign-a-pause-outside-a-run-with-creatependingrequest)
@@ -91,13 +92,14 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type ApprovalHandler`: Answers one approval request while the run waits: return `{ requestId: request.id, decision }`.
 - `interface ApprovalSigner`: Signs and verifies the payload of a pending request.
 - `interface AwaitingApprovalResult`: A run that paused because a `beforeToolCall` gate returned `ask`.
+- `interface AwaitingHandoffResult`: A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for example to sign in.
 - `blockingApprovals()`: Answers approvals inside the run, for a host where the person answers while the process waits, such as a terminal.
 - `interface BudgetResult`: A run that ended before a model call because that call could have taken the spend past `budgetUsd`.
 - `type CallOptions`: The options of one model call, without the abort signal, which the run supplies, and without `includeRaw`, which the run's own `includeRaw` sets.
 - `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `CAPABILITIES`: The SDK's capability strings, in the order the README lists them.
-- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval.
+- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval or a handoff.
 - `clarificationTool()`: Defines a tool the model calls to ask the user a question.
 - `interface ClarificationToolOptions`: The options of `clarificationTool()`.
 - `composeInterceptors()`: Joins interceptor objects into one.
@@ -119,6 +121,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ErrorResult`: A run that ended because a model call failed, or because an interceptor failed while the run fails closed.
 - `interface EventBase`: The fields every event carries.
 - `type GateDecision`: What `beforeToolCall` decides.
+- `type HandoffCheck`: Finds out what happened after a person says that they finished a handoff, for example by asking the shop whether the order is paid.
+- `interface HandoffCheckDetails`: What a `checkHandoff` function receives besides the request.
 - `interface HandoffDetails`: Where a person takes over, and what they do there.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.

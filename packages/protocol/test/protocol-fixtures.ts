@@ -39,6 +39,7 @@ const HANDOFF = {
     partition: "auth",
     externalUrl: "https://id.example/sign-in",
   },
+  outcome: "applied",
   keyId: "k1",
   signature: "c2lnbmF0dXJl",
   createdAt: "2026-11-22T03:00:00.000Z",
