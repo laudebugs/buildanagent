@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z3b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z1, Z2, Z3a, Z13 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -165,7 +165,7 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 
 **Question for later:** should a check's reason be cut at 200 characters too, as the quotation is?
 
-**Tests:** 38 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example.
+**Tests:** 38 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example. The test that keeps the runner's files out of the portable entry now lets it import their types, which load nothing.
 
 ## Definition of done
 
@@ -173,6 +173,6 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 - [x] Follows the applicable guidelines
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3b`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3b`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
