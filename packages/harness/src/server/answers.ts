@@ -24,13 +24,13 @@ function resolutionFrom(given: unknown, kind: SignedPendingRequest["kind"]): Res
   const { requestId } = given;
   const by = given.by === undefined ? {} : { by: given.by as string };
   if (kind === "clarification") {
-    return typeof given.answer === "string" && given.decision === undefined
+    return typeof given.answer === "string" && given.decision === undefined && given.report === undefined
       ? { requestId, answer: given.answer, ...by }
       : undefined;
   }
   if (kind === "handoff") return isReport(given) ? { requestId, report: given.report, ...by } : undefined;
-  if ((given.decision !== "allow" && given.decision !== "deny") || given.answer !== undefined) return undefined;
-  if (!optionalText(given.reason)) return undefined;
+  if (given.decision !== "allow" && given.decision !== "deny") return undefined;
+  if (given.answer !== undefined || given.report !== undefined || !optionalText(given.reason)) return undefined;
   return {
     requestId,
     decision: given.decision,
