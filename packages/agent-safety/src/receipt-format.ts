@@ -26,8 +26,9 @@ export type ReceiptContent =
   | { readonly type: "image"; readonly mediaType: string; readonly sha256: string };
 
 /**
- * A text or a picture that the turn began with, or that a person sent while it ran. With `writtenBy`, the app wrote it,
- * as for a task that it starts on a schedule. Without it, the person did.
+ * A text or a picture that the turn began with, or that came while it ran. With `writtenBy`, the app wrote it, as for a
+ * task that it starts on a schedule. Without it, the person did. A receipt of version 1 has no such mark, so it doesn't
+ * say who wrote a text.
  */
 export type ReceiptGoalContent = ReceiptContent & { readonly writtenBy?: "app" };
 
@@ -204,13 +205,24 @@ export interface ReceiptFields {
   readonly steps: readonly ReceiptStepFields[];
 }
 
+/** The versions of the format that `verifyReceipt()` can read. Version 2 added `writtenBy` to the goal's content. */
+const RECEIPT_VERSIONS = [1, 2] as const;
+type ReceiptVersion = (typeof RECEIPT_VERSIONS)[number];
+
+/** The version that `signReceipt()` writes. */
+export const NEWEST_VERSION = 2 satisfies ReceiptVersion;
+
+/** Whether this package can read a receipt of `version`. */
+export const isReadableVersion = (version: unknown): version is ReceiptVersion =>
+  (RECEIPT_VERSIONS as readonly unknown[]).includes(version);
+
 /** A signed receipt. Store it as JSON. */
 export interface SignedReceipt extends Omit<ReceiptFields, "steps"> {
   /**
-   * The version of the format. It rises when a field that is there now changes. A new optional field keeps it, and an
-   * older version of this package then calls a receipt that has the field `malformed`.
+   * The version of the format, which rises with every change to it. An older version of this package then answers
+   * `unsupported_version`, so its reader knows to update. `signReceipt()` writes 2, and `verifyReceipt()` reads both.
    */
-  readonly version: 1;
+  readonly version: ReceiptVersion;
   readonly receiptId: string;
   /** When the receipt was signed, by the app's clock, as a UTC timestamp. */
   readonly createdAt: string;
@@ -391,8 +403,10 @@ const stepOrMark = (common: Rules, content: Rules): Rule => contentOrMark(common
 const stepOfCalls = (item: Rule): Rule => objectOf({ ...LATER_STEP, calls: listOf(item) });
 const callOrMark = (content: Rules): Rule => contentOrMark({ callId: name }, objectOf({ callId: name, ...content }));
 
+const goalOf = (content: Rule): Rule => stepOrMark(FIRST_STEP, { messages: filledListOf(filledListOf(content)) });
+
 const STEP_RULES: Readonly<Record<StepName, Rule>> = {
-  goal: stepOrMark(FIRST_STEP, { messages: filledListOf(filledListOf(GOAL_CONTENT)) }),
+  goal: goalOf(GOAL_CONTENT),
   policy: stepOfCalls(
     contentOrMark(
       POLICY_CALL,
@@ -414,9 +428,12 @@ const STEP_RULES: Readonly<Record<StepName, Rule>> = {
   reply: stepOrMark(LATER_STEP, { text }),
 };
 
+/** Where version 1 differs: no text says who wrote it. */
+const VERSION_1_STEP_RULES: typeof STEP_RULES = { ...STEP_RULES, goal: goalOf(CONTENT) };
+
 const OWN_FIELDS = objectOf(
   {
-    version: oneOf([1]),
+    version: oneOf(RECEIPT_VERSIONS),
     receiptId: name,
     sessionId: name,
     turnId: name,
@@ -477,8 +494,9 @@ export function receiptProblem(receipt: Record<string, unknown>): string | undef
   const problem = OWN_FIELDS(receipt, "the receipt");
   if (problem !== undefined) return problem;
   const steps = receipt.steps as readonly Record<string, unknown>[];
+  const stepRules = receipt.version === 1 ? VERSION_1_STEP_RULES : STEP_RULES;
   for (const [index, stepName] of STEP_NAMES.entries()) {
-    const wrong = STEP_RULES[stepName](steps[index], stepName);
+    const wrong = stepRules[stepName](steps[index], stepName);
     if (wrong !== undefined) return wrong;
   }
   return callsProblem(steps);

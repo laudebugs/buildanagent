@@ -440,7 +440,7 @@ A receipt proves that the holder of the private key wrote it and that nobody cha
 
 - **What each step holds.** The five steps between `goal` and `reply` hold one item for each call, with the same call ids in the same order. The call's `tool` and `input` stand under `policy`, because a refused call has no effect to name them.
 - **Steps that say what is missing.** `{ status: "none" }` means that the step did not happen, such as a check that nobody set up. `"lost"` means that it did, and a crash took the record. `"not_reported"`, for an effect only, means that the tool ran and did not say what it did. An empty list of messages, checks or answers is refused, because it could mean any of these.
-- **What the app asked for.** A text or picture in `goal` comes from the person. One with `writtenBy: "app"` comes from your app, such as a task that it starts every Monday. A version of `verifyReceipt()` from before this mark calls such a receipt `malformed`.
+- **What the app asked for.** A text or picture in `goal` comes from the person. One with `writtenBy: "app"` comes from your app, such as a task that it starts every Monday. A receipt with `version: 1` has no such mark, so it doesn't say who wrote a text.
 - **Call ids.** Each call id must be unique within the receipt. Some providers use one twice in a turn, or send none, so your code gives a repeat a number, such as `call_0#2`, and gives a blank one an id.
 - **An answer that holds for later calls.** A person can allow a call for the whole run or session. Their answer then says so in `heldFor`, which is `"run"` or `"session"`. If they allowed every command with one beginning, `commandPrefix` holds the words of that beginning.
 - **An earlier answer.** A later call that such an answer covers runs without asking again. Its item then holds an answer of the kind `earlier_approval`, with `heldFor`, the time of the earlier answer and, when there are any, who gave it, the card they saw and `commandPrefix`. With a `commandPrefix`, the person may not have seen this command.
@@ -461,13 +461,15 @@ A receipt proves that the holder of the private key wrote it and that nobody cha
 | `wrong_step` | `step` names a step, and `problem` says that it is `missing`, `misplaced` or `changed` |
 | `invalid_signature` | One of the receipt's own fields was changed, or the signature is forged |
 | `unknown_key` | The signature didn't verify, and the verifier doesn't hold the key that the receipt names, or has no `hasKey()` to say |
-| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so update the package and check again |
+| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so please update the package and check again |
 | `malformed` | The record isn't a receipt |
 | `signer_failed` | The verifier threw an error |
 
 **Show `check.receipt`, never the stored text.** A JSON text can hold one name twice, and programs differ on which of the two they show. Long numbers are compared as JavaScript reads them, which rounds them, so store a long id as text.
 
 Nobody checks whether the steps agree with each other. A receipt can say that a call was refused and also that it was done, and it still verifies.
+
+**Update every program that checks receipts before the one that signs them.** `signReceipt()` writes `version: 2`. `verifyReceipt()` reads versions 1 and 2, so the receipts that you already keep stay valid. A program with a package from before version 2 answers `unsupported_version` for every new receipt, whatever is in it.
 
 Receipts never expire. When you change the key, keep the old public key in the verifier for as long as you keep the receipts that it signed.
 
