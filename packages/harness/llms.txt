@@ -39,7 +39,6 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [HEAD moves by entries, and a fork or a revert writes a new file and never edits an old one](README.md#head-moves-by-entries-and-a-fork-or-a-revert-writes-a-new-file-and-never-edits-an-old-one)
 - [`compareClaims()` checks what an agent says it did against the log](README.md#compareclaims-checks-what-an-agent-says-it-did-against-the-log)
   - [`readSessionLogs()` reads the helpers' logs too](README.md#readsessionlogs-reads-the-helpers-logs-too)
-  - [`claimsInEnglish()` finds a few plain English claims, and misses most](README.md#claimsinenglish-finds-a-few-plain-english-claims-and-misses-most)
 - [Nothing is deleted unless you set a retention period](README.md#nothing-is-deleted-unless-you-set-a-retention-period)
 - [`runTurn()` writes one SDK run into the log, and the user entry goes first](README.md#runturn-writes-one-sdk-run-into-the-log-and-the-user-entry-goes-first)
 - [One dispatcher answers every client, and a client in the same process needs no framing](README.md#one-dispatcher-answers-every-client-and-a-client-in-the-same-process-needs-no-framing)
@@ -142,7 +141,6 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface ClaimComparison`: What `compareClaims()` found.
 - `interface ClaimMatch`: A claim that the logs prove.
 - `interface ClaimMismatch`: A claim that the logs contradict.
-- `claimsInEnglish()`: The claims that a few plain English sentences of `reply` make, each `done: true`, without a target or an amount.
 - `interface ClientToolCall`: One call to a `client_request` tool, as `TurnOptions.clientTool` receives it.
 - `type ClientToolRunner`: Runs a `client_request` tool's call by asking the client that holds the tool, and resolves with its result.
 - `CodeCallEntry`: re-exported from `@buildanagent/protocol`.
@@ -166,8 +164,6 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `DERIVED`: The prefix of the name of a file that holds part of a session, such as a revert's or a migration's file.
 - `DISCOVERED_SCRIPTS`: The `package.json` scripts discovery runs, in the order it runs them.
 - `effectScope()`: The `EffectScope` a guarded write takes for `toolCallId`.
-- `type EnglishAction`: The action names that `claimsInEnglish()` gives.
-- `interface EnglishClaim`: A claim found by a phrase, for `compareClaims()`.
 - `EntryBase`: re-exported from `@buildanagent/protocol`.
 - `type EntryInput`: An entry as a caller writes it.
 - `class EntryTooLargeError`: Thrown by `append()` when an entry's JSON is over the store's bound, which is 64 KiB unless the store sets another.

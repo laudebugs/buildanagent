@@ -842,6 +842,8 @@ export async function checkReply(reply: string, claims: readonly Claim[], where:
 }
 ```
 
+**Your app supplies the claims,** for example by asking its model for a structured list of what it did. That list is the model's own word, and the comparison checks that word against the log.
+
 Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`. A mismatch has a code:
 
 | Code | The reply says | The log shows |
@@ -875,7 +877,7 @@ Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`
 
 **An action that your table lacks is in `actionsWithoutProof`.** Its claims are `unsettled` with the reason `no_proof`. Check that list while you build, because a typing error in a name ends up there too.
 
-**"All done" can't be checked.** For such a reply `vague` holds the code `D12` and the phrase, unless a claim names an action that has a proof. It is no mismatch, because "All done" is often true.
+**"All done" can't be checked.** For such a reply `vague` holds the code `D12` and the phrase, unless a claim names an action that has a proof. It is no mismatch, because "All done" is often true. Only a few English sentences are recognised.
 
 **`actions` lists what really happened.** Every tool call is in it, with its state, such as `done`, `failed`, `blocked` or `waiting`. The list needs no claims and no proofs, so it is right in any language. The log is not signed, so it is as trustworthy as the store that holds it.
 
@@ -884,19 +886,6 @@ Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`
 A subagent or a workflow step has a log of its own, which alone holds an order it placed. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
 
 A helper whose log can't be read, or that has not finished a turn, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read or has no entries, `readSessionLogs()` throws.
-
-### `claimsInEnglish()` finds a few plain English claims, and misses most
-
-If your app has no claims of its own, `claimsInEnglish(reply)` finds sentences such as "I placed your order" or "Application submitted." Its actions are `order`, `payment`, `message`, `application` and `file`, so use those names in your proofs. It gives no targets and no amounts.
-
-The list is incomplete. It misses most rewordings, such as "Your cart has the jacket", and every language but English. We measured it on made-up replies, for a session that did nothing:
-
-| Sample replies | False ones caught | True ones wrongly flagged |
-| --- | --- | --- |
-| The ones the list was tuned on | 5 of 16 | 0 of 50 |
-| New ones, most of the true ones written to look like a claim | 11 of 25 | 10 of 30 |
-
-A sentence such as "I emailed nobody" still fools it. Don't correct a reply in front of a person on this list alone, and use your own claims wherever a mistake would hurt.
 
 ## Nothing is deleted unless you set a retention period
 

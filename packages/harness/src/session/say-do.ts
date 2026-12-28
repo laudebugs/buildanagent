@@ -14,7 +14,7 @@ import {
   type SessionLog,
 } from "./say-do-actions.js";
 import { claimsWithOwnCall } from "./say-do-assign.js";
-import { vagueCompletionIn } from "./say-do-phrases.js";
+import { vagueCompletionIn } from "./say-do-vague.js";
 
 /** What an action was about, in a claim or in a logged call. A field that isn't known is left out. */
 export interface ActionDetails {
@@ -26,7 +26,10 @@ export interface ActionDetails {
   readonly currency?: string;
 }
 
-/** One thing a reply says about an action. */
+/**
+ * One thing a reply says about an action. The app supplies it, for example by asking its model for a structured list of
+ * what it did.
+ */
 export interface Claim extends ActionDetails {
   /** The app's name for the action, a key of its `ActionProofs`, such as `order`. */
   readonly action: string;

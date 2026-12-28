@@ -615,6 +615,18 @@ describe("the whole result", () => {
     assert.deepEqual(found.mismatches, []);
   });
 
+  test.each<[string, string | undefined]>([
+    ["All set! The jacket is on its way.", "All set!"],
+    ["That’s taken care of.", "That's taken care of."],
+    ["Done and dusted.", "Done and dusted."],
+    ["All done with the first page, two to go.", undefined],
+    ["> All done!", undefined],
+    ["The page printed this:\n\n```\nAll done!\n```", undefined],
+    ["Here is a reply you could send:\n\nAll done!", undefined],
+  ])("finds a vague sentence only where the agent speaks for itself: %j", async (reply, phrase) => {
+    assert.equal((await compareClaims({ session: logOf("s"), reply })).vague?.phrase, phrase);
+  });
+
   test("reports no vague reply next to a claim that code can check", async () => {
     const log = logOf("s", placed("c1", "jacket", 95));
     const options = { session: log, reply: "All done!", proofs: PROOFS };

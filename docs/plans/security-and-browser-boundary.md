@@ -121,7 +121,7 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z7b1` | Seven-step receipt format, builder and offline verifier | `Z7a` | M |
 | `Z7b2` | Receipts for what a session did, in a store the app gives | `Z3b`, `Z7b1`, `Z7c1` | M |
 | `Z7c1` | Optional outcome on the logged `tool_result` | `Z2` | S |
-| `Z7c2` | Compare typed claims and a narrow phrase list with the logs of a session and its helpers, as a pure function | `Z7c1` | L |
+| `Z7c2` | Compare typed claims with the logs of a session and its helpers, as a pure function | `Z7c1` | L |
 | `Z7c3` | Correction below a reply that doesn't match, with its event, log entry and CLI output | `Z7c2` | M |
 | `Z7c4` | Setting that holds a reply, allows one rewrite, then shows a fixed notice | `Z7c3` | M |
 | `Z7c5` | A way for a client that runs a tool to report its outcome | `Z7c1` | S |

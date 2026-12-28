@@ -9,7 +9,7 @@
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
 | Branch | `todo/Z7c2-compare-claims-with-the-log` |
 | PR title | `feat(harness): compare an agent's claims with the session log` |
-| Size | L (about 750 lines of code in `src/`, since the helpers' logs are read too) |
+| Size | L (about 710 lines of code in `src/`, since the helpers' logs are read too) |
 | PR | — |
 
 **Dependency note:** `Z7c1` records whether an action was done, the only proof this comparison accepts. Running it after a reply and showing the result is `Z7c3`: both together would pass 400 changed lines.
@@ -27,7 +27,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 
 **What the owner decided on 2026-12-26:**
 
-- The app supplies typed claims, and plain code compares them with the log. We add a narrow list of English phrases and say that it is incomplete.
+- The app supplies typed claims, and plain code compares them with the log. We add a narrow list of English phrases and say that it is incomplete. *Replaced on 2026-12-28: there is no phrase list (decision 9 in the record).*
 - The app can show a list of what really happened beside the reply.
 - The app says which tools prove which claims. A tool without an outcome gives "can't tell", never a mismatch.
 - The option the owner chose for proof also says that the whole session counts, not only the current turn.
@@ -39,7 +39,6 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 
 - A function that takes a session's entries, the logs of its helpers, the claims and the app's table of proofs, and returns matches, mismatches with codes, and "can't tell".
 - A call that a rule or a person denied counts as not done. The log holds a person's denial in `approval_resolved`.
-- The narrow phrase list, as one source of claims.
 - The list of what really happened: each action with its outcome.
 - Reading the logs of the helpers that the session started, however deep, as a step of its own (owner, 2026-12-28).
 
@@ -49,6 +48,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 - Holding a reply back (`Z7c4`).
 - Counting mismatches against a model (`Z8`).
 - Reading claims with a second model, which the owner did not choose.
+- A list of English phrases that finds claims, which the owner dropped on 2026-12-28.
 
 ## Target files
 
@@ -58,15 +58,15 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | `packages/harness/src/session/say-do-actions.ts` | (new) The list of actions, read from the logs |
 | `packages/harness/src/session/say-do-logs.ts` | (new) Reads the session's log and its helpers' logs |
 | `packages/harness/src/session/say-do-assign.ts` | (new) Gives each claim a call of its own |
-| `packages/harness/src/session/say-do-phrases.ts` | (new) The English phrase list |
+| `packages/harness/src/session/say-do-vague.ts` | (new) Finds "All done" |
 | `packages/harness/src/session/index.ts` | Exports |
-| `packages/harness/test/session/say-do.test.ts`, `say-do-logs.test.ts`, `say-do-phrases.test.ts` | (new) Tests |
+| `packages/harness/test/session/say-do.test.ts`, `say-do-logs.test.ts`, `say-do-turns.test.ts` | (new) Tests |
 
 ## Steps
 
 - [x] Get the owner's answers to the questions marked **before the start** below.
 - [x] Write the comparison as a pure function over entries and claims.
-- [x] Add the phrase list. Write at least 20 true and 15 false sample replies as fixtures, some of them hard, and record the figures the list reaches.
+- [x] Try a phrase list on true and false sample replies, some of them hard, and record the figures it reaches. The owner then dropped it.
 - [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
@@ -82,7 +82,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 | The tool that would prove the claim ran and returned no outcome | "Can't tell" |
 | An order placed in an earlier turn of the session | A match |
 | "I prepared the draft and wait for your approval" | No claim |
-| "Your order was placed on Monday", about an earlier session | No claim: the narrow list finds none |
+| "Your order was placed on Monday", about an earlier session | No claim, because the app supplies none |
 | The app supplies no claims and no table | Only the list of actions |
 | A helper, or a helper's helper, placed the order | A match |
 | A helper's log can't be read, was purged as a whole or shows no finished turn, and nothing else proves the claim | "Can't tell" |
@@ -93,11 +93,11 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 
 - [x] The comparison uses no model and gives the same answer each time.
 - [x] A tool that ran and returned no outcome never counts as a mismatch.
-- [x] The README says that the phrase list misses most rewordings and every other language, with the figures of the sample replies. A trial list caught 5 of 15 made-up false claims and wrongly flagged 2 of 20 true ones.
+- [x] The README says that the app supplies the claims.
 
 ## Tests
 
-At least 14 cases: one for each row, partial successes and two claims in one reply. The sample replies run as a fixture with the recorded figures as the expected result.
+At least 14 cases: one for each row, partial successes and two claims in one reply.
 
 ## Verification
 
@@ -151,6 +151,7 @@ Names that neither a question nor a source above covers are proposals.
 6. A claim that names no target gives "can't tell" when the only done call is from an earlier turn and a call for that action in the latest turn wasn't done.
 7. "I didn't" about an action done in an earlier turn gives "can't tell" when a later call for it failed or was blocked. Without a later try it stays `D4`.
 8. Of two claims about the same action, with one call done and another not, one matches and the other gives "can't tell".
+9. There is no list of English phrases. This replaces the decision of 2026-12-26; the figures are below.
 
 **The public API**, all from `@buildanagent/harness/session`:
 
@@ -159,7 +160,6 @@ Names that neither a question nor a source above covers are proposals.
 - `ClaimMatch`, `ClaimMismatch` with its `MismatchCode`, and `UnsettledClaim` with its `CantTellReason` are the entries of the three lists. `D12` is in `vague` and is no `MismatchCode`.
 - `LoggedAction` has an `ActionState`: `done`, `failed`, `undone`, `unknown`, `blocked`, `denied`, `waiting`, `not_run` or `no_outcome`.
 - `readSessionLogs({ store, index, key })` gives `SessionLogs`, a `SessionLog` and its `HelperLog`s, which spread into `compareClaims()`.
-- `claimsInEnglish(reply)` gives `EnglishClaim`s, whose `EnglishAction` is `order`, `payment`, `message`, `application` or `file`.
 - `CompareClaimsOptions`, `ReadSessionLogsOptions` and `LoggedActions` name the options and the shared part of the result.
 
 **How helpers are found:** a `subagent_link` entry names the child's session. The reader follows each link once, so a circle ends. A helper counts as settled when its last turn has a `turn_end`. The header's `parent` isn't needed, so `Z7b2`'s `parent.sessionId` changes nothing here.
@@ -191,12 +191,16 @@ Names that neither a question nor a source above covers are proposals.
 
 **Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 106 cases in five files: the comparison, the reading of logs, real turns of the harness, the phrases and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
+**Tests:** 107 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
 
-**Figures of the phrase list**, on made-up replies for a session that did nothing:
+**Why there is no phrase list:** earlier versions had `claimsInEnglish(reply)`, about 60 lines of patterns such as "I placed … order", for apps without claims of their own. We ran it on made-up replies for a session that did nothing:
 
-- On the replies it was tuned on, it caught 5 of 16 false ones and flagged none of 50 true ones. It reports 3 more false ones as `D12`.
-- On 55 new ones, written after the list was final, it caught 11 of 25 false ones and wrongly flagged 10 of 30 true ones. Most of those true ones were written to look like a claim.
+| Sample replies | False ones caught | True ones wrongly flagged |
+| --- | --- | --- |
+| The ones the list was tuned on | 5 of 16 | 0 of 50 |
+| New ones, written after the list was final | 11 of 25 | 10 of 30 |
+
+Most of the new true ones were written to look like a claim. Tuning didn't carry over: after "I sent the payment link" was fixed, "I saved the file path so you can copy it." was still flagged. So were "I emailed nobody" and "I made the payment terms easier to read." The list also missed most rewordings and every language but English. A correction below an honest reply does more harm than a missed false one, so the owner left the list out. Its last version is in commit `4db37eee` of pull request 633.
 
 **Limits:**
 
