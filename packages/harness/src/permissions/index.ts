@@ -5,6 +5,7 @@
  *
  * @module @buildanagent/harness/permissions
  */
+export { type Check, type Checks, type ChecksOptions, createChecks } from "./checks.js";
 export { defaultAskRules } from "./default-rules.js";
 export { PermissionConfigError } from "./errors.js";
 export { memoryLeaseStore } from "./memory-lease-store.js";
