@@ -32,22 +32,21 @@ Each profile has a list of its own. A site is a host, and `*.wiki.example` cover
 
 The broker checks an address before it opens, after its redirects and whenever the shell reports a new one. It checks the address of each snapshot too. While a profile shows a page off its list, a snapshot fails with `egress_host_blocked`. Once a listed site is back, the agent can go on. A person can therefore sign in through another company's page and return.
 
-Two moves can go unnoticed for a while:
-
-- **A redirect in the drawer.** `setDrawerState` still succeeds when a redirect there leaves the list. The next snapshot fails.
-- **A late report.** When a shell reports an address late, the broker can't know of the move until then.
+A redirect in the drawer can go unnoticed for a while. `setDrawerState` still succeeds when a redirect there leaves the list, and the next snapshot fails.
 
 The `auth` profile opens `https` only, and `public` opens `http` as well. Neither opens `file:`, `data:` or any other kind of address.
 
-Two more calls have rules of their own:
+Three more calls have rules of their own:
 
-- **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It opens no other address.
+- **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It opens no other address, and none with a user name or a password in it, such as `https://name:password@shop.example`.
 - **`openStep`** opens a step that a page asks for, such as a sign-in at another company. The next section explains it.
 - **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
 
+For the first two, the broker checks only the address it hands over. It can't see where the person's browser goes from there, such as after a redirect.
+
 ### The agent opens a page's step by its number
 
-Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. The `obstacle` of a result or a snapshot holds it as `stepNumber`:
+Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. An address with a user name or a password in it gets none. The `obstacle` of a result or a snapshot holds it as `stepNumber`:
 
 ```ts
 const { obstacle } = await broker.snapshotAccessibility({ partition: "auth" });
@@ -57,6 +56,8 @@ if (obstacle?.stepNumber !== undefined) await broker.openStep(obstacle.stepNumbe
 The agent never has to repeat a long address. If the address holds a known secret, the agent reads it cleaned, and the real one opens.
 
 A step keeps its number while the page stays. After a reload or a move, the old number opens nothing, and `openStep` fails with `step_gone`. Take a snapshot then to see what the page asks for. The broker never uses a number twice.
+
+Right before the address opens, `openStep` reads the page once more. If the page no longer asks for the step, it fails with `step_gone`. If that look fails, or your secrets can't be read, nothing opens either. The page can still change in the moment between the look and the opening, because no browser does both at once.
 
 ### The broker cleans each snapshot
 
@@ -69,7 +70,7 @@ If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snap
 The broker can't remove these:
 
 - **A secret you didn't name.** Only password fields are cleaned without your help.
-- **A secret in another form.** The broker misses one in another case or Unicode form, and one that a page splits over two elements. It also misses some JSON escapes, such as `\u00e4` for `ä` or `\/` for a slash.
+- **A secret in another form.** The broker misses one in another Unicode form, and one that a page splits over two elements. It finds one in lower case only in the host of an address, because browsers write hosts so, and misses any other change of case. It also misses some JSON escapes, such as `\u00e4` for `ä` or `\/` for a slash.
 - **A secret that ends with a line break**, when the page holds it without one. Trim what you read from a file.
 - **Text in a frame from another site.** The broker checks the address of the whole page only.
 
@@ -81,14 +82,14 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell fails, or your `secrets` function fails for a snapshot, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. For a step whose address held a known secret, `cause` is a cleaned copy with only the name and the message.
+When the shell fails, or your `secrets` function fails for a snapshot or a step, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. For a step whose address held a known secret, `cause` is a cleaned copy with only the name and the message.
 
 | Code | What happened |
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
 | `step_gone` | No page asks for a step with this number now, or no step ever had it |
-| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, or the shell's snapshot is broken |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot or a step, or the shell's snapshot is broken |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
 | `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
 | `invalid_sites` | A list of sites is missing or malformed |
@@ -107,7 +108,7 @@ The broker has no method yet to fill in a password or upload a file.
 | --- | --- |
 | `navigate` | Opens a page in one profile, and returns its final address, its status and any obstacle |
 | `setDrawerState` | Shows or hides the drawer, the pane where the user sees a site in the `auth` profile |
-| `onVerifiedOriginChanged` | Reports each new address, with its host and its profile, whoever changed it |
+| `onVerifiedOriginChanged` | Reports each page that loads and each new address, with its host and its profile |
 | `snapshotAccessibility` | Returns a page as a list of elements |
 | `blindInsertText` | Types a text that the agent never sees into a password field |
 | `blindUploadApprovedFile` | Gives a file that the user approved to a file field |
@@ -115,6 +116,14 @@ The broker has no method yet to fill in a password or upload a file.
 | `openExternal` | Opens an address in the person's own browser |
 
 A shell also gives itself a short name in `kind`. The contract has no method yet to click, scroll or type ordinary text.
+
+### A shell reports every load before the call returns
+
+The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects.
+
+A page can also change its own history without a load. Report that when the address changes, a new fragment included. When the address stays the same, report nothing.
+
+If a shell breaks this rule, the broker opens too little and never too much. A late report makes a step's number stop working too soon. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
 
 ### An obstacle is something that only a person can do
 
@@ -187,7 +196,8 @@ A shell that passes can still break the contract in these ways:
 - **A page that moves during a fill.** One case moves the page while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **Frames.** No case has a field in a frame from another site.
-- **The user.** No case has the user change the address.
+- **The user.** No case has the user change the address or reload the page.
+- **The history.** No case has a page change its own history without a load.
 - **A field that changes.** No case changes a password field into another field before the fill.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** Except for a page load, the suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.

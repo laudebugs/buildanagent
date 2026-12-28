@@ -27,7 +27,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 **What the owner decided on 2026-12-28:**
 
 - The agent gets ready-made browser tools, as a todo of their own, after `Z4b3` and `Z4b4`.
-- Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker, the `stepNumber` of its `obstacle`. The agent names that number to have the address opened in the person's own browser with `openStep()`, and never repeats the address.
+- Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker, the `stepNumber` of its `obstacle`. The agent names that number to have the address opened in the person's own browser with `openStep()`, and never repeats the address. `openStep()` looks at the page once more first, so a step can be gone although the last snapshot still showed it.
 - When the app can't give the secrets, a page still opens. The agent learns only that it opened, and can't read it.
 
 ## Scope

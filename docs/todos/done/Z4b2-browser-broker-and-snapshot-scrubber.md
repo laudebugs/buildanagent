@@ -73,6 +73,12 @@ After the last review, the owner also decided, against two of the builder's choi
 23. A step keeps its number while the page stays. A reload or a move gives a new one, and the old number opens nothing.
 24. Reading the secrets has a limit of 5 seconds, which an app can change.
 
+After the review of the numbered steps, the owner also decided:
+
+25. A shell reports every load, a reload included, before the call that caused it resolves or rejects. The conformance suite tests both. If a shell breaks that rule, the broker must open too little and not too much.
+26. `openStep()` looks at the page once more before it opens the address, and gives `step_gone` when the page no longer asks for the step. If that look fails, or the secrets can't be read, nothing opens.
+27. The agent can't open an address with a user name or a password in it in the person's own browser. The error repeats neither.
+
 ## Scope
 
 **In scope:**
@@ -122,6 +128,8 @@ After the last review, the owner also decided, against two of the builder's choi
 | `setDrawerState()` with an address that is not on the list | `egress_host_blocked`, and the shell is never called |
 | `openExternal()` with an address the rule doesn't allow | Refused, and the shell is never called |
 | `openStep()` with an old number, or a value that was never one | `step_gone`, and the shell is never called |
+| A step whose page asks for something else by the time it opens | `step_gone`, and nothing opens |
+| An address with a user name or a password in it | `openExternal()` refuses it, a step with it gets no number, and the error repeats neither |
 | A listed site redirects to one that is not | The agent is stopped, and the page's content is never returned |
 | A site allowed in `public` and opened in `auth` | Blocked, unless the `auth` list names it too |
 | The shell reports a 403 and no obstacle | An error; the broker doesn't retry, no person is called, and the page can still be read |
@@ -174,10 +182,16 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 **Choices by the builder, which the owner was not asked about:**
 
 - The six names in `./secrets`: `REDACTED`, `scrubString`, `scrubCutString`, `secretForms`, `headerSecretParts` and `scrubValue`. The harness used the first five internally, and `scrubValue` cleans a whole plain value.
-- `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal`, `openStep` and `close`. After `close()`, every call fails.
+- `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal`, `openStep` and `close`. After `close()`, every call fails. The owner chose the name `openStep` (decision 21); the others are the builder's.
 - `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for them after the page has opened.
 - The setting for the limit is `secretsTimeoutMs`, a whole number from 1 to 2147483647. Any other value throws `invalid_timeout` at startup. The limit holds for a snapshot too.
 - Only an address that may open gets a number, so an `http` one gets none. Neither does an obstacle of a page that has moved on, nor one that an older look found and the newest no longer has.
+- The builder applied decision 27 to steps too: a step whose address holds a user name or a password gets no number. The agent still reads that address in the obstacle, without the known secrets. `navigate()` and `setDrawerState()` still take such an address of a listed site, because the decision is about the person's own browser.
+- A page can change its own history without a load. The shell reports that when the address changes, and reports nothing when it stays.
+- When the look before the opening fails, `openStep()` gives the codes of a snapshot: `shell_failed` or `snapshot_not_cleaned`. When the page has moved off the list, it gives `step_gone`.
+- That look asks the shell for no elements, so the contract says that a snapshot with `maxNodes: 0` still names the address and the obstacle.
+- After a load that failed and that the shell didn't report, a step keeps its number. The look before the opening decides whether the page still asks for it.
+- `http://app.localhost` stays refused, listed or not, because some systems look such a name up on the network. Only `localhost` itself, `127.0.0.0/8` and `[::1]` count as the person's own computer.
 - If a page asks for another step without a reload, that step gets a new number, and the old one opens nothing.
 - A value that was never a step's number, such as `"3"` or `3.5`, gives `step_gone` too, with a message of its own.
 - The types `AgentNavigateResult`, `AgentPageSnapshot` and `AgentObstacle` describe what the agent reads. The shell's own types have no number.
@@ -190,6 +204,7 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - An address with a scheme that may not open, or a profile that doesn't exist, gives `egress_host_blocked` too.
 - After an aborted `signal`, a call rejects with the signal's own reason and no `BrowserBoundaryError`.
 - The error for an address the agent asked for names its host as the agent wrote it. Only the error for a page on screen cleans the name, also of a secret in lower case, because a URL writes hosts so.
+- The code that removes secrets finds one in lower case in the host of an address, for every user of agent-safety and the harness. The owner's decision 15 on spellings covers it. It also looks in an address that stands inside the query of another. Everywhere else a text in lower case stays, because it can be an ordinary word. The checks that use `secretForms()` don't find this form: the answers that pass into a Cloudflare sandbox, and the files, paths and commands of a Vercel sandbox.
 - The error for a 403 names no host.
 - A report that can't be read counts as a page off the list. When it doesn't say which profile changed, both are hidden.
 - A path in a URL turns a backslash into a slash, so that spelling of a secret is found as well.
@@ -208,10 +223,11 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 
 - `setDrawerState()` returns no status, so a 403 in the drawer goes unnoticed. A redirect there off the list shows only with the next snapshot.
 - The broker checks the address of the whole page. A snapshot can hold text from a frame of another site.
-- A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another case or Unicode form, in some JSON escapes, or without the line break at its end.
-- When a shell reports an address late, the broker can't know of a move until then.
+- A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another Unicode form, in another case outside the host of an address, in some JSON escapes, or without the line break at its end.
+- `openStep()` can't open an address in the same instant in which it looks at the page. The page can change in between.
+- The broker checks only the address it hands to the person's own browser, and not where that goes from there.
 
-**Tests:** The broker and the scrubber have over 200 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 200 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 100 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 
