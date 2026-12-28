@@ -14,6 +14,7 @@ import {
   verifyLease,
 } from "@buildanagent/agent-safety";
 import { callKeyOf } from "./call-key.js";
+import { needsPersonsYes } from "./needs-persons-yes.js";
 import type { Target } from "./rules.js";
 import type {
   Decision,
@@ -60,6 +61,7 @@ export interface OpenLeases {
   /**
    * The approval of every active lease that covers the call. If one of them doesn't approve, there is none. It counts
    * the call once against each, under the key that `earlier` counted it under when the call was approved before.
+   * It takes no count for a call that runs only with a person's yes, though each limit must still have room.
    */
   approval(earlier: LeasedCall | undefined): Promise<LeaseApproval | undefined>;
 }
@@ -235,7 +237,9 @@ class LeaseJudge {
       }
       // Last, because a count is given back only when a lease then doesn't approve the call.
       const callKey = earlier?.callKey ?? (await callKeyOf(call, ctx));
-      const approvers = await this.#countAndRecheck(leases, callKey, ctx);
+      const approvers = needsPersonsYes(call, ctx)
+        ? await this.#approversWithoutCount(leases, callKey, ctx)
+        : await this.#countAndRecheck(leases, callKey, ctx);
       if (approvers === undefined) return undefined;
       const [approving, ...others] = approvers.leases;
       if (approving === undefined) return undefined;
@@ -313,6 +317,20 @@ class LeaseJudge {
     return undefined;
   }
 
+  /**
+   * The leases that would approve the call, as `#countAndRecheck()` finds them, with nothing written to the store. So
+   * there is no count to give back, and none that a process that dies could leave behind.
+   */
+  async #approversWithoutCount(
+    leases: readonly CapabilityLease[],
+    callKey: string,
+    ctx: PolicyContext,
+  ): Promise<Approvers | undefined> {
+    if (!(await this.#haveRoom(this.#operationsOf(leases, callKey)))) return undefined;
+    const inForce = await this.#stillInForce(leases, ctx);
+    return { leases: inForce, leased: { callKey, giveBack: async () => {} } };
+  }
+
   async #stillInForce(leases: readonly CapabilityLease[], ctx: PolicyContext): Promise<CapabilityLease[]> {
     const inForce: CapabilityLease[] = [];
     for (const lease of leases) {
@@ -336,9 +354,7 @@ class LeaseJudge {
   /** Takes every count or none. A process that dies in between leaves the counts it had taken. */
   async #reserveAll(operations: readonly LeaseOperation[]): Promise<boolean> {
     // Every lease is asked before any counts, so a lease that is used up doesn't cost the others a count.
-    for (const operation of operations) {
-      if ((await this.#askStore(operation, (store) => store.hasRoom(operation))) !== true) return false;
-    }
+    if (!(await this.#haveRoom(operations))) return false;
     const tried: LeaseOperation[] = [];
     for (const operation of operations) {
       // Listed first, because a store that fails may have counted the call before it did.
@@ -346,6 +362,13 @@ class LeaseJudge {
       if (await this.#reserves(operation)) continue;
       await this.#giveBack(tried);
       return false;
+    }
+    return true;
+  }
+
+  async #haveRoom(operations: readonly LeaseOperation[]): Promise<boolean> {
+    for (const operation of operations) {
+      if ((await this.#askStore(operation, (store) => store.hasRoom(operation))) !== true) return false;
     }
     return true;
   }

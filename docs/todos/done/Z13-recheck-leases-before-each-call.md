@@ -147,7 +147,7 @@ A lease is now checked twice for each call it covers: when the step is decided, 
 3. `confirm` may also refuse a call, and the agent reads the reason. This changes `Z2`'s decision 56.
 4. The second check never takes a second count, even when the session isn't known. This changes `Z1`'s decision 38 for the second check only.
 5. In a joined gate, every `confirm` runs even when an earlier one has asked, and a refusal beats an ask. This changes `Z2`'s decision 57 where a later `confirm` refuses. Of several asks, a person still sees the first.
-6. A lease keeps its count when another gate or a person then refuses the call. The daily limit is for calls the lease approved, not calls that ran.
+6. A lease keeps its count when another gate or a person then refuses the call. The daily limit is for calls the lease approved, not calls that ran. (On 2026-12-28 the owner replaced this for a call that a person is asked about: the lease then gets its count back, whether they say yes or no. See [`Z14`](Z14-decide-again-after-a-blocking-approval.md).)
 7. A lease gets its count back when a hook or a deny rule refuses at the second check, and when the decision can't be written to the log.
 8. The public type is named `ConfirmDecision`.
 
