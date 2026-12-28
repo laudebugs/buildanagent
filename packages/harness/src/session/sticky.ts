@@ -259,17 +259,19 @@ const RAN_BEFORE_FAILURE: Readonly<Record<ToolFailure["kind"], boolean>> = {
   execution_error: true,
 };
 
+/** Whether a result's `details` say that the call failed before its tool ran, such as for an unknown tool. */
+export function marksFailedBeforeRun(details: unknown): boolean {
+  const { failure } = (details ?? {}) as { failure?: { kind?: ToolFailure["kind"] } | null };
+  return failure?.kind !== undefined && RAN_BEFORE_FAILURE[failure.kind] === false;
+}
+
 /** Whether a result's `details` are ones the SDK gives a call that it stopped before the tool ran. */
 export function marksNotRun(details: unknown): boolean {
   if (typeof details !== "object" || details === null) return false;
-  const { decision, hook, failure } = details as {
-    decision?: unknown;
-    hook?: unknown;
-    failure?: { kind?: ToolFailure["kind"] } | null;
-  };
+  const { decision, hook } = details as { decision?: unknown; hook?: unknown };
   // A gate that denied the call, or asked and got no approval, leaves its decision; one that threw leaves its name.
   if (decision === "deny" || decision === "ask" || hook === "beforeToolCall") return true;
-  return failure?.kind !== undefined && RAN_BEFORE_FAILURE[failure.kind] === false;
+  return marksFailedBeforeRun(details);
 }
 
 /**

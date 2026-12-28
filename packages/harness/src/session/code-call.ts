@@ -27,7 +27,8 @@ import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
-import { rememberingPolicySession } from "./receipt-memory.js";
+import { policySessionFor } from "./receipt-memory.js";
+import { type ReceiptSaver, receiptSaverFor, savingInputs } from "./receipt-saving.js";
 import { recordingReceipts } from "./receipt-writer.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
@@ -214,7 +215,7 @@ async function decide<H>(
   hostContext: H | undefined,
 ): Promise<{ decision: Decision; policyVersion: string | undefined }> {
   let policyVersion: string | undefined;
-  const policySession = rememberingPolicySession(session, harness.receipts !== undefined, (entry) => {
+  const policySession = policySessionFor(session, harness, (entry) => {
     if (entry.type === "permission_decision") policyVersion = entry.policyVersion;
     return io.write("harness", entry);
   });
@@ -231,6 +232,11 @@ async function decide<H>(
   );
   return { decision, policyVersion: policyVersion === "" ? undefined : policyVersion };
 }
+
+/** What saves what the receipt of a code call needs, for a harness with receipts. */
+const saverOf = <H>(harness: Harness<H>, io: Io, signal: AbortSignal | undefined): ReceiptSaver | undefined =>
+  // The code calls of a session run one after another, so nothing else writes in between.
+  receiptSaverFor(io.session, harness, signal, (work) => work((origin, body) => io.write(origin, body)));
 
 /** Whether `content` is a list of text and image blocks, the only content a tool result may hold. */
 export const isContentList = (content: unknown): content is ToolResult["content"] =>
@@ -319,10 +325,13 @@ async function runTool<H>(
     app: options.hostContext,
     update: () => undefined,
   };
+  const saver = saverOf(harness, io, options.signal);
+  saver?.noteShown([call]);
+  const wrap = savingInputs(harness.wrap, saver);
   let ran: ToolRun;
   // A wrapper that throws is recorded like a tool that throws, so the call that was let run still gets a result.
   try {
-    const definition = harness.wrap === undefined ? tool.definition : harness.wrap(tool, options.hostContext as H);
+    const definition = wrap === undefined ? tool.definition : wrap(tool, options.hostContext as H);
     const result = withOutcome(withoutHandoff(tool.canonicalName, await definition.execute(call.input, ctx)));
     ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
@@ -355,7 +364,13 @@ async function ask<H>(
   harness: Harness<H>,
   io: Io,
   call: CodeCallEntry,
-  decision: { reason: string; policyVersion: string | undefined; hostContext: H | undefined; effectKey: string },
+  decision: {
+    readonly reason: string;
+    readonly policyVersion: string | undefined;
+    readonly hostContext: H | undefined;
+    readonly effectKey: string;
+    readonly signal: AbortSignal | undefined;
+  },
 ): Promise<CodeCallResult> {
   const { reason, policyVersion, hostContext } = decision;
   let card: CanonicalApprovalCard | undefined;
@@ -380,6 +395,8 @@ async function ask<H>(
     harness.signer as NonNullable<Harness<H>["signer"]>,
     { generateId: io.newId, now: () => new Date(io.clock.now()) },
   );
+  // The answer can come in another process, which then writes the receipt.
+  await saverOf(harness, io, decision.signal)?.saveDecisions();
   await io.write("harness", { type: "approval_requested", request: pending, input: call.input, ...bound });
   return { status: "awaiting_approval", callId: call.callId, pending, effectKey: decision.effectKey };
 }
@@ -447,6 +464,7 @@ async function invokeQueued<H>(harness: Harness<H>, session: Session, call: Code
       policyVersion,
       hostContext: call.hostContext,
       effectKey: key,
+      signal: call.signal,
     });
   }
   await io.write("harness", await stickyDecision(entry, covered, policyVersion));

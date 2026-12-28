@@ -47,13 +47,16 @@ import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
 import { contextOf } from "./rebuild.js";
-import { type EntryNote, rememberEntry, rememberingPolicySession } from "./receipt-memory.js";
+import { type EntryNote, policySessionFor, rememberEntry } from "./receipt-memory.js";
+import { type ReceiptSaver, receiptSaverFor, savingInputs, type WriteInOneGo } from "./receipt-saving.js";
+import type { RecordingOptions } from "./receipt-series.js";
 import { recordingReceipts, writeLeftBehind } from "./receipt-writer.js";
 import {
   askedCallRuns,
   type CallRuns,
   mayHaveWritten,
   outcomeOfRuns,
+  PAUSES,
   settleOpenCalls,
   unansweredCalls,
 } from "./resume.js";
@@ -189,12 +192,34 @@ class EntryWriter {
     } catch (error) {
       drawn = { error };
     }
-    const next = this.#chain.then(async () => {
-      if (this.#failed) throw this.#failure;
+    return this.#enqueue(() => {
       if ("error" in drawn) throw drawn.error;
-      const entry = { ...body, id: drawn.id, parentId: this.#session.head(), timestamp: drawn.timestamp, origin };
-      const [stored] = await this.#session.append([entry as EntryInput]);
-      return stored as SessionEntry;
+      return this.#append(origin, body, drawn);
+    });
+  }
+
+  /**
+   * Runs `work` after every write queued so far and before any later one, and gives it a way to write. Unlike with
+   * `write()`, an entry that the store refuses stops the run only when `work` doesn't handle the error.
+   */
+  writeInOneGo: WriteInOneGo = (work) =>
+    this.#enqueue(() =>
+      // How many entries it takes is known only now, so their ids and times are drawn now too.
+      work(async (origin, body) =>
+        this.#append(origin, body, { id: this.#newId(), timestamp: this.#now().toISOString() }),
+      ),
+    );
+
+  async #append(origin: Origin, body: Body, drawn: { id: string; timestamp: string }): Promise<SessionEntry> {
+    const entry = { ...body, id: drawn.id, parentId: this.#session.head(), timestamp: drawn.timestamp, origin };
+    const [stored] = await this.#session.append([entry as EntryInput]);
+    return stored as SessionEntry;
+  }
+
+  #enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.#chain.then(() => {
+      if (this.#failed) throw this.#failure;
+      return work();
     });
     this.#chain = next.catch((error) => {
       if (!this.#failed) {
@@ -223,9 +248,9 @@ const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000
  */
 type CallOutcomes = Map<string, CallRuns>;
 
-/** Notes what the call's current run did, and keeps its input and whether an earlier run applied. */
+/** Notes what the call's current run did, and keeps whether an earlier run applied. */
 function noteRun(outcomes: CallOutcomes, callId: string, latest: CallRuns["latest"]): void {
-  outcomes.set(callId, { appliedEarlier: false, ...outcomes.get(callId), latest });
+  outcomes.set(callId, { appliedEarlier: false, ...outcomes.get(callId), latest, ranHere: true });
 }
 
 /** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
@@ -247,10 +272,11 @@ export function withUnknownOutcome(result: ToolResult): ToolResult {
 function wrapperOf<H>(
   harness: Harness<H>,
   clientTool: ClientToolRunner | undefined,
-  outcomes: CallOutcomes,
+  { outcomes, saver }: Pick<TurnPlumbing, "outcomes" | "saver">,
 ): ToolWrapper<H> | undefined {
-  if (clientTool === undefined) return harness.wrap;
-  const inner: ToolWrapper<H> = harness.wrap ?? ((tool) => tool.definition);
+  const wrap = savingInputs(harness.wrap, saver);
+  if (clientTool === undefined) return wrap;
+  const inner: ToolWrapper<H> = wrap ?? ((tool) => tool.definition);
   return (tool, hostContext) => {
     if (tool.pattern !== "client_request") return inner(tool, hostContext);
     const definition: ToolDefinition<unknown, unknown, unknown> = {
@@ -265,15 +291,6 @@ function wrapperOf<H>(
   };
 }
 
-/** A copy of a call's input, or the input itself when a hook put something in it that can't be copied. */
-function copyOf(input: unknown): unknown {
-  try {
-    return structuredClone(input);
-  } catch {
-    return input;
-  }
-}
-
 /**
  * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
  * its own notes its latest run only.
@@ -284,9 +301,7 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
     return {
       ...definition,
       async execute(input, ctx) {
-        // Copied before the tool runs, because a tool can change the object it is given.
         noteRun(outcomes, ctx.callId, undefined);
-        outcomes.set(ctx.callId, { ...(outcomes.get(ctx.callId) as CallRuns), ranWith: copyOf(input) });
         try {
           const result = await definition.execute(input, ctx);
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
@@ -321,10 +336,11 @@ function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
 function toolsOf<H>(
   harness: Harness<H>,
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
-  outcomes: CallOutcomes,
+  plumbing: Pick<TurnPlumbing, "outcomes" | "saver">,
 ): ToolDefinition<unknown, unknown, unknown>[] {
+  const wrap = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
   const all = harness.registry
-    .definitions(notingOutcomes(wrapperOf(harness, options.clientTool, outcomes), outcomes), options.hostContext as H)
+    .definitions(wrap, options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));
   if (options.tools === undefined) return all;
   const allowed = new Set<string>();
@@ -460,6 +476,7 @@ interface RecorderOptions {
   readonly session: Session;
   readonly mode: "run" | "continue";
   readonly outcomes: CallOutcomes;
+  readonly saver: ReceiptSaver | undefined;
   readonly spillOf: TurnContext["spillOf"] | undefined;
 }
 
@@ -478,6 +495,7 @@ class EventRecorder {
   #sharedIds: ReadonlySet<string> = new Set();
   readonly #session: Session;
   readonly #mode: RecorderOptions["mode"];
+  readonly #saver: RecorderOptions["saver"];
   readonly #spillOf: RecorderOptions["spillOf"];
 
   constructor(
@@ -485,8 +503,9 @@ class EventRecorder {
     harness: Harness<unknown>,
     system: string,
     newId: () => string,
-    { session, mode, outcomes, spillOf }: RecorderOptions,
+    { session, mode, outcomes, saver, spillOf }: RecorderOptions,
   ) {
+    this.#saver = saver;
     this.#session = session;
     this.#spillOf = spillOf;
     this.#outcomes = outcomes;
@@ -569,6 +588,8 @@ class EventRecorder {
       case "approval_request": {
         // The tool that asks a question ran first, and the question outlasts this process, so its outcome goes with it.
         const outcome = this.#outcomes.get(event.request.callId)?.latest;
+        // The answer can come in another process, which then writes the receipt.
+        this.#saver?.saveDecisions().catch(() => undefined);
         // The request is in the log before any client hears of it: the harness's own observers wait for the writes.
         this.#queue("harness", {
           type: "approval_requested",
@@ -586,6 +607,7 @@ class EventRecorder {
         for (const block of event.message.content) {
           if (block.type === "tool_call") this.#tools.set(block.callId, block.name);
         }
+        this.#saver?.noteShown(event.message.content.filter((block) => block.type === "tool_call"));
         return;
       case "tool_call_start":
         this.#tools.set(event.callId, event.tool);
@@ -633,12 +655,9 @@ class EventRecorder {
     });
   }
 
-  /** What the log won't say about a call: whether its tool ran, and with which input. */
+  /** What the log won't say about a call: whether its tool ran since the turn began or went on. */
   #noteOf(callId: string): EntryNote {
-    if (this.#sharedIds.has(callId)) return {};
-    const runs = this.#outcomes.get(callId);
-    if (runs === undefined) return { ran: false };
-    return runs.ranWith === undefined ? { ran: true } : { ran: true, input: runs.ranWith };
+    return this.#sharedIds.has(callId) ? {} : { ran: this.#outcomes.get(callId)?.ranHere === true };
   }
 
   #toolResult(event: Extract<AgentEvent, { type: "tool_call_end" }>): void {
@@ -708,13 +727,30 @@ function contextFor<H>(
 
 /** The pipeline's view of the log in a turn. */
 const policySessionOf = <H>(session: Session, harness: Harness<H>, writer: EntryWriter): PolicySession =>
-  rememberingPolicySession(session, harness.receipts !== undefined, (entry) => writer.write("harness", entry));
+  policySessionFor(session, harness, (entry) => writer.write("harness", entry));
+
+/** `gate` with each call's input saved before it is decided, when the harness's hooks changed it. */
+function savingBeforeGate(
+  gate: Pick<Interceptors, "beforeToolCall">,
+  recorder: EventRecorder,
+  saver: ReceiptSaver | undefined,
+): Pick<Interceptors, "beforeToolCall"> {
+  if (saver === undefined) return gate;
+  return {
+    async beforeToolCall(event) {
+      // The message that made the call comes first in the log.
+      recorder.flush();
+      await saver.saveInput(event.callId, event.input);
+      return (await gate.beforeToolCall?.(event)) ?? { decision: "allow" };
+    },
+  };
+}
 
 /** The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn. */
 function interceptorsOf<H>(
   harness: Harness<H>,
   session: Session,
-  writer: EntryWriter,
+  { writer, saver }: Pick<TurnPlumbing, "writer" | "saver">,
   recorder: EventRecorder,
   hostContext: H | undefined,
   turnModel: Model,
@@ -735,7 +771,11 @@ function interceptorsOf<H>(
   const gate =
     pipelineGate === undefined
       ? undefined
-      : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
+      : savingBeforeGate(
+          withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext),
+          recorder,
+          saver,
+        );
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
   const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
   const inner = composed.beforeModelCall;
@@ -905,7 +945,11 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
 }
 
 /** Waits for the run and for every queued write, and returns the result with where the log ends. */
-async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Session): Promise<TurnResult> {
+async function settleTurn(
+  handle: Run<unknown>,
+  { writer, saver }: Pick<TurnPlumbing, "writer" | "saver">,
+  session: Session,
+): Promise<TurnResult> {
   let result: RunResult<unknown> | undefined;
   let runError: unknown;
   try {
@@ -913,6 +957,8 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   } catch (error) {
     runError = error;
   }
+  // A call can be decided after another one of its message has asked.
+  if (result !== undefined && PAUSES.has(result.stopReason)) await saver?.saveDecisions().catch(() => undefined);
   await writer.settled();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
   const failed = writer.failure();
@@ -926,11 +972,23 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   };
 }
 
-/**
- * What every turn and every resume needs: a writer whose failure aborts the run, the run's signal, its id source and
- * what its calls did.
- */
-function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?: Clock; newId?: () => string }) {
+/** What every turn and every resume needs. */
+interface TurnPlumbing {
+  /** A writer whose failure aborts the run. */
+  readonly writer: EntryWriter;
+  readonly signal: AbortSignal;
+  readonly newId: () => string;
+  /** What the run's calls did. */
+  readonly outcomes: CallOutcomes;
+  /** Saves what a receipt needs. `undefined` for a harness without receipts. */
+  readonly saver: ReceiptSaver | undefined;
+}
+
+function turnPlumbing<H>(
+  session: Session,
+  harness: Pick<Harness<H>, "receipts">,
+  options: { signal?: AbortSignal; clock?: Clock; newId?: () => string },
+): TurnPlumbing {
   const stop = new AbortController();
   const signal = options.signal === undefined ? stop.signal : AbortSignal.any([options.signal, stop.signal]);
   const newId = options.newId ?? (() => globalThis.crypto.randomUUID());
@@ -940,8 +998,8 @@ function turnPlumbing(session: Session, options: { signal?: AbortSignal; clock?:
     options.clock === undefined ? () => new Date() : () => new Date((options.clock as Clock).now()),
     () => stop.abort(),
   );
-  const outcomes: CallOutcomes = new Map();
-  return { signal, newId, writer, outcomes };
+  const saver = receiptSaverFor(session, harness, signal, writer.writeInOneGo);
+  return { signal, newId, writer, outcomes: new Map(), saver };
 }
 
 /**
@@ -965,7 +1023,7 @@ export async function runTurn<H = unknown>(
 async function recordedTurn<H>(
   session: Session,
   harness: Harness<H>,
-  options: { readonly clock?: Clock; readonly newId?: () => string },
+  options: RecordingOptions,
   turn: () => Promise<TurnResult>,
 ): Promise<TurnResult> {
   const result = await recordingReceipts(session, harness, options, turn);
@@ -985,7 +1043,7 @@ async function runTurnWithCompletion<H>(
     settings === undefined ? undefined : await snapshotStart(settings, options.signal ?? new AbortController().signal);
   const result = await retryAfterOverflow(session, harness, options, await runTurnOnce(session, harness, options));
   if (settings === undefined || result.stopReason !== "done") return result;
-  return recordCompletion(session, settings, start, options, result);
+  return recordCompletion(session, harness, settings, start, options, result);
 }
 
 /**
@@ -994,6 +1052,7 @@ async function runTurnWithCompletion<H>(
  */
 async function recordCompletion<H>(
   session: Session,
+  harness: Harness<H>,
   settings: CompletionSettings,
   start: CompletionStart | undefined,
   options: TurnOptions<H>,
@@ -1006,7 +1065,7 @@ async function recordCompletion<H>(
   } catch (error) {
     outcome = { checks: [], passed: false, flagged: [...(start?.failures ?? []), completionFailure(error)] };
   }
-  const { writer } = turnPlumbing(session, options);
+  const { writer } = turnPlumbing(session, harness, options);
   let entry: SessionEntry;
   try {
     entry = await writer.write("harness", { type: "completion_check", ...outcome });
@@ -1040,11 +1099,12 @@ async function runTurnOnce<H = unknown>(
 ): Promise<TurnResult> {
   const model = options.model ?? harness.model;
   const system = options.system ?? harness.system;
-  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
+  const plumbing = turnPlumbing(session, harness, options);
+  const { signal, newId, writer, outcomes, saver } = plumbing;
   // Tools change only here, between turns: a boundary registers what arrived since the last turn before the tools
   // are built, so nothing it does lands inside the run.
   const notices = await crossBoundaries(harness, signal);
-  const tools = toolsOf(harness, options, outcomes);
+  const tools = toolsOf(harness, options, plumbing);
   let path = await settleAndReadPath(session, harness, writer);
   await recordLoadout(harness, writer, model, tools, path);
   const turnContext = contextFor(harness, session, model, options);
@@ -1077,6 +1137,7 @@ async function runTurnOnce<H = unknown>(
     session,
     mode: "run",
     outcomes,
+    saver,
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
@@ -1087,7 +1148,7 @@ async function runTurnOnce<H = unknown>(
     input,
     tools,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
+    interceptors: interceptorsOf(harness, session, plumbing, recorder, options.hostContext, model, turnContext),
     observers: [
       observer,
       ...afterWrites(harness.observers, writer),
@@ -1096,7 +1157,7 @@ async function runTurnOnce<H = unknown>(
     ...optionalRunOptions(options, harness, history),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, plumbing, session);
 }
 
 /**
@@ -1209,7 +1270,8 @@ async function resumeSignedTurn<H>(
   harness: Harness<H> & { readonly signer: ApprovalSigner },
   options: ResumeOptions<H>,
 ): Promise<TurnResult> {
-  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
+  const plumbing = turnPlumbing(session, harness, options);
+  const { signal, newId, writer, outcomes, saver } = plumbing;
   const path = await session.path();
   const context = contextOf(path);
   const waiting = new Set((context.pending ?? []).map((request) => request.id));
@@ -1230,8 +1292,9 @@ async function resumeSignedTurn<H>(
     ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
     ...(options.clientTool === undefined ? {} : { clientTool: options.clientTool }),
   };
-  const tools = toolsOf(harness, toolOptions, outcomes);
+  const tools = toolsOf(harness, toolOptions, plumbing);
   for (const [callId, runs] of askedCallRuns(path)) outcomes.set(callId, runs);
+  await saver?.noteShownIn(path);
   const records = options.records ?? options.resolutions.map((resolution) => ({ resolution }));
   for (const record of records) await writer.write("user", { type: "approval_resolved", ...record });
   const model = options.model ?? harness.model;
@@ -1241,6 +1304,7 @@ async function resumeSignedTurn<H>(
     session,
     mode: "continue",
     outcomes,
+    saver,
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
@@ -1251,7 +1315,7 @@ async function resumeSignedTurn<H>(
     recheck: recheckThrough(session, harness, writer, recorder, options.hostContext),
     signer: harness.signer,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
+    interceptors: interceptorsOf(harness, session, plumbing, recorder, options.hostContext, model, turnContext),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),
@@ -1260,7 +1324,7 @@ async function resumeSignedTurn<H>(
     ...optionalRunOptions(options, harness, []),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, plumbing, session);
 }
 
 /**
@@ -1288,7 +1352,8 @@ async function retryAfterOverflow<H>(
   // The retry has what the first attempt left of `maxSteps`; with none left there is nothing to retry into.
   const stepsLeft = options.maxSteps === undefined ? undefined : options.maxSteps - first.steps;
   if (stepsLeft !== undefined && stepsLeft < 1) return first;
-  const { signal, newId, writer, outcomes } = turnPlumbing(session, options);
+  const plumbing = turnPlumbing(session, harness, options);
+  const { signal, newId, writer, outcomes, saver } = plumbing;
   // The first run has ended: a steer sent now waits for the retry's run.
   options.onOverflowRetry?.();
   let compacted: boolean;
@@ -1311,15 +1376,16 @@ async function retryAfterOverflow<H>(
     session,
     mode: "continue",
     outcomes,
+    saver,
     spillOf: turnContext.spillOf,
   });
   turnContext.attach(attachment(writer, recorder));
   const handle = continueRun(context, {
     model,
-    tools: toolsOf(harness, options, outcomes),
+    tools: toolsOf(harness, options, plumbing),
     resolutions: [],
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
+    interceptors: interceptorsOf(harness, session, plumbing, recorder, options.hostContext, model, turnContext),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),
@@ -1328,7 +1394,7 @@ async function retryAfterOverflow<H>(
     ...optionalRunOptions(stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft }, harness, []),
   });
   options.onRun?.(handle);
-  const retried = await settleTurn(handle, writer, session);
+  const retried = await settleTurn(handle, plumbing, session);
   // The turn's result counts both attempts: what the first one spent and the steps it took.
   return {
     ...retried,

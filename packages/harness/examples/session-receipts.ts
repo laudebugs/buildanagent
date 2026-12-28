@@ -7,9 +7,6 @@ import { createHarness, type HarnessOptions } from "@buildanagent/harness/server
 /** Where the app keeps its receipts. A real one is a table with the receipt's id as its key. */
 export const receiptsById = new Map<string, SignedReceipt>();
 
-/** The receipts that `store` refused, for the app to store later. */
-export const unstored: SignedReceipt[] = [];
-
 /** Creates a harness that writes receipts. `signer` comes from `ed25519Signer()`. */
 export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSigner, secrets: readonly string[]) {
   return createHarness({
@@ -23,10 +20,8 @@ export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSig
         return held;
       },
       secrets: () => secrets,
-      onError({ error, receipt }) {
-        console.error("A receipt was not stored", error);
-        if (receipt !== undefined) unstored.push(receipt);
-      },
+      // The harness tries again with the session's next turn.
+      onError: ({ error }) => console.error("A receipt was not stored", error),
     },
   });
 }

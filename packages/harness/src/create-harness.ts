@@ -8,7 +8,7 @@ import { HarnessError } from "./errors.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { Harness, HarnessOptions } from "./harness.js";
 import { invokeCodeCall } from "./session/code-call.js";
-import { requireEd25519ReceiptSigner } from "./session/receipt-settings.js";
+import { validateReceiptSettings } from "./session/receipt-settings.js";
 import { HARNESS_VERSION } from "./version.js";
 
 function filterExtensionRecords(
@@ -61,7 +61,7 @@ export function createHarness<H = unknown>(options: HarnessOptions<H>): Harness<
   if (ablation !== undefined) validateAblation(ablation);
   // A run would refuse it too, but a harness may be made long before its first turn.
   refuseEd25519Signer(options.signer);
-  requireEd25519ReceiptSigner(options.receipts);
+  validateReceiptSettings(options.receipts);
   const sandbox = resolveSandboxTier(options as HarnessOptions<unknown>);
   const {
     extensionRecords: _origRecords,

@@ -7,23 +7,34 @@ import type { SessionEntry } from "@buildanagent/protocol";
 import { ESCALATION_TOOL } from "./escalation-log.js";
 import type { OwnLog } from "./own-log.js";
 
-/** A turn, a code call or a rerun, up to the last entry that says something about it. */
+/** A turn, a code call or a rerun, from its first entry to the last one that says something about it. */
 export interface ReceiptUnit {
   readonly kind: "turn" | "code_call" | "escalation";
   /** The receipt's `turnId`. */
   readonly turnId: string;
+  readonly firstEntryId: string;
   readonly lastEntryId: string;
   /** Whether a code call or a rerun has its result. A turn's state is read from its entries. */
   readonly hasResult: boolean;
+  /** Whether a tool was called. A turn without a call never gets a receipt. */
+  readonly hasCall: boolean;
 }
 
-/** One turn of the log. After a checkout it can end more than once, on different branches. */
-export interface TurnInLog {
+/** Something that ends at one entry on each branch, because a person can go back and answer once more. */
+interface Branching {
   readonly turnId: string;
-  /** Whether receipts were on when the turn began. */
+  readonly firstEntryId: string;
+  /** Whether receipts were on when it began. */
   readonly hasReceipts: boolean;
-  /** The last entry of the turn on each branch that this session wrote. */
-  readonly lastEntryIds: Set<string>;
+  /** Its last entry on each branch that this session wrote. */
+  readonly ends: Map<string, Pick<ReceiptUnit, "hasResult" | "hasCall">>;
+}
+
+/** One turn of the log. */
+export interface TurnInLog extends Branching {}
+
+interface AsideCall extends Branching {
+  readonly kind: "code_call" | "escalation";
 }
 
 /** The units of a log, and the turn each entry stands in. */
@@ -31,62 +42,30 @@ export interface LogUnits {
   /** The units that began while receipts were on, in the order they ended. */
   readonly units: readonly ReceiptUnit[];
   readonly turnOf: (entryId: string) => TurnInLog | undefined;
+  /** Whether an entry of this log can be in a receipt: receipts were on when what it belongs to began. */
+  readonly hasReceipts: (entryId: string) => boolean;
+}
+
+/** Something with an end on this branch so far. */
+interface Reached<T extends Branching> {
+  readonly item: T;
+  /** The last entry so far that says something about it. */
+  readonly lastEntryId: string;
 }
 
 /** Where an entry stands: what the entries before it on its branch say. */
 interface Place {
   readonly hasReceipts: boolean;
-  readonly turn?: TurnInLog;
-  /** The last entry so far that says something about the turn. */
-  readonly lastEntryId?: string;
+  readonly turn?: Reached<TurnInLog> & { readonly hasCall: boolean };
+  /** The code calls and reruns that have no result here yet, by call id. Their entries can stand between a turn's. */
+  readonly openCalls: ReadonlyMap<string, Reached<AsideCall>>;
+  /** The first entry of the message that this entry belongs to, when that is the input of a turn. */
+  readonly input?: { readonly messageId: string; readonly firstEntryId: string };
+  /** Whether what this entry belongs to began while receipts were on. */
+  readonly isInReceipts: boolean;
 }
 
-interface AsideCall {
-  readonly kind: "code_call" | "escalation";
-  readonly turnId: string;
-  readonly hasReceipts: boolean;
-  lastEntryId: string;
-  hasResult: boolean;
-}
-
-/** The calls that no turn made. Their entries can stand between those of a turn. */
-class AsideCalls {
-  readonly #calls = new Map<string, AsideCall>();
-  readonly #callOfRequest = new Map<string, AsideCall>();
-
-  #begun(entry: SessionEntry, hasReceipts: boolean): AsideCall | undefined {
-    const begin = (kind: AsideCall["kind"], turnId: string): AsideCall => {
-      const call = this.#calls.get(turnId) ?? { kind, turnId, hasReceipts, lastEntryId: entry.id, hasResult: false };
-      this.#calls.set(turnId, call);
-      return call;
-    };
-    if (entry.type === "code_call") return begin("code_call", entry.callId);
-    if (entry.type !== "approval_requested") return undefined;
-    const { callId, id, tool } = entry.request;
-    const call = tool === ESCALATION_TOOL ? begin("escalation", callId) : this.#calls.get(callId);
-    if (call !== undefined) this.#callOfRequest.set(id, call);
-    return call;
-  }
-
-  #known(entry: SessionEntry): AsideCall | undefined {
-    if (entry.type === "approval_resolved") return this.#callOfRequest.get(entry.resolution.requestId);
-    return "callId" in entry ? this.#calls.get(entry.callId) : undefined;
-  }
-
-  /** Takes an entry that belongs to such a call, and says whether it did. */
-  take(entry: SessionEntry, hasReceipts: boolean): boolean {
-    const call = this.#begun(entry, hasReceipts) ?? this.#known(entry);
-    if (call === undefined) return false;
-    if (call.hasResult) return true;
-    call.lastEntryId = entry.id;
-    call.hasResult = entry.type === "tool_result";
-    return true;
-  }
-
-  all(): AsideCall[] {
-    return [...this.#calls.values()];
-  }
-}
+const START: Place = { hasReceipts: false, openCalls: new Map(), isInReceipts: false };
 
 const TURN_ENTRIES: ReadonlySet<SessionEntry["type"]> = new Set([
   "turn_start",
@@ -100,47 +79,114 @@ const TURN_ENTRIES: ReadonlySet<SessionEntry["type"]> = new Set([
   "tool_result",
 ]);
 
-/** Whether an entry says something about the turn it stands in. The next turn's input is written before that turn. */
-const isAboutTurn = (entry: SessionEntry): boolean =>
-  TURN_ENTRIES.has(entry.type) && !(entry.type === "message_block" && entry.delivery === "input");
+const isInput = (entry: SessionEntry): entry is Extract<SessionEntry, { type: "message_block" }> =>
+  entry.type === "message_block" && entry.delivery === "input";
 
-function placeAfter(before: Place, entry: SessionEntry, isOwn: boolean, asides: AsideCalls): Place {
-  if (entry.type === "receipts_switched") return { ...before, hasReceipts: entry.on };
-  if (asides.take(entry, before.hasReceipts) || !isAboutTurn(entry)) return before;
-  const begins = entry.type === "turn_start" && entry.mode === "run";
-  const turn = begins
-    ? { turnId: entry.runId, hasReceipts: before.hasReceipts, lastEntryIds: new Set<string>() }
-    : before.turn;
-  if (turn === undefined) return before;
-  if (!begins && before.lastEntryId !== undefined) turn.lastEntryIds.delete(before.lastEntryId);
-  if (isOwn) turn.lastEntryIds.add(entry.id);
-  return { hasReceipts: before.hasReceipts, turn, lastEntryId: entry.id };
+/** Whether an entry says something about the turn it stands in. The next turn's input is written before that turn. */
+const isAboutTurn = (entry: SessionEntry): boolean => TURN_ENTRIES.has(entry.type) && !isInput(entry);
+
+const isToolCall = (entry: SessionEntry): boolean =>
+  entry.type === "message_block" && entry.role === "assistant" && entry.block.type === "tool_call";
+
+/** Reads a log entry by entry, each after the one it follows on its branch. */
+class LogReading {
+  readonly places = new Map<string, Place>();
+  readonly turns = new Set<TurnInLog>();
+  readonly asides = new Set<AsideCall>();
+  readonly #callOfRequest = new Map<string, string>();
+
+  read(entry: SessionEntry, isOwn: boolean): void {
+    const before = this.places.get(entry.parentId ?? "") ?? START;
+    this.places.set(entry.id, this.#placeAfter(before, entry, isOwn));
+  }
+
+  #placeAfter({ input, ...before }: Place, entry: SessionEntry, isOwn: boolean): Place {
+    if (entry.type === "receipts_switched") return { ...before, hasReceipts: entry.on };
+    if (isInput(entry)) {
+      const { messageId } = entry;
+      const firstEntryId = input?.messageId === messageId ? input.firstEntryId : entry.id;
+      return { ...before, isInReceipts: false, input: { messageId, firstEntryId } };
+    }
+    return (
+      this.#afterAsideEntry(before, entry, isOwn) ??
+      this.#afterTurnEntry({ ...before, ...(input === undefined ? {} : { input }) }, entry, isOwn)
+    );
+  }
+
+  /** The place after an entry of a code call or a rerun, or `undefined` for any other entry. */
+  #afterAsideEntry(before: Place, entry: SessionEntry, isOwn: boolean): Place | undefined {
+    const callId = this.#asideCallId(before, entry);
+    if (callId === undefined) return undefined;
+    const known = before.openCalls.get(callId);
+    const item = known?.item ?? this.#newAside(callId, entry, before.hasReceipts);
+    const hasResult = entry.type === "tool_result";
+    if (known !== undefined) item.ends.delete(known.lastEntryId);
+    if (isOwn) item.ends.set(entry.id, { hasResult, hasCall: true });
+    const openCalls = new Map(before.openCalls);
+    if (hasResult) openCalls.delete(callId);
+    else openCalls.set(callId, { item, lastEntryId: entry.id });
+    return { ...before, openCalls, isInReceipts: item.hasReceipts };
+  }
+
+  /** The id of the code call or the rerun that an entry begins or is about. */
+  #asideCallId({ openCalls }: Place, entry: SessionEntry): string | undefined {
+    if (entry.type === "code_call") return entry.callId;
+    let callId: string | undefined;
+    if (entry.type === "approval_requested") {
+      ({ callId } = entry.request);
+      if (entry.request.tool !== ESCALATION_TOOL && !openCalls.has(callId)) return undefined;
+      this.#callOfRequest.set(entry.request.id, callId);
+      return callId;
+    }
+    if (entry.type === "approval_resolved") callId = this.#callOfRequest.get(entry.resolution.requestId);
+    else if ("callId" in entry) ({ callId } = entry);
+    return callId !== undefined && openCalls.has(callId) ? callId : undefined;
+  }
+
+  #newAside(callId: string, entry: SessionEntry, hasReceipts: boolean): AsideCall {
+    const kind = entry.type === "code_call" ? "code_call" : "escalation";
+    const call: AsideCall = { kind, turnId: callId, firstEntryId: entry.id, hasReceipts, ends: new Map() };
+    this.asides.add(call);
+    return call;
+  }
+
+  #afterTurnEntry({ input, ...before }: Place, entry: SessionEntry, isOwn: boolean): Place {
+    const { turn } = before;
+    if (!isAboutTurn(entry)) return { ...before, isInReceipts: turn?.item.hasReceipts === true };
+    if (entry.type === "turn_start" && entry.mode === "run") {
+      const { hasReceipts } = before;
+      const firstEntryId = input?.firstEntryId ?? entry.id;
+      const item: TurnInLog = { turnId: entry.runId, firstEntryId, hasReceipts, ends: new Map() };
+      this.turns.add(item);
+      if (isOwn) item.ends.set(entry.id, { hasResult: true, hasCall: false });
+      return { ...before, turn: { item, lastEntryId: entry.id, hasCall: false }, isInReceipts: hasReceipts };
+    }
+    if (turn === undefined) return before;
+    const { item } = turn;
+    const hasCall = turn.hasCall || isToolCall(entry);
+    item.ends.delete(turn.lastEntryId);
+    if (isOwn) item.ends.set(entry.id, { hasResult: true, hasCall });
+    return { ...before, turn: { item, lastEntryId: entry.id, hasCall }, isInReceipts: item.hasReceipts };
+  }
 }
 
 /** Finds the units of a session's log. */
 export function unitsOf({ own, inherited }: OwnLog): LogUnits {
-  const places = new Map<string, Place>();
-  const turns = new Set<TurnInLog>();
-  const asides = new AsideCalls();
-  const read = (entry: SessionEntry, isOwn: boolean) => {
-    const before = places.get(entry.parentId ?? "") ?? { hasReceipts: false };
-    const place = placeAfter(before, entry, isOwn, asides);
-    places.set(entry.id, place);
-    if (place.turn !== undefined) turns.add(place.turn);
-  };
-  for (const entry of inherited) read(entry, false);
-  for (const entry of own) read(entry, true);
-
+  const reading = new LogReading();
+  for (const entry of inherited) reading.read(entry, false);
+  for (const entry of own) reading.read(entry, true);
+  const { places, turns, asides } = reading;
   const positions = new Map(own.map((entry, index) => [entry.id, index]));
-  const turnUnits = [...turns].flatMap(({ turnId, hasReceipts, lastEntryIds }) =>
-    hasReceipts
-      ? [...lastEntryIds].map((lastEntryId) => ({ kind: "turn" as const, turnId, lastEntryId, hasResult: true }))
-      : [],
-  );
-  const asideUnits = asides.all().filter((call) => call.hasReceipts && positions.has(call.lastEntryId));
+  const unitsIn = ({ ends, turnId, firstEntryId, hasReceipts }: Branching, kind: ReceiptUnit["kind"]) =>
+    hasReceipts ? [...ends].map(([lastEntryId, end]) => ({ kind, turnId, firstEntryId, lastEntryId, ...end })) : [];
+  const units = [
+    ...[...turns].flatMap((turn) => unitsIn(turn, "turn")),
+    ...[...asides].flatMap((call) => unitsIn(call, call.kind)),
+  ];
   const positionOf = ({ lastEntryId }: ReceiptUnit) => positions.get(lastEntryId) as number;
   return {
-    units: [...turnUnits, ...asideUnits].sort((a, b) => positionOf(a) - positionOf(b)),
-    turnOf: (entryId) => places.get(entryId)?.turn,
+    units: units.sort((a, b) => positionOf(a) - positionOf(b)),
+    turnOf: (entryId) => places.get(entryId)?.turn?.item,
+    hasReceipts: (entryId) => places.get(entryId)?.isInReceipts === true,
   };
 }

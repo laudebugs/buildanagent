@@ -64,6 +64,7 @@ test.each([
   { stopAt: "in-tool", storedBefore: 0, outcome: "unknown" },
   { stopAt: "before-store", storedBefore: 0, outcome: "applied" },
   { stopAt: "after-store", storedBefore: 1, outcome: "applied" },
+  { stopAt: "after-refusal", storedBefore: 0, outcome: "applied" },
 ])(
   "a process killed $stopAt leaves one receipt for its turn, which the next process completes",
   async (crashed) => {
@@ -90,8 +91,18 @@ test.each([
     assert.equal(receipts.length, 2);
     await assertSeries(receipts);
     assert.equal(itemsOf(receipts[0], "effect")[0]?.outcome, crashed.outcome);
-    // The process that crashed knew what was checked, and only the receipt it stored can still say so.
-    assert.equal(itemsOf(receipts[0], "check")[0]?.status, crashed.stopAt === "after-store" ? "none" : "lost");
+    const [policy] = itemsOf(receipts[0], "policy");
+    assert.deepEqual(policy?.input, { orderId: "o9" }, "the app's code changed the input before the tool ran");
+    // The process that crashed knew what was checked, and only a receipt that it signed can still say so.
+    const isSigned = crashed.stopAt.startsWith("after");
+    assert.equal(itemsOf(receipts[0], "check")[0]?.status, isSigned ? "none" : "lost");
+    if (crashed.stopAt === "after-refusal") {
+      assert.equal(
+        JSON.stringify(receipts[0]),
+        readFileSync(join(dir, "refused.txt"), "utf8"),
+        "it is the same receipt",
+      );
+    }
   },
   60_000,
 );

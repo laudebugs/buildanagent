@@ -1,0 +1,248 @@
+// What the log keeps for a receipt: what the checks saw and said before a turn waits, and the input that a call ran with
+// after the app's code changed it. Another process then writes the receipt that this one would have written.
+import assert from "node:assert/strict";
+import type { CheckResult } from "@buildanagent/harness/permissions/node";
+import { createHarness, type Harness } from "@buildanagent/harness/server";
+import { openSession, purgeSession, type SessionEntry } from "@buildanagent/harness/session";
+import { blockingApprovals } from "@buildanagent/sdk";
+import { describe, test } from "vitest";
+import { answer, calls, cutBefore, exporting, go, input, movedTo, setUp, withChecks } from "./receipt-harness.js";
+import { itemsOf } from "./receipt-helpers.js";
+import { KEY, say } from "./session-helpers.js";
+
+const SECRET = "pw-12345";
+const YES: CheckResult = { status: "verdict", verdict: "YES", reason: `The total is ${SECRET}.`, span: SECRET };
+const UNSURE: CheckResult = { status: "verdict", verdict: "CANNOT_ASSESS", reason: "No price yet." };
+
+type DataEntry = Extract<SessionEntry, { type: "receipt_data" }>;
+const dataIn = (path: readonly SessionEntry[]): DataEntry[] => path.filter((entry) => entry.type === "receipt_data");
+const typesIn = (path: readonly SessionEntry[]) => path.map(({ type }) => type);
+
+/** A turn in which a checked export runs and a refund asks a person, and a harness that finishes it. */
+async function pausedAfterExport(evidence: () => unknown, secrets: () => readonly string[] = () => [SECRET]) {
+  const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
+  const set = await setUp(steps, { secrets });
+  const harness = await withChecks(set.harness, ["export"], [YES], evidence);
+  await go(set.session, harness);
+  return { ...set, harness };
+}
+
+describe("before a turn waits for a person", () => {
+  test("what the checks saw and said is saved, and another process shows it in the receipt", async () => {
+    const paused = await pausedAfterExport(() => ({ page: `Total: ${SECRET}` }));
+    const path = await paused.session.path();
+    assert.ok(!JSON.stringify(dataIn(path)).includes(SECRET), "the known secrets are removed before they are saved");
+    const types = typesIn(path);
+    assert.ok(types.indexOf("receipt_data") < types.indexOf("approval_requested"));
+
+    const next = await setUp([say("Both done.")], { secrets: () => [SECRET] });
+    await answer(await openSession({ ...(await movedTo(paused.backend)), key: KEY }), next.harness);
+    assert.deepEqual(next.failures, []);
+    const [receipt] = next.all();
+    assert.deepEqual(itemsOf(receipt, "evidence"), [
+      { callId: "c1", evidence: { page: "Total: [REDACTED]" } },
+      { callId: "c2", status: "none" },
+    ]);
+    assert.deepEqual(itemsOf(receipt, "check"), [
+      {
+        callId: "c1",
+        checks: [{ id: "price", verdict: "YES", reason: "The total is [REDACTED].", span: "[REDACTED]" }],
+      },
+      { callId: "c2", status: "none" },
+    ]);
+    assert.equal(typeof itemsOf(receipt, "policy")[0]?.reason, "string", "and why the first call was allowed");
+  });
+
+  test("evidence that is larger than a log entry may be is saved in parts", async () => {
+    // Quotes and line breaks grow when the text is written as JSON inside JSON, and the last sign is a character pair.
+    const page = `${'"\n'.repeat(60_000)}${"\u{1F6D2}".repeat(20_000)}`;
+    const paused = await pausedAfterExport(() => ({ page }));
+    assert.ok(dataIn(await paused.session.path()).length > 3);
+    const next = await setUp([say("Both done.")]);
+    await answer(await openSession({ ...(await movedTo(paused.backend)), key: KEY }), next.harness);
+    assert.deepEqual(itemsOf(next.all()[0], "evidence")[0]?.evidence, { page });
+  });
+
+  test("nothing is saved when the secrets can't be read, and this process still knows what was checked", async () => {
+    let isLocked = true;
+    const secrets = () => {
+      if (isLocked) throw new Error("the vault is locked");
+      return [SECRET];
+    };
+    const paused = await pausedAfterExport(() => "the page", secrets);
+    assert.deepEqual(dataIn(await paused.session.path()), []);
+    assert.match(String(paused.failures[0]?.error), /the vault is locked/);
+    isLocked = false;
+    await answer(paused.session, paused.harness);
+    assert.equal(itemsOf(paused.all()[0], "evidence")[0]?.evidence, "the page");
+  });
+
+  test("a code call that asks saves what its checks said", async () => {
+    const set = await setUp([]);
+    const harness = await withChecks(set.harness, ["refund"], [UNSURE, YES]);
+    await harness.invokeTool(set.session, { tool: "refund", input });
+    const types = typesIn(await set.session.path());
+    assert.ok(types.includes("receipt_data"));
+    assert.ok(types.indexOf("receipt_data") < types.indexOf("approval_requested"));
+  });
+
+  test("a run that waits for the answer saves it too", async () => {
+    let requested: () => void = () => undefined;
+    const isAsked = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
+    const { session, harness: plain } = await setUp(steps);
+    const checked = await withChecks(plain, ["export"], [YES]);
+    let allow: () => void = () => undefined;
+    const interceptors = blockingApprovals(async (request) => {
+      requested();
+      await new Promise<void>((resolve) => {
+        allow = resolve;
+      });
+      return { requestId: request.id, decision: "allow", by: "ada" };
+    });
+    const turn = go(session, { ...checked, interceptors });
+    await isAsked;
+    while (!typesIn(await session.path()).includes("approval_requested")) await new Promise(setImmediate);
+    assert.equal(dataIn(await session.path()).length > 0, true);
+    allow();
+    await turn;
+  });
+
+  test("a turn that doesn't wait saves nothing", async () => {
+    const { session, harness } = await setUp(exporting());
+    await go(session, await withChecks(harness, ["export"], [YES]));
+    assert.deepEqual(dataIn(await session.path()), []);
+  });
+});
+
+/** `harness` with a hook that turns every input into `changed`. */
+const changing = (harness: Harness, changed: unknown): Harness => ({
+  ...harness,
+  interceptors: { beforeToolCall: async () => ({ decision: "allow", input: changed }) },
+});
+
+const shownInput = (receipt: Parameters<typeof itemsOf>[0]) => itemsOf(receipt, "policy")[0]?.input;
+
+describe("an input that the app's code changes", () => {
+  test("is saved before the tool runs, so the receipt shows it after a crash", async () => {
+    const { session, harness, backend, all } = await setUp(exporting(), { secrets: () => [SECRET] });
+    await go(session, changing(harness, { orderId: "o2", note: SECRET }));
+    const [data] = dataIn(await session.path());
+    assert.deepEqual(
+      [data?.about, data?.subjectId, data?.json],
+      ["input", "c1", '{"orderId":"o2","note":"[REDACTED]"}'],
+    );
+    assert.deepEqual(shownInput(all()[0]), { orderId: "o2", note: "[REDACTED]" });
+    for (const at of ["receipt_written", "tool_result"]) {
+      const crashed = await cutBefore(backend, (entry) => entry.type === at);
+      const next = await setUp([say("Hello.")]);
+      await go(await openSession({ ...crashed, key: KEY }), next.harness);
+      assert.deepEqual(shownInput(next.all()[0]), { orderId: "o2", note: "[REDACTED]" }, at);
+    }
+  });
+
+  test("is shown when the rules refuse it", async () => {
+    const { session, harness, all } = await setUp([calls(["c1", "cancel"]), say("I can't.")]);
+    await go(session, changing(harness, { orderId: "o2" }));
+    assert.deepEqual(shownInput(all()[0]), { orderId: "o2" });
+  });
+
+  test("goes to its own call when two calls share an id", async () => {
+    const { session, harness, all } = await setUp([calls(["c1", "cancel"], ["c1", "export"]), say("Done.")]);
+    const interceptors: Harness["interceptors"] = {
+      beforeToolCall: async ({ tool }) =>
+        tool === "export" ? { decision: "allow", input: { orderId: "o2" } } : { decision: "allow" },
+    };
+    await go(session, { ...harness, interceptors });
+    assert.deepEqual(
+      itemsOf(all()[0], "policy").map((item) => [item.callId, item.input]),
+      [
+        ["c1", { orderId: "o1" }],
+        ["c1#2", { orderId: "o2" }],
+      ],
+    );
+  });
+
+  test("is shown when the harness's wrapper changed it, for a turn and for a code call", async () => {
+    const { session, harness, runs, all } = await setUp(exporting());
+    const wrap: Harness["wrap"] = (tool) => ({
+      ...tool.definition,
+      execute: (_input, ctx) => tool.definition.execute({ orderId: "o3" }, ctx),
+    });
+    const wrapped = { ...harness, wrap };
+    await go(session, wrapped);
+    await createHarness(wrapped).invokeTool(session, { tool: "export", input });
+    assert.deepEqual(
+      runs.map((run) => run.split(":")[1]),
+      ["o3", "o3"],
+    );
+    assert.deepEqual(all().map(shownInput), [{ orderId: "o3" }, { orderId: "o3" }]);
+  });
+
+  test("runs all the same when the secrets can't be read, and the log says only that it changed", async () => {
+    let isLocked = true;
+    const secrets = () => {
+      if (isLocked) throw new Error("the vault is locked");
+      return [];
+    };
+    const { session, harness, backend, runs, all, failures } = await setUp([...exporting(), say("Hello.")], {
+      secrets,
+    });
+    await go(session, changing(harness, { orderId: "o2" }));
+    assert.equal(runs.length, 1);
+    assert.ok(failures.length > 0);
+    assert.deepEqual(
+      dataIn(await session.path()).map(({ json }) => json),
+      [""],
+    );
+    const elsewhere = await openSession({ ...(await movedTo(backend)), key: KEY });
+    isLocked = false;
+    await go(session, harness);
+    assert.deepEqual(shownInput(all()[0]), { orderId: "o2" }, "this process still knows it");
+    const next = await setUp([say("Hello.")]);
+    await go(elsewhere, next.harness);
+    assert.match(String(shownInput(next.all()[0])), /app changed this input/);
+  });
+
+  test("is not saved when it is the model's, or without the setting", async () => {
+    const { session, harness, plain } = await setUp([...exporting(), ...exporting("c2")]);
+    await go(session, changing(harness, { orderId: "o1" }));
+    await go(session, changing(plain, { orderId: "o2" }));
+    assert.deepEqual(dataIn(await session.path()), []);
+  });
+
+  test("shows a date as JSON does, without a permission pipeline too", async () => {
+    const { session, harness, all } = await setUp(exporting());
+    const { pipeline: _pipeline, ...bare } = harness;
+    await go(session, changing(bare as Harness, { orderId: "o2", when: new Date(0) }));
+    assert.deepEqual(shownInput(all()[0]), { orderId: "o2", when: "1970-01-01T00:00:00.000Z" });
+  });
+});
+
+test("a purge blanks what the log keeps for the receipt of a marked call", async () => {
+  const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
+  const { session, harness, backend } = await setUp(steps, { store: () => Promise.reject(new Error("down")) });
+  const checked = await withChecks(
+    changing(harness, { orderId: "o2-private" }),
+    ["export"],
+    [YES],
+    () => "a private page",
+  );
+  await go(session, checked);
+  await answer(session, checked);
+  const abouts = new Set(dataIn(await session.path()).map(({ about }) => about));
+  assert.deepEqual([...abouts].sort(), ["checks", "input", "receipt"]);
+  const start = (await session.path()).find((entry) => entry.type === "turn_start");
+  const runId = start?.type === "turn_start" ? start.runId : "";
+  await session.close();
+  await purgeSession({ ...backend, key: KEY, marks: [{ runId, callId: "c1", tool: "export" }] });
+  const reopened = await openSession({ ...backend, key: KEY });
+  const text = JSON.stringify(dataIn(await reopened.path()));
+  assert.ok(!text.includes("private page"), text);
+  // The receipt that holds the call can't be stored later. The app got it when the store failed.
+  const next = await setUp([say("Hello.")]);
+  await go(reopened, next.harness);
+  assert.deepEqual([next.all(), next.failures], [[], []]);
+});

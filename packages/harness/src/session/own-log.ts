@@ -13,8 +13,10 @@ export interface OwnLog {
   readonly own: readonly SessionEntry[];
   /** For a fork, the path in the other session's files that it continues. Otherwise empty. */
   readonly inherited: readonly SessionEntry[];
-  /** The entries from the root to `entryId`, which may be on any branch. */
-  pathTo(entryId: string): SessionEntry[];
+  /**
+   * The entries from `firstId` to `lastId`, which may be on any branch. Throws when the one doesn't lead to the other.
+   */
+  between(firstId: string, lastId: string): SessionEntry[];
 }
 
 /** The file a log's first entry continues. A helper's header names its parent too, but doesn't continue it. */
@@ -38,19 +40,18 @@ async function olderFile(session: Session, file: string): Promise<readonly Sessi
   return entries;
 }
 
-function pathIn(byId: ReadonlyMap<string, SessionEntry>, entryId: string): SessionEntry[] {
+function entriesBetween(byId: ReadonlyMap<string, SessionEntry>, firstId: string, lastId: string): SessionEntry[] {
   const path: SessionEntry[] = [];
-  let at: string | null = entryId;
-  while (at !== null) {
-    const entry = byId.get(at);
+  for (let at: string | null = lastId; ; ) {
+    const entry: SessionEntry | undefined = at === null ? undefined : byId.get(at);
     // A path longer than the log has a cycle.
     if (entry === undefined || path.length > byId.size) {
-      throw new HarnessError("session_corrupt", `the path to the entry ${entryId} breaks at ${at}`);
+      throw new HarnessError("session_corrupt", `the path from the entry ${firstId} to ${lastId} breaks at ${at}`);
     }
     path.push(entry);
+    if (entry.id === firstId) return path.reverse();
     at = entry.parentId;
   }
-  return path.reverse();
 }
 
 /** Reads a session's own log. */
@@ -69,5 +70,5 @@ export async function ownLogOf(session: Session): Promise<OwnLog> {
   const inherited = continued === undefined ? [] : await ancestry(continued.session, continued.entryId);
   const own = files.flat();
   const byId = new Map([...inherited, ...own].map((entry) => [entry.id, entry]));
-  return { own, inherited, pathTo: (entryId) => pathIn(byId, entryId) };
+  return { own, inherited, between: (firstId, lastId) => entriesBetween(byId, firstId, lastId) };
 }

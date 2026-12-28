@@ -69,7 +69,8 @@ export type HarnessErrorCode =
   | "invalid_scheduler_options"
   | "invalid_aws_options"
   | "aws_write_incomplete"
-  | "invalid_wake_event";
+  | "invalid_wake_event"
+  | "receipt_timeout";
 
 // A registered symbol, so the guard still works when two copies of the package are bundled.
 const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
@@ -138,7 +139,9 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * `invalid_aws_options`: an AWS adapter was given no SDK client, or a table, schedule group, ARN or secret id it can't
  * use. `aws_write_incomplete`: DynamoDB left part of the DynamoDB store's batch write unprocessed after every retry, so
  * its append committed nothing. `invalid_wake_event`: `deliverWake()` or `parseWakeEvent()` was given an event that is
- * not a wake, or a wake that arrived far earlier than any schedule fires.
+ * not a wake, or a wake that arrived far earlier than any schedule fires. `receipt_timeout`: a function in the
+ * harness's `receipts` setting gave no answer before `timeoutMs` ran out or the turn was stopped. No turn throws it; it
+ * goes to `receipts.onError`.
  */
 export class HarnessError extends Error {
   override readonly name: string = "HarnessError";

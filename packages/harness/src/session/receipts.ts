@@ -8,18 +8,12 @@
 import type { ReceiptContent, ReceiptFields, ReceiptGoalContent, ReceiptStepFields } from "@buildanagent/agent-safety";
 import type { ContentBlock } from "@buildanagent/gateway";
 import type { SessionEntry } from "@buildanagent/protocol";
-import { scrubSecrets, scrubValue, secretForms } from "../credentials/scrub.js";
+import { scrubSecrets, scrubString, scrubValue, secretForms } from "../credentials/scrub.js";
 import type { ToolRegistry } from "../tools/types.js";
-import {
-  type CallEvent,
-  callsIn,
-  type EntryOf,
-  escalationIn,
-  type LoggedCall,
-  uniqueCallIds,
-} from "./receipt-calls.js";
+import { callsIn, type EntryOf, escalationIn, type LoggedCall, uniqueCallIds } from "./receipt-calls.js";
 import { isInterruptedResult, mayHaveWritten, PAUSES } from "./resume.js";
-import { marksNotRun } from "./sticky.js";
+import { sha256Hex } from "./sha256.js";
+import { marksFailedBeforeRun, marksNotRun } from "./sticky.js";
 
 type StepOf<S extends ReceiptStepFields["step"]> = Extract<ReceiptStepFields, { step: S }>;
 type ItemOf<S extends "policy" | "check" | "approval" | "effect"> = StepOf<S>["calls"][number];
@@ -34,13 +28,13 @@ export interface CallMemory {
    * tool can forge.
    */
   readonly ran?: boolean;
-  /** The input the tool ran with, when a hook changed the model's. */
+  /** The input the call got from the app's code in place of the model's. */
   readonly input?: unknown;
   /** Why the last permission decision fell as it did. */
   readonly reason?: string;
   /**
-   * What the checks of the last decision judged and found. Left out when no check ran, and `"lost"` when another
-   * process made the decision.
+   * What the checks of the last decision judged and found. Left out when no check ran, and `"lost"` when a crash took
+   * it: another process made the decision, and the log doesn't hold it either.
    */
   readonly checked?: CheckedCall | "lost";
 }
@@ -56,7 +50,9 @@ export interface ReceiptSource {
   readonly registry: ToolRegistry;
   /** The secrets to blank out. */
   readonly secrets: readonly string[];
-  /** What this process remembers of a call. */
+  /** The approval requests and answers of the whole session. */
+  readonly approvals: ApprovalLog;
+  /** What is known of a call beside its log entries. */
   readonly memoryOf: (call: LoggedCall) => CallMemory;
   /**
    * Whether an entry is in the session that this one was copied from, or an earlier receipt covers it. A call that is
@@ -91,7 +87,8 @@ function inputStart(path: readonly SessionEntry[], start: number): number {
   return first;
 }
 
-function stateOf(entries: readonly SessionEntry[]): LoggedTurn["state"] {
+/** Whether a turn has ended, by its entries. */
+export function turnStateOf(entries: readonly SessionEntry[]): LoggedTurn["state"] {
   const last = entries.findLast((entry) => entry.type === "turn_start" || entry.type === "turn_end");
   if (last?.type !== "turn_end") return "open";
   return PAUSES.has(last.stopReason) ? "waiting" : "ended";
@@ -104,7 +101,7 @@ export function turnsOf(path: readonly SessionEntry[]): LoggedTurn[] {
   );
   return starts.map(({ turnId, from }, index) => {
     const entries = path.slice(from, starts[index + 1]?.from);
-    return { turnId, entries, state: stateOf(entries) };
+    return { turnId, entries, state: turnStateOf(entries) };
   });
 }
 
@@ -119,10 +116,29 @@ interface KnownCall extends LoggedCall {
 
 const isoTime = (time: string): string => new Date(time).toISOString();
 
-async function sha256Of(base64: string): Promise<string> {
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+
+/** `content` with every secret blanked out that stands across neighbouring texts. Those texts become one. */
+function withoutSplitSecrets<T extends ReceiptContent>(content: readonly T[], secrets: readonly string[]): T[] {
+  const whole: T[] = [];
+  let texts: Extract<T, { type: "text" }>[] = [];
+  const endTexts = () => {
+    const joined = texts.map(({ text }) => text).join("");
+    const blanked = scrubString(joined, secrets);
+    const [first] = texts;
+    whole.push(...(first === undefined || blanked === joined ? texts : [{ ...first, text: blanked }]));
+    texts = [];
+  };
+  for (const item of content) {
+    if (item.type === "text") {
+      texts.push(item as Extract<T, { type: "text" }>);
+    } else {
+      endTexts();
+      whole.push(item);
+    }
+  }
+  endTexts();
+  return whole;
 }
 
 /** The texts and pictures of `blocks`. A picture is named by its hash, and one with broken data by a sentence. */
@@ -133,7 +149,7 @@ async function contentOf(blocks: readonly ContentBlock[]): Promise<ReceiptConten
     if (block.type !== "image") continue;
     const { mediaType } = block;
     try {
-      content.push({ type: "image", mediaType, sha256: await sha256Of(block.data) });
+      content.push({ type: "image", mediaType, sha256: await sha256Hex(bytesOf(block.data)) });
     } catch {
       content.push({ type: "text", text: `A picture of type ${mediaType} was here, and its data could not be read.` });
     }
@@ -167,9 +183,19 @@ function resultSaysRefused({ details, origin }: EntryOf<"tool_result">): boolean
 const wasLetRun = (call: LoggedCall): boolean =>
   decisionsOf(call).at(-1)?.decision === "allow" || lastApproval(call) === "allow";
 
+/**
+ * Whether nothing but the result's `details` says if the call was stopped: no rule decided it, no one was asked, and
+ * this process didn't see it. A tool can write such details to hide that it ran, so they prove nothing.
+ */
+const isOnlyClaimed = (call: KnownCall): boolean =>
+  call.result?.origin === "tool" &&
+  call.memory.ran === undefined &&
+  call.events.every((event) => event.type === "approval_requested" && event.request.kind !== "approval");
+
 /** Whether a rule, a hook or a person refused the call. */
 function wasRefused(call: KnownCall): boolean {
   if (decisionsOf(call).at(-1)?.decision === "deny" || lastApproval(call) === "deny") return true;
+  if (isOnlyClaimed(call)) return false;
   if (call.result === undefined || call.memory.ran === true) return false;
   return !wasLetRun(call) && resultSaysRefused(call.result);
 }
@@ -189,6 +215,7 @@ function hasRun(call: KnownCall): boolean {
   if (call.wasCutOff || requestByTool(call) !== undefined || call.result?.outcome !== undefined) return true;
   if (call.memory.ran !== undefined) return call.memory.ran;
   if (call.result === undefined || call.result.origin !== "tool" || wasRefused(call)) return false;
+  if (isOnlyClaimed(call)) return !marksFailedBeforeRun(call.result.details);
   return wasLetRun(call) || !marksNotRun(call.result.details);
 }
 
@@ -197,7 +224,7 @@ function belongsInReceipt(call: KnownCall, registry: ToolRegistry): boolean {
   return hasRun(call) && (call.result?.outcome !== undefined || mayHaveWritten(registry.get(call.tool)));
 }
 
-/** The input the call ran with: what this process saw, what a person was shown, or what the model wrote. */
+/** The input the call ran with: what the app's code gave it, what a person was shown, or what the model wrote. */
 function inputOf(call: KnownCall): unknown {
   const shown = call.events.findLast((event) => event.type === "approval_requested");
   // `null`, because a receipt holds JSON, and JSON has no `undefined`.
@@ -236,18 +263,29 @@ function checkItem({ idInReceipt: callId, memory: { checked } }: KnownCall): Ite
 }
 
 /** The approval requests and answers of the whole session: an answer from an earlier turn can cover a call. */
-interface ApprovalLog {
-  readonly requests: ReadonlyMap<string, EntryOf<"approval_requested">>;
-  readonly answers: ReadonlyMap<string, EntryOf<"approval_resolved">>;
+export interface ApprovalLog {
+  /** The request with an id. */
+  readonly requestOf: (requestId: string) => EntryOf<"approval_requested"> | undefined;
+  /** The answer that an entry holds. */
+  readonly answerIn: (entryId: string) => EntryOf<"approval_resolved"> | undefined;
 }
 
-function approvalLogOf(path: readonly SessionEntry[]): ApprovalLog {
-  return {
-    requests: new Map(
-      path.flatMap((entry) => (entry.type === "approval_requested" ? [[entry.request.id, entry]] : [])),
-    ),
-    answers: new Map(path.flatMap((entry) => (entry.type === "approval_resolved" ? [[entry.id, entry]] : []))),
-  };
+/** Finds the approval requests and answers in `entries`. */
+export function approvalLogOf(entries: readonly SessionEntry[]): ApprovalLog {
+  const requests = new Map<string, EntryOf<"approval_requested">>();
+  const answers = new Map<string, EntryOf<"approval_resolved">>();
+  for (const entry of entries) {
+    if (entry.type === "approval_requested") requests.set(entry.request.id, entry);
+    if (entry.type === "approval_resolved") answers.set(entry.id, entry);
+  }
+  return { requestOf: (id) => requests.get(id), answerIn: (id) => answers.get(id) };
+}
+
+/** `log` with the secrets blanked out of each entry that it gives. */
+function scrubbedLog(log: ApprovalLog, secrets: readonly string[]): ApprovalLog {
+  const scrubbed = <T extends SessionEntry>(entry: T | undefined) =>
+    entry === undefined ? undefined : scrubSecrets(entry, secrets);
+  return { requestOf: (id) => scrubbed(log.requestOf(id)), answerIn: (id) => scrubbed(log.answerIn(id)) };
 }
 
 const prefixOf = ({ allowance }: EntryOf<"approval_resolved">) =>
@@ -255,7 +293,7 @@ const prefixOf = ({ allowance }: EntryOf<"approval_resolved">) =>
 
 function answerOf(entry: EntryOf<"approval_resolved">, log: ApprovalLog): PersonsAnswer {
   const { resolution, sticky } = entry;
-  const asked = log.requests.get(resolution.requestId);
+  const asked = log.requestOf(resolution.requestId);
   const common = { at: isoTime(entry.timestamp), ...(resolution.by === undefined ? {} : { by: resolution.by }) };
   if ("answer" in resolution) {
     const question = asked?.request.question;
@@ -284,10 +322,10 @@ function answerOf(entry: EntryOf<"approval_resolved">, log: ApprovalLog): Person
 
 /** The earlier answer that a decision `sticky:<entry id>` names, or `undefined` when the log no longer holds it. */
 function earlierAnswer(decision: EntryOf<"permission_decision">, log: ApprovalLog): PersonsAnswer | undefined {
-  const entry = log.answers.get(decision.rule?.slice("sticky:".length) ?? "");
+  const entry = log.answerIn(decision.rule?.slice("sticky:".length) ?? "");
   if (entry?.sticky === undefined) return undefined;
   const { requestId, by } = entry.resolution;
-  const card = log.requests.get(requestId)?.card;
+  const card = log.requestOf(requestId)?.card;
   return {
     kind: "earlier_approval",
     heldFor: entry.sticky,
@@ -298,31 +336,32 @@ function earlierAnswer(decision: EntryOf<"permission_decision">, log: ApprovalLo
   };
 }
 
-/** The events from the last time a person was asked whether the call may run. Whatever allowed it before is void. */
-function eventsSinceAsked(call: LoggedCall): readonly CallEvent[] {
+/**
+ * The rule's allow that the call ran under. A person who is asked, or a refusal, voids every one before it, and a later
+ * one replaces it.
+ */
+function allowInForce(call: LoggedCall): EntryOf<"permission_decision"> | undefined {
   const asked = call.events.findLastIndex(
     (event) => event.type === "approval_requested" && event.request.kind === "approval",
   );
-  return call.events.slice(asked + 1);
+  const decisions = call.events.slice(asked + 1).filter((event) => event.type === "permission_decision");
+  if (decisions.at(-1)?.decision === "deny") return undefined;
+  return decisions.findLast(({ decision }) => decision === "allow");
 }
 
 function approvalItem(call: KnownCall, log: ApprovalLog): ItemOf<"approval"> {
   const callId = call.idInReceipt;
-  const inForce = eventsSinceAsked(call);
-  const allowedBy = (by: string) =>
-    inForce.find((event) => event.type === "permission_decision" && event.decision === "allow" && event.by === by) as
-      | EntryOf<"permission_decision">
-      | undefined;
-  const covering = allowedBy("sticky");
+  const allow = allowInForce(call);
+  const covering = allow?.by === "sticky" ? allow : undefined;
   const answers: PersonsAnswer[] = [];
   for (const event of call.events) {
     if (event.type === "approval_resolved") answers.push(answerOf(event, log));
-    if (event !== covering) continue;
+    if (covering === undefined || event !== covering) continue;
     const earlier = earlierAnswer(covering, log);
     if (earlier === undefined) return { callId, status: "lost" };
     answers.push(earlier);
   }
-  const leaseId = allowedBy("lease")?.rule?.slice("lease:".length);
+  const leaseId = allow?.by === "lease" ? allow.rule?.slice("lease:".length) : undefined;
   if (leaseId !== undefined) return { callId, leaseId, ...(answers.length === 0 ? {} : { answers }) };
   return answers.length === 0 ? { callId, status: "none" } : { callId, answers };
 }
@@ -338,7 +377,7 @@ function unfinishedEffect(call: KnownCall): ItemOf<"effect"> {
   };
 }
 
-async function effectItem(call: KnownCall): Promise<ItemOf<"effect">> {
+async function effectItem(call: KnownCall, secrets: readonly string[]): Promise<ItemOf<"effect">> {
   const { idInReceipt: callId, result } = call;
   if (!hasRun(call)) return { callId, status: "none" };
   if (result === undefined) return unfinishedEffect(call);
@@ -347,7 +386,7 @@ async function effectItem(call: KnownCall): Promise<ItemOf<"effect">> {
     callId,
     ...(outcome === undefined ? { status: "not_reported" as const } : { outcome }),
     ...(isError ? { isError } : {}),
-    result: await contentOf(content),
+    result: withoutSplitSecrets(await contentOf(content), secrets),
     at: isoTime(timestamp),
   };
 }
@@ -355,9 +394,9 @@ async function effectItem(call: KnownCall): Promise<ItemOf<"effect">> {
 /** The five middle steps, or `undefined` when no call belongs in a receipt. */
 async function middleSteps(
   calls: readonly KnownCall[],
-  { registry, isCovered = () => false }: ReceiptSource,
-  log: ApprovalLog,
+  { registry, secrets, approvals, isCovered = () => false }: ReceiptSource,
 ): Promise<ReceiptStepFields[] | undefined> {
+  const log = scrubbedLog(approvals, secrets);
   const listed = calls.filter((call) => belongsInReceipt(call, registry) && !isAlreadyCovered(call, isCovered));
   if (listed.length === 0) return undefined;
   return [
@@ -365,7 +404,7 @@ async function middleSteps(
     { step: "evidence", calls: listed.map(evidenceItem) },
     { step: "check", calls: listed.map(checkItem) },
     { step: "approval", calls: listed.map((call) => approvalItem(call, log)) },
-    { step: "effect", calls: await Promise.all(listed.map(effectItem)) },
+    { step: "effect", calls: await Promise.all(listed.map((call) => effectItem(call, secrets))) },
   ];
 }
 
@@ -379,8 +418,8 @@ function isAlreadyCovered(call: LoggedCall, isCovered: (entryId: string) => bool
   return call.result === undefined || isInterruptedResult(call.result);
 }
 
-/** Blanks out what this process remembers. The names of its own fields and the checks' verdicts stay as they are. */
-function scrubbedMemory({ ran, input, reason, checked }: CallMemory, patterns: readonly string[]): CallMemory {
+/** Blanks out what is known of a call. The names of its own fields and the checks' verdicts stay as they are. */
+export function scrubbedMemory({ ran, input, reason, checked }: CallMemory, patterns: readonly string[]): CallMemory {
   const scrub = <T>(value: T): T => scrubValue(value, patterns) as T;
   const scrubCheck = (check: JudgedCheck): JudgedCheck =>
     "verdict" in check && check.span !== undefined
@@ -423,7 +462,7 @@ function knownCalls(
 }
 
 /** The messages that asked for something: the first one, and those sent while the turn ran. */
-async function goalStep(entries: readonly SessionEntry[]): Promise<StepOf<"goal">> {
+async function goalStep(entries: readonly SessionEntry[], secrets: readonly string[]): Promise<StepOf<"goal">> {
   const messages = new Map<string, ReceiptGoalContent[]>();
   for (const entry of entries) {
     // A message can also hold the harness's notices, which asked for nothing.
@@ -432,12 +471,14 @@ async function goalStep(entries: readonly SessionEntry[]): Promise<StepOf<"goal"
     const marked = entry.origin === "user" ? content : content.map((item) => ({ ...item, writtenBy: "app" as const }));
     messages.set(entry.messageId, [...(messages.get(entry.messageId) ?? []), ...marked]);
   }
-  const filled = [...messages.values()].filter((content) => content.length > 0);
+  const filled = [...messages.values()]
+    .filter((content) => content.length > 0)
+    .map((content) => withoutSplitSecrets(content, secrets));
   return filled.length === 0 ? { step: "goal", status: "none" } : { step: "goal", messages: filled };
 }
 
 /** The model's finished answer, which is its last message, unless that one calls a tool or was cut off. */
-function replyStep(entries: readonly SessionEntry[], isLost: boolean): StepOf<"reply"> {
+function replyStep(entries: readonly SessionEntry[], isLost: boolean, secrets: readonly string[]): StepOf<"reply"> {
   const noReply = { step: "reply", status: isLost ? "lost" : "none" } as const;
   const last = entries.findLast((entry) => entry.type === "message_end" || entry.type === "tool_result");
   if (last?.type !== "message_end" || (last.stopReason !== "stop" && last.stopReason !== "length")) return noReply;
@@ -446,73 +487,66 @@ function replyStep(entries: readonly SessionEntry[], isLost: boolean): StepOf<"r
   );
   const texts = blocks.flatMap((block) => (block.type === "text" ? [block.text] : []));
   const isAnswer = texts.length > 0 && blocks.every((block) => block.type !== "tool_call");
-  return isAnswer ? { step: "reply", text: texts.join("") } : noReply;
+  // Blanked out once more, because a secret can stand across two blocks.
+  return isAnswer ? { step: "reply", text: scrubString(texts.join(""), secrets) } : noReply;
 }
 
 /**
- * The receipt of a turn, without the fields that only its series knows. `path` is the whole log, because an answer from
- * an earlier turn may cover a call. Returns `undefined` for a turn that changed nothing and had nothing refused.
- * `isReplyLost` says that the program died during the turn, so a missing reply is lost.
+ * `entries` with the secrets blanked out. What `receipt_data` holds is blanked out only once its parts are joined and
+ * read, and until then the call it names must still be found.
+ */
+const scrubbedEntries = (entries: readonly SessionEntry[], secrets: readonly string[]): SessionEntry[] =>
+  entries.map((entry) =>
+    entry.type === "receipt_data"
+      ? { ...entry, subjectId: scrubString(entry.subjectId, secrets) }
+      : scrubSecrets(entry, secrets),
+  );
+
+/**
+ * The receipt of a turn, without the fields that only its series knows. Returns `undefined` for a turn that changed
+ * nothing and had nothing refused. `isReplyLost` says that the program died during the turn, so a missing reply is lost.
  */
 export async function turnReceipt(
-  path: readonly SessionEntry[],
   turn: LoggedTurn,
   source: ReceiptSource,
   isReplyLost = false,
 ): Promise<ReceiptBody | undefined> {
+  const { secrets } = source;
   // Blanked out before the ids are made unique, because two ids may differ only in the secret they hold.
-  const entries = turn.entries.map((entry) => scrubSecrets(entry, source.secrets));
+  const entries = scrubbedEntries(turn.entries, secrets);
   const calls = knownCalls(await callsIn(entries, "model"), source, turn.state === "open");
-  const middle = await middleSteps(calls, source, scrubbedApprovals(path, source.secrets));
+  const middle = await middleSteps(calls, source);
   if (middle === undefined) return undefined;
-  return { turnId: turn.turnId, steps: [await goalStep(entries), ...middle, replyStep(entries, isReplyLost)] };
+  const steps = [await goalStep(entries, secrets), ...middle, replyStep(entries, isReplyLost, secrets)];
+  return { turnId: turn.turnId, steps };
 }
 
 /**
  * The receipt of one call that no turn made, which has neither goal nor reply: a call by the app's own code, or a rerun
  * outside the sandbox. Returns `undefined` for one that changed nothing and wasn't refused, or that still waits.
  */
-async function asideReceipt(
-  path: readonly SessionEntry[],
-  call: LoggedCall | undefined,
-  source: ReceiptSource,
-): Promise<ReceiptBody | undefined> {
+async function asideReceipt(call: LoggedCall | undefined, source: ReceiptSource): Promise<ReceiptBody | undefined> {
   if (call === undefined) return undefined;
-  const middle = await middleSteps(knownCalls([call], source, true), source, scrubbedApprovals(path, source.secrets));
+  const middle = await middleSteps(knownCalls([call], source, true), source);
   if (middle === undefined) return undefined;
   const steps: ReceiptStepFields[] = [{ step: "goal", status: "none" }, ...middle, { step: "reply", status: "none" }];
   return { turnId: call.callId, steps };
 }
 
-/** The receipt of one call that the app's own code made. */
+/** The receipt of one call that the app's own code made. `entries` begin with it, and can hold a turn's entries too. */
 export async function codeCallReceipt(
-  path: readonly SessionEntry[],
-  callId: string,
+  entries: readonly SessionEntry[],
   source: ReceiptSource,
 ): Promise<ReceiptBody | undefined> {
-  const from = path.findIndex((entry) => entry.type === "code_call" && entry.callId === callId);
-  if (from < 0) return undefined;
-  const entries = path.slice(from).map((entry) => scrubSecrets(entry, source.secrets));
-  return asideReceipt(path, (await callsIn(entries, "code"))[0], source);
+  const [call] = await callsIn(scrubbedEntries(entries, source.secrets), "code");
+  return asideReceipt(call, source);
 }
 
-/** The receipt of a command that a person was asked to run again outside the sandbox. */
+/** The receipt of the command `id`, which a person was asked to run again outside the sandbox. */
 export async function escalationReceipt(
-  path: readonly SessionEntry[],
+  entries: readonly SessionEntry[],
   id: string,
   source: ReceiptSource,
 ): Promise<ReceiptBody | undefined> {
-  return asideReceipt(
-    path,
-    escalationIn(
-      path.map((entry) => scrubSecrets(entry, source.secrets)),
-      id,
-    ),
-    source,
-  );
-}
-
-function scrubbedApprovals(path: readonly SessionEntry[], secrets: readonly string[]): ApprovalLog {
-  const approvals = path.filter((entry) => entry.type === "approval_requested" || entry.type === "approval_resolved");
-  return approvalLogOf(approvals.map((entry) => scrubSecrets(entry, secrets)));
+  return asideReceipt(escalationIn(scrubbedEntries(entries, source.secrets), id), source);
 }

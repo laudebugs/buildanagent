@@ -16,7 +16,7 @@ All six buildanagent packages share one version, and the harness depends on that
 
 The AWS SDK clients are optional peers, so a host off AWS never installs them. Each AWS subpath needs only its own client, at the release its tests run against: `./aws/dynamodb` needs `@aws-sdk/client-dynamodb`, `./aws/scheduler` needs `@aws-sdk/client-scheduler` and `./aws/secrets-manager` needs `@aws-sdk/client-secrets-manager`, each 3.1169.0.
 
-## The session log holds twenty-four entry types
+## The session log holds twenty-five entry types
 
 `@buildanagent/harness/session` re-exports the entry union from `@buildanagent/protocol`, where the [stable fields and the JSON Schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md#a-session-file-is-a-list-of-entries-one-per-line) are documented. Every entry carries `id`, `parentId`, `seq`, `timestamp`, `type` and `origin`. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md) lists every field of every type and says which are stable, and a test checks it against the JSON Schema. The types, in the order of the union:
 
@@ -38,6 +38,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
 - `receipts_switched` and `receipt_written`: receipts were turned on or off, and a receipt was signed, with its id and hash.
+- `receipt_data`: what a receipt needs and no other entry holds, such as what the checks saw before a turn waited, or a receipt that your store has yet to take.
 - `product_record`: a record the product owns, under a namespaced name.
 
 ## A sandbox says what it stops, and the host decides what it may touch
@@ -1672,9 +1673,6 @@ import { createHarness, type HarnessOptions } from "@buildanagent/harness/server
 /** Where the app keeps its receipts. A real one is a table with the receipt's id as its key. */
 export const receiptsById = new Map<string, SignedReceipt>();
 
-/** The receipts that `store` refused, for the app to store later. */
-export const unstored: SignedReceipt[] = [];
-
 /** Creates a harness that writes receipts. `signer` comes from `ed25519Signer()`. */
 export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSigner, secrets: readonly string[]) {
   return createHarness({
@@ -1688,10 +1686,8 @@ export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSig
         return held;
       },
       secrets: () => secrets,
-      onError({ error, receipt }) {
-        console.error("A receipt was not stored", error);
-        if (receipt !== undefined) unstored.push(receipt);
-      },
+      // The harness tries again with the session's next turn.
+      onError: ({ error }) => console.error("A receipt was not stored", error),
     },
   });
 }
@@ -1704,6 +1700,7 @@ export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSig
 - **Turns.** A turn gets one receipt when a call may have changed something outside, or when a call was refused. A turn that only read gets none.
 - **Your own calls and reruns.** Each [code call](#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call) that acted or was refused gets its own, and so does each command that a person was asked to [run again outside the sandbox](#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once). A call that your code makes while a turn runs gets its receipt when the turn ends.
 - **A turn that waits.** The receipt is written when the turn ends. If the agent buys something and then asks a question, the purchase has no receipt until you answer or the session goes on without you. If nobody goes on, it never gets one. The log has the purchase from the start.
+- **A turn with two receipts.** If you go back to a question that the session had left behind and answer it, the turn gets a second receipt with only what is new. Both have the same `turnId`.
 - **Turns from before.** A turn that began before you set `receipts` gets none. The log notes where receipts start and stop.
 - **A copied session.** A fork starts a series of its own. What ran before the copy is only in the original's receipts, and what each copy does afterwards is in its own.
 - **A helper's session.** The receipts of a session made with `Session.child()` name the call that started it, by the id that the parent's receipt gives that call. They are written when the parent's turn ends, and wait as long as that turn does. A helper that goes on after that writes its later receipts itself. Give the helper's harness `receipts` too, or it has none.
@@ -1711,17 +1708,19 @@ export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSig
 ### What a receipt says
 
 - **The model's reads.** A read that ran isn't listed. If your [checks](#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide) relied on one, its facts stand in the evidence step, because that step holds what your app gave the checks.
-- **Evidence and checks.** They show the last decision on each call. Only the process that made the decision knows them, so after a crash, or when another process goes on after a pause, both steps say `lost`.
-- **A tool that says it was refused.** When a rule or a person let a call run, the receipt ignores the tool's claim that it was stopped. The effect step then says `not_reported` and holds the tool's text.
-- **A text of your app.** Input with `inputOrigin: "operator"`, such as a scheduled task, stands in the goal with `writtenBy: "app"`.
+- **Evidence and checks.** They show the last decision on each call. Before a turn waits for a person, the log saves what the checks saw and said, so another process can show it too. Only a crash can lose it, and then both steps say `lost`.
+- **An input that your code changed.** The receipt shows the input that the tool got, not the one that the model wrote. The log saves a changed input before the tool runs, so a crash doesn't lose it.
+- **A tool that says it was refused.** The receipt ignores that claim unless something else shows the refusal, such as a rule, a person's answer or the harness itself. The effect step then says `not_reported` and holds the tool's text.
+- **A text of your app.** Input with `inputOrigin: "operator"`, such as a scheduled task, stands in the goal with `writtenBy: "app"`. Mark what you send during a turn in the same way, with `run.steer(text, { inputOrigin: "operator" })`. Without the mark, the text counts as the person's.
 - **Long results.** A receipt holds a result as the log does, cut to the same length.
 
 ### When a receipt is missing or can't be stored
 
 - **After a crash.** The session's next turn first writes each missing receipt, with today's key and store. An action that the crash cut off has the outcome `unknown`. The new receipt has the id of the lost one, so keep the first receipt with an id and return the one you hold.
-- **When your store fails.** The turn still succeeds, because the action has happened. `onError` gets the error and the finished receipt. The harness doesn't store it again, so store it yourself.
-- **When a secret can't be removed.** `secrets` returns the known secrets to blank out, as [`scrubSecrets()`](#credentials-and-sandboxes-the-sandbox-holds-none-and-an-authenticated-action-runs-on-the-host) does in the log. If it throws, nothing is signed or stored. `onError` gets the error, and the session's next turn tries again.
-- **Data that you delete.** A receipt keeps its text when you purge the log or let a session expire. If you must delete someone's data, delete it from your receipt store too. The rest of the series then shows a gap where the receipt was.
+- **When your store fails.** The turn still succeeds, because the action has happened. `onError` gets the error and the finished receipt, once in each process. The log keeps the signed receipt, and the end of each later turn passes the same one to `store` until it succeeds. New receipts don't wait for it, so your store can get them in another order.
+- **When a function doesn't answer.** The harness waits up to `timeoutMs` for each answer of `store`, `secrets` and the signer: 5 seconds, unless you set another limit. The turn then goes on, and `onError` gets the code `receipt_timeout`. Stopping the turn ends the wait too, and a turn that was already stopped waits for its receipts for a second at most.
+- **When a secret can't be removed.** `secrets` returns the known secrets to blank out, as [`scrubSecrets()`](#credentials-and-sandboxes-the-sandbox-holds-none-and-an-authenticated-action-runs-on-the-host) does in the log. If it throws, nothing is signed, stored or saved in the log. `onError` gets the error, and the session's next turn tries again. A tool whose input your code changed runs all the same, and the log then says only that the input changed.
+- **Data that you delete.** A receipt keeps its text when you purge the log or let a session expire. If you must delete someone's data, delete it from your receipt store too. The rest of the series then shows a gap where the receipt was. A purge also empties the log's copy of a receipt that your store has yet to take, if the deleted call may be in it. Your store then never gets that receipt.
 
 ## Every removable component has one ablation switch and one header hash
 

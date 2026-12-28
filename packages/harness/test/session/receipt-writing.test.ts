@@ -8,7 +8,6 @@ import { createChecks, createPermissionPipeline } from "@buildanagent/harness/pe
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
 import {
-  createApprovals,
   memoryLock,
   openSession,
   purgeSession,
@@ -21,60 +20,22 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool, hmacSigner } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
+import type { Backend } from "./memory-backend.js";
+import {
+  answer,
+  calls,
+  cutBefore,
+  exporting,
+  go,
+  input,
+  loadAll,
+  movedTo,
+  type Steps,
+  setUp,
+  withChecks,
+} from "./receipt-harness.js";
 import { assertSeries, itemsOf, notesIn, receiptSignerOf, receiptStore } from "./receipt-helpers.js";
-import { type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
-
-type Steps = NonNullable<NonNullable<Parameters<typeof codeCallHarness>[0]>["steps"]>;
-
-const calls = (...made: [callId: string, name: string][]) => ({
-  content: made.map(([callId, name]) => ({ type: "tool_call" as const, callId, name, input: { orderId: "o1" } })),
-});
-/** One turn in which the model calls the `export` tool, a write that reports `applied`, and then answers. */
-const exporting = (callId = "c1") => [calls([callId, "export"]), say("Exported.")];
-
-/** A harness that writes receipts, with a scripted model. */
-async function setUp(steps: Steps, receipts: Partial<ReceiptSettings> = {}) {
-  const kept = receiptStore();
-  const { harness: plain, runs } = await codeCallHarness({ steps, exportBytes: 100 });
-  const harness: Harness = { ...plain, receipts: { ...kept.settings, ...receipts } };
-  const backend = memoryBackend();
-  const session = await openSession({ ...backend, key: KEY });
-  return { ...kept, plain, harness, runs, backend, session };
-}
-
-const input = { orderId: "o1" };
-const go = (session: Session, harness: Harness) => runTurn(session, harness, { input: "Go." });
-
-async function answer(
-  session: Session,
-  harness: Harness,
-  decision: "allow" | "deny" = "allow",
-  options: { sticky?: "session" } = {},
-) {
-  const approvals = createApprovals(harness);
-  const [pending] = await approvals.pending(session);
-  assert.ok(pending !== undefined, "a call waits");
-  return approvals.resolve(session, [{ requestId: pending.request.id, decision, by: "ada" }], options);
-}
-
-const loadAll = async (backend: Backend, sessionId = KEY.sessionId): Promise<SessionEntry[]> => {
-  const found: SessionEntry[] = [];
-  for await (const entry of backend.store.load({ userId: KEY.userId, sessionId })) found.push(entry);
-  return found;
-};
-
-/** The log as it was before its entry `at`, in a new backend: what a process that died there leaves. */
-async function cutBefore(backend: Backend, at: (entry: SessionEntry) => boolean): Promise<Backend> {
-  const all = await loadAll(backend);
-  const cut = all.findIndex(at);
-  assert.ok(cut > 0, "the log has the entry to cut before");
-  const crashed = memoryBackend();
-  await crashed.store.append(
-    KEY,
-    all.slice(0, cut).map(({ seq: _seq, ...entry }) => entry),
-  );
-  return crashed;
-}
+import { KEY, memoryBackend, say } from "./session-helpers.js";
 
 describe("at the end of a turn", () => {
   test("each turn with an action gets a receipt that names the one before it", async () => {
@@ -295,6 +256,131 @@ describe("at the end of a turn", () => {
   });
 });
 
+test("a text that the app sends during the turn is marked too, and one without the mark is the person's", async () => {
+  const { session, harness, all } = await setUp(exporting());
+  await runTurn(session, harness, {
+    input: "Export my orders.",
+    onRun: (run) => {
+      void run.steer("The shop closes in an hour.", { inputOrigin: "operator" });
+      void run.steer("Hurry.");
+    },
+  });
+  const goal = all()[0]?.steps[0] as { messages?: unknown } | undefined;
+  assert.deepEqual(goal?.messages, [
+    [{ type: "text", text: "Export my orders." }],
+    [{ type: "text", text: "The shop closes in an hour.", writtenBy: "app" }],
+    [{ type: "text", text: "Hurry." }],
+  ]);
+});
+
+describe("a call that was refused after a question", () => {
+  const effectOf = (receipt: SignedReceipt | undefined) => itemsOf(receipt, "effect")[0];
+
+  test("by the person has no effect", async () => {
+    const { session, harness, runs, all } = await setUp([calls(["c1", "refund"]), say("Not refunded.")]);
+    await go(session, harness);
+    await answer(session, harness, "deny");
+    assert.deepEqual(runs, []);
+    assert.deepEqual(effectOf(all()[0]), { callId: "c1", status: "none" });
+  });
+
+  test("by a rule from after the person's yes has no effect", async () => {
+    const { session, harness, runs, all } = await setUp([calls(["c1", "refund"]), say("Not refunded.")]);
+    await go(session, harness);
+    const pipeline = createPermissionPipeline(
+      { mode: "default", interactive: true, policyVersion: "p2", deny: [{ tool: "refund" }] },
+      harness.registry,
+    );
+    await answer(session, { ...harness, pipeline });
+    assert.deepEqual(runs, []);
+    assert.deepEqual(effectOf(all()[0]), { callId: "c1", status: "none" });
+  });
+});
+
+describe("a known secret", () => {
+  const SECRET = "sk-very-secret-key";
+  const halves = [
+    { type: "text" as const, text: "It is sk-very-" },
+    { type: "text" as const, text: "secret-key, and no more." },
+  ];
+
+  test("is blanked out of the goal and the reply when it stands across two blocks", async () => {
+    const steps = [calls(["c1", "export"]), { content: halves }];
+    const { session, harness, all } = await setUp(steps, { secrets: () => [SECRET] });
+    await runTurn(session, harness, { input: halves });
+    const text = "It is [REDACTED], and no more.";
+    const [goal, reply] = [all()[0]?.steps[0], all()[0]?.steps[6]];
+    assert.deepEqual(goal, { step: "goal", messages: [[{ type: "text", text }]], previousHash: null });
+    assert.equal((reply as { text?: string }).text, text);
+  });
+
+  test("leaves no start of itself in the reason of a check, however long that is", async () => {
+    const reason = `${"a".repeat(187)} ${SECRET} is the price.`;
+    const { session, harness, all } = await setUp([calls(["c1", "refund"]), say("No.")], { secrets: () => [SECRET] });
+    await go(session, await withChecks(harness, ["refund"], [{ status: "verdict", verdict: "NO", reason }]));
+    const shown = String(itemsOf(all()[0], "policy")[0]?.reason);
+    assert.ok(!shown.includes("sk-"), shown);
+    assert.ok(shown.endsWith("[REDACTED] is the price."), "the receipt holds the whole reason");
+  });
+});
+
+describe("a pause that is answered on two branches", () => {
+  const steps = () => [calls(["c1", "export"], ["c2", "refund"]), say("Not refunded."), say("Refunded.")];
+
+  test.each(["checkout", "revert"] as const)("after a %s, a second receipt holds only what is new", async (goBack) => {
+    const { session, harness, all } = await setUp(steps());
+    const { lastEntryId } = await go(session, harness);
+    await answer(session, harness, "deny");
+    await session[goBack](lastEntryId);
+    await answer(session, harness, "allow");
+    assert.deepEqual(
+      all().map((receipt) => itemsOf(receipt, "effect").map((item) => [item.callId, item.outcome ?? item.status])),
+      [
+        [
+          ["c1", "applied"],
+          ["c2", "none"],
+        ],
+        [["c2", "not_reported"]],
+      ],
+    );
+    assert.equal(all()[0]?.turnId, all()[1]?.turnId);
+    await assertSeries(all());
+  });
+
+  test.each(["checkout", "revert"] as const)("a code call's second end gets its receipt after a %s", async (goBack) => {
+    const { session, harness, runs, all } = await setUp([]);
+    await harness.invokeTool(session, { tool: "refund", input });
+    const paused = session.head() ?? "";
+    await answer(session, harness, "deny");
+    await session[goBack](paused);
+    await answer(session, harness, "allow");
+    assert.equal(runs.length, 1);
+    assert.deepEqual(
+      all().map((receipt) => itemsOf(receipt, "effect")[0]?.status),
+      ["none", "not_reported"],
+    );
+    await assertSeries(all());
+  });
+
+  test("a turn that goes on from the middle of an ended one doesn't record its calls again", async () => {
+    const { session, harness, all } = await setUp([...exporting(), say("Hello.")]);
+    await go(session, harness);
+    const decided = (await session.path()).find((entry) => entry.type === "permission_decision");
+    await session.checkout(decided?.id ?? "");
+    await go(session, harness);
+    assert.equal(all().length, 1);
+  });
+});
+
+test("without the setting, a check's evidence is not copied", async () => {
+  const { session, plain } = await setUp(exporting());
+  let copies = 0;
+  const evidence = { toJSON: () => ++copies };
+  const yes: CheckResult = { status: "verdict", verdict: "YES", reason: "Fine." };
+  await go(session, await withChecks(plain, ["export"], [yes], () => evidence));
+  assert.equal(copies, 0);
+});
+
 describe("when something fails", () => {
   test("the turn succeeds when the store fails, and the app gets the error and the receipt", async () => {
     let isDown = true;
@@ -316,8 +402,9 @@ describe("when something fails", () => {
 
     isDown = false;
     await go(session, harness);
-    assert.equal(kept.all().length, 1, "the failed receipt is the app's to store");
-    await assertSeries([failure.receipt, ...kept.all()]);
+    assert.equal(kept.all().length, 2);
+    assert.deepEqual(kept.all()[0], failure.receipt);
+    await assertSeries(kept.all());
   });
 
   test("nothing is stored when the secrets can't be read, and the next turn writes the missing receipt", async () => {
@@ -478,22 +565,16 @@ describe("after a crash", () => {
     );
   });
 
-  test("another process that goes on with a turn that waits says which checks were lost", async () => {
+  test("a program that died while a turn ran loses what its checks said, and one that waited doesn't", async () => {
     const steps = [calls(["c1", "export"], ["c2", "refund"]), say("Both done.")];
     const { session, harness, backend } = await setUp(steps);
     await go(session, harness);
-    const moved = memoryBackend();
-    await moved.store.append(
-      KEY,
-      (await loadAll(backend)).map(({ seq: _seq, ...entry }) => entry),
-    );
-    const next = await setUp([say("Both done.")]);
-    await answer(await openSession({ ...moved, key: KEY }), next.harness);
-    assert.equal(next.all().length, 1);
-    assert.deepEqual(
-      itemsOf(next.all()[0], "check").map(({ status }) => status),
-      ["lost", "none"],
-    );
+    const statusesAfter = async (left: Backend) => {
+      const next = await setUp([say("Both done.")]);
+      await answer(await openSession({ ...left, key: KEY }), next.harness);
+      return itemsOf(next.all()[0], "check").map(({ status }) => status);
+    };
+    assert.deepEqual(await statusesAfter(await movedTo(backend)), ["none", "none"]);
   });
 
   test("a turn that a re-run left behind gets its receipt too", async () => {
@@ -752,6 +833,38 @@ describe("a helper's session", () => {
       ids.map((callId) => ({ sessionId: "s1", callId })),
     );
     for (const receipt of helpers) await assertSeries([receipt]);
+  });
+
+  test("that a step started names the step, without the known secrets", async () => {
+    const { session, harness, all } = await setUp([say("Hello."), ...exporting()], { secrets: () => ["pw-12345"] });
+    await go(session, harness);
+    const child = await session.child({ stepId: "buy with pw-12345" });
+    await go(child, harness);
+    assert.deepEqual(
+      all().map(({ parent }) => parent),
+      [{ sessionId: "s1", stepId: "buy with [REDACTED]" }],
+    );
+  });
+
+  test("tries again with the parent's next turn when the store refused its receipt", async () => {
+    const set = await withHelper((child, helper) => go(child, helper), [delegating("d1"), say("Done."), say("Hello.")]);
+    const { store } = set.harness.receipts as ReceiptSettings;
+    let isDown = true;
+    const flaky: ReceiptSettings["store"] = async (receipt) => {
+      if (isDown) throw new Error("the disk is full");
+      return store(receipt);
+    };
+    // The helper's harness has the same settings, so that both use one store.
+    Object.assign(set.harness.receipts as object, { store: flaky });
+    await go(set.session, set.harness);
+    assert.deepEqual([set.all().length, set.failures.length], [0, 2]);
+    isDown = false;
+    await go(set.session, set.harness);
+    assert.deepEqual(
+      set.all().map(({ parent }) => parent === undefined),
+      [false, true],
+    );
+    assert.equal(set.failures.length, 2);
   });
 
   test("a code call made while a turn runs gets its receipt when the turn ends", async () => {

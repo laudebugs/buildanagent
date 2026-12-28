@@ -1,25 +1,41 @@
 /**
- * What this process knows about a session's calls and its log doesn't hold, kept until their receipt is written. It is
- * kept by session and not by `Session` object, because a host may close a session while a turn waits and open it again.
+ * What this process knows about a session's calls and its log doesn't hold, kept until their receipt is written or the
+ * log holds it. It is kept by session and not by `Session` object, because a host may close a session while a turn waits
+ * and open it again.
  */
+import type { SignedReceipt } from "@buildanagent/agent-safety";
 import type { Harness } from "../harness.js";
-import { type DecisionNote, decisionNoteOf, type Judgment } from "../permissions/decision-notes.js";
+import { type DecisionNote, decisionNoteOf, type Judgment, markAsNoted } from "../permissions/decision-notes.js";
 import type { PolicySession, RecordedEntry } from "../permissions/types.js";
-import type { LoggedCall } from "./receipt-calls.js";
+import type { ChangedInput, LoggedCall } from "./receipt-calls.js";
 import type { CallMemory, CheckedCall, JudgedCheck } from "./receipts.js";
+import { mayHaveWritten } from "./resume.js";
 import { type Session, storageOf } from "./session.js";
 import type { SessionKey, SessionStore } from "./store.js";
 
+/** Why a decision fell as it did. Another pipeline than the harness's own doesn't say. */
+export interface DecisionMemory {
+  readonly reason?: string;
+  /** What its checks were given and found. Left out when no check covers the call. */
+  readonly checked?: CheckedCall;
+}
+
 /** What this process knows about one log entry. */
 export interface EntryNote {
-  /** Of a decision: why it fell as it did. */
-  readonly reason?: string;
-  /** Of a decision: what its checks were given and found. Left out when no check covers the call. */
-  readonly checked?: CheckedCall;
+  /** Of a decision, until the log holds it too. */
+  readonly decision?: DecisionMemory;
+  /** Whether a receipt may show the decision, so that it must outlast this process while the turn waits. */
+  readonly mustOutlastWait?: boolean;
   /** Of a result: whether the tool's `execute` was called. Left out when that isn't certain. */
   readonly ran?: boolean;
-  /** Of a result: the input the tool ran with. */
+  /** Of an entry that says only that an input was changed: the input. */
   readonly input?: unknown;
+}
+
+/** A signed receipt that the app's store has yet to take. */
+export interface UnstoredReceipt {
+  /** What the store gave back after the wait for it had ended. */
+  readonly lateAnswer?: { readonly held: unknown };
 }
 
 /** One session's receipts in this process. */
@@ -31,6 +47,8 @@ export interface ReceiptState {
   /** How many callers hold this state. It is dropped with the last one, unless it still has something to say. */
   holders: number;
   readonly notes: Map<string, EntryNote>;
+  /** The receipts that the store refused in this process, by their id. */
+  readonly unstored: Map<SignedReceipt["receiptId"], UnstoredReceipt>;
   /** Set for a helper whose receipts wait for the turn that started it: what that turn's end writes them with. */
   helper?: OpenHelper;
 }
@@ -52,13 +70,15 @@ function statesFor(session: Session): Map<string, ReceiptState> {
   return states;
 }
 
-function stateOf(session: Session): ReceiptState {
+/** What this process keeps for the receipts of `session`. */
+export function receiptStateOf(session: Session): ReceiptState {
   const states = statesFor(session);
-  const state = states.get(stateKey(session.key)) ?? {
+  const state: ReceiptState = states.get(stateKey(session.key)) ?? {
     queue: Promise.resolve(),
     running: 0,
     holders: 0,
-    notes: new Map<string, EntryNote>(),
+    notes: new Map(),
+    unstored: new Map(),
   };
   states.set(stateKey(session.key), state);
   return state;
@@ -66,15 +86,14 @@ function stateOf(session: Session): ReceiptState {
 
 /** Runs `task` with the session's state, and drops the state afterwards when nothing needs it. */
 export async function withReceiptState<T>(session: Session, task: (state: ReceiptState) => Promise<T>): Promise<T> {
-  const state = stateOf(session);
+  const state = receiptStateOf(session);
   state.holders += 1;
   try {
     return await task(state);
   } finally {
     state.holders -= 1;
-    if (state.holders === 0 && state.notes.size === 0 && state.helper === undefined) {
-      statesFor(session).delete(stateKey(session.key));
-    }
+    const isEmpty = state.notes.size === 0 && state.unstored.size === 0 && state.helper === undefined;
+    if (state.holders === 0 && isEmpty) statesFor(session).delete(stateKey(session.key));
   }
 }
 
@@ -85,7 +104,7 @@ export function waitingHelper(parent: Session, sessionId: string): OpenHelper | 
 
 /** Keeps what this process knows about an entry it has written. */
 export function rememberEntry(session: Session, entryId: string, note: EntryNote): void {
-  stateOf(session).notes.set(entryId, note);
+  receiptStateOf(session).notes.set(entryId, note);
 }
 
 const judgedCheckOf = ({ id, result }: Judgment["findings"][number]): JudgedCheck => {
@@ -95,9 +114,7 @@ const judgedCheckOf = ({ id, result }: Judgment["findings"][number]): JudgedChec
   return { id, verdict, reason, ...(span === undefined ? {} : { span }) };
 };
 
-function entryNoteOf(note: DecisionNote | undefined): EntryNote {
-  if (note === undefined) return {};
-  const { judgments, reason } = note;
+function decisionMemoryOf({ judgments, reason }: DecisionNote): DecisionMemory {
   const [first, ...others] = judgments;
   if (first === undefined) return { reason };
   // Several lists of checks each got evidence of their own, so the receipt lists all of it, in their order.
@@ -106,34 +123,74 @@ function entryNoteOf(note: DecisionNote | undefined): EntryNote {
 }
 
 /**
- * The pipeline's view of the log, which writes through `write` and remembers what the pipeline noted. `isRemembering`
- * is false for a harness without receipts, which would never let go of what it remembers.
+ * The pipeline's view of the log, which writes through `write`. For a harness with receipts, it remembers what the
+ * pipeline noted. Without them, nothing would ever let go of that.
  */
-export function rememberingPolicySession(
+export function policySessionFor<H>(
   session: Session,
-  isRemembering: boolean,
+  { receipts, registry }: Pick<Harness<H>, "receipts" | "registry">,
   write: (entry: RecordedEntry) => Promise<{ readonly id: string }>,
 ): PolicySession {
-  return {
+  if (receipts === undefined) return { append: write };
+  return markAsNoted({
     async append(entry) {
       const stored = await write(entry);
-      if (isRemembering) rememberEntry(session, stored.id, entryNoteOf(decisionNoteOf(entry)));
+      if (entry.type !== "permission_decision") return stored;
+      const note = decisionNoteOf(entry);
+      const decision = note === undefined ? {} : decisionMemoryOf(note);
+      // A read that was allowed is in no receipt, and a turn can have many.
+      const mustOutlastWait =
+        entry.decision !== "allow" || decision.checked !== undefined || mayHaveWritten(registry.get(entry.tool));
+      rememberEntry(session, stored.id, { decision, mustOutlastWait });
       return stored;
     },
-  };
+  });
+}
+
+const INPUT_NOT_KEPT = "The app changed this input before the call ran, and the session log doesn't hold it.";
+
+/** The value of a JSON text that this package wrote, or `undefined` for one that is no longer whole. */
+function parsedOrNothing(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The input that a call ran with: from the log, from this process, or a sentence that says it is gone. */
+function inputKept({ json, entryId }: ChangedInput, notes: ReceiptState["notes"]): unknown {
+  const saved = parsedOrNothing(json);
+  if (saved !== undefined) return saved;
+  const { input = INPUT_NOT_KEPT } = notes.get(entryId) ?? {};
+  return input;
+}
+
+/** What a decision's `receipt_data` says about it. */
+function savedDecision(json: string | undefined): DecisionMemory | undefined {
+  // Only this package writes these entries, and a purged one is empty.
+  return json === undefined ? undefined : (parsedOrNothing(json) as DecisionMemory | undefined);
 }
 
 /**
- * What this process remembers of a call. Without a memory of the decision, as after a crash, what the checks said is
- * lost. An earlier answer that covers a call is a decision of its own, and no check ran for it.
+ * What is known of a call beside its log entries: from this process, or from `savedChecks`, which holds the JSON of what
+ * the log keeps by the decision's entry id. When neither knows a decision, a crash took what its checks said. An
+ * earlier answer that covers a call is a decision of its own, and no check ran for it.
  */
-export function recallCall({ events, result }: LoggedCall, { notes }: ReceiptState): CallMemory {
+export function recallCall(
+  { events, result, changedInput }: LoggedCall,
+  { notes }: ReceiptState,
+  savedChecks: ReadonlyMap<string, string>,
+): CallMemory {
+  const decisionOf = ({ id }: { readonly id: string }) => notes.get(id)?.decision ?? savedDecision(savedChecks.get(id));
   const decisions = events.filter((event) => event.type === "permission_decision");
   const last = decisions.at(-1);
   const judged = decisions.findLast(({ by }) => by !== "sticky");
-  const checked = judged === undefined ? undefined : notes.has(judged.id) ? notes.get(judged.id)?.checked : "lost";
-  const reason = last === undefined ? undefined : notes.get(last.id)?.reason;
-  const { ran, input } = (result === undefined ? undefined : notes.get(result.id)) ?? {};
+  const judgedDecision = judged === undefined ? undefined : decisionOf(judged);
+  const checked = judged !== undefined && judgedDecision === undefined ? "lost" : judgedDecision?.checked;
+  const reason = last === undefined ? undefined : decisionOf(last)?.reason;
+  const ran = result === undefined ? undefined : notes.get(result.id)?.ran;
+  const input = changedInput === undefined ? undefined : inputKept(changedInput, notes);
   return {
     ...(ran === undefined ? {} : { ran }),
     ...(input === undefined ? {} : { input }),

@@ -9,7 +9,7 @@ import { scrubSecrets, scrubString } from "../credentials/scrub.js";
 import { type OwnLog, ownLogOf } from "./own-log.js";
 import { callsIn, uniqueCallIds } from "./receipt-calls.js";
 import { unitsOf } from "./receipt-units.js";
-import { turnsOf } from "./receipts.js";
+import { turnStateOf } from "./receipts.js";
 import { openSession, type Session, storageOf } from "./session.js";
 
 type ReceiptParent = NonNullable<ReceiptFields["parent"]>;
@@ -44,19 +44,23 @@ const hasEntry = (entries: readonly SessionEntry[], id: string): boolean => entr
  * that the parent's session has moved on from never ends, and one without receipts writes none.
  */
 export function isParentTurnOpen({ linkId, parentHead, parentLog }: HelperStart): boolean {
-  if (parentHead === null || unitsOf(parentLog).turnOf(linkId)?.hasReceipts !== true) return false;
-  const current = turnsOf(parentLog.pathTo(parentHead)).at(-1);
-  return current !== undefined && current.state !== "ended" && hasEntry(current.entries, linkId);
+  if (parentHead === null) return false;
+  const { turnOf } = unitsOf(parentLog);
+  const turn = turnOf(linkId);
+  if (turn?.hasReceipts !== true || turnOf(parentHead) !== turn) return false;
+  const entries = parentLog.between(turn.firstEntryId, parentHead);
+  return turnStateOf(entries) !== "ended" && hasEntry(entries, linkId);
 }
 
 /** The id that the parent's receipt gives the call that started the helper. An id that no call has stays as it is. */
 async function callIdInParentReceipt(start: HelperStart, callId: string, secrets: readonly string[]): Promise<string> {
   const { linkId, parentLog } = start;
-  const ends = [...(unitsOf(parentLog).turnOf(linkId)?.lastEntryIds ?? [])];
-  const path = ends.map((end) => parentLog.pathTo(end)).find((entries) => hasEntry(entries, linkId));
-  const turn = path === undefined ? undefined : turnsOf(path).at(-1);
+  const turn = unitsOf(parentLog).turnOf(linkId);
   if (turn === undefined) return callId;
-  const entries = turn.entries.map((entry) => scrubSecrets(entry, secrets));
+  const branches = [...turn.ends.keys()].map((end) => parentLog.between(turn.firstEntryId, end));
+  const branch = branches.find((entries) => hasEntry(entries, linkId));
+  if (branch === undefined) return callId;
+  const entries = branch.map((entry) => scrubSecrets(entry, secrets));
   const position = new Map(entries.map((entry, index) => [entry.id, index]));
   const linkedAt = position.get(linkId) ?? -1;
   const calls = await callsIn(entries, "model");
@@ -72,7 +76,9 @@ async function callIdInParentReceipt(start: HelperStart, callId: string, secrets
 /** The `parent` of a helper's receipts, with `secrets` blanked out of the call's id as in the parent's receipt. */
 export async function receiptParentOf(start: HelperStart, secrets: readonly string[]): Promise<ReceiptParent> {
   const { parentId: sessionId, spawn } = start;
-  if (spawn.spawningCallId === undefined) return { sessionId, stepId: spawn.stepId as string };
+  if (spawn.spawningCallId === undefined) {
+    return { sessionId, stepId: scrubString(spawn.stepId as string, secrets) };
+  }
   const callId = scrubString(spawn.spawningCallId, secrets);
   return { sessionId, callId: await callIdInParentReceipt(start, callId, secrets) };
 }

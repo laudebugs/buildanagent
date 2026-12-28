@@ -24,6 +24,7 @@ import { canonicalInputHash, defineTool } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { uniqueCallIds } from "../../src/session/receipt-calls.js";
 import {
+  approvalLogOf,
   type CallMemory,
   codeCallReceipt,
   type ReceiptBody,
@@ -52,6 +53,7 @@ const sourceOf = (registry: ToolRegistry, options: Partial<ReceiptSource> = {}):
   registry,
   secrets: [],
   memoryOf: () => ({ checked: "lost" }),
+  approvals: approvalLogOf([]),
   ...options,
 });
 
@@ -97,7 +99,7 @@ describe("a receipt of a scripted turn", () => {
     const { harness, session } = await shopTurn(calls(["c1", "refund"]), say("Refunded."));
     const [waiting] = turnsOf(await session.path());
     assert.equal(waiting?.state, "waiting");
-    assert.equal(await turnReceipt(await session.path(), waiting, sourceOf(harness.registry)), undefined);
+    assert.equal(await turnReceipt(waiting, sourceOf(harness.registry)), undefined);
     const approvals = createApprovals(harness);
     const [pending] = (await approvals.pending(session)) as PendingApproval[];
     const requestId = pending?.request.id ?? "";
@@ -108,7 +110,7 @@ describe("a receipt of a scripted turn", () => {
     assert.equal(turns.length, 1);
     const [turn] = turns;
     assert.ok(turn !== undefined);
-    const receipt = await turnReceipt(path, turn, sourceOf(harness.registry, { memoryOf: () => RAN }));
+    const receipt = await turnReceipt(turn, sourceOf(harness.registry, { memoryOf: () => RAN }));
     await assertVerifies(receipt);
     const [first] = path.filter((entry) => entry.type === "turn_start");
     assert.equal(receipt?.turnId, first?.runId);
@@ -136,7 +138,7 @@ describe("a receipt of a scripted turn", () => {
     const path = await session.path();
     const [turn] = turnsOf(path);
     assert.ok(turn !== undefined);
-    assert.equal(await turnReceipt(path, turn, sourceOf(harness.registry)), undefined);
+    assert.equal(await turnReceipt(turn, sourceOf(harness.registry)), undefined);
   });
 
   test("holds a refused call without an effect, and leaves out the read beside it", async () => {
@@ -144,7 +146,7 @@ describe("a receipt of a scripted turn", () => {
     const path = await session.path();
     const [turn] = turnsOf(path);
     assert.ok(turn !== undefined);
-    const receipt = await turnReceipt(path, turn, sourceOf(harness.registry));
+    const receipt = await turnReceipt(turn, sourceOf(harness.registry));
     await assertVerifies(receipt);
     const [policy, ...others] = itemsOf(receipt, "policy");
     assert.equal(others.length, 0);
@@ -157,7 +159,7 @@ describe("a receipt of a scripted turn", () => {
     const path = await session.path();
     const [turn] = turnsOf(path);
     assert.ok(turn !== undefined);
-    const receipt = await turnReceipt(path, turn, sourceOf(harness.registry));
+    const receipt = await turnReceipt(turn, sourceOf(harness.registry));
     await assertVerifies(receipt);
     const [effect] = itemsOf(receipt, "effect");
     assert.deepEqual([effect?.outcome, effect?.isError], ["unknown", true]);
@@ -168,7 +170,7 @@ describe("a receipt of a scripted turn", () => {
     const path = await session.path();
     const [turn] = turnsOf(path);
     assert.ok(turn !== undefined);
-    const before = await turnReceipt(path, turn, sourceOf(harness.registry));
+    const before = await turnReceipt(turn, sourceOf(harness.registry));
     const kept = structuredClone(before);
     await session.close();
     const marks = [{ runId: turn.turnId, callId: "c1", tool: "charge" }];
@@ -180,7 +182,7 @@ describe("a receipt of a scripted turn", () => {
     const purgedPath = await purged.path();
     const [again] = turnsOf(purgedPath);
     assert.ok(again !== undefined);
-    const after = await turnReceipt(purgedPath, again, sourceOf(harness.registry));
+    const after = await turnReceipt(again, sourceOf(harness.registry));
     await assertVerifies(after);
     assert.ok(!JSON.stringify(after).includes("card network"));
     await purged.close();
@@ -188,11 +190,14 @@ describe("a receipt of a scripted turn", () => {
 });
 
 describe("a receipt of a call that the app's own code made", () => {
+  const fromCall = (path: readonly SessionEntry[], callId: string) =>
+    path.slice(path.findIndex((entry) => entry.id === callId));
+
   test("has neither goal nor reply, and is separate from a turn's", async () => {
     const { harness } = await codeCallHarness();
     const session = await openSession({ ...memoryBackend(), key: KEY });
     const { callId } = await harness.invokeTool(session, { tool: "charge", input: { orderId: "o1" } });
-    const receipt = await codeCallReceipt(await session.path(), callId, sourceOf(harness.registry));
+    const receipt = await codeCallReceipt(fromCall(await session.path(), callId), sourceOf(harness.registry));
     await assertVerifies(receipt);
     assert.equal(receipt?.turnId, callId);
     assert.deepEqual(stepOf(receipt, "goal"), { step: "goal", status: "none" });
@@ -205,7 +210,7 @@ describe("a receipt of a call that the app's own code made", () => {
     const session = await openSession({ ...memoryBackend(), key: KEY });
     const receiptOf = async (tool: string) => {
       const { callId } = await harness.invokeTool(session, { tool, input: { orderId: "o1" } });
-      return codeCallReceipt(await session.path(), callId, sourceOf(harness.registry));
+      return codeCallReceipt(fromCall(await session.path(), callId), sourceOf(harness.registry));
     };
     await assertVerifies(await receiptOf("cancel"));
     assert.equal(await receiptOf("lookup"), undefined);
@@ -305,7 +310,8 @@ class Log {
   async receipt(options: Partial<ReceiptSource> = {}, wasCutOff = false): Promise<ReceiptBody | undefined> {
     const [turn] = turnsOf(this.path);
     assert.ok(turn !== undefined);
-    return turnReceipt(this.path, turn, sourceOf(buyRegistry(), options), wasCutOff);
+    const approvals = approvalLogOf(this.path);
+    return turnReceipt(turn, sourceOf(buyRegistry(), { approvals, ...options }), wasCutOff);
   }
 }
 
@@ -398,7 +404,7 @@ describe("the approval step", () => {
     log.end();
     const turn = turnsOf(log.path)[1];
     assert.ok(turn !== undefined);
-    const receipt = await turnReceipt(log.path, turn, sourceOf(buyRegistry()));
+    const receipt = await turnReceipt(turn, sourceOf(buyRegistry(), { approvals: approvalLogOf(log.path) }));
     await assertVerifies(receipt);
     assert.deepEqual(itemsOf(receipt, "approval")[0]?.answers, [
       {
@@ -440,6 +446,44 @@ describe("the approval step", () => {
     const [item] = itemsOf(await log.receipt(), "approval");
     assert.equal(item?.leaseId, undefined);
     assert.equal((item?.answers as Item[] | undefined)?.[0]?.kind, "approval");
+  });
+
+  test.each([
+    { name: "a later rule allowed the call", later: ["allow", { rule: "allow[0]" }] as const },
+    { name: "a rule refused the call after all", later: ["deny", { rule: "deny[0]" }] as const },
+  ])("doesn't name a lease when $name", async ({ later: [decision, fields] }) => {
+    const log = new Log().begin();
+    log.model([buy("c1")]);
+    await log.decide("c1", { item: "a" }, "allow", { by: "lease", rule: "lease:l1" });
+    await log.decide("c1", { item: "a" }, decision, fields);
+    log.result("c1", decision === "deny" ? { isError: true, details: { decision } } : applied);
+    log.end();
+    assert.deepEqual(itemsOf(await log.receipt(), "approval"), [{ callId: "c1", status: "none" }]);
+  });
+
+  test("names the earlier answer and not the lease when that answer covered the question after it", async () => {
+    const log = new Log().begin("run-0");
+    log.model([buy("c0")]);
+    const first = await log.ask("c0", { item: "a" });
+    const resolution = { requestId: first, decision: "allow", by: "ada" };
+    const answered = log.add("user", { type: "approval_resolved", resolution, sticky: "session" });
+    log.result("c0", applied);
+    log.end("run-0");
+    log.begin("run-1").model([buy("c1")]);
+    await log.decide("c1", { item: "a" }, "allow", { by: "lease", rule: "lease:l1" });
+    await log.decide("c1", { item: "a" }, "ask");
+    await log.decide("c1", { item: "a" }, "allow", { by: "sticky", rule: `sticky:${answered}` });
+    log.result("c1", applied);
+    log.end();
+    const turn = turnsOf(log.path)[1];
+    assert.ok(turn !== undefined);
+    const receipt = await turnReceipt(turn, sourceOf(buyRegistry(), { approvals: approvalLogOf(log.path) }));
+    const [item] = itemsOf(receipt, "approval");
+    assert.equal(item?.leaseId, undefined);
+    assert.deepEqual(
+      answersOf(receipt).map(({ kind, by }) => [kind, by]),
+      [["earlier_approval", "ada"]],
+    );
   });
 
   test("holds a question's answer, and the effect of a call that was refused after it ran", async () => {
@@ -493,6 +537,18 @@ describe("what the log alone can't say", () => {
     assert.equal(itemsOf(receipt, "effect")[0]?.status, "not_reported");
   });
 
+  test("a result that alone claims a refusal, which nothing else shows, doesn't prove one", async () => {
+    const log = new Log().begin();
+    log.model([buy("c1"), buy("c2")]);
+    log.result("c1", { details: { decision: "deny" } });
+    log.result("c2", { isError: true, details: { failure: { kind: "invalid_input" } } });
+    log.end();
+    assert.deepEqual(
+      itemsOf(await log.receipt({ memoryOf: () => ({}) }), "effect").map(({ callId, status }) => [callId, status]),
+      [["c1", "not_reported"]],
+    );
+  });
+
   test("a call that shadow mode recorded did nothing", async () => {
     const log = new Log().begin();
     log.model([buy("c1")]);
@@ -506,6 +562,21 @@ describe("what the log alone can't say", () => {
 
 describe("secrets and content", () => {
   const SECRET = "sk-very-secret-key";
+
+  test("a secret that stands across two texts of a result is blanked out", async () => {
+    const log = new Log().begin();
+    log.model([buy("c1")]);
+    const texts = ["The key is sk-very-", "secret-key.", "Bye."].map((text) => ({ type: "text", text }));
+    const picture = { type: "image", mediaType: "image/png", data: "AAAA" };
+    log.result("c1", { ...applied, content: [...texts.slice(0, 2), picture, ...texts.slice(2)] });
+    log.end();
+    const [effect] = itemsOf(await log.receipt({ secrets: [SECRET] }), "effect");
+    const result = effect?.result as Item[];
+    assert.deepEqual(
+      result.map(({ text }) => text),
+      ["The key is [REDACTED].", undefined, "Bye."],
+    );
+  });
 
   test("a known secret is blanked out in every step", async () => {
     const log = new Log().begin("run-1", [{ type: "text", text: `Use ${SECRET}.` }]);
@@ -576,5 +647,5 @@ test("a result that a later turn wrote for a crashed one belongs to the crashed 
   assert.ok(crashed !== undefined && next !== undefined);
   assert.equal(crashed.entries.at(-1)?.type, "turn_end");
   assert.equal(next.entries[0]?.type, "message_block");
-  assert.equal(await turnReceipt(log.path, next, sourceOf(buyRegistry())), undefined);
+  assert.equal(await turnReceipt(next, sourceOf(buyRegistry())), undefined);
 });

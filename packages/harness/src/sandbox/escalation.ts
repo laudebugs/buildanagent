@@ -36,7 +36,7 @@ import {
   isEscalationRecord,
   waitingEscalations,
 } from "../session/escalation-log.js";
-import { rememberingPolicySession } from "../session/receipt-memory.js";
+import { policySessionFor } from "../session/receipt-memory.js";
 import { recordingReceipts } from "../session/receipt-writer.js";
 import { mayHaveWritten } from "../session/resume.js";
 import { recordSessionStart } from "../session/runner.js";
@@ -567,9 +567,7 @@ async function decideAgain<H>(machine: Machine<H>, io: Io, id: string, record: E
   return pipeline.decide(
     { callId: id, tool: record.tool, input: record.input, initiator: record.initiator },
     {
-      session: rememberingPolicySession(io.session, machine.harness.receipts !== undefined, (entry) =>
-        io.write("harness", entry),
-      ),
+      session: policySessionFor(io.session, machine.harness, (entry) => io.write("harness", entry)),
       hostContext,
       entries: await io.session.path(),
       sessionScope: sessionScope(io.session, machine.harness),

@@ -6,11 +6,20 @@
 import type { SessionEntry } from "@buildanagent/protocol";
 import { canonicalInputHash } from "@buildanagent/sdk";
 import { ESCALATION_TOOL, escalationsOf } from "./escalation-log.js";
+import { ReceiptDataReader } from "./receipt-data.js";
 
 export type EntryOf<T extends SessionEntry["type"]> = Extract<SessionEntry, { type: T }>;
 
 /** One entry that says who let a call run or was asked about it. */
 export type CallEvent = EntryOf<"permission_decision"> | EntryOf<"approval_requested"> | EntryOf<"approval_resolved">;
+
+/** The input that the app's code gave a call in place of the model's. */
+export interface ChangedInput {
+  /** The input as JSON, or an empty text when it couldn't be saved. */
+  readonly json: string;
+  /** The last entry that holds it. */
+  readonly entryId: string;
+}
 
 /** One tool call and the entries that belong to it, in the log's order. */
 export interface LoggedCall {
@@ -20,6 +29,7 @@ export interface LoggedCall {
   readonly callId: string;
   readonly tool: string;
   readonly input: unknown;
+  readonly changedInput?: ChangedInput;
   /** When the call was made, as the log has it. */
   readonly madeAt: string;
   readonly events: readonly CallEvent[];
@@ -34,6 +44,7 @@ interface Draft extends LoggedCall {
   /** The message that made the call. A code call has its own. */
   readonly messageId: string;
   readonly events: CallEvent[];
+  changedInput?: ChangedInput;
   result?: EntryOf<"tool_result">;
   shadowed: boolean;
 }
@@ -63,20 +74,50 @@ function isWaiting(call: Draft): boolean {
   return last?.type === "approval_requested";
 }
 
+/** The hash of the input that a call has now, or `undefined` for one with no canonical form. */
+async function inputHashOf({ input, changedInput }: Draft): Promise<string | undefined> {
+  try {
+    return await canonicalInputHash(changedInput === undefined ? input : JSON.parse(changedInput.json));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The call a decision or a request is about. When calls of one message share an id, the hash of the input decides. */
 async function callForInput(calls: readonly Draft[], callId: string, inputHash: string): Promise<Draft | undefined> {
   const open = openCalls(calls, callId);
   if (open.length < 2) return open[0];
-  const hashes = await Promise.all(open.map((call) => canonicalInputHash(call.input).catch(() => undefined)));
+  const hashes = await Promise.all(open.map(inputHashOf));
   const sameInput = open.filter((_, index) => hashes[index] === inputHash);
   // A hook may have changed the input, so that no hash fits. The gate decides a message's calls in their order.
   const candidates = sameInput.length === 0 ? open : sameInput;
   return candidates.find((call) => !isDecided(call)) ?? candidates[0];
 }
 
-/** Adds one entry to the call it belongs to. `asked` maps a request's id to its call, which is all an answer names. */
-async function addEntry(calls: Draft[], asked: Map<string, Draft>, entry: SessionEntry): Promise<void> {
+/** What reading a list of entries keeps between two of them. */
+interface Reading {
+  readonly calls: Draft[];
+  /** The call of each request, by the request's id, which is all that an answer names. */
+  readonly asked: Map<string, Draft>;
+  readonly data: ReceiptDataReader;
+}
+
+/** Notes an input that the app changed. It is saved before its call is decided, or right before the call runs. */
+function addReceiptData({ calls, data }: Reading, entry: EntryOf<"receipt_data">): void {
+  const text = data.read(entry);
+  if (text?.about !== "input") return;
+  const open = openCalls(calls, text.subjectId);
+  const call = open.find((candidate) => !isDecided(candidate)) ?? open[0];
+  if (call !== undefined) call.changedInput = { json: text.json, entryId: entry.id };
+}
+
+/** Adds one entry to the call it belongs to. */
+async function addEntry(reading: Reading, entry: SessionEntry): Promise<void> {
+  const { calls, asked } = reading;
   switch (entry.type) {
+    case "receipt_data":
+      addReceiptData(reading, entry);
+      return;
     case "permission_decision": {
       const call = await callForInput(calls, entry.callId, entry.inputHash);
       call?.events.push(entry);
@@ -112,12 +153,12 @@ async function addEntry(calls: Draft[], asked: Map<string, Draft>, entry: Sessio
  * own code, which can stand between the entries of a turn.
  */
 export async function callsIn(entries: readonly SessionEntry[], kind: "model" | "code"): Promise<LoggedCall[]> {
-  const calls: Draft[] = [];
-  const asked = new Map<string, Draft>();
+  const reading: Reading = { calls: [], asked: new Map(), data: new ReceiptDataReader() };
+  const { calls } = reading;
   for (const entry of entries) {
     const made = madeCall(entry);
     if (made !== undefined) calls.push(made);
-    else await addEntry(calls, asked, entry);
+    else await addEntry(reading, entry);
   }
   const codeCalls = new Set(entries.flatMap((entry) => (entry.type === "code_call" ? [entry.id] : [])));
   return calls.filter((call) => codeCalls.has(call.entryId) === (kind === "code"));

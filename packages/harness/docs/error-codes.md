@@ -597,3 +597,11 @@
 **Why.** The event is not a wake, or it is a wake that arrived too early. `deliverWake()` subtracts this host's clock time from the time the wake asks for, and refuses the wake when the result is more than `maxEarlyMs`, which is 70 seconds unless you set another.
 
 **Fix.** Pass only the wake events your scheduler sent. Check this host's clock against the scheduler's, and raise `maxEarlyMs` if your scheduler delivers earlier than 70 seconds on purpose.
+
+## `receipt_timeout`
+
+**What happened.** A function in your `receipts` setting gave no answer, and the turn went on without it. No turn throws this error; `receipts.onError` gets it. The message names the function: `store`, `secrets` or `signer`.
+
+**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped first.
+
+**Fix.** Nothing is lost: the session's next turn tries again. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.

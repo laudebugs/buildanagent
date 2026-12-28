@@ -18,12 +18,12 @@ A session is a JSONL file of typed entries, one JSON object per line, and your o
 | `parentId` | string or `null` | The entry this one follows, or `null` for the first entry. |
 | `seq` | integer | The position in the file, from 0 and rising by 1. |
 | `timestamp` | string | When the entry was written, as an ISO 8601 date and time with a zone. |
-| `type` | string | The entry type name, one of the twenty-four below. |
+| `type` | string | The entry type name, one of the twenty-five below. |
 | `origin` | string | Who produced the content: `user`, `operator`, `model`, `tool` or `harness`. |
 
 The log is an append-only tree: `parentId` links an entry to the entry it follows, and a branch is a second entry with the same parent. The entries a session sees are the path from the root to its HEAD, and a `checkout` entry moves HEAD.
 
-## Twenty-four entry types
+## Twenty-five entry types
 
 Each section lists the fields the type adds to the base. A field marked optional may be absent, and the others are always present. The types appear in the order of `SESSION_ENTRY_TYPES`.
 
@@ -303,7 +303,23 @@ A receipt was signed for a turn, a code call or a rerun outside the sandbox. The
 | `lastEntryId` | string | The last entry the receipt covers. After a crash, the harness sees by it which receipt is missing. |
 | `receiptId` | string | The receipt's id. |
 | `hash` | string | The receipt's `receiptHash()`, which the session's next receipt names. |
-| `stored` | boolean | `false` when the app's store failed. The app got the receipt with the error, and may have stored it since. |
+| `stored` | boolean | `false` when the app's store has yet to take the receipt. Once it does, a second entry with the same `receiptId` says `true`. |
+
+### `receipt_data`
+
+One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed. Only a session with the `receipts` setting has these entries. A long text is cut into parts, because a store limits the size of an entry. Join the `json` of the parts, from 0 to the last one, before you read it. If every part is empty, the text couldn't be saved or a purge removed it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `about` | string | What the text is: `checks`, `input` or `receipt`. |
+| `subjectId` | string | The id of what the text belongs to. |
+| `part` | number | Which part this is, from 0. |
+| `parts` | number | How many parts the text has. |
+| `json` | string | This part of the text. |
+
+- **`checks`:** what a decision's checks were given and found, and the decision's reason. `subjectId` is the id of the `permission_decision` entry. The harness writes it before the session waits for a person.
+- **`input`:** the input that a call ran with, after the app's code changed the model's. `subjectId` is the call's id. The harness writes it before the tool runs.
+- **`receipt`:** a signed receipt that the app's store has yet to take. `subjectId` is the receipt's id. The harness writes it before the first `receipt_written` entry of that receipt.
 
 ### `product_record`
 
@@ -320,7 +336,7 @@ A record the product owns. It sits outside the stable surface, and the harness n
 
 **The version stays when a release only adds.** A new entry type, a new optional field or a new value in an existing field leaves it at 1. Such a log can still reach an older version of the packages, which then does one of these things:
 
-- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`. A session that ran with `receipts` holds two types, `receipts_switched` and `receipt_written`, that versions from before them refuse.
+- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`. A session that ran with `receipts` holds up to three types, `receipts_switched`, `receipt_written` and `receipt_data`, that versions from before them refuse.
 - It loads a log that holds a field it doesn't know, and ignores the field.
 - It runs nothing when you approve a request whose approval card holds a field it doesn't know, such as `warnings`. The check of the card refuses it.
 - It shows an ordinary approval for a request whose `kind` it doesn't know, such as `handoff`. Allowing that approval could start the call again.
@@ -351,7 +367,7 @@ Expiry runs in two places and never in the background. `pruneSessions({ dir, use
 
 ## A memory delete marks entries, and a targeted purge removes their content
 
-Nothing in a session file changes when a memory record is deleted. The memory extension (`@buildanagent/harness/memory`) keeps a purge list instead: one mark per tool call that wrote or returned the deleted record, each a run id, a call id and a tool name. `readPurgeMarks()` reads the list. A mark matches a call's entries: the `message_block` holding the `tool_call`, the call's `tool_result`, and, for a call the host's code made, its `code_call` and `approval_requested` entries. It matches by call id and tool name, and by run id where the log shows the run. A call's run is the one whose `turn_start` came before its entries with no `turn_end` between, or, for a host code call, its own call id. A call resumed in a later run counts for both runs. So when a provider reuses a call id such as `call_1` across sessions, a delete blanks only the marked run's call. Where no open run covers a call's entries, as in a file that continues another mid-run, the mark matches by call id and tool alone, so the purge removes more than the marked call, never less.
+Nothing in a session file changes when a memory record is deleted. The memory extension (`@buildanagent/harness/memory`) keeps a purge list instead: one mark per tool call that wrote or returned the deleted record, each a run id, a call id and a tool name. `readPurgeMarks()` reads the list. A mark matches a call's entries: the `message_block` holding the `tool_call`, the call's `tool_result`, and, for a call the host's code made, its `code_call` and `approval_requested` entries. The `receipt_data` entries about the call go with them, and so does each copy of a receipt from after the call that waits for the app's store. A mark matches by call id and tool name, and by run id where the log shows the run. A call's run is the one whose `turn_start` came before its entries with no `turn_end` between, or, for a host code call, its own call id. A call resumed in a later run counts for both runs. So when a provider reuses a call id such as `call_1` across sessions, a delete blanks only the marked run's call. Where no open run covers a call's entries, as in a file that continues another mid-run, the mark matches by call id and tool alone, so the purge removes more than the marked call, never less.
 
 `purgeSession({ store, index, key, lock, marks })` from `@buildanagent/harness/session` removes the marked content, much as a migration rewrites a file:
 

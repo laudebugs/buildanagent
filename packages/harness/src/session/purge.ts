@@ -14,7 +14,8 @@ import type { EntryInput, SessionKey, SessionStore } from "./store.js";
 
 /**
  * One tool call whose entries must leave the log: the `message_block` that holds the call, its `tool_result`, and, for
- * a call the host's code made, its `code_call` and `approval_requested` entries. An entry matches by its call id and
+ * a call the host's code made, its `code_call` and `approval_requested` entries. The `receipt_data` entries about the
+ * call go too, and with them each copy of a receipt that waits for the app's store and may hold it. An entry matches by its call id and
  * tool name, and by `runId` where the log shows which run wrote the call: the run whose `turn_start` came before the
  * call's entries with no `turn_end` between, or the call id of a host code call. A call whose entries no open run
  * covers matches by its call id and tool alone, so where the log can't name the run a purge removes more, never less.
@@ -62,18 +63,17 @@ const MAX_FILES = 10_000;
 const keyOf = (callId: string, tool: string): string => JSON.stringify([callId, tool]);
 
 /** The call an entry belongs to, as its key, and whether the entry starts the call, or `undefined`. */
-function callOf(entry: SessionEntry): { readonly key: string; readonly starts: boolean } | undefined {
+function callOf(entry: SessionEntry): (Pick<CallSeen, "key" | "callId"> & { readonly starts: boolean }) | undefined {
+  const called = (callId: string, tool: string, starts: boolean) => ({ key: keyOf(callId, tool), callId, starts });
   switch (entry.type) {
     case "message_block":
-      return entry.block.type === "tool_call"
-        ? { key: keyOf(entry.block.callId, entry.block.name), starts: true }
-        : undefined;
+      return entry.block.type === "tool_call" ? called(entry.block.callId, entry.block.name, true) : undefined;
     case "code_call":
-      return { key: keyOf(entry.callId, entry.tool), starts: true };
+      return called(entry.callId, entry.tool, true);
     case "tool_result":
-      return { key: keyOf(entry.callId, entry.tool), starts: false };
+      return called(entry.callId, entry.tool, false);
     case "approval_requested":
-      return { key: keyOf(entry.request.callId, entry.request.tool), starts: false };
+      return called(entry.request.callId, entry.request.tool, false);
     default:
       return undefined;
   }
@@ -82,9 +82,12 @@ function callOf(entry: SessionEntry): { readonly key: string; readonly starts: b
 /** One call in the log: the runs its entries were written in, and where its entries are. */
 interface CallSeen {
   readonly key: string;
+  readonly callId: string;
   readonly runs: Set<string>;
   /** Whether an entry of the call was written where no open run covers it, so its run is not known. */
   unknownRun: boolean;
+  /** The ids of its `permission_decision` entries, which hold nothing of the call themselves. */
+  readonly decisions: Set<string>;
   readonly at: Array<readonly [file: number, position: number]>;
 }
 
@@ -102,33 +105,78 @@ function seen(call: CallSeen, own: string | undefined, open: string | undefined,
   call.at.push(at);
 }
 
+/** Finds the calls whose key is in `wanted`, and their entries, in a log read entry by entry. */
+class CallSearch {
+  /** The calls found, in the order they started. */
+  readonly calls: CallSeen[] = [];
+  readonly #wanted: ReadonlySet<string>;
+  readonly #latest = new Map<string, CallSeen>();
+  /** The run whose `turn_start` came last, until its end. */
+  #open: string | undefined;
+
+  constructor(wanted: ReadonlySet<string>) {
+    this.#wanted = wanted;
+  }
+
+  beginFile(): void {
+    this.#open = undefined;
+  }
+
+  read(entry: SessionEntry, at: readonly [file: number, position: number]): void {
+    switch (entry.type) {
+      case "turn_start":
+        this.#open = entry.runId;
+        return;
+      case "turn_end":
+        this.#open = undefined;
+        return;
+      case "permission_decision":
+        for (const call of this.#latestWithId(entry.callId)) call.decisions.add(entry.id);
+        return;
+      case "receipt_data":
+        // It can stand after the run's end, which says nothing about the call's run.
+        for (const call of this.#calledIn(entry)) call.at.push(at);
+        return;
+      default: {
+        const call = callOf(entry);
+        if (call === undefined || !this.#wanted.has(call.key)) return;
+        // A code call runs under its own call id, whatever turn its entries sit in.
+        seen(this.#seenFor(call), entry.type === "code_call" ? entry.callId : undefined, this.#open, at);
+      }
+    }
+  }
+
+  #seenFor({ key, callId, starts }: NonNullable<ReturnType<typeof callOf>>): CallSeen {
+    const held = starts ? undefined : this.#latest.get(key);
+    if (held !== undefined) return held;
+    const started: CallSeen = { key, callId, runs: new Set(), unknownRun: false, decisions: new Set(), at: [] };
+    this.calls.push(started);
+    this.#latest.set(key, started);
+    return started;
+  }
+
+  /** The latest call with an id, and those of other tools with the same one. */
+  #latestWithId(callId: string): CallSeen[] {
+    return [...this.#latest.values()].filter((call) => call.callId === callId);
+  }
+
+  /** The calls that a `receipt_data` entry may tell something of, which names no tool. */
+  #calledIn({ about, subjectId }: Extract<SessionEntry, { type: "receipt_data" }>): readonly CallSeen[] {
+    if (about === "input") return this.#latestWithId(subjectId);
+    if (about === "checks") return this.calls.filter((call) => call.decisions.has(subjectId));
+    // The copy of a receipt may hold every call from before it.
+    return this.calls;
+  }
+}
+
 /** The calls of `files`, read oldest first, whose key is in `wanted`, in the order they started. */
 function callsIn(files: readonly (readonly SessionEntry[])[], wanted: ReadonlySet<string>): CallSeen[] {
-  const calls: CallSeen[] = [];
-  const latest = new Map<string, CallSeen>();
-  const seenFor = (key: string, starts: boolean): CallSeen => {
-    const held = starts ? undefined : latest.get(key);
-    if (held !== undefined) return held;
-    const started: CallSeen = { key, runs: new Set(), unknownRun: false, at: [] };
-    calls.push(started);
-    latest.set(key, started);
-    return started;
-  };
-  files.forEach((entries, file) => {
-    let open: string | undefined;
-    entries.forEach((entry, position) => {
-      if (entry.type === "turn_start") open = entry.runId;
-      else if (entry.type === "turn_end") open = undefined;
-      const call = callOf(entry);
-      if (call === undefined || !wanted.has(call.key)) return;
-      // A code call runs under its own call id, whatever turn its entries sit in.
-      seen(seenFor(call.key, call.starts), entry.type === "code_call" ? entry.callId : undefined, open, [
-        file,
-        position,
-      ]);
-    });
-  });
-  return calls;
+  const search = new CallSearch(wanted);
+  for (const [file, entries] of files.entries()) {
+    search.beginFile();
+    for (const [position, entry] of entries.entries()) search.read(entry, [file, position]);
+  }
+  return search.calls;
 }
 
 /**
@@ -162,7 +210,7 @@ export function marksIn(entries: readonly SessionEntry[], marks: readonly PurgeM
 
 /**
  * The entry with its content replaced: a call's input becomes `{}`, an approval request also loses its card, and a
- * result's content becomes `PURGED_TEXT` and loses its `details` and `spill`. The base fields, the call id and the tool
+ * result's content becomes `PURGED_TEXT` and loses its `details` and `spill`. A `receipt_data` entry loses its text. The base fields, the call id and the tool
  * name stay, so the rebuilt context still pairs each call with its result. The spilled copy of a result is the spill
  * store's file, which the purge can't reach, so `purgeSession()` returns its path for the caller to delete.
  */
@@ -180,6 +228,8 @@ function purgedEntry(entry: SessionEntry): SessionEntry {
       const { card: _card, ...rest } = entry;
       return { ...rest, input: {} };
     }
+    case "receipt_data":
+      return { ...entry, json: "" };
     default:
       return entry;
   }
@@ -201,6 +251,8 @@ function keepsContent(entry: SessionEntry): boolean {
       return !empty(entry.input);
     case "approval_requested":
       return !empty(entry.input) || entry.card !== undefined;
+    case "receipt_data":
+      return entry.json !== "";
     default:
       return false;
   }
