@@ -100,6 +100,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
 - `interface HostPattern`: A host that a rule or a lease names, such as `*.example.com:8443`, in the form the matchers compare.
+- `isLoopbackHost`: Whether a host is this computer itself: `localhost`, an address in `127.0.0.0/8` or `[::1]`.
 - `isSafetyError()`: True for a `SafetyError`, including one from another copy of the package.
 - `interface KeyRing`: A key ring: every key a signer may verify with, by id, and the id of the key that signs.
 - `interface KeyStore`: A host's key ring store.
@@ -241,6 +242,15 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 ## Exports from `@buildanagent/agent-safety/agents`
 
+
+## Exports from `@buildanagent/agent-safety/secrets`
+
+- `headerSecretParts()`: The values to keep out of a sandbox and scrub from what it returns, for credentials that travel as header values: each value, and the token after its scheme, such as the `ghp_…` of `Bearer ghp_…`, which a command could carry without the scheme.
+- `REDACTED`: What replaces a secret.
+- `scrubCutString()`: `text`, the start of a longer text that was cut, with every form of each secret replaced and any start of one left at its end removed, so a secret that the cut split leaks none of its first characters.
+- `scrubString()`: `text` with every form of each secret replaced, for a host-side tool that returns text it fetched.
+- `scrubValue()`: A copy of a plain value, such as parsed JSON, with every form of each secret replaced in every string and every key, at any depth.
+- `secretForms()`: The forms a secret takes when something copies it: as written, as each part of a URL holds it, escaped inside JSON, and base64 (which is how a Basic authorization header carries one).
 
 ## Exports from `@buildanagent/agent-safety/stores/cloudflare`
 

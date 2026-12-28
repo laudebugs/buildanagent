@@ -5,8 +5,9 @@
  * from its `Host` header, which the sandbox controls, so this check of the URL is the whole boundary (ADR 0061). It is
  * pure and portable: it imports no Node or Cloudflare module.
  */
+
+import { headerSecretParts, scrubString, secretForms } from "@buildanagent/agent-safety/secrets";
 import { isAddressLiteral } from "../../credentials/addresses.js";
-import { headerSecretParts, scrubString, secretForms } from "../../credentials/scrub.js";
 import { redactingStream } from "./redact-stream.js";
 
 /**

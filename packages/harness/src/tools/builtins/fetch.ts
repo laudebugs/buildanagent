@@ -4,9 +4,10 @@
  * over plain HTTP on the proxy's own address. Every known secret is removed from what it returns, as a net under that
  * rule.
  */
+
+import { scrubCutString, scrubString } from "@buildanagent/agent-safety/secrets";
 import { defineTool, type ToolDefinition, type ToolResult } from "@buildanagent/sdk";
 import type { EgressProxy } from "../../credentials/egress-proxy.js";
-import { scrubCutString, scrubString } from "../../credentials/scrub.js";
 import { BUILTIN_TOOL_DEFAULTS } from "./descriptions.js";
 import { errorResult, failureResult, textResult } from "./results.js";
 
