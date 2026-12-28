@@ -370,6 +370,16 @@ describe("what a call was about", () => {
       assert.equal(await verdict(claim, logOf("s", placed("c1", "mug", 5)), { proofs }), "unknown_details");
   });
 
+  test("is unknown when an async read() rejects after it used an input that the tool didn't get", async () => {
+    // Vitest fails the run when a rejection stays unhandled.
+    const read = (async ({ input }: { input: unknown }) => assert.fail(`no field in ${input}`)) as unknown;
+    const proofs = { order: { tools: ["place_order"], read } } as ActionProofs;
+    const changed = await decision("c1", "allow", order("jacket", 59));
+    const log = logOf("s", call("c1", JACKET), changed, result("c1", "applied"));
+    assert.equal(await verdict(ORDERED, log, { proofs }), "unknown_details");
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
   test("is unknown when sameTarget() is async, also when it rejects", async () => {
     // Vitest fails the run when a rejection stays unhandled.
     const sameTarget = (async () => assert.fail("no comparison")) as unknown as ActionProof["sameTarget"];
