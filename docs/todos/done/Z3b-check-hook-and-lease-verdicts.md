@@ -40,7 +40,7 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - A check that names an unknown tool is an error at startup, so tools are registered before the checks.
 - `createChecks()` starts the checks: `await createChecks({ checks, run: createCheckRunner, evidence, registry })` makes one runner per file at startup, and a list entry may set `timeoutMs`.
 - A quotation is cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so and why.
-- Line breaks and repeated spaces in a quotation become single spaces before the check for hidden characters. Everything else that `assertSafeCardText()` refuses still leaves the quotation out. The cut comes after the tidying and never falls inside a character.
+- Line breaks and repeated spaces in a quotation become single spaces before the check for hidden characters.
 - A check's own reason that holds hidden characters is replaced by a sentence that says so. The check's name stays.
 - When a person has approved a call and a check can't decide on the resume, their answer counts and the call runs. A check's `NO` still refuses it.
 
@@ -163,9 +163,11 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 8. Hidden characters are looked for in the whole quotation, also in the part that the cut would drop.
 9. The types are named `Check`, `Checks` and `ChecksOptions`. Two entries that name one file get a runner each.
 10. A plain `"` in page text becomes `'` too, and so do more look-alikes than the owner named, among them primes, the marks of Chinese, Japanese and Hebrew, and a space that carries a double accent. Unicode's list of confusable characters was checked. Letters on it, such as the Yiddish double yod, stay.
-11. An accent or an invisible joiner at the start of a quotation or a reason is dropped, because an accent would draw over our opening mark, and a joiner alone shows nothing.
+11. An accent at the start of a quotation or a reason is dropped, because it would draw over our opening mark, and so is an invisible joiner that follows it. A joiner as the very first character counts as hidden, so the text is left out.
 12. A quotation or a reason of which nothing can be shown, such as one letter with 300 accents, is left out "because none of it can be shown".
 13. A reason that ends without a full stop gets one.
+14. Everything else that `assertSafeCardText()` refuses still leaves the quotation out.
+15. The cut comes after the tidying and never falls inside a character.
 
 **Limits, all documented:**
 
@@ -181,8 +183,9 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 - The results were kept for each context only. A hook of the app that asked about two calls in one decision got the first call's verdict for both.
 - The docs said that the checks run again after every approval. They do when an approval resumes a paused turn or code call.
 - A quotation or a reason could appear as an empty text.
+- Replacing look-alike quotes could remove a hidden character before the check for them. The check now comes first.
 
-**Tests:** 49 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example. The test that keeps the runner's files out of the portable entry ignores imports of types, which load nothing, and allows `check-text.ts` alone of the `check-*` files.
+**Tests:** 54 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example. The test that keeps the runner's files out of the portable entry ignores imports of types, which load nothing, and allows `check-text.ts` alone of the `check-*` files.
 
 ## Definition of done
 
@@ -191,5 +194,5 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3b`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

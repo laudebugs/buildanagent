@@ -16,9 +16,17 @@
 
 ## Goal
 
-With `blockingApprovals()`, a run waits while a person thinks. After their answer the call runs, and no rule, lease or check looks at it again. A price may have changed in the meantime, or an owner may have added a deny rule. This todo has the policy decide such a call once more, as it already does when an approval resumes a paused turn. The owner chose on 2026-12-28 to document the gap in `Z3b` and to fix it in a todo of its own, in the SDK. Whether the second decision covers deny rules too is an open question below.
+With `blockingApprovals()`, a run waits while a person thinks. After their answer the call runs, and no rule, lease or check looks at it again. A price may have changed in the meantime, or an owner may have added a deny rule. This todo has the policy decide such a call once more, as it already does when an approval resumes a paused turn. The owner chose on 2026-12-28 to document the gap in `Z3b` and to fix it in a todo of its own, in the SDK.
 
 ## Context
+
+**What the owner decided on 2026-12-28:**
+
+- The second decision comes right before the call runs, so it also sees what an earlier call of the step changed.
+- Deny rules and other fixed rules apply in it too, not only the checks.
+- When a check can't decide at that point, the person's answer counts and the call runs. A check's `NO` still refuses it.
+
+**Where the code is today:**
 
 - `packages/sdk/src/hook-runner.ts`: `#waitFor()` checks the answer's signature and, where the run has cards, builds the card again right before the call. It asks no gate again. `#confirm()` asks an allow's `confirm`, and an ask from it goes through `#waitFor()` too.
 - `packages/sdk/src/resume.ts`: `continueRun()` takes a `recheck` function, which can turn an approval into a denial.
@@ -29,7 +37,7 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 
 **In scope:**
 
-- After an allowed answer to `blockingApprovals()`, decide the call again, with the part of the policy that the owner chooses below. A deny blocks it.
+- After an allowed answer to `blockingApprovals()`, decide the call again right before it runs, with the fixed rules and the checks. A deny blocks it.
 - Cover an ask of the gate and an ask from an allow's `confirm`.
 - Have the harness's pipeline use it, and log the second decision.
 - Remove the limit from the docs that `Z3b` wrote.
@@ -50,8 +58,8 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 
 ## Steps
 
-- [ ] Get the owner's answers to the open questions below before writing code.
-- [ ] Write the failing tests: a check's `NO` that arrives while the person thinks, and a deny rule if the owner includes it.
+- [ ] Get the owner's answers to the two open questions below before writing code.
+- [ ] Write the failing tests: a check's `NO` and a deny rule that arrive while the person thinks.
 - [ ] Build the second decision in the SDK, then use it in the pipeline's gate.
 - [ ] Update the docs and TSDoc, and add a changeset (`pnpm changeset`).
 
@@ -60,12 +68,13 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 | Input | Expected |
 | --- | --- |
 | A check says `NO` after the person allowed the call | The call is refused, and the model reads why |
-| A deny rule or a lease refuses the call after the person allowed it | As the owner chooses below |
+| A deny rule or a lease refuses the call after the person allowed it | The call is refused |
 | The person denies the call | Nothing is decided again |
 | The second decision throws | The call is refused |
 | A lease's second look asks, and the person allows the call | The call is decided again too |
-| Two calls of one step wait, and the first one changes the price | As the owner chooses below |
-| The second decision asks again | As the owner chooses below |
+| Two calls of one step wait, and the first one changes the price | The second call is decided with the new price |
+| A check can't decide at the second decision | The person's answer counts, and the call runs |
+| Another rule than the first asks at the second decision | As the owner chooses below |
 
 ## Acceptance criteria
 
@@ -98,12 +107,10 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below before the start.
+The owner decides both questions below before the start.
 
-- **What decides the second time?** A: the whole policy, with deny rules and leases, as on a resume. A rule that an owner adds while the person thinks then stops the call. B: only the checks, so such a rule doesn't stop it. Recommendation: A.
 - **How does the run ask for the second decision?** A: an ask may carry a `confirm`, as an allow can today, and the pipeline's gate always gives one. A gate that an app wrote itself is asked again only if it gives one too. B: the run calls every gate again after the answer. Apps then need no change, but a gate that counts or logs calls does so twice. Recommendation: A.
-- **When does it happen?** The run collects the answers for all calls of a step before the first one runs. A: right before the call runs, so that it also sees what an earlier call of the step changed. B: right after the answer, which misses such a change. Recommendation: A.
-- **What if the second decision asks again?** A: the person's answer counts and the call runs, as the owner decided for a resume in `Z3b`. B: a question from another rule than the first goes to the person too. Recommendation: A.
+- **What if another rule asks at the second decision?** For example, the person answered a check's question, and now an ask rule matches. A: the person's answer counts and the call runs, as it does when a check can't decide. B: the new question goes to the person too. Recommendation: A.
 
 A second decision runs the checks again, and each starts a process, which took 0.13 to 0.28 seconds in our test.
 
