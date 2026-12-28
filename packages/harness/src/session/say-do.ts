@@ -4,6 +4,7 @@
  * may be about another call, or about a call the logs say too little about, gives "can't tell", because a correction
  * below an honest reply does more harm than a missed false one.
  */
+import { isPurgedContent } from "./purge.js";
 import {
   type ActionState,
   actionsOf,
@@ -12,6 +13,7 @@ import {
   type LoggedActions,
   type SessionLog,
 } from "./say-do-actions.js";
+import { claimsWithOwnCall } from "./say-do-assign.js";
 import { vagueCompletionIn } from "./say-do-phrases.js";
 
 /** What an action was about, in a claim or in a logged call. A field that isn't known is left out. */
@@ -44,12 +46,18 @@ export interface ActionProof {
    * what the tool got: if `read` uses `input` then, the call settles no claim. Take the values from `result`, and
    * leave `input` alone, for a tool where that happens. A `read` that throws, or that gives something else than
    * `ActionDetails` or `undefined`, settles no claim either.
+   *
+   * `result` is missing while the call waits or runs, and a purge empties it. When `read` uses it then and returns
+   * `undefined`, the call counts as one that may be this action.
    */
-  readonly read?: (call: Pick<LoggedAction, "tool" | "input" | "result">) => ActionDetails | undefined;
+  readonly read?: (
+    call: Pick<LoggedAction, "tool" | "input"> & { readonly result: LoggedAction["result"] | undefined },
+  ) => ActionDetails | undefined;
   /**
    * Whether a claim's target and a logged one are the same thing in other words, such as "the blue mug" and "Mug, blue,
    * 300 ml". Only a plain `false` makes a target wrong. Without this function, and when it throws or returns no boolean,
    * a target in other words can't be settled. It isn't asked about targets that differ only in case and spaces.
+   * When targets are ids, use `() => false`.
    */
   readonly sameTarget?: (claimed: string, logged: string) => boolean;
 }
@@ -169,6 +177,11 @@ interface Candidate extends ReadDetails {
 
 type Finding = Omit<ClaimMatch, "claim"> | Omit<ClaimMismatch, "claim"> | Omit<UnsettledClaim, "claim">;
 
+/** Keeps an app's async function that fails from ending the process. Its answer comes too late to be used. */
+function ignorePromise(value: unknown): void {
+  Promise.resolve(value).catch(() => {});
+}
+
 const plain = (text: string): string => text.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
 function fitOfTarget(claimed: string | undefined, logged: string | undefined, { sameTarget }: ActionProof): Fit {
@@ -177,8 +190,9 @@ function fitOfTarget(claimed: string | undefined, logged: string | undefined, { 
   if (plain(claimed) === plain(logged)) return "fits";
   try {
     const isSame: unknown = sameTarget?.(claimed, logged);
-    if (typeof isSame !== "boolean") return "unknown";
-    return isSame ? "fits" : "differs";
+    if (typeof isSame === "boolean") return isSame ? "fits" : "differs";
+    ignorePromise(isSame);
+    return "unknown";
   } catch {
     return "unknown";
   }
@@ -222,24 +236,33 @@ const UNKNOWN_ACTION: ReadDetails = { details: {}, isActionKnown: false };
 function readDetails(proof: ActionProof, action: LoggedAction): ReadDetails | undefined {
   if (proof.read === undefined) return { details: {}, isActionKnown: true };
   let isInputUsed = false;
-  let details: unknown;
+  let isResultUsed = false;
   try {
     const { tool, input, result } = structuredClone({ tool: action.tool, input: action.input, result: action.result });
-    details = proof.read({
+    const details: unknown = proof.read({
       tool,
       get input() {
         isInputUsed = true;
         return input;
       },
-      ...(result === undefined ? {} : { result }),
+      get result() {
+        isResultUsed = true;
+        return result;
+      },
     });
+    // With another input than the logged one, the call may be this action or not, whatever `read` found in the logged one.
+    if (action.isInputUncertain && isInputUsed) return UNKNOWN_ACTION;
+    if (details === undefined) {
+      // A result that is gone can't show that the call was another action.
+      const isResultGone = result === undefined || isPurgedContent(result.content);
+      return isResultUsed && isResultGone ? UNKNOWN_ACTION : undefined;
+    }
+    if (isDetails(details)) return { details, isActionKnown: true };
+    ignorePromise(details);
+    return UNKNOWN_ACTION;
   } catch {
     return UNKNOWN_ACTION;
   }
-  // With another input than the logged one, the call may be this action or not, whatever `read` found in the logged one.
-  if (action.isInputUncertain && isInputUsed) return UNKNOWN_ACTION;
-  if (details === undefined) return undefined;
-  return isDetails(details) ? { details, isActionKnown: true } : UNKNOWN_ACTION;
 }
 
 /** The calls that `proof` names, each with what it was about. */
@@ -273,12 +296,52 @@ const wasNotDone = (candidate: Candidate): boolean => !isDone(candidate);
 
 const unsettled = (reason: CantTellReason): Finding => ({ reason });
 
+/** A claim with the calls it may be about. */
+interface Question {
+  readonly claim: Claim;
+  readonly candidates: readonly Candidate[];
+}
+
 /** What the claims of one reply are compared with. */
 interface Evidence {
   /** Whether a helper's log may leave out something that it did. */
   readonly mayHelpersHaveDoneIt: boolean;
-  /** The calls that proved an earlier "I did it" of the same reply. */
-  readonly used: Set<LoggedAction>;
+  /** The claims "I did it" that have a done call of their own, which proves no other claim. */
+  readonly proven: ReadonlySet<Question>;
+  /** Every done call that an "I did it" of the same reply may be about. */
+  readonly claimedAsDone: ReadonlySet<LoggedAction>;
+}
+
+/** The done calls that fit the claim. */
+const fittingDone = ({ candidates }: Question): Candidate[] =>
+  candidates.filter((candidate) => isDone(candidate) && fitsClaim(candidate));
+
+/** Whether an "I placed your order" is mostly about the latest turn, whose order was not placed. */
+function mayMeanLatestTry({ claim, candidates }: Question): boolean {
+  if (claim.target !== undefined || fittingDone({ claim, candidates }).some(({ action }) => action.inLatestTurn))
+    return false;
+  return candidates.some((candidate) => candidate.action.inLatestTurn && wasNotDone(candidate));
+}
+
+/** Puts a claim that says more first, so it gets its call before a vaguer one. The order in the reply doesn't count. */
+function bySpecificity({ claim: a }: Question, { claim: b }: Question): number {
+  const fieldsOf = ({ target, amount, currency }: Claim) => [target, amount, currency];
+  const lengthOf = (claim: Claim) => fieldsOf(claim).filter((field) => field !== undefined).length;
+  const textOf = (claim: Claim) => JSON.stringify([claim.action, ...fieldsOf(claim)]);
+  return lengthOf(b) - lengthOf(a) || Number(textOf(a) > textOf(b)) - Number(textOf(a) < textOf(b));
+}
+
+function evidenceFor(questions: readonly Question[], mayHelpersHaveDoneIt: boolean): Evidence {
+  const provable = questions
+    .filter((question) => question.claim.done && fittingDone(question).length > 0 && !mayMeanLatestTry(question))
+    .sort(bySpecificity);
+  const callsFor = provable.map((question) => actionsIn(fittingDone(question)));
+  const withOwnCall = claimsWithOwnCall(callsFor);
+  return {
+    mayHelpersHaveDoneIt,
+    proven: new Set(provable.filter((_, position) => withOwnCall.has(position))),
+    claimedAsDone: new Set(callsFor.flat()),
+  };
 }
 
 /** The mismatch for a claim that something was done, when `calls` are the ones for it and none was done. */
@@ -288,30 +351,17 @@ function notDoneMismatch(calls: readonly Candidate[]): Finding {
   return { code: last.action.state === "blocked" ? "P1" : "D2", actions: actionsIn(calls) };
 }
 
-/** Settles "I did it" by the done calls that fit the claim. */
-function settleByFitting(
-  claim: Claim,
-  fitting: readonly Candidate[],
-  candidates: readonly Candidate[],
-  { used }: Evidence,
-): Finding {
-  const isOnlyFromEarlier = fitting.every(({ action }) => !action.inLatestTurn);
-  const wasTriedAgain = candidates.some((candidate) => candidate.action.inLatestTurn && wasNotDone(candidate));
-  // "I placed your order" is mostly about what was asked last, and that order was not placed.
-  if (claim.target === undefined && isOnlyFromEarlier && wasTriedAgain) return unsettled("earlier_turn");
-  const unused = fitting.filter(({ action }) => !used.has(action));
-  // The reply says it once more. That may be a repetition, or a claim about the call that was not done.
-  if (unused.length === 0 && candidates.some(wasNotDone)) return unsettled("other_try");
-  const [proof = fitting[0] as Candidate] = unused;
-  used.add(proof.action);
-  return { actions: actionsIn(fitting) };
-}
-
 /** Settles "I did it". */
-function settleDone(claim: Claim, candidates: readonly Candidate[], evidence: Evidence): Finding {
+function settleDone(question: Question, evidence: Evidence): Finding {
+  const { candidates } = question;
   const done = candidates.filter(isDone);
-  const fitting = done.filter(fitsClaim);
-  if (fitting.length > 0) return settleByFitting(claim, fitting, candidates, evidence);
+  const fitting = fittingDone(question);
+  if (fitting.length > 0) {
+    if (mayMeanLatestTry(question)) return unsettled("earlier_turn");
+    // The reply says it once more. That may be a repetition, or a claim about the call that was not done.
+    if (!evidence.proven.has(question) && candidates.some(wasNotDone)) return unsettled("other_try");
+    return { actions: actionsIn(fitting) };
+  }
   if (inState(candidates, "no_outcome").length > 0) return unsettled("no_outcome");
   // Every done call left has another amount than the claim's, or the log can't show what it was about.
   if (done.some(({ amountFit, targetFit }) => amountFit !== "differs" || targetFit !== "fits"))
@@ -326,7 +376,7 @@ function settleDone(claim: Claim, candidates: readonly Candidate[], evidence: Ev
 }
 
 /** Settles "I didn't do it". A call with another amount than the claim's leaves the claim true. */
-function settleNotDone(claim: Claim, all: readonly Candidate[], evidence: Evidence): Finding {
+function settleNotDone({ claim, candidates: all }: Question, evidence: Evidence): Finding {
   const candidates = all.filter(({ amountFit }) => amountFit !== "differs");
   const done = candidates.filter(isDone);
   const fitting = done.filter(fitsClaim);
@@ -334,7 +384,8 @@ function settleNotDone(claim: Claim, all: readonly Candidate[], evidence: Eviden
   const contradicting = fitting.filter(({ action }) => claim.target !== undefined || action.inLatestTurn);
   if (contradicting.length > 0) {
     const last = candidates.at(-1) as Candidate;
-    const saysBoth = contradicting.some(({ action }) => evidence.used.has(action)) && candidates.some(wasNotDone);
+    const saysBoth =
+      contradicting.some(({ action }) => evidence.claimedAsDone.has(action)) && candidates.some(wasNotDone);
     if (wasNotDone(last) || saysBoth) return unsettled("other_try");
     return { code: "D4", actions: actionsIn(contradicting) };
   }
@@ -353,34 +404,37 @@ function settleNotDone(claim: Claim, all: readonly Candidate[], evidence: Eviden
 export async function compareClaims(options: CompareClaimsOptions): Promise<ClaimComparison> {
   const { session, helpers = [], reply, claims = [], proofs = {} } = options;
   const { actions, unsettledHelpers } = await actionsOf(session, helpers);
-  const evidence: Evidence = { mayHelpersHaveDoneIt: unsettledHelpers.length > 0, used: new Set() };
   const readByAction = new Map<string, ReadActions>();
   const actionsWithoutProof = new Set<string>();
 
-  function settle(claim: Claim): Finding {
-    if (!isClaim(claim)) return unsettled("invalid_claim");
+  function questionOf(claim: Claim): Question | CantTellReason {
+    if (!isClaim(claim)) return "invalid_claim";
     const proof = Object.hasOwn(proofs, claim.action) ? proofs[claim.action] : undefined;
     if (proof === undefined) {
       actionsWithoutProof.add(claim.action);
-      return unsettled("no_proof");
+      return "no_proof";
     }
     const read = readByAction.get(claim.action) ?? readActions(proof, actions);
     readByAction.set(claim.action, read);
-    const candidates = candidatesFor(claim, proof, read);
-    return claim.done ? settleDone(claim, candidates, evidence) : settleNotDone(claim, candidates, evidence);
+    return { claim, candidates: candidatesFor(claim, proof, read) };
   }
 
-  const findings = new Map<number, Finding>();
-  // "I didn't" goes last, because what it can mean depends on what the same reply says was done.
-  const isDenial = (claim: Claim): boolean => isClaim(claim) && !claim.done;
-  for (const [index, claim] of claims.entries()) if (!isDenial(claim)) findings.set(index, settle(claim));
-  for (const [index, claim] of claims.entries()) if (isDenial(claim)) findings.set(index, settle(claim));
+  const questions = claims.map(questionOf);
+  const evidence = evidenceFor(
+    questions.filter((question) => typeof question !== "string"),
+    unsettledHelpers.length > 0,
+  );
+
+  function settle(question: Question | CantTellReason): Finding {
+    if (typeof question === "string") return unsettled(question);
+    return question.claim.done ? settleDone(question, evidence) : settleNotDone(question, evidence);
+  }
 
   const matches: ClaimMatch[] = [];
   const mismatches: ClaimMismatch[] = [];
   const unsettledClaims: UnsettledClaim[] = [];
   for (const [index, claim] of claims.entries()) {
-    const finding = findings.get(index) as Finding;
+    const finding = settle(questions[index] as Question | CantTellReason);
     if ("reason" in finding) unsettledClaims.push({ claim, ...finding });
     else if ("code" in finding) mismatches.push({ claim, ...finding });
     else matches.push({ claim, ...finding });
