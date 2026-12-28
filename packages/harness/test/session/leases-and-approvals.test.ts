@@ -1034,7 +1034,8 @@ describe("a count that a lease took is given back as soon as a person is asked a
     assert.equal((await pipeline.decide(next, context)).decision, "allow", "the day's one count is free");
   });
 
-  test("and no order of calls lets the lease approve more than its limit", async () => {
+  // It opens 81 sessions.
+  test("and no order of calls lets the lease approve more than its limit", { timeout: 30_000 }, async () => {
     type Kind = "covered" | "asked, yes" | "asked, no";
     const kinds: Kind[] = ["covered", "asked, yes", "asked, no"];
     const orders = kinds.flatMap((a) => kinds.flatMap((b) => kinds.flatMap((c) => kinds.map((d) => [a, b, c, d]))));
