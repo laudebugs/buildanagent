@@ -131,6 +131,7 @@ A session can now wait while a person takes over the browser. Any process can ta
 6. One report is enough, and the quorum policy is never asked about a handoff.
 7. A handoff from the host's own code calls gives an error. It says that nobody was asked, and to check first what the call already did.
 8. `runCli()` takes a `checkHandoff`.
+9. When input ends, an answer given just before stays lost, and nothing runs. The program prints every step that still waits, the one just answered included, and says that the answer was not used.
 
 **What was built:**
 
@@ -149,6 +150,8 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 **Choices by the builder, which the owner was not asked about:**
 
+- An answer that the log already holds when input ends is used, so the CLI doesn't call it lost. The CLI stops the host first and then reads the log to tell the two apart.
+- With `--json`, `chat` and `resume` print no line for a lost answer. The `approval_requested` event has no `approval_resolved` after it.
 - `checkHandoff` has the SDK's type, so the host context arrives as `app`.
 - The refusal uses the existing code `approval_refused`. `resolve()` now throws it for an unfit answer to an approval or a question too, not only to a handoff. The changeset `unfit-answers.md` says so.
 - A handoff never expires.
@@ -164,7 +167,7 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 **Changed from the target files:** `session/sticky.ts` and `session/denial-lockout.ts` changed too. `sandbox/escalation.ts` needed no change, because it already refuses a report, and a test now holds that. In the CLI, `host.ts`, `options.ts`, `cli.ts` and `live.ts` changed too.
 
-**Tests:** 26 session cases, 14 server cases and 12 CLI cases, one of the session cases with a real second process. Two more cover escalations, one telemetry, one the CLI's escaping and one the resumed question. Fourteen in `quorum.test.ts` cover the quorum bug and answers of two kinds, and one in `grouped.test.ts` covers questions, each on both stores. Another in `requests.test.ts` sends an approval a report. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail, and the cases that the review added failed before their fix.
+**Tests:** 26 session cases, 14 server cases and 16 CLI cases, one of the session cases with a real second process. Two more cover escalations, one telemetry, one the CLI's escaping and one the resumed question. Fourteen in `quorum.test.ts` cover the quorum bug and answers of two kinds, and one in `grouped.test.ts` covers questions, each on both stores. Another in `requests.test.ts` sends an approval a report. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail, and the cases that the review added failed before their fix.
 
 **Limits:**
 
