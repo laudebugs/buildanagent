@@ -600,7 +600,7 @@ class EventRecorder {
         return;
       case "steer_applied":
         for (const [index, block] of event.receipt.message.entries()) {
-          this.#queue("user", {
+          this.#queue(event.receipt.inputOrigin, {
             type: "message_block",
             messageId: event.receipt.id,
             role: "user",

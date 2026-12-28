@@ -85,7 +85,7 @@ export {
   run,
   runOrThrow,
 } from "./run.js";
-export type { DeliveryKind, DeliveryReceipt } from "./steering.js";
+export type { DeliveryKind, DeliveryReceipt, SteeringOptions } from "./steering.js";
 export {
   type ClarificationToolOptions,
   clarificationTool,

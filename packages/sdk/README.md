@@ -152,6 +152,8 @@ A follow-up waits until the run would otherwise end. When the model answers with
 
 A receipt resolves once its message is in the transcript. It holds an `id` that is unique within the run, the `kind` (`"steer"` or `"follow_up"`), the `message` as content blocks and the `stepIndex`, the step at whose start the run added the message. That step's model call is the first to read it, unless the run ends before the call, which a budget stop or a failed hook can cause. The run also emits one `steer_applied` event for each message, carrying the same receipt. A message is a string that isn't blank, or a non-empty list of text and image blocks whose text isn't blank. The run applies messages in the order they were sent.
 
+When your app writes the message and not the user, such as a reminder, say so: `started.steer("The store closes in an hour.", { inputOrigin: "operator" })`. The model reads the same user message. The receipt's `inputOrigin` says `"operator"` instead of `"user"`, so a log can tell the two apart. `followUp()` takes the same option.
+
 The promise rejects with an `SdkError` whose code is `undelivered_message` when the run ends before it applies the message. That happens in four cases:
 
 - You call after the run has its outcome.
