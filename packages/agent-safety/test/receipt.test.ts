@@ -1,0 +1,540 @@
+// The signed receipt: what signing accepts, what a changed receipt reports, and what a check of a series finds.
+import assert from "node:assert/strict";
+import {
+  type ApprovalSigner,
+  ed25519Signer,
+  ed25519Verifier,
+  isSafetyError,
+  type ReceiptCheck,
+  type ReceiptFields,
+  type ReceiptStepFields,
+  receiptHash,
+  type SignatureVerifier,
+  type SignedReceipt,
+  signReceipt,
+  verifyReceipt,
+  verifyReceiptSeries,
+} from "@buildanagent/agent-safety";
+import { testSigner } from "@buildanagent/agent-safety/testing";
+import { test } from "vitest";
+import { newLeaseKeys } from "../examples/lease-keys.js";
+
+const NOW = "2026-12-27T10:00:00.000Z";
+const AT = "2026-12-25T09:30:00.000Z";
+const HASH = "a".repeat(64);
+const NONE = { status: "none" } as const;
+
+const keys = await newLeaseKeys("receipts-1");
+const signer = await ed25519Signer(keys);
+const verifier = await ed25519Verifier(keys.publicKeys);
+
+/** Two purchases, one approved and one refused by a check, with every kind of content that a step can hold. */
+const STEPS: readonly ReceiptStepFields[] = [
+  {
+    step: "goal",
+    messages: [
+      [{ type: "text", text: "Buy the blue coat" }],
+      [{ type: "image", mediaType: "image/png", sha256: HASH }],
+    ],
+  },
+  {
+    step: "policy",
+    calls: [
+      {
+        callId: "c1",
+        tool: "buy",
+        input: { sku: "coat", usd: 95 },
+        decision: "ask",
+        rule: "ask[0]",
+        policyVersion: "p1",
+      },
+      {
+        callId: "c2",
+        tool: "buy",
+        input: { sku: "hat" },
+        decision: "deny",
+        rule: "check:sale",
+        by: "hook",
+        reason: "Fake",
+      },
+    ],
+  },
+  {
+    step: "evidence",
+    calls: [
+      { callId: "c1", evidence: { page: "Coat, $95" } },
+      { callId: "c2", evidence: "Hat, was $90" },
+    ],
+  },
+  {
+    step: "check",
+    calls: [
+      { callId: "c1", checks: [{ id: "sale", verdict: "YES", reason: "Real price", span: "$95" }] },
+      { callId: "c2", checks: [{ id: "sale", failure: "broken", reason: "exit 1" }] },
+    ],
+  },
+  {
+    step: "approval",
+    calls: [
+      {
+        callId: "c1",
+        answers: [
+          { kind: "clarification", question: "Which size?", answer: "M", at: AT },
+          {
+            kind: "handoff",
+            handoff: { site: "https://bank.example", obstacle: "login", partition: "auth" },
+            report: "finished",
+            at: AT,
+          },
+          {
+            kind: "approval",
+            decision: "allow",
+            by: "ada",
+            reason: "ok",
+            card: {
+              action: "purchase",
+              merchantOrTarget: "Shop",
+              amount: "95",
+              currency: "USD",
+              warnings: ["Final Sale"],
+            },
+            at: AT,
+          },
+        ],
+      },
+      { callId: "c2", status: "none" },
+    ],
+  },
+  {
+    step: "effect",
+    calls: [
+      { callId: "c1", outcome: "applied", result: [{ type: "text", text: "Order 4417" }], at: AT },
+      { callId: "c2", status: "none" },
+    ],
+  },
+  { step: "reply", text: "I bought the coat." },
+];
+const FIELDS: ReceiptFields = {
+  sessionId: "s1",
+  turnId: "run-1",
+  userId: "u-17",
+  parent: { sessionId: "s0", callId: "c0" },
+  previousReceiptHash: null,
+  steps: STEPS,
+};
+
+const sign = (fields: Partial<ReceiptFields> = {}, by: ApprovalSigner = signer, receiptId = "r1") =>
+  signReceipt({ ...FIELDS, ...fields }, by, { generateId: () => receiptId, now: () => new Date(NOW) });
+const verify = (record: unknown, by: SignatureVerifier = verifier) => verifyReceipt(record, { verifier: by });
+/** What a check says, as one short text. */
+const sayOf = (check: ReceiptCheck): string => {
+  if (check.ok) return "ok";
+  return check.cause === "wrong_step" ? `${check.step} ${check.problem}` : check.cause;
+};
+const verdictOn = async (record: unknown, by?: SignatureVerifier) => sayOf(await verify(record, by));
+
+/** The sample's steps with one of them replaced, whatever its type says. */
+const withStep = (step: { readonly step: string } & Record<string, unknown>): readonly ReceiptStepFields[] =>
+  STEPS.map((original) => (original.step === step.step ? step : original) as ReceiptStepFields);
+const refuses = (fields: Record<string, unknown>, message: RegExp) =>
+  assert.rejects(sign(fields as Partial<ReceiptFields>), (error: unknown) => {
+    assert.ok(isSafetyError(error), String(error));
+    assert.equal(error.code, "invalid_receipt");
+    assert.match(error.message, message);
+    return true;
+  });
+
+type Json = Record<string, unknown> & { steps: Record<string, unknown>[] };
+/** A copy of a receipt that a test may change. */
+const copyOf = (receipt: SignedReceipt): Json => JSON.parse(JSON.stringify(receipt));
+/** Each value of a record that holds no other, as the path to it. */
+const leavesOf = (value: unknown, path: readonly string[] = []): (readonly string[])[] =>
+  typeof value === "object" && value !== null
+    ? Object.entries(value).flatMap(([key, item]) => leavesOf(item, [...path, key]))
+    : [path];
+const parentOf = (record: Json, path: readonly string[]) =>
+  path.slice(0, -1).reduce((value, key) => value[key] as Record<string, unknown>, record as Record<string, unknown>);
+
+test("a signed receipt verifies from its JSON with the public key alone", async () => {
+  const receipt = await sign();
+  const check = await verify(JSON.parse(JSON.stringify(receipt)));
+  assert.deepEqual(check, { ok: true, receipt, hash: await receiptHash(receipt) });
+  assert.deepEqual(
+    [receipt.version, receipt.receiptId, receipt.createdAt, receipt.keyId, receipt.previousReceiptHash],
+    [1, "r1", NOW, "receipts-1", null],
+  );
+  assert.deepEqual(
+    receipt.steps.map(({ previousHash: _hash, ...step }) => step),
+    STEPS,
+  );
+});
+
+test("version 1 keeps its layout: a stored receipt still verifies", async () => {
+  // The private key is a published test key, from RFC 8032 section 7.1, so the signature is the same on every run.
+  const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+  const rfcSigner = await ed25519Signer({
+    publicKeys: { rfc: bytes("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") },
+    current: "rfc",
+    privateKey: bytes(
+      "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    ),
+  });
+  const receipt = await sign({}, rfcSigner);
+  assert.equal(receipt.steps[6]?.previousHash, PINNED.lastPreviousHash);
+  assert.equal(receipt.signature, PINNED.signature);
+  assert.equal(await receiptHash(receipt), PINNED.receiptHash);
+});
+
+test("a change to any value makes the receipt fail, and a change to a step names it", async () => {
+  const receipt = await sign();
+  const paths = leavesOf(receipt);
+  assert.ok(paths.length > 60, `the sample holds only ${paths.length} values`);
+  for (const path of paths) {
+    const changed = copyOf(receipt);
+    const holder = parentOf(changed, path);
+    const key = path.at(-1) as string;
+    const value = holder[key];
+    holder[key] = typeof value === "string" ? `${value}x` : value === null ? HASH : 7;
+    const verdict = await verdictOn(changed);
+    assert.notEqual(verdict, "ok", path.join("."));
+    const step = path[0] === "steps" ? receipt.steps[Number(path[1])]?.step : undefined;
+    // The signature proves the last step's hash, so it is the signature that a changed reply breaks. A step without its
+    // own name is a missing one.
+    if (step !== undefined && step !== "reply" && key !== "step")
+      assert.equal(verdict, `${step} changed`, path.join("."));
+  }
+});
+
+test("a value added to or removed from any part makes the receipt fail", async () => {
+  const receipt = await sign();
+  for (const path of leavesOf(receipt)) {
+    const added = copyOf(receipt);
+    const holder = parentOf(added, path);
+    if (Array.isArray(holder)) holder.push(1);
+    else holder.extra = 1;
+    assert.notEqual(await verdictOn(added), "ok", `added beside ${path.join(".")}`);
+    const removed = copyOf(receipt);
+    delete parentOf(removed, path)[path.at(-1) as string];
+    assert.notEqual(await verdictOn(removed), "ok", `removed ${path.join(".")}`);
+  }
+});
+
+test("when several steps changed, the check names one that did", async () => {
+  const changed = copyOf(await sign());
+  for (const index of [1, 2, 4]) Object.assign(changed.steps[index] as object, { extra: 1 });
+  assert.equal(await verdictOn(changed), "approval changed");
+});
+
+test("one call's items swapped with the other's are refused", async () => {
+  const changed = copyOf(await sign());
+  const evidence = changed.steps[2] as { calls: unknown[] };
+  evidence.calls.reverse();
+  assert.equal(await verdictOn(changed), "evidence changed");
+});
+
+test("a step removed, repeated or moved is named", async () => {
+  const receipt = await sign();
+  const rearranged = (steps: (steps: Json["steps"]) => unknown[]) => {
+    const record = copyOf(receipt);
+    return { ...record, steps: steps(record.steps) };
+  };
+  assert.equal(await verdictOn(rearranged((steps) => steps.toSpliced(3, 1))), "check missing");
+  assert.equal(await verdictOn(rearranged((steps) => steps.slice(0, -1))), "reply missing");
+  assert.equal(await verdictOn(rearranged(() => [])), "goal missing");
+  assert.equal(await verdictOn(rearranged((steps) => steps.toSpliced(1, 0, steps[0] ?? {}))), "goal misplaced");
+  assert.equal(await verdictOn(rearranged((steps) => [...steps, steps.at(-1)])), "reply misplaced");
+  assert.equal(
+    await verdictOn(rearranged((steps) => steps.with(1, steps[2] ?? {}).with(2, steps[1] ?? {}))),
+    "evidence misplaced",
+  );
+  assert.equal(await verdictOn(rearranged((steps) => [...steps, { step: "more" }])), "malformed");
+});
+
+test("a forged signature and an unknown key have causes of their own", async () => {
+  const receipt = await sign();
+  const stranger = await ed25519Signer(await newLeaseKeys("receipts-1"));
+  const otherVerifier = await ed25519Verifier((await newLeaseKeys("other")).publicKeys);
+  assert.equal(await verdictOn(await sign({}, stranger)), "invalid_signature");
+  assert.equal(await verdictOn(receipt, otherVerifier), "unknown_key");
+  assert.equal(await verdictOn({ ...receipt, keyId: "receipts-2" }), "unknown_key");
+  const cannotSay: SignatureVerifier = { verify: async () => false };
+  assert.equal(await verdictOn(receipt, cannotSay), "unknown_key");
+  const failing: SignatureVerifier = { verify: () => Promise.reject(new Error("offline")) };
+  assert.equal(await verdictOn(receipt, failing), "signer_failed");
+});
+
+test("the key id is signed, so one key under two ids doesn't let anyone rename it", async () => {
+  const publicKey = keys.publicKeys["receipts-1"] as Uint8Array;
+  const both = await ed25519Verifier({ "receipts-1": publicKey, copy: publicKey });
+  assert.equal(await verdictOn({ ...(await sign()), keyId: "copy" }, both), "invalid_signature");
+});
+
+test("a receipt signed before a key change verifies with a ring that holds both public keys", async () => {
+  const old = await sign();
+  const next = await newLeaseKeys("receipts-2");
+  const publicKeys = { ...keys.publicKeys, ...next.publicKeys };
+  const ring = await ed25519Verifier(publicKeys);
+  assert.equal(await verdictOn(old, ring), "ok");
+  assert.equal(await verdictOn(await sign({}, await ed25519Signer({ ...next, publicKeys })), ring), "ok");
+});
+
+test("a later version says so, and any other version is malformed", async () => {
+  const receipt = await sign();
+  assert.equal(await verdictOn({ ...receipt, version: 2, layers: [] }), "unsupported_version");
+  for (const version of [0, 1.5, "2", null, undefined]) {
+    assert.equal(await verdictOn({ ...receipt, version }), "malformed", String(version));
+  }
+});
+
+test("a record that is no receipt is malformed, and the check never throws", async () => {
+  const receipt = await sign();
+  const circular: Record<string, unknown> = { ...receipt };
+  circular.self = circular;
+  const records = [undefined, null, 7, "receipt", [], {}, circular, { ...receipt, steps: {} }, { ...receipt, n: 1n }];
+  for (const record of [...records, { ...receipt, signature: 7 }, { ...receipt, keyId: "" }]) {
+    assert.equal(await verdictOn(record), "malformed");
+  }
+});
+
+test("a receipt that was signed with a field this version doesn't know is malformed", async () => {
+  const receipt = await sign();
+  const { signature: _signature, ...unsigned } = { ...receipt, note: "later" };
+  const { steps, ...ownFields } = unsigned;
+  const digest = async (parts: unknown[]) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(parts));
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  };
+  const lastHash = await digest(["buildanagent.receipt-step.v1", canonical(steps[6])]);
+  const payload = JSON.stringify(["buildanagent.receipt.v1", canonical(ownFields), lastHash]);
+  const signature = await signer.sign(new TextEncoder().encode(payload));
+  assert.equal(await verdictOn({ ...unsigned, signature }), "malformed");
+});
+
+/** Canonical JSON for the plain records of this file: sorted keys and no spaces. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === "object" && item !== null && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+
+test("steps that did not happen, were lost or were not reported verify, and say so", async () => {
+  const calls = [{ callId: "c1", status: "lost" as const }];
+  const receipt = await sign({
+    userId: NONE,
+    steps: [
+      { step: "goal", ...NONE },
+      { step: "policy", calls: [{ callId: "c1", tool: "cancel_order", input: null, ...NONE }] },
+      { step: "evidence", calls },
+      { step: "check", calls },
+      { step: "approval", calls: [{ callId: "c1", leaseId: "lease-1" }] },
+      { step: "effect", calls: [{ callId: "c1", status: "not_reported", at: AT }] },
+      { step: "reply", ...NONE },
+    ],
+  });
+  const check = await verify(receipt);
+  assert.ok(check.ok);
+  assert.deepEqual(check.receipt.userId, { status: "none" });
+  assert.equal(await verdictOn({ ...receipt, userId: "none" }), "invalid_signature");
+});
+
+test("signing refuses fields that don't fit, and names the one it found", async () => {
+  await refuses({ sessionId: " " }, /sessionId must/);
+  await refuses({ userId: undefined }, /userId must/);
+  await refuses({ userId: { status: "lost" } }, /userId.status must/);
+  await refuses({ previousReceiptHash: undefined }, /previousReceiptHash must/);
+  await refuses({ previousReceiptHash: "abc" }, /previousReceiptHash must/);
+  await refuses({ parent: { sessionId: "s0" } }, /parent.callId must/);
+  await refuses({ parent: { sessionId: "s0", callId: "c0", stepId: "w1" } }, /parent has an unknown field/);
+  await refuses({ version: 1 }, /unknown field, "version"/);
+  await refuses({ steps: STEPS.slice(1) }, /goal is missing/);
+  await refuses({ steps: [...STEPS].reverse() }, /reply is misplaced/);
+  await refuses({ steps: withStep({ step: "reply", text: "ok", previousHash: HASH }) }, /"previousHash"/);
+  await refuses({ steps: withStep({ step: "reply", text: 7 }) }, /reply.text must/);
+  await refuses({ steps: withStep({ step: "reply", status: "not_reported" }) }, /reply.status must/);
+});
+
+test("signing refuses a step's content that has another shape", async () => {
+  const picture = { type: "image", mediaType: "image/png", data: "iVBO" };
+  await refuses({ steps: withStep({ step: "goal", messages: [[picture]] }) }, /unknown field, "data"/);
+  const effectOf = (effect: object) =>
+    withStep({
+      step: "effect",
+      calls: [
+        { callId: "c1", ...effect },
+        { callId: "c2", ...NONE },
+      ],
+    });
+  await refuses({ steps: effectOf({ status: "lost" }) }, /status must be one of "none", "not_reported"/);
+  await refuses({ steps: effectOf({ outcome: "done", at: AT }) }, /outcome must/);
+  await refuses({ steps: effectOf({ outcome: "applied", at: "yesterday" }) }, /at must be a UTC timestamp/);
+  await refuses({ steps: effectOf({ outcome: "applied", status: "none", at: AT }) }, /unknown field/);
+  const answers = [{ kind: "approval", report: "finished", decision: "allow", at: AT }];
+  const approvals = [
+    { callId: "c1", answers },
+    { callId: "c2", ...NONE },
+  ];
+  await refuses({ steps: withStep({ step: "approval", calls: approvals }) }, /unknown field, "report"/);
+  const checks = [{ id: "sale", verdict: "MAYBE", reason: "" }];
+  const judged = [
+    { callId: "c1", checks },
+    { callId: "c2", ...NONE },
+  ];
+  await refuses({ steps: withStep({ step: "check", calls: judged }) }, /verdict must/);
+});
+
+test("every middle step must be about the same calls, in the same order", async () => {
+  const none = (callId: string) => ({ callId, ...NONE });
+  await refuses({ steps: withStep({ step: "effect", calls: [none("c2"), none("c1")] }) }, /effect.calls must name/);
+  await refuses({ steps: withStep({ step: "evidence", calls: [none("c1")] }) }, /evidence.calls must name/);
+  const twice = STEPS.map((step) => {
+    if (step.step === "goal" || step.step === "reply") return step;
+    const [call] = step.calls;
+    return { ...step, calls: [call, call] };
+  });
+  await refuses({ steps: twice }, /names one call twice/);
+  const empty = STEPS.map((step) => ("calls" in step ? { ...step, calls: [] } : step));
+  await refuses({ steps: empty }, /at least one call/);
+});
+
+test("only a signer marked Ed25519 may sign", async () => {
+  for (const other of [testSigner(), { ...signer, algorithm: "ed25519" }]) {
+    await assert.rejects(sign({}, other), (error: unknown) => isSafetyError(error) && error.code === "invalid_receipt");
+  }
+  const ownSigner: ApprovalSigner = {
+    keyId: signer.keyId,
+    algorithm: "Ed25519",
+    sign: (payload) => signer.sign(payload),
+    verify: (...args) => signer.verify(...args),
+  };
+  assert.equal(await verdictOn(await sign({}, ownSigner)), "ok");
+});
+
+test("half of a character pair becomes a replacement character, and nothing is lost", async () => {
+  const evidence = { "\ud83d": 1, "\ude00": 2, page: ["Hat \ud83d", "Hat 😀"] };
+  const calls = [
+    { callId: "c1", evidence },
+    { callId: "c2", ...NONE },
+  ];
+  const receipt = await sign({ steps: withStep({ step: "evidence", calls }) });
+  assert.equal(await verdictOn(JSON.parse(JSON.stringify(receipt))), "ok");
+  assert.deepEqual((receipt.steps[2] as unknown as { calls: { evidence: unknown }[] }).calls[0]?.evidence, {
+    "\ufffd": 1,
+    "\ufffd\ufffd": 2,
+    page: ["Hat \ufffd", "Hat 😀"],
+  });
+});
+
+test("a value with no JSON form is refused, a cycle included", async () => {
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  for (const evidence of [new Date(0), 1n, Number.NaN, circular, [undefined]]) {
+    const calls = [
+      { callId: "c1", evidence },
+      { callId: "c2", ...NONE },
+    ];
+    await assert.rejects(
+      sign({ steps: withStep({ step: "evidence", calls }) }),
+      (error: unknown) => isSafetyError(error) && error.code === "invalid_input",
+    );
+  }
+});
+
+test("a card and an address that lost a secret don't cost the call its receipt", async () => {
+  const card = { action: "pay", merchantOrTarget: "[REDACTED]  ", targetUrl: "[REDACTED]" };
+  const answers = [{ kind: "approval", decision: "allow", card, at: AT }];
+  const calls = [
+    { callId: "c1", answers },
+    { callId: "c2", ...NONE },
+  ];
+  assert.equal(await verdictOn(await sign({ steps: withStep({ step: "approval", calls }) })), "ok");
+});
+
+test("the default id is random and the default time is now", async () => {
+  const before = Date.now();
+  const [first, second] = [await signReceipt(FIELDS, signer), await signReceipt(FIELDS, signer)];
+  assert.notEqual(first.receiptId, second.receiptId);
+  assert.ok(Date.parse(first.createdAt) >= before && Date.parse(first.createdAt) <= Date.now());
+});
+
+/** Receipts of one session, each naming the one before it. */
+async function seriesOf(count: number): Promise<SignedReceipt[]> {
+  const receipts: SignedReceipt[] = [];
+  let previousReceiptHash: string | null = null;
+  for (let index = 0; index < count; index++) {
+    const receipt: SignedReceipt = await sign({ previousReceiptHash, turnId: `run-${index}` }, signer, `r${index}`);
+    receipts.push(receipt);
+    previousReceiptHash = await receiptHash(receipt);
+  }
+  return receipts;
+}
+const checkSeries = async (records: readonly unknown[], lastHash?: string) => {
+  const check = await verifyReceiptSeries(records, { verifier, ...(lastHash === undefined ? {} : { lastHash }) });
+  return check.ok ? [] : check.problems;
+};
+
+test("a whole series passes, in any order", async () => {
+  const receipts = await seriesOf(4);
+  const lastHash = await receiptHash(receipts[3] as SignedReceipt);
+  assert.deepEqual(await checkSeries(receipts, lastHash), []);
+  assert.deepEqual(await checkSeries(receipts.toReversed(), lastHash), []);
+  assert.deepEqual(await checkSeries([]), []);
+});
+
+test("every gap is reported, at the receipt after it", async () => {
+  const receipts = await seriesOf(7);
+  const kept = [1, 2, 4, 5].map((index) => receipts[index]);
+  assert.deepEqual(await checkSeries(kept), [
+    { problem: "gap", position: 0 },
+    { problem: "gap", position: 2 },
+  ]);
+  assert.equal(await verdictOn(receipts[4]), "ok", "a receipt whose predecessor is missing verifies alone");
+});
+
+test("a missing last receipt shows only with its hash", async () => {
+  const receipts = await seriesOf(3);
+  const lastHash = await receiptHash(receipts[2] as SignedReceipt);
+  assert.deepEqual(await checkSeries(receipts.slice(0, 2)), []);
+  assert.deepEqual(await checkSeries(receipts.slice(0, 2), lastHash), [{ problem: "last_missing" }]);
+  assert.deepEqual(await checkSeries([], lastHash), [{ problem: "last_missing" }]);
+});
+
+test("a changed receipt is reported, and the one after it has a gap before it", async () => {
+  const receipts = await seriesOf(3);
+  const changed = { ...receipts[1], turnId: "run-9" };
+  assert.deepEqual(await checkSeries([receipts[0], changed, receipts[2]]), [
+    { problem: "invalid", position: 1, check: { ok: false, cause: "invalid_signature" } },
+    { problem: "gap", position: 2 },
+  ]);
+});
+
+test("a receipt whose key is unknown leaves no gap when the next one names it", async () => {
+  const stranger = await ed25519Signer(await newLeaseKeys("lost"));
+  const first = await sign({}, stranger);
+  const second = await sign({ previousReceiptHash: await receiptHash(first) });
+  assert.deepEqual(await checkSeries([first, second, 7]), [
+    { problem: "invalid", position: 0, check: { ok: false, cause: "unknown_key" } },
+    { problem: "invalid", position: 2, check: { ok: false, cause: "malformed" } },
+  ]);
+});
+
+test("a repeated receipt, two with one predecessor and another session's are told apart", async () => {
+  const [first, second] = await seriesOf(2);
+  const rival = await sign({ previousReceiptHash: second?.previousReceiptHash ?? null }, signer, "rival");
+  const secondStart = await sign({}, signer, "second start");
+  const foreign = await sign({ sessionId: "s2" });
+  assert.deepEqual(await checkSeries([first, second, first, rival, secondStart, foreign]), [
+    { problem: "repeated", position: 2, otherPosition: 0 },
+    { problem: "same_predecessor", position: 3, otherPosition: 1 },
+    { problem: "same_predecessor", position: 4, otherPosition: 0 },
+    { problem: "other_session", position: 5 },
+  ]);
+});
+
+/** What version 1 gives for the sample. If these change, every receipt that anyone stored stops verifying. */
+const PINNED = {
+  lastPreviousHash: "05948997385b2e24b7b1345c912c1335ba28519a78dab1f276343bedd0af5f57",
+  signature: "6aGVftCxztfqFCZsVZfJlHhqoNovUl9rjMfhCigS1CCg1p2Ps50d5YQlKLDvhJzR3TtAWLXEhbkrb5ZsD_rBBg",
+  receiptHash: "ce3e1aeaeb1dee67a69c0023a7ac3d988f0f475923bc7598cfb44f95dd8ddac6",
+};

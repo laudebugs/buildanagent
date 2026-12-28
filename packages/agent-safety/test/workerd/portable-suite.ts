@@ -18,6 +18,7 @@ import "../lease.test.js";
 import "../outcome-types.test.js";
 import "../pending-types.test.js";
 import "../plan-approval.test.js";
+import "../receipt.test.js";
 import "../run-plan.test.js";
 import "../stores/memory.test.js";
 import { runRegistered } from "./mini-vitest.js";

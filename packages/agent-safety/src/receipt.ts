@@ -1,0 +1,234 @@
+/**
+ * The receipt: a signed record of what an agent did in one turn and why, in seven steps from the goal to the reply.
+ * Each step holds the hash of the step before it. The signature covers the last step's hash and the receipt's own
+ * fields, so no value can change unnoticed, and a broken hash shows which step did. Anyone with the public key can
+ * check a receipt without the session log.
+ *
+ * A receipt proves that the holder of the private key wrote it, and never that its text was true.
+ */
+import { SafetyError } from "./errors.js";
+import { canonicalJson, canonicalTextHash, isPlainObject } from "./hash.js";
+import {
+  orderProblem,
+  type ReceiptFields,
+  type ReceiptStep,
+  receiptProblem,
+  type SignedReceipt,
+  STEP_NAMES,
+  type StepName,
+} from "./receipt-format.js";
+import { attempt, isRecord, isText, snapshot, unknownKey } from "./record-checks.js";
+import { type ApprovalSigner, isEd25519, type SignatureVerifier } from "./signer.js";
+
+/** Where `signReceipt()` takes its receipt id and time from. Tests pass fixed ones. */
+export interface SignReceiptOptions {
+  /** Returns a fresh receipt id. Defaults to `crypto.randomUUID()`. */
+  readonly generateId?: () => string;
+  /** Returns the current time. Defaults to `new Date()`. */
+  readonly now?: () => Date;
+}
+
+/** The options of `verifyReceipt()`. */
+export interface VerifyReceiptOptions {
+  /** What holds the public key that the receipt names, such as `ed25519Verifier()` makes. */
+  readonly verifier: SignatureVerifier;
+}
+
+/**
+ * Why `verifyReceipt()` refused. `malformed`: the record isn't a well-formed receipt. `unsupported_version`: a later
+ * version of this package wrote it. `wrong_step`: one of the seven steps is missing, out of place or changed.
+ * `unknown_key`: the signature did not verify, and the verifier doesn't hold the key it names, or can't say whether it
+ * does. `invalid_signature`: the verifier holds the key, and the signature doesn't match, so the reply or one of the
+ * receipt's own fields was changed, or the signature is forged. `signer_failed`: the verifier threw.
+ */
+export type ReceiptRejectionCause =
+  | "malformed"
+  | "unsupported_version"
+  | "wrong_step"
+  | "unknown_key"
+  | "invalid_signature"
+  | "signer_failed";
+
+/**
+ * What `verifyReceipt()` returns: a copy of the receipt and its `receiptHash()` once every check passed, or the first
+ * cause it found. `missing` and `misplaced` name the first such step. `changed` names a step that differs from what was
+ * signed; when several do, it is the last of them.
+ */
+export type ReceiptCheck =
+  | { readonly ok: true; readonly receipt: SignedReceipt; readonly hash: string }
+  | {
+      readonly ok: false;
+      readonly cause: "wrong_step";
+      readonly step: ReceiptStep["step"];
+      readonly problem: "missing" | "misplaced" | "changed";
+    }
+  | { readonly ok: false; readonly cause: Exclude<ReceiptRejectionCause, "wrong_step"> };
+
+const VERSION = 1;
+// Each ties a hash or a signature to its use and layout, so none can stand in for another signed record of this package.
+const RECEIPT_TAG = "buildanagent.receipt.v1";
+const STEP_TAG = "buildanagent.receipt-step.v1";
+const RECEIPT_HASH_TAG = "buildanagent.receipt-hash.v1";
+const ENCODER = new TextEncoder();
+const FIELD_NAMES = ["sessionId", "turnId", "userId", "parent", "previousReceiptHash", "steps"];
+const REPLACEMENT_CHARACTER = "\ufffd";
+
+const taggedHash = (tag: string, value: unknown): Promise<string> =>
+  canonicalTextHash(JSON.stringify([tag, canonicalJson(value)]));
+
+const stepHash = (step: unknown): Promise<string> => taggedHash(STEP_TAG, step);
+
+/** The bytes a receipt's signature covers: its own fields, the key id included, and the last step's hash. */
+function receiptPayload(receipt: Record<string, unknown>, lastStepHash: string): Uint8Array {
+  const { steps: _steps, signature: _signature, ...ownFields } = receipt;
+  return ENCODER.encode(JSON.stringify([RECEIPT_TAG, canonicalJson(ownFields), lastStepHash]));
+}
+
+/**
+ * Hashes a whole receipt, its signature included, as 64 lowercase hex digits. The session's next receipt names it as
+ * `previousReceiptHash`. Keep the newest one apart from the receipts, and `verifyReceiptSeries()` can tell when the
+ * last receipt is missing.
+ */
+export async function receiptHash(receipt: SignedReceipt): Promise<string> {
+  return taggedHash(RECEIPT_HASH_TAG, receipt);
+}
+
+/**
+ * A copy in which every broken character, one half of a surrogate pair, is the character U+FFFD. Canonical JSON refuses
+ * such text, and one broken character on a web page must not cost a purchase its receipt. Anything that isn't JSON is
+ * left for `snapshot()` to refuse.
+ */
+function withWholeCharacters(value: unknown, parents: readonly unknown[] = []): unknown {
+  if (typeof value === "string") return value.toWellFormed();
+  if (typeof value !== "object" || value === null || parents.includes(value)) return value;
+  const copyOf = (item: unknown) => withWholeCharacters(item, [...parents, value]);
+  if (Array.isArray(value)) return value.map(copyOf);
+  if (!isPlainObject(value)) return value;
+  const copy = new Map<string, unknown>();
+  for (const [key, item] of Object.entries(value)) {
+    let wholeKey = key.toWellFormed();
+    // Two broken names can become one, and neither value may be lost.
+    while (copy.has(wholeKey)) wholeKey += REPLACEMENT_CHARACTER;
+    copy.set(wholeKey, copyOf(item));
+  }
+  return Object.fromEntries(copy);
+}
+
+const invalid = (problem: string) => new SafetyError("invalid_receipt", `a receipt can't be signed: ${problem}`);
+
+/** The steps in their order, or the error that says which one is out of place. */
+function orderedSteps(steps: unknown): readonly Record<string, unknown>[] {
+  if (!Array.isArray(steps)) throw invalid("steps must be a list");
+  const wrong = orderProblem(steps);
+  if (wrong === "malformed") throw invalid(`steps must be ${STEP_NAMES.join(", ")}, once each and in this order`);
+  if (wrong !== undefined) throw invalid(`the step ${wrong.step} is ${wrong.problem}`);
+  return steps;
+}
+
+/**
+ * Adds the hash of each step to the one after it, and returns the steps with the hash of the last.
+ */
+async function chained(steps: readonly Record<string, unknown>[]) {
+  const linked: Record<string, unknown>[] = [];
+  let previousHash: string | null = null;
+  for (const step of steps) {
+    const linkedStep: Record<string, unknown> = { ...step, previousHash };
+    linked.push(linkedStep);
+    previousHash = await stepHash(linkedStep);
+  }
+  return { linked, lastStepHash: previousHash as unknown as string };
+}
+
+/**
+ * Builds and signs the receipt of one turn, or of one call that the app's own code made. Blank out secrets first: the
+ * receipt keeps every text as you pass it, except that half of a character pair becomes the character U+FFFD.
+ *
+ * Throws a `SafetyError`, code `invalid_receipt`, for a missing, unknown or malformed field, for steps out of order or
+ * about different calls, and for a signer that isn't marked `"Ed25519"`, because a receipt signed with a secret key
+ * could be checked only by those who can forge it. It throws code `invalid_input` for a value with no JSON form.
+ */
+export async function signReceipt(
+  fields: ReceiptFields,
+  signer: ApprovalSigner,
+  options: SignReceiptOptions = {},
+): Promise<SignedReceipt> {
+  if (!isEd25519(signer)) throw invalid('the signer must be marked with the algorithm "Ed25519"');
+  const copy = snapshot(withWholeCharacters(fields));
+  if (!isRecord(copy)) throw invalid("its fields must be an object");
+  const extra = unknownKey(copy, FIELD_NAMES);
+  if (extra !== undefined) throw invalid(`it has an unknown field, ${JSON.stringify(extra)}`);
+  const steps = orderedSteps(copy.steps);
+  const linkedBefore = steps.find((step) => Object.hasOwn(step, "previousHash"));
+  if (linkedBefore !== undefined) throw invalid(`${linkedBefore.step} has an unknown field, "previousHash"`);
+  const { linked, lastStepHash } = await chained(steps);
+  const receipt = {
+    ...copy,
+    version: VERSION,
+    receiptId: (options.generateId ?? (() => crypto.randomUUID()))(),
+    createdAt: (options.now ?? (() => new Date()))().toISOString(),
+    steps: linked,
+  };
+  const problem = receiptProblem(receipt);
+  if (problem !== undefined) throw invalid(problem);
+  const keyed = { ...receipt, keyId: signer.keyId };
+  const signature = await signer.sign(receiptPayload(keyed, lastStepHash));
+  // Every field has just been checked.
+  return { ...keyed, signature } as unknown as SignedReceipt;
+}
+
+/**
+ * The last step that isn't what was signed, or `undefined`. The signature proves the last step, and each proven step
+ * names the hash of the one before it. So the search runs backwards and stops at the first hash that differs.
+ */
+async function changedStep(steps: readonly Record<string, unknown>[]): Promise<StepName | undefined> {
+  for (let index = steps.length - 1; index > 0; index--) {
+    if ((await stepHash(steps[index - 1])) !== steps[index]?.previousHash) return STEP_NAMES[index - 1];
+  }
+  return undefined;
+}
+
+const refused = (cause: Exclude<ReceiptRejectionCause, "wrong_step">): ReceiptCheck => ({ ok: false, cause });
+
+/** Checks the parts that can be read without a key: the version, and that all seven steps stand in their order. */
+function layoutRefusal(record: Record<string, unknown>): ReceiptCheck | undefined {
+  const { version, steps, keyId, signature } = record;
+  if (Number.isSafeInteger(version) && (version as number) > VERSION) return refused("unsupported_version");
+  if (version !== VERSION || !Array.isArray(steps) || !isText(keyId) || !isText(signature)) return refused("malformed");
+  const wrong = orderProblem(steps);
+  if (wrong === "malformed") return refused("malformed");
+  return wrong === undefined ? undefined : { ok: false, cause: "wrong_step", ...wrong };
+}
+
+/**
+ * Checks a stored receipt with a public key and nothing else. Every value counts: a changed text, id or time makes it
+ * fail. Spaces and the order of an object's fields don't count, because the hashes cover the values. It returns
+ * `ok: false` with the first cause it found, and never throws for a bad record or a verifier that fails.
+ *
+ * A passing check says who signed the receipt and that nobody changed it since. The times in it come from the signing
+ * app's clock, and only their form is checked.
+ */
+export async function verifyReceipt(record: unknown, options: VerifyReceiptOptions): Promise<ReceiptCheck> {
+  const copy = attempt(() => snapshot(record));
+  if (!isRecord(copy)) return refused("malformed");
+  const refusal = layoutRefusal(copy);
+  if (refusal !== undefined) return refusal;
+  // layoutRefusal() has checked these four.
+  const { signature, ...receipt } = copy as { signature: string; keyId: string; steps: Record<string, unknown>[] };
+  const { keyId, steps } = receipt;
+  const { verifier } = options;
+  const payload = receiptPayload(receipt, await stepHash(steps.at(-1)));
+  try {
+    if ((await verifier.verify(keyId, payload, signature)) !== true) {
+      return refused(verifier.hasKey?.(keyId) === true ? "invalid_signature" : "unknown_key");
+    }
+  } catch {
+    return refused("signer_failed");
+  }
+  const changed = await changedStep(steps);
+  if (changed !== undefined) return { ok: false, cause: "wrong_step", step: changed, problem: "changed" };
+  const { keyId: _keyId, ...unsigned } = receipt;
+  if (receiptProblem(unsigned) !== undefined) return refused("malformed");
+  // Every field has just been checked.
+  const verified = copy as unknown as SignedReceipt;
+  return { ok: true, receipt: verified, hash: await receiptHash(verified) };
+}

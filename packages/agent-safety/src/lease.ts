@@ -8,6 +8,7 @@
  */
 import { SafetyError } from "./errors.js";
 import { canonicalJson } from "./hash.js";
+import { attempt, isRecord, isText, isTimestamp, snapshot, unknownKey } from "./record-checks.js";
 import type { ApprovalSigner, SignatureVerifier } from "./signer.js";
 import { parseHostPattern, parseHttpMethod } from "./web-scope.js";
 
@@ -119,7 +120,6 @@ const LEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const UNLIMITED = "unlimited";
 const LEASE_KEYS = ["leaseId", "scope", "expiresAt", "revocableImmediately", "policyVersion"];
 
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isLeaseId = (value: unknown): value is string => typeof value === "string" && LEASE_ID.test(value);
 const isExactName = (value: unknown): value is string => isText(value) && !value.includes("*");
 const isHost = (value: unknown): value is string => parseHostPattern(value) !== undefined;
@@ -130,16 +130,6 @@ const isListOf = (value: unknown, isItem: (item: unknown) => boolean): boolean =
   Array.isArray(value) && value.every(isItem);
 const isFilledListOf = (value: unknown, isItem: (item: unknown) => boolean): boolean =>
   isListOf(value, isItem) && (value as unknown[]).length > 0;
-
-function isTimestamp(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  const time = Date.parse(value);
-  return Number.isFinite(time) && new Date(time).toISOString() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 interface FieldRule {
   readonly isValid: (value: unknown) => boolean;
@@ -169,10 +159,6 @@ const SCOPE_RULES: Readonly<Record<keyof LeaseScope, FieldRule>> = {
   requireCheckPass: { isValid: (value) => isListOf(value, isText), must: "list check ids", optional: true },
 };
 
-/** The first key of `record` that isn't in `known`. */
-const unknownKey = (record: Record<string, unknown>, known: readonly string[]): string | undefined =>
-  Object.keys(record).find((key) => !known.includes(key));
-
 function scopeProblem(scope: unknown): string | undefined {
   if (!isRecord(scope)) return "scope must be an object";
   const extra = unknownKey(scope, Object.keys(SCOPE_RULES));
@@ -196,11 +182,6 @@ function leaseProblem(lease: Record<string, unknown>): string | undefined {
   if (!isText(lease.policyVersion)) return "policyVersion must be a non-empty string";
   return scopeProblem(lease.scope);
 }
-
-/**
- * A plain copy of a JSON value, each property read once, so a getter can't show the signature and a check two values.
- */
-const snapshot = (value: unknown): unknown => JSON.parse(canonicalJson(value));
 
 /** The bytes a lease's signature covers: a tag, then the canonical JSON of every field but the key id and signature. */
 function leasePayload(lease: object): Uint8Array {
@@ -247,15 +228,6 @@ interface StoredRecord {
   readonly isExact: boolean;
   /** False when it held a value that JSON can't store at all, so nobody signed the record as it stands. */
   readonly isStorable: boolean;
-}
-
-/** Runs `read`, or returns `undefined` when it throws. */
-function attempt<T>(read: () => T): T | undefined {
-  try {
-    return read();
-  } catch {
-    return undefined;
-  }
 }
 
 /**
