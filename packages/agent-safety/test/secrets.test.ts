@@ -196,17 +196,17 @@ test("a secret in a host is found in a plain value and in a cut text", () => {
   assert.equal(scrubCutString("https://a.example/ https://b.secrett", [MIXED]), "https://a.example/ https://b.");
 });
 
-test.each([
-  ["an address", "https://", "/"],
-  ["an address inside another one", "https://a.example/?u=https%3A%2F%2F", "%2F"],
-])("a very long host in %s is searched to its end", (_what, start, end) => {
+test("a very long host is searched to its end", () => {
   const long = "a".repeat(20_000_000);
-  // `assert.equal()` would print both texts when they differ.
-  assert.ok(
-    scrubString(`${start}${long}secrettok123${end}secrettok123`, [MIXED]) ===
-      `${start}${long}${REDACTED}${end}secrettok123`,
-  );
-  assert.ok(scrubString(`${start}${long}`, [MIXED]) === `${start}${long}`);
+  for (const [start, end] of [
+    ["https://", "/"],
+    ["https://a.example/?u=https%3A%2F%2F", "%2F"],
+  ] as const) {
+    const text = `${start}${long}secrettok123${end}secrettok123`;
+    // `assert.equal()` would print both texts when they differ.
+    assert.ok(scrubString(text, [MIXED]) === `${start}${long}${REDACTED}${end}secrettok123`, start);
+    assert.ok(scrubString(`${start}${long}`, [MIXED]) === `${start}${long}`, start);
+  }
 });
 
 test("each of many addresses in a row has a host of its own", () => {
