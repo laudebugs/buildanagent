@@ -320,7 +320,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     breakShell: changedSnapshot(({ obstacle, ...snapshot }, { maxNodes }) =>
       maxNodes === 0 || obstacle === undefined ? snapshot : { ...snapshot, obstacle },
     ),
-    failsCase: "openExternal() behind the broker opens a page's step while the page shows",
+    failsCase: "snapshotAccessibility() names the obstacle when asked for no elements",
   },
   {
     mistake: "gives two elements one ref",

@@ -496,6 +496,15 @@ async function namesEarlyObstacle(underTest: ShellUnderTest): Promise<void> {
   }
 }
 
+async function namesObstacleWithoutElements(underTest: ShellUnderTest): Promise<void> {
+  const page: FakePage = { ...SIGN_IN_PAGE, obstacle: { kind: "login" } };
+  await serveAndOpen(underTest, page, "auth");
+  const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
+  check(snapshot.nodes.length === 0, `a snapshot of no elements held ${snapshot.nodes.length}`);
+  check(snapshot.url === page.url, `a snapshot of no elements named the address ${snapshot.url}`);
+  checkObstacle(snapshot.obstacle, page.obstacle, "a snapshot of no elements");
+}
+
 async function namesLateObstacle(underTest: ShellUnderTest): Promise<void> {
   const obstacle: Obstacle = { kind: "login" };
   const page: FakePage = { url: `${SHOP}/pop-up`, obstacleAfterLoad: obstacle };
@@ -1028,6 +1037,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
   ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],
+  ["snapshotAccessibility() names the obstacle when asked for no elements", namesObstacleWithoutElements],
   ["snapshotAccessibility() names an obstacle that appears on an open page", namesLateObstacle],
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
