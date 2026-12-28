@@ -7,8 +7,7 @@
 import type { AssistantMessage, Message } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
 import { type ApprovalCheck, needsCardCheck, rebuiltCardRejection, rejectionCause } from "./approval-cards.js";
-import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
-import { messageOf, SdkError } from "./errors.js";
+import { SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
 import { type HandoffContext, handoffResult, isOrWasHandoff } from "./handoffs.js";
 import { denied, textOf } from "./hook-runner.js";
@@ -42,7 +41,7 @@ export interface ResumeSetup {
   readonly inputs: Readonly<Record<string, unknown>>;
   /** The card each stored request is bound to, by request id, for the requests that have one. */
   readonly cards: Readonly<Record<string, CanonicalApprovalCard>>;
-  /** Runs current policy before an approved call runs. */
+  /** Asks current policy about each approved call, right before that call runs. */
   readonly recheck?: Recheck;
 }
 
@@ -52,14 +51,16 @@ export type Verdict =
   | {
       readonly kind: "run";
       readonly call: ToolCall;
-      readonly requestId: string;
+      readonly request: SignedPendingRequest;
+      /** Who allowed the call, or `undefined` when the answer names nobody. */
+      readonly by: string | undefined;
       /**
        * Why the card no longer lets the call run, or `undefined` when it does. Ask just before this call runs, because
        * an earlier call can change what the card shows. Left out for a call with no card to check.
        */
       readonly cardCause?: () => Promise<ResolutionRejectionCause | undefined>;
     }
-  /** A verified denial, answer or report, or an approval current policy now denies: the model reads `result`. */
+  /** A verified denial, answer or report: the model reads `result`. */
   | { readonly kind: "result"; readonly call: ToolCall; readonly result: ToolResult }
   /** The request verified, and no resolution names it or it is a handoff whose answer doesn't fit: it still waits. */
   | {
@@ -262,9 +263,9 @@ function unverified(message: string): Refusal {
 
 /**
  * Checks each waiting call's stored request and resolution, in model order, and decides what happens to the call.
- * Nothing runs here: the run acts on the verdicts afterwards.
+ * Nothing runs here, and no `recheck` is asked: the run acts on the verdicts afterwards.
  *
- * Every call's binding is checked before any verdict, so a refusal comes before the first `recheck`. A request bound
+ * Every call's binding is checked before any verdict, so a refusal comes before the first call runs. A request bound
  * to other app data, or any request that can't be trusted in a run that has app data, ends the resume with a
  * `Refusal`: asking again would sign a new request for whoever resumed, so the run stops instead. A handoff that
  * changed ends it too, in any run, because asking again could repeat what the person did.
@@ -289,7 +290,7 @@ export async function judgeOpenCalls(resume: ResumeSetup, ctx: HandoffContext): 
     } else if (resolution === undefined) {
       verdicts.push(wait);
     } else {
-      verdicts.push(await verdictOf(call, request, resolution, input, resume.recheck, ctx));
+      verdicts.push(await verdictOf(call, request, resolution, input, ctx));
     }
   }
   return verdicts;
@@ -333,7 +334,6 @@ async function verdictOf(
   request: SignedPendingRequest,
   resolution: Resolution,
   input: unknown,
-  recheck: Recheck | undefined,
   ctx: HandoffContext,
 ): Promise<Verdict> {
   const by = textOf(resolution.by);
@@ -354,41 +354,10 @@ async function verdictOf(
   if (decision.decision === "deny") {
     return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request.id, by) };
   }
-  const blocked = recheck === undefined ? undefined : await policyBlock(recheck, request, input, ctx);
-  if (blocked !== undefined) {
-    const text = fillTemplate(SDK_DEFAULTS.approvals.policyDenied, { tool: call.name, reason: blocked });
-    const result: ToolResult = {
-      content: [{ type: "text", text }],
-      isError: true,
-      details: { decision: "deny", requestId: request.id, policy: true },
-    };
-    return { kind: "result", call, result };
-  }
   // The approved call runs with the input its request signs, never the transcript's arguments.
-  const approved = { kind: "run", call: { ...call, input }, requestId: request.id } as const;
+  const approved = { kind: "run", call: { ...call, input }, request, by } as const;
   if (!needsCardCheck(request, ctx)) return approved;
   const pendingCall: PendingCall = { callId: call.callId, tool: call.name, input };
   const cardCause = async () => (await rebuiltCardRejection(request, resolution, pendingCall, ctx))?.cause;
   return { ...approved, cardCause };
-}
-
-/** Why current policy blocks an approved call, or `undefined` when `recheck` allows it. Fails closed. */
-async function policyBlock(
-  recheck: Recheck,
-  request: SignedPendingRequest,
-  input: unknown,
-  ctx: ApprovalCheck,
-): Promise<string | undefined> {
-  let answer: unknown;
-  try {
-    // Copies, so a callback that edits what it is handed can't change the input the run executes after the check. A
-    // request or input that can't be copied fails the check closed.
-    answer = await recheck(structuredClone(request), structuredClone(input));
-  } catch (error) {
-    ctx.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
-    return "the policy check failed";
-  }
-  if (answer === "allow") return undefined;
-  if (isObject(answer) && typeof answer.deny === "string" && answer.deny !== "") return answer.deny;
-  return "the policy check did not allow it";
 }

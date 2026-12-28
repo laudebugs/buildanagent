@@ -277,7 +277,7 @@ It returns `true` or `{ stop: "hook", reason }` to end the run `stopped`, with t
 
 By default a hook that throws stops the unsafe thing, and the run emits a `hook_error` event:
 
-- A failed `beforeToolCall` denies the call. A failed `confirm` does too, even under `onFailure: "continue"`.
+- A failed `beforeToolCall` denies the call. A failed `confirm` or `recheck` does too, even under `onFailure: "continue"`.
 - A failed `afterToolCall` withholds the result, so a redaction that crashed can't leak the original. The stand-in tells the model the tool ran and keeps a write's outcome, so the model does not retry a write that was applied.
 - A failed `transformContext`, `beforeModelCall`, `afterModelCall` or `shouldStop` ends the run with `stopReason: "error"` and `error.kind: "hook"`. If the run was aborted, it ends `aborted` instead. When `afterModelCall` fails, the transcript and `model_call_end` hold an empty stand-in with `stopReason: "error"` and the call's usage and cost, so the response is withheld but the billed call is still on record.
 
@@ -323,7 +323,7 @@ const context = await store.load(id); // plain JSON, with pending and pendingInp
 const next = continueRun(context, { model, tools, signer, resolutions: [{ requestId, decision: "allow", by: "ana" }] });
 ```
 
-Before its first model call, the run checks every waiting call's stored request with its `signer`. The check verifies the signature under the request's `keyId`, then the `app` you passed against the request's `appHash`. Next it compares the call id and tool with the transcript's call, the input in `context.pendingInputs` with the signed hash, and the card in `context.pendingCards` with the signed card hash. Last, it checks that the resolution fits the request's kind. It checks every waiting call before any verdict, so a refusal comes before the first `recheck` or approved call. The one later check is the [card the call would have now](#approvalcard-binds-what-the-person-saw-to-the-request), which the run compares right before the call runs. A handoff follows [rules of its own](#a-tool-can-hand-the-browser-to-a-person). Every other waiting call goes one of five ways:
+Before its first model call, the run checks every waiting call's stored request with its `signer`. The check verifies the signature under the request's `keyId`, then the `app` you passed against the request's `appHash`. Next it compares the call id and tool with the transcript's call, the input in `context.pendingInputs` with the signed hash, and the card in `context.pendingCards` with the signed card hash. Last, it checks that the resolution fits the request's kind. It checks every waiting call before any verdict, so a refusal comes before the first `recheck` or approved call. Two checks come later, right before an approved call runs: your `recheck`, and the [card the call would have now](#approvalcard-binds-what-the-person-saw-to-the-request). A handoff follows [rules of its own](#a-tool-can-hand-the-browser-to-a-person). Every other waiting call goes one of five ways:
 
 - **A verified `allow`** runs the call once, with the input its request signs, never the transcript's arguments. `beforeToolCall` isn't asked again, and `afterToolCall` still runs.
 - **A verified `deny`** gives the model an error result with the reason, and a verified `answer` reaches the model as the call's result.
@@ -331,7 +331,9 @@ Before its first model call, the run checks every waiting call's stored request 
 - **A request that can't be matched to the caller** stops the run. When the request carries an `appHash` and the `app` you passed is missing or has another canonical JSON, the run emits `resolution_rejected` with cause `app_mismatch`. It ends with an `error` result whose `error.kind` is `app_mismatch` (`app_unhashable` when the `app` you passed has no canonical form). In a run that has `app`, a request that fails its signature or shape check ends it the same way with `error.kind` `request_unverified`. The run still emits `run_end`, and no approved call runs. It does not ask again, because a new request would be signed for whoever resumed.
 - **A request or resolution that fails a check** runs nothing. The run emits `resolution_rejected` with the cause, such as `signature_invalid`, `input_changed`, `card_mismatch`, `resolution_mismatch` or `replayed`, and the call asks again. Your gate is asked as for a new call, and the call pauses with a new request even when the gate allows it. The new request is always an approval, because a request that failed its check can't be trusted to say it was a question. A question that fails therefore comes back as an approval request for the asking tool, and once allowed, the tool runs and asks again. Only a tool the model is sent by default can ask again; a call to any other tool gets the unknown-tool error result instead. A resolution that names no request in the context is reported as `unknown_request`, and its request still waits.
 
-Settling the requests is not a step, so `steps` and `maxSteps` count only the model calls the resumed run makes. The results are recorded in the order the model made the calls. When no call still waits and an approved call's result sets `terminate`, such as the output tool's, the run ends `done` without a model call. Pass `recheck` to run current policy right before an approved call runs. It gets copies of the request and its input, so editing them changes nothing, and resolves to `"allow"`, or to `{ deny: reason }`, which gives the model an error result instead. A `recheck` that throws or returns anything else denies the call. Without `recheck`, a verified approval runs, so check policy before you resolve.
+Settling the requests is not a step, so `steps` and `maxSteps` count only the model calls the resumed run makes. The results are recorded in the order the model made the calls. When no call still waits and an approved call's result sets `terminate`, such as the output tool's, the run ends `done` without a model call.
+
+Pass `recheck` to run current policy right before each approved call runs. Approved calls then run one at a time, so `recheck` sees what the ones before it changed. It gets copies of the request and its input, so editing them changes nothing. It resolves to `"allow"`, or to `{ deny: reason }`, which gives the model an error result instead. A `recheck` that throws or returns anything else denies the call. Aborting the run ends the wait for its answer. Without `recheck`, a verified approval runs, so check policy before you resolve.
 
 `continueRun()` refuses a context it can't resume safely. It throws `invalid_run_options` for a context whose last assistant message has a call with no result and no pending request, because that call's pause record was lost, and silently answering it would hide the loss. It also throws for a pending request whose call doesn't wait in the context, and for malformed `pending`, `pendingInputs` or `resolutions`. Store `pending`, `pendingInputs` and `pendingCards` with the messages.
 
@@ -419,6 +421,23 @@ const interceptors = composeInterceptors({ beforeToolCall: gate }, approvals);
 ```
 
 When a gate asks, the run signs the request and emits `approval_request` before it calls the handler, so a crash while it waits still leaves a signed record to resume from. The handler returns a `Resolution` for that request, which the run checks against the request like a resumed one. An `allow` runs the call, and a `deny` gives the model an error result. An answer that names another request, an answer of the wrong kind, a handler that throws and an abort while the run waits each deny the call, and all but the abort emit a `hook_error` with `hook: "blockingApprovals"`. A call whose [card](#approvalcard-binds-what-the-person-saw-to-the-request) changed while the person decided is blocked too, and the model reads that it can call again to ask for a new approval. `composeInterceptors()` joins at most one `blockingApprovals()` object.
+
+Things can change while the person decides, and while earlier calls of the step run. So an `ask` may carry `recheck`, which looks at the call again right before it runs:
+
+```ts
+declare function isShopOpen(): Promise<boolean>; // your shop
+const recheck = async () => ((await isShopOpen()) ? ("allow" as const) : { deny: "The shop is closed." });
+const gate = async () => ({ decision: "ask" as const, reason: "Over 50 euros.", recheck });
+```
+
+- **Its answer.** `"allow"` runs the call. `{ deny: reason }` blocks it, and the model reads the reason. A `recheck` that throws or returns anything else blocks the call too, even under `onFailure: "continue"`. It can't ask, because the person has already said yes.
+- **What it gets.** Copies of the signed request and of the input that the person approved, also when another gate replaced the model's.
+- **One function for both ways of waiting.** `continueRun()` takes a `recheck` of the same type. When the run ends to wait for the answer, that one is asked and the one on the `ask` isn't.
+- **An allow can carry one too.** Your gate may allow a call that another gate asks about, and its rules can change while the person decides. The `recheck` of an `allow` runs only after that person's yes, in place of its `confirm`.
+- **Joined gates.** After the yes, each gate of `composeInterceptors()` looks again through its `recheck`. A gate that allowed the call without one looks through its `confirm`. A deny from any of them blocks the call.
+- **With no `recheck` and no joined `confirm`**, a call that the person allowed runs, unless its card changed.
+
+A `recheck` has no time limit, so set one of your own. Aborting the run ends the wait. A step with such a call runs its calls one at a time.
 
 ### Pass `hmacSigner()` wherever a pause may resume in another process
 

@@ -116,8 +116,9 @@ export interface ApprovalDetails {
 export type ApprovalHandler = (request: SignedPendingRequest, details: ApprovalDetails) => MaybePromise<Resolution>;
 
 // The handler travels on an interceptors object under this key, so it joins with `composeInterceptors()` and a
-// spread, and the six hook moments stay as they are.
-const BLOCKING_HANDLER = Symbol("buildanagent.sdk.blockingApprovals");
+// spread, and the six hook moments stay as they are. The symbol is registered because the harness looks for it too, in
+// its `sdk-links.ts`.
+const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 /** The blocking approval handler an interceptors object carries, if it carries one. */
 export function blockingHandlerOf(interceptors: Interceptors): ApprovalHandler | undefined {
@@ -139,7 +140,8 @@ export function withBlockingHandler(interceptors: Interceptors, handler: Approva
  * Join the result with your gate in `composeInterceptors()`, or spread it into your interceptors. When a gate returns
  * `ask`, the run signs the pending request and emits `approval_request` first, so a crash while it waits still
  * leaves a signed record to resume from. It then calls `handler` and waits for its answer. A `Resolution` with
- * `decision: "allow"` runs the call with the input the request signs, and `"deny"` gives the model an error result
+ * `decision: "allow"` runs the call with the input the request signs, once the `recheck` that the `ask` may carry has
+ * allowed it too, and `"deny"` gives the model an error result
  * with the reason. An answer that doesn't name the request, isn't allow or deny, or comes from a handler that throws
  * denies the call and emits `hook_error`, whatever `onFailure` says, and an abort while the run waits denies it too.
  * A question from `clarificationTool()` still ends the run `clarification_requested`, and a handoff `awaiting_handoff`.
