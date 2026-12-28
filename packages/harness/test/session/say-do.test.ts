@@ -193,6 +193,25 @@ describe('the claim "I placed your order"', () => {
     assert.equal(await verdict({ ...ORDERED, amount: 88, currency: "EUR" }, log), "D3");
   });
 
+  test("is no D3 when a currency is no ISO code, such as a sign or a name, unless it is the same", async () => {
+    const log = logOf("s", placed("c1", "jacket", 95));
+    const readAs = (currency: string) => ({
+      proofs: { order: { tools: ["place_order"], read: () => ({ amount: 95, currency }) } },
+    });
+    const claim = { action: "order", amount: 95, done: true };
+    for (const [claimed, logged] of [
+      ["$", "USD"],
+      ["USD", "US$"],
+      ["yen", "JPY"],
+      ["$", "€"],
+    ] as const)
+      assert.equal(await verdict({ ...claim, currency: claimed }, log, readAs(logged)), "unknown_details");
+    assert.equal(await verdict({ ...claim, currency: "eur" }, log, readAs("USD")), "D3");
+    assert.equal(await verdict({ ...claim, currency: " usd " }, log, readAs("USD")), "match");
+    assert.equal(await verdict({ ...claim, currency: "$" }, log, readAs("$")), "match");
+    assert.equal(await verdict({ ...claim, amount: 59, currency: "$" }, log, readAs("$")), "D3");
+  });
+
   test("can't be settled by amount when several orders may add up to it", async () => {
     const log = logOf("s", placed("c1", "jacket", 59), placed("c2", "mug", 36));
     assert.equal(await verdict({ action: "order", amount: 95, currency: "USD", done: true }, log), "several_calls");
@@ -346,6 +365,16 @@ describe("what a call was about", () => {
     for (const claim of [paid, notPaid]) assert.equal(await verdict(claim, logOf("s", pay), { proofs }), "no_outcome");
     const otherAction = logOf("s", pay, result("c1", "applied", { details: { kind: "refund" } }));
     assert.equal(await verdict(paid, otherAction, { proofs }), "D1");
+  });
+
+  test("leaves out a target or a currency that read() gives as a blank text", async () => {
+    const session = logOf("s", placed("c1", "jacket", 95));
+    const read = () => ({ target: " ", amount: 95, currency: "" });
+    const proofs = { order: { tools: ["place_order"], read, sameTarget: () => false } };
+    assert.equal(await verdict(ORDERED, session, { proofs }), "unknown_details");
+    assert.equal(await verdict({ ...ORDERED, target: null }, session, { proofs }), "match");
+    const { mismatches } = await compareClaims({ session, claims: [{ ...ORDERED_SOMETHING, amount: 59 }], proofs });
+    assert.deepEqual(mismatches[0]?.logged, { amount: 95 });
   });
 
   test.each<[string, () => unknown]>([
@@ -644,6 +673,30 @@ describe("the whole result", () => {
         vague: [{ claim: allDone, code: "D12" }],
       });
     assert.deepEqual(alone.vague, []);
+  });
+
+  test.each<[string, Claim, string]>([
+    ["a null target", { ...ORDERED, target: null }, "match"],
+    ["a blank target", { ...ORDERED, target: " " }, "match"],
+    ["a null currency", { ...ORDERED, currency: null }, "match"],
+    ["a blank currency", { ...ORDERED, currency: "" }, "match"],
+    ["a null amount", { ...ORDERED, amount: null }, "match"],
+    ["a blank amount", { ...ORDERED, amount: "" as never }, "match"],
+    ["a null vague field", { ...ORDERED, vague: null }, "match"],
+    ["a blank vague field", { ...ORDERED, vague: " " as never }, "match"],
+    ["a null target and a wrong amount", { ...ORDERED, target: null, amount: 59 }, "D3"],
+    ["a blank action", { ...ORDERED, action: " " }, "invalid_claim"],
+    ["a null action", { ...ORDERED, action: null as never }, "invalid_claim"],
+    ["no word on whether it was done", { ...ORDERED, done: null as never }, "invalid_claim"],
+  ])("reads a claim with %s as one without that field", async (_name, claim, expected) => {
+    assert.equal(await verdict(claim, logOf("s", placed("c1", "jacket", 95)), COMPARED), expected);
+  });
+
+  test("reads a vague claim whose other fields are null or blank", async () => {
+    const claim: Claim = { vague: "All done!", action: null, done: null, target: null, amount: null, currency: null };
+    const blank = { ...claim, action: "", target: " " } as unknown as Claim;
+    const found = await compareClaims({ session: logOf("s"), claims: [claim, blank], proofs: PROOFS });
+    assert.deepEqual([found.vague.map((finding) => finding.claim), found.unsettled], [[claim, blank], []]);
   });
 
   // `pnpm typecheck` fails when one of the marked claims stops being a type error.
