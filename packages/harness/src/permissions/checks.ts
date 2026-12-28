@@ -27,7 +27,7 @@ export interface Check {
 export interface ChecksOptions {
   readonly checks: readonly Check[];
   /** Makes the runner of one check: `createCheckRunner` from `@buildanagent/harness/permissions/node`. */
-  readonly run: (options: CheckRunnerOptions) => Promise<CheckRunner>;
+  readonly createRunner: (options: CheckRunnerOptions) => Promise<CheckRunner>;
   /**
    * Gives the facts to judge a call by, such as the text of the shop's page. It is asked once for each decision on a
    * call that a check covers, and every check of the call gets its answer. Nothing limits how long it may take. When it
@@ -122,28 +122,33 @@ function assertUsable(checks: readonly Check[], registry: ToolRegistry): void {
  *   question, labelled as text from the page.
  * - `YES` leaves the call to the other rules.
  *
- * The checks run again when a person has approved the call. The person's answer then covers a check that can't decide,
- * and so does an earlier answer for the session. A `NO` still refuses the call.
+ * The checks run again when an approval resumes a paused turn or code call. The person's answer then covers a check that
+ * can't decide, and so does an earlier answer for the session. A `NO` still refuses the call. Under
+ * `blockingApprovals()`, where the run waits for the answer, the checks don't run again after it.
+ *
+ * The checks judge every call of a step before the first one runs. Only a call that a lease allowed is judged again right
+ * before it runs, so a check doesn't see what an earlier call of the step changed for any other call.
  *
  * It makes one runner for each check at startup, and a change to a check's folder after that refuses the calls it
  * covers. A runner holds no process between runs, so nothing has to be closed. Aborting a turn doesn't stop a check
  * that is running: it ends by itself or at its time limit.
  *
  * It rejects with a `PermissionConfigError` when two checks share an id, an id is blank, or a check names no tool or one
- * that isn't registered. It also rejects with whatever `run` does, as for a file that doesn't exist.
+ * that isn't registered. It also rejects with whatever `createRunner` does, as for a file that doesn't exist.
  */
-export async function createChecks({ checks, run, evidence, registry }: ChecksOptions): Promise<Checks> {
+export async function createChecks({ checks, createRunner, evidence, registry }: ChecksOptions): Promise<Checks> {
   assertUsable(checks, registry);
   const nameOf = (tool: string): string => registry.get(tool)?.canonicalName ?? tool;
   const started: readonly StartedCheck[] = await Promise.all(
     checks.map(async ({ id, file, tools, timeoutMs }) => ({
       id,
       tools: new Set(tools.map(nameOf)),
-      runner: await run({ file, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
+      runner: await createRunner({ file, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
     })),
   );
-  // The hooks and the leases of one decision get the same context object, and no other decision gets it.
-  const findingsByDecision = new WeakMap<PolicyContext, Promise<readonly Finding[]>>();
+  // The hooks and the leases of one decision get the same context and call. The call is a key too, because a hook of the
+  // app may ask about several calls in one decision.
+  const findingsByDecision = new WeakMap<PolicyContext, WeakMap<ToolCall, Promise<readonly Finding[]>>>();
 
   const judge = async (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
     const tool = nameOf(call.tool);
@@ -154,10 +159,10 @@ export async function createChecks({ checks, run, evidence, registry }: ChecksOp
   };
 
   const findingsFor = (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
-    const known = findingsByDecision.get(ctx);
-    if (known !== undefined) return known;
-    const findings = judge(call, ctx);
-    findingsByDecision.set(ctx, findings);
+    const findingsByCall = findingsByDecision.get(ctx) ?? new WeakMap<ToolCall, Promise<readonly Finding[]>>();
+    findingsByDecision.set(ctx, findingsByCall);
+    const findings = findingsByCall.get(call) ?? judge(call, ctx);
+    findingsByCall.set(call, findings);
     return findings;
   };
 

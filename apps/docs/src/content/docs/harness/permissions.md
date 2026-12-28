@@ -136,13 +136,23 @@ Give the result to the pipeline in two places, as the shopping agent above does:
 - **`CANNOT_ASSESS`** asks a person, even when a lease covers the call. A check that runs out of time counts as one that can't decide.
 - **`YES`** leaves the call to your other rules. A lease can demand it with `requireCheckPass`, a list of check ids.
 
-The question to the person names the check and gives its reason. If the check quotes the page in `span`, the quotation comes last, labelled as text from the page and cut at 200 characters. A quotation with hidden characters is left out, and the question says so. A reason with hidden characters is replaced in the same way. Quote a page only in `span`, because a reason isn't labelled as page text.
+The question to the person names the check and gives its reason. If the check quotes the page in `span`, the quotation comes last, labelled as text from the page. Double quotation marks in it become `'`, so the page can't seem to end the quotation.
 
-After a person approves a call, the checks run once more. If one then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
+A reason and a quotation are both cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so. Quote a page only in `span`, because a reason isn't labelled as page text.
+
+When an approval resumes a paused turn or a paused call of your own code, the checks run once more. If one then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
 
 Register your tools before you call `createChecks()`. It throws `invalid_permission_config` for a tool name it doesn't find, because a misspelled name would switch the check off without a word.
 
-Two limits remain. When another hook asks first, the person sees that hook's question and not the check's. Aborting a turn doesn't stop a check that is running, which ends by itself or at its time limit. You have nothing to close: no process of a check runs between calls, and one still running when your app ends is stopped soon after.
+Know these limits:
+
+- **Several calls in one step.** The checks judge all of them before the first one runs, and only a call that a lease allowed is judged again right before it runs. So when an earlier call changes a price, the checks of a later one don't notice.
+- **Approvals inside a run.** With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer.
+- **Another hook's question.** When another hook asks first, the person sees that question and not the check's.
+- **An aborted turn.** Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
+- **Your `evidence` function.** Nothing limits how long it may take, so set a time limit of your own.
+
+You have nothing to close: no process of a check runs between calls, and one still running when your app ends is stopped soon after.
 
 Each check runs in its own Node process, with no network and no files outside its folder. That wall stops accidents and not hostile code, so run only checks you trust, and keep their files where the agent can't write.
 

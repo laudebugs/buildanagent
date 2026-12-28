@@ -49,7 +49,7 @@ export function saleChecks(registry: ToolRegistry): Promise<Checks> {
   const file = fileURLToPath(new URL("./checks/real-sale/check.ts", import.meta.url));
   return createChecks({
     checks: [{ id: "real-sale", file, tools: ["add_to_cart"] }],
-    run: createCheckRunner,
+    createRunner: createCheckRunner,
     evidence: (call) => listingOf(call) ?? {},
     registry,
   });

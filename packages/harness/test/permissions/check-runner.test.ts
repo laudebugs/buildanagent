@@ -619,7 +619,6 @@ describe("a pipe to a process that fails", () => {
 
 test("the portable permissions entry imports none of the runner's files", () => {
   const permissions = fileURLToPath(new URL("../../src/permissions", import.meta.url));
-  const runnerFiles = ["runner", "programs", "guard", "entry", "watcher"].map((name) => `check-${name}.ts`);
   const reached = new Set([join(permissions, "index.ts")]);
   // A set also visits what is added while it is being walked.
   for (const file of reached) {
@@ -631,8 +630,9 @@ test("the portable permissions entry imports none of the runner's files", () => 
   }
   const names = [...reached].filter((file) => dirname(file) === permissions).map((file) => basename(file));
   assert.ok(names.includes("pipeline.ts") && names.includes("checks.ts"));
+  // The one file of this name that needs no Node.
   assert.deepEqual(
-    names.filter((name) => runnerFiles.includes(name)),
-    [],
+    names.filter((name) => name.startsWith("check-")),
+    ["check-text.ts"],
   );
 });

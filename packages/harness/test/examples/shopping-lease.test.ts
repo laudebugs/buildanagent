@@ -1,5 +1,5 @@
-// Runs the shopping-lease and shopping-checks examples: the lease answers for cheap items on the shop's host, up to its daily limit, and
-// every other call keeps the decision the rules give it. The check runs in real Node processes.
+// Runs the shopping-lease and shopping-checks examples: the lease answers for cheap items on the shop's host, up to its
+// daily limit, and every other call keeps the decision the rules give it. The check runs in real Node processes.
 import assert from "node:assert/strict";
 import { type Checks, memoryLeaseStore } from "@buildanagent/harness/permissions";
 import { testSigner } from "@buildanagent/sdk/testing";

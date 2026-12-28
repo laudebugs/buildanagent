@@ -2,13 +2,23 @@
 import { assertSafeCardText } from "@buildanagent/agent-safety";
 
 // The limit of a card's own fields, counted in code points as there.
-const MAX_QUOTED_CHARACTERS = 200;
-const CUT_MARK = ` (cut at ${MAX_QUOTED_CHARACTERS} characters)`;
-const HOLDS_UNSAFE = "it holds characters that can hide or reorder text";
+const MAX_SHOWN_CHARACTERS = 200;
+const CUT_MARK = ` (cut at ${MAX_SHOWN_CHARACTERS} characters)`;
 // A run of spaces, of any width, and line breaks. Page text is full of them, and an approval card refuses them.
 const SPACES_AND_LINE_BREAKS = /[\p{Zs}\n\r\u0085\u2028\u2029]+/gu;
+// The double quotation mark and the characters that look like one: curly and low marks, double and longer primes,
+// the marks of Chinese, Japanese and Hebrew, the full-width one, spacing accents and ornaments.
+const DOUBLE_QUOTES =
+  /["\u02BA\u02DD\u02EE\u05F4\u201C-\u201F\u2033\u2034\u2036\u2037\u2057\u275D\u275E\u301D-\u301F\uFF02\u{1F676}-\u{1F678}]/gu;
+// Accents with no letter before them, which would draw over the mark that opens a quotation.
+const ACCENTS_AT_START = /^[\p{M} ]+/u;
+// A sentence's end, with any marks that close it, as in `(No history.)`.
+const SENTENCE_END = /[\p{Sentence_Terminal}\u2026][\p{Pe}\p{Pf}"']*$/u;
 
-const tidied = (text: string): string => text.replace(SPACES_AND_LINE_BREAKS, " ").trim();
+/** Text that may be shown, or why it is left out. */
+type Shown =
+  | { readonly text: string; readonly isCut: boolean; readonly problem?: never }
+  | { readonly problem: string };
 
 function isSafeToShow(text: string): boolean {
   try {
@@ -19,13 +29,13 @@ function isSafeToShow(text: string): boolean {
   }
 }
 
-/** The start of a safe text, at most as long as a quotation may be. It ends between two characters as a reader sees them. */
+/** The start of a safe text, up to the limit. It ends between two characters as a reader sees them, and may be empty. */
 function startOf(text: string): string {
   const shown: string[] = [];
   let length = 0;
   for (const { segment } of new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)) {
     length += [...segment].length;
-    if (length > MAX_QUOTED_CHARACTERS) break;
+    if (length > MAX_SHOWN_CHARACTERS) break;
     shown.push(segment);
   }
   // A space or a joiner that was fine inside the text is refused at its end.
@@ -33,25 +43,38 @@ function startOf(text: string): string {
   return shown.join("");
 }
 
-/** A check's reason on one line, or a sentence in its place when it could read differently from what it is. */
-export function reasonOf(reason: string): string {
-  const text = tidied(reason);
-  return isSafeToShow(text) ? text : `its reason is left out because ${HOLDS_UNSAFE}.`;
+/** What a person may see of `text`. The whole text is checked, so a cut never hides that it held something unsafe. */
+function shownPartOf(text: string): Shown {
+  const tidied = text.replace(SPACES_AND_LINE_BREAKS, " ").trim();
+  if (!isSafeToShow(tidied)) return { problem: "it holds characters that can hide or reorder text" };
+  const whole = tidied.replace(ACCENTS_AT_START, "");
+  const isCut = [...whole].length > MAX_SHOWN_CHARACTERS;
+  const part = isCut ? startOf(whole) : whole;
+  return part === "" ? { problem: "none of it can be shown" } : { text: part, isCut };
 }
 
 /**
- * The quotation of the check `id`, labelled so that nobody takes the page's words for ours. When the page's text could
- * read differently from what it is, `text` says that it is left out, and holds none of it.
+ * A check's reason as a sentence on one line, cut and marked as cut when it is long. When it can't be shown, a sentence
+ * that says so takes its place.
+ */
+export function reasonOf(reason: string): string {
+  const shown = shownPartOf(reason);
+  if (shown.problem !== undefined) return `its reason is left out because ${shown.problem}.`;
+  if (shown.isCut) return `${shown.text}${CUT_MARK}.`;
+  return SENTENCE_END.test(shown.text) ? shown.text : `${shown.text}.`;
+}
+
+/**
+ * The quotation of the check `id`, labelled so that nobody takes the page's words for ours. When it can't be shown,
+ * `text` says that it is left out, and holds none of it.
  */
 export function quotationOf(id: string, span: string): { readonly isLeftOut: boolean; readonly text: string } {
-  const whole = tidied(span);
-  if (!isSafeToShow(whole)) {
-    const text = `The check ${id} quoted text from the page, which is left out because ${HOLDS_UNSAFE}.`;
+  // Only our own marks are then real double quotes, so the page's text can't seem to end the quotation.
+  const shown = shownPartOf(span.replace(DOUBLE_QUOTES, "'"));
+  if (shown.problem !== undefined) {
+    const text = `The check ${id} quoted text from the page, which is left out because ${shown.problem}.`;
     return { isLeftOut: true, text };
   }
-  const isCut = [...whole].length > MAX_QUOTED_CHARACTERS;
-  const quoted = isCut ? startOf(whole) : whole;
-  // As JSON, so a quotation mark in the page's text can't end the quotation.
-  const text = `Text from the page, quoted by ${id}${isCut ? CUT_MARK : ""}: ${JSON.stringify(quoted)}`;
-  return { isLeftOut: false, text };
+  const label = `Text from the page, quoted by ${id}${shown.isCut ? CUT_MARK : ""}`;
+  return { isLeftOut: false, text: `${label}: "${shown.text}"` };
 }

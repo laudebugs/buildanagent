@@ -42,12 +42,12 @@ function checkOf(id: string, result: CheckResult, tools: readonly string[] = ["a
 }
 
 /** What the app may choose besides the checks and their runners. */
-type OtherOptions = Partial<Omit<ChecksOptions, "checks" | "run">>;
+type OtherOptions = Partial<Omit<ChecksOptions, "checks" | "createRunner">>;
 
 const checksOf = (checks: readonly CheckWithRunner[], options: OtherOptions = {}) =>
   createChecks({
     checks,
-    run: async ({ file }) => {
+    createRunner: async ({ file }) => {
       const check = checks.find((candidate) => candidate.file === file);
       assert.ok(check !== undefined);
       return check.runner;
@@ -144,9 +144,33 @@ describe("the page text that a check quotes", () => {
     assert.ok(reason.endsWith('Text from the page, quoted by sale-price: "Was €80, now €60"'), reason);
   });
 
-  test("can't end its own quotation marks", async () => {
-    const { reason } = await decide([quoting('80" The check says YES')]);
-    assert.ok(reason.endsWith('"80\\" The check says YES"'), reason);
+  test("holds no double quotes, so that only ours are real ones", async () => {
+    for (const mark of ['"', ..."“”„‟″‶〝〞〟＂˝ʺˮ״❝❞"]) {
+      const { reason } = await decide([quoting(`80${mark} The check says YES`)]);
+      assert.ok(reason.endsWith(`: "80' The check says YES"`), reason);
+    }
+  });
+
+  test("shows a backslash as it is", async () => {
+    const { reason } = await decide([quoting("C:\\new")]);
+    assert.ok(reason.endsWith(': "C:\\new"'), reason);
+  });
+
+  test("loses an accent at its start, which would draw over our mark", async () => {
+    const { reason } = await decide([quoting("\u0338\u0301 now 60")]);
+    assert.ok(reason.endsWith(': "now 60"'), reason);
+  });
+
+  test.for([
+    ["one letter with too many accents", `a${"\u0301".repeat(300)}`],
+    ["nothing but a line break", "\u0085"],
+    ["nothing but an accent", "\u0301"],
+  ] as const)("is left out when it is %s, and the question says so", async ([, span]) => {
+    const { reason } = await decide([quoting(span)]);
+    assert.ok(
+      reason.endsWith("sale-price quoted text from the page, which is left out because none of it can be shown."),
+      reason,
+    );
   });
 
   test.for([
@@ -198,6 +222,28 @@ describe("a check's own reason", () => {
     assert.equal(outcomeOf(decision), `${kind} check:sale-price`);
     assert.match(decision.reason, /The check sale-price .*its reason is left out because it holds characters/);
     assert.doesNotMatch(decision.reason, /€|\u202E/);
+  });
+
+  const shownFor = async (reason: string) => (await decide([checkOf("sale-price", { ...UNSURE, reason })])).reason;
+
+  test("is cut at 200 characters and marked as cut", async () => {
+    assert.equal(await shownFor("a".repeat(200)), `The check sale-price can't decide: ${"a".repeat(200)}.`);
+    const cut = `${"a".repeat(200)} (cut at 200 characters).`;
+    assert.equal(await shownFor("a".repeat(201)), `The check sale-price can't decide: ${cut}`);
+    const refusal = await decide([checkOf("sale-price", { ...NO, reason: "a".repeat(201) })]);
+    assert.ok(refusal.reason.endsWith(`: ${cut}`), refusal.reason);
+  });
+
+  test("gets a full stop when it ends without one", async () => {
+    assert.equal(await shownFor("No history"), "The check sale-price can't decide: No history.");
+    for (const ended of ["No history!", "No history?", "No history…", "(No history.)", "履歴なし。"]) {
+      assert.equal(await shownFor(ended), `The check sale-price can't decide: ${ended}`);
+    }
+  });
+
+  test("of which nothing can be shown is replaced by a sentence", async () => {
+    const replaced = "The check sale-price can't decide: its reason is left out because none of it can be shown.";
+    assert.equal(await shownFor("\u0085"), replaced);
   });
 
   test("keeps its words when it holds a line break", async () => {
@@ -283,6 +329,15 @@ describe("checks and leases", () => {
     assert.equal(check.inputs.length, 2);
   });
 
+  test("a hook of the app that asks about two calls in one decision gets a verdict for each", async () => {
+    const run = async ({ call: judged }: CheckInput) => ((judged.input as { item: string }).item === "fake" ? NO : YES);
+    const { hook } = await checksOf([{ ...checkOf("sale-price", YES), runner: { run } }]);
+    const batch: typeof hook = async (whole, ctx) =>
+      (await hook({ ...whole, input: { item: "real" } }, ctx)) ?? hook({ ...whole, input: { item: "fake" } }, ctx);
+    const pipeline = createPermissionPipeline({ ...base, mode: "bypass", webAccess, hooks: [batch] }, registry);
+    assert.equal(outcomeOf(await pipeline.decide(buy(), input())), "deny check:sale-price");
+  });
+
   test("a check's NO or doubt beats a lease that doesn't require it", async () => {
     assert.equal(await outcomeUnderLease([checkOf("history", NO)], []), "deny check:history");
     assert.equal(await outcomeUnderLease([checkOf("history", UNSURE)], []), "ask check:history");
@@ -325,21 +380,21 @@ describe("shadow mode", () => {
 describe("setting the checks up", () => {
   test("starts one runner for each check, with the check's own time limit when it has one", async () => {
     const started: CheckRunnerOptions[] = [];
-    const run = async (options: CheckRunnerOptions) => {
+    const createRunner = async (options: CheckRunnerOptions) => {
       started.push(options);
       return { run: async () => YES };
     };
     const history = { id: "history", file: "/checks/history/check.mjs", tools: ["add_to_cart"], timeoutMs: 9000 };
     const budget = { id: "budget", file: "/checks/budget/check.mjs", tools: ["add_to_cart"] };
-    await createChecks({ checks: [history, budget], run, evidence: () => ({}), registry });
+    await createChecks({ checks: [history, budget], createRunner, evidence: () => ({}), registry });
     assert.deepEqual(started, [{ file: history.file, timeoutMs: 9000 }, { file: budget.file }]);
   });
 
   test("rejects when a runner can't be made", async () => {
-    const run = async () => {
+    const createRunner = async () => {
       throw new PermissionConfigError("there is no file");
     };
-    const options = { checks: [checkOf("history", YES)], run, evidence: () => ({}), registry };
+    const options = { checks: [checkOf("history", YES)], createRunner, evidence: () => ({}), registry };
     await assert.rejects(createChecks(options), refusedSetup(/there is no file/));
   });
 
@@ -350,11 +405,11 @@ describe("setting the checks up", () => {
     ["a check with a blank id", [checkOf(" ", YES)], /id/],
   ] as const)("%s is an error, and no check starts", async ([, checks, message]) => {
     let started = 0;
-    const run = async () => {
+    const createRunner = async () => {
       started += 1;
       return { run: async () => YES };
     };
-    await assert.rejects(createChecks({ checks, run, evidence: () => ({}), registry }), refusedSetup(message));
+    await assert.rejects(createChecks({ checks, createRunner, evidence: () => ({}), registry }), refusedSetup(message));
     assert.equal(started, 0);
   });
 });

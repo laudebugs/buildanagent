@@ -51,7 +51,7 @@ async function openShop(steps: ConstructorParameters<typeof ScriptedModel>[0], s
   const { hook, checkVerdicts } = await createChecks({
     // Long enough that a busy computer never turns a verdict into a timeout.
     checks: [{ id: "sale-price", file: CHECK_FILE, tools: ["add_to_cart"], timeoutMs: 30_000 }],
-    run: createCheckRunner,
+    createRunner: createCheckRunner,
     evidence: () => shop.prices,
     registry,
   });

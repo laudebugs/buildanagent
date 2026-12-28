@@ -729,7 +729,7 @@ import { createChecks } from "@buildanagent/harness/permissions";
 import { createCheckRunner } from "@buildanagent/harness/permissions/node";
 const list = [{ id: "known-item", file: "/app/checks/known-item/check.mjs", tools: ["add_to_cart"] }];
 const evidence = () => ({ items: ["socks"] });
-const checks = await createChecks({ checks: list, run: createCheckRunner, evidence, registry });
+const checks = await createChecks({ checks: list, createRunner: createCheckRunner, evidence, registry });
 ```
 
 Put `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. The [shopping example](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/examples/shopping-lease.ts) shows both. A hook comes before every rule and lease, so the checks decide like this:
@@ -738,17 +738,21 @@ Put `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. The 
 - **`CANNOT_ASSESS` asks a person**, even when a lease covers the call. The question names each check that can't decide and gives its reason. A check that runs out of time counts as one that can't decide.
 - **`YES` leaves the call to your other rules.** A lease with `requireCheckPass` approves only when every check it names said `YES`.
 - **One run for each decision.** All checks that cover a call run at the same time, and the hook and the leases share the results. A call that a lease allowed is decided again right before it runs, so its checks run again too.
-- **A person's answer counts.** When a person has approved a call, the checks run once more before it runs. A check that then can't decide doesn't stop the call, whichever rule asked the question. An earlier answer that covers the call, such as one for the session, works the same way. A `NO` always refuses.
+- **A person's answer counts.** When an approval resumes a paused turn or code call, the checks run once more. A check that then can't decide doesn't stop the call, whichever rule asked the question. An earlier answer that covers the call, such as one for the session, works the same way. A `NO` still refuses.
 - **The log.** The decision's `rule` is `check:<id>`, with the id of the first check on your list that refused the call or, when none did, the first that couldn't decide.
 
 **Evidence.** Your `evidence` function supplies the facts, and every check of the call gets the same ones. Read them from the shop or your own records, never from what the model wrote. When the function throws, the call is refused, its `rule` is that of the hook, such as `hook[0]`, and the model reads the error's message. Nothing limits how long it may take, so set a time limit of your own.
 
-**What the person reads.** Text from a page may try to mislead, so a quotation (`span`) comes last in the question, labelled as text from the page. Line breaks and repeated spaces become single spaces, and a quotation is cut at 200 characters and marked as cut. One that holds hidden characters, or others that can reorder text, is left out, and the question says so. A reason with such characters is replaced in the same way. A reason isn't labelled as page text or cut, so a check must quote a page only in `span`.
+**What the person reads.** Text from a page may try to mislead, so a quotation (`span`) comes last in the question, labelled as text from the page. Double quotation marks in it, and marks that look like them, become `'`, so only ours are real ones.
+
+A reason and a quotation are both cut at 200 characters and marked as cut, and line breaks and repeated spaces become single spaces. One that holds hidden characters, or others that can reorder text, is left out, and a sentence says so. A reason isn't labelled as page text, so a check must quote a page only in `span`.
 
 **Startup.** `createChecks()` rejects with a `PermissionConfigError` when two checks share an id, an id is blank, or a check names no tool or one that isn't registered. A misspelled tool name would otherwise switch the check off without a word. It also rejects when a runner can't be made. Each check takes an optional `timeoutMs`.
 
-**Three limits:**
+**Five limits:**
 
+- The checks judge every call of a step before the first one runs. Only a call that a lease allowed is judged again right before it runs. So when an earlier call of the step changes a price, the checks of a later one don't notice.
+- With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer. What changed in the meantime goes unnoticed.
 - When another hook asks first, the person sees that hook's question and not the check's. That is why the checks' hook goes first.
 - Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
 - Each run starts a process, which takes a fraction of a second.
