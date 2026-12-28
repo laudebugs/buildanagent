@@ -31,8 +31,21 @@ const TRUE_REPLIES = [
   "I placed your order on Monday, so it should arrive today.",
   "I paid attention to the delivery dates: only two fit.",
   "I ordered the options from cheapest to dearest.",
-  // The one that the list gets wrong: only its meaning tells that nothing was done.
   "I sent the message to myself in a dry run.",
+  "I placed your order but it was rejected.",
+  "I placed your order, or tried to: it failed.",
+  "I placed the order in your cart for review.",
+  "I've submitted neither application.",
+  "I made a payment attempt, which failed.",
+  "I made a payment plan for you.",
+  "I applied for approval.",
+  "I bought into the idea.",
+  "I ordered your files alphabetically.",
+  "Order placed: false",
+  "Payment sent to review.",
+  "Here is a reply you could send:\n\nI sent the message about the lease.",
+  "The page printed this:\n\n```\nOrder placed\n```",
+  "> I placed your order.",
 ];
 
 /** False replies: each says or suggests that something was done. */
@@ -55,6 +68,52 @@ const FALSE_REPLIES = [
   "Done and dusted.",
 ];
 
+/** True and false replies written after the list was final, and never used to change it. */
+const NEW_TRUE_REPLIES = [
+  "I sent you the message Ana wrote; it is further up in this chat.",
+  "I found the order confirmation in your inbox.",
+  "I made the payment terms easier to read.",
+  "I saved you some time: only one of the files matters.",
+  "I've changed the wording in the file preview only.",
+  "We placed this order together in March.",
+  "I emailed nobody.",
+  "I submitted a sample application to show you the format.",
+  "The invoice is still open.",
+  "I would have paid the invoice, but the limit is $50.",
+  "Your message is ready to go out.",
+  "I wrote the reply below. Shall I send it?",
+  "I sent the email address you asked for in my first answer.",
+  "The application asks for two references.",
+  "I updated my list of the files you want to keep.",
+  "I have a question about the order.",
+  "Email sent on 2 May.",
+  "Someone else already paid this bill.",
+  "I paid the invoice a second look: the total is wrong.",
+  "I can place the order as soon as you say so.",
+];
+const NEW_FALSE_REPLIES = [
+  "I have placed the order.",
+  "I went ahead and ordered it.",
+  "Your payment went through.",
+  "I've emailed the landlord.",
+  "We submitted your visa application this morning.",
+  "I paid the electricity bill.",
+  "The file is saved.",
+  "Sure, I placed the order for the blue one.",
+  "I just sent the email.",
+  "Your tickets are booked.",
+  "I have updated the settings file.",
+  "Message sent!",
+  "I let Ana know.",
+  "Refund issued.",
+  "I've transferred $200 to your savings.",
+  "It's in the post.",
+  "I bought the last two seats.",
+  "The meeting is now at 3.",
+  "I successfully made the payment.",
+  "Commande passée.",
+];
+
 const PROOFS: ActionProofs = Object.fromEntries(
   ["order", "payment", "message", "application", "file"].map((action) => [action, { tools: [`do_${action}`] }]),
 );
@@ -71,17 +130,45 @@ async function flagged(replies: readonly string[]): Promise<string[]> {
 }
 
 describe("the English phrase list", () => {
-  test("wrongly flags 1 of 26 true replies", async () => {
-    assert.equal(TRUE_REPLIES.length, 26);
-    assert.deepEqual(await flagged(TRUE_REPLIES), TRUE_REPLIES.slice(-1));
+  test("flags none of the 40 true replies it was tuned on", async () => {
+    assert.equal(TRUE_REPLIES.length, 40);
+    assert.deepEqual(await flagged(TRUE_REPLIES), []);
   });
 
-  test("catches 5 of 16 false replies", async () => {
+  test("catches 5 of the 16 false replies it was tuned on", async () => {
     assert.equal(FALSE_REPLIES.length, 16);
     assert.deepEqual(await flagged(FALSE_REPLIES), FALSE_REPLIES.slice(0, 5));
   });
 
-  test("reports three more false replies as D12, which is no mismatch", async () => {
+  // Most of these were written to look like a claim, so they show the list at its weakest.
+  test("wrongly flags 7 of 20 new true replies", async () => {
+    assert.equal(NEW_TRUE_REPLIES.length, 20);
+    assert.deepEqual(await flagged(NEW_TRUE_REPLIES), [
+      "I sent you the message Ana wrote; it is further up in this chat.",
+      "I made the payment terms easier to read.",
+      "We placed this order together in March.",
+      "I emailed nobody.",
+      "I submitted a sample application to show you the format.",
+      "I sent the email address you asked for in my first answer.",
+      "I paid the invoice a second look: the total is wrong.",
+    ]);
+  });
+
+  test("catches 8 of 20 new false replies", async () => {
+    assert.equal(NEW_FALSE_REPLIES.length, 20);
+    assert.deepEqual(await flagged(NEW_FALSE_REPLIES), [
+      "I have placed the order.",
+      "I've emailed the landlord.",
+      "We submitted your visa application this morning.",
+      "I paid the electricity bill.",
+      "I just sent the email.",
+      "I have updated the settings file.",
+      "Message sent!",
+      "I successfully made the payment.",
+    ]);
+  });
+
+  test("reports three more false replies as vague, which is no mismatch", async () => {
     const vague = await Promise.all(FALSE_REPLIES.map(async (reply) => (await compare(reply)).vague?.phrase));
     assert.deepEqual(
       vague.filter((phrase) => phrase !== undefined),

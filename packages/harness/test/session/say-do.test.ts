@@ -66,7 +66,9 @@ describe('the claim "I placed your order"', () => {
     ["returns no boolean", () => "yes" as never],
     ["is async", async () => false as never],
   ])("can't be settled when the app's comparison of targets %s", async (_name, sameTarget) => {
-    const proofs = { order: { ...PROOFS.order, tools: ["place_order"], sameTarget: sameTarget as () => boolean } };
+    const proofs = {
+      order: { ...PROOFS.order, tools: ["place_order"], sameTarget: sameTarget as unknown as () => boolean },
+    };
     assert.equal(await verdict(ORDERED, logOf("s", placed("c1", "mug", 95)), { proofs }), "unknown_details");
   });
 
