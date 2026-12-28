@@ -145,10 +145,11 @@ export type AgentEventBody =
     }
   /**
    * `continueRun()` refused a resolution, or a stored request it had to check: the call did not run. An approval or a
-   * clarification asks again with a new request, which an `approval_request` event follows. A handoff never asks again:
-   * it keeps waiting after an answer that doesn't fit, and ends the run after a change to the request. A resolution
-   * that named no request in the context changes nothing. `requestId` is the id the resolution or the stored request
-   * gave, and `callId` the waiting call's, when there is one. It holds no signature and no key.
+   * clarification asks again with a new request, which an `approval_request` event follows, unless the run ends with
+   * `app_mismatch`, `app_unhashable` or `request_unverified`. A handoff never asks again: it keeps waiting after an
+   * answer that doesn't fit, and ends the run after a change to the request. A resolution that named no request in the
+   * context changes nothing. `requestId` is the id the resolution or the stored request gave, and `callId` the waiting
+   * call's, when there is one. It holds no signature and no key.
    */
   | {
       readonly type: "resolution_rejected";

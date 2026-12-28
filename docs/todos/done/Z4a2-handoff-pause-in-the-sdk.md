@@ -137,7 +137,7 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 10. The outcome that a tool reported before a handoff is kept. The signed request carries its kind only, and the model reads it before each of the four texts.
 11. A handoff reaches the person whatever the tool reported with it, a plain error included. A question on an error result is still dropped.
 12. The harness's server leaves `interactive_handoff_v1` out of its capability list until `Z4a3`.
-13. The field is called `outcome`. The sentences for the five kinds say that the report came before the person took over, drop "nothing changed" and keep the warnings against a second run. Where nobody took over, they leave that opening out.
+13. The sentences for the five kinds say that the report came before the person took over.
 14. A question that can't be signed gets a text of its own, which says that nobody was asked.
 15. A handoff still reaches the person when an `afterToolCall` hook fails, and the model never sees the withheld result.
 
@@ -157,6 +157,9 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 - When a handoff can't be signed, the model reads that nobody was asked and that it should check what the call already did. The text for approvals says that the call was not run, which would be false here.
 - A request that still holds `handoff` details counts as a handoff, even when somebody changed its `kind` to `approval`. The run then ends, and nobody is asked again.
 - The error text in the harness is ours.
+- The field with the reported kind is called `outcome`.
+- The sentence for `not_applied` doesn't say "nothing changed", because the person may have changed something since.
+- Where nobody took over, as for a request that can't be signed, the sentences leave out "Before the person took over".
 - The session header leaves `interactive_handoff_v1` out too, so the log and the server say the same.
 - A report on a request that fails its check ends the run, because only a handoff takes a report. This catches a handoff that was rewritten as an approval.
 - After the resume, the result's `outcome` stays empty, because the request holds only the kind and a handoff proves none. `details.outcome` holds the kind.
@@ -168,7 +171,7 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 
 **Changed from the target files:** `tools/define.ts` needed no change, because no ready-made tool lets the model choose the site. `handoffs.ts` is new in the SDK and in the harness, and `code-call.ts` follows the interim rule too. The reference loop still refuses a stored handoff, because only the SDK's internals can sign one.
 
-**Tests:** 82 cases in `packages/sdk/test/handoff.test.ts`, one for the reference loop and three in the harness. They replace two Z4a1 tests of the refusal. Undoing each of 60 checks made a test fail, 37 of them from the two reviews. Seven cases in `unprintable-errors.test.ts` cover an older bug that the review found: a callback that threw a value with no text form made the whole run reject. The payload of a clarification is unchanged, and the tests that pin older signatures still pass.
+**Tests:** 82 cases in `packages/sdk/test/handoff.test.ts`, one for the reference loop and three in the harness. They replace two Z4a1 tests of the refusal. Undoing each of 60 checks made a test fail, 37 of them for code review findings. Seven cases in `unprintable-errors.test.ts` cover an older bug that the review found: a callback that threw a value with no text form made the whole run reject. The payload of a clarification is unchanged, and the tests that pin older signatures still pass.
 
 **Limits:**
 
@@ -182,5 +185,5 @@ A tool can now stop an SDK run so that a person takes over the browser. When the
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a2`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

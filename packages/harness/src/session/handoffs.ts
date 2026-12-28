@@ -25,8 +25,8 @@ export function withoutHandoff(tool: string, result: ToolResult<unknown>): ToolR
 }
 
 /**
- * An `afterToolCall` hook's `patch`, with a handoff that the hook added turned into an error. The model still reads the
- * content that the hook left, because it starts with the outcome the tool reported.
+ * An `afterToolCall` hook's `patch`, with a handoff that the hook added turned into an error. The content stays in front
+ * of the error: unless the hook replaced it, it starts with the outcome the tool reported.
  */
 export function patchWithoutHandoff(
   { tool, result }: ToolResultEvent,

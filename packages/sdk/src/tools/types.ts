@@ -112,9 +112,9 @@ export interface ToolContext<A = unknown> {
  * `structured` is typed data for your code; only `content` reaches the model. `isError` marks a failure for the model.
  * `terminate` asks the run to end after this step. `pause` makes the call wait for a person. A `clarification` asks the
  * user a question, and the answer reaches the model as the call's result. A `handoff` asks a person to take over the
- * browser, and the model then reads what the run's `checkHandoff` function found. A handoff always reaches the person,
- * but a clarification on an error result is dropped. `outcome` reports what a write did:
- * any kind except `applied` sets `isError`, and the model reads the outcome's sentence and fields before `content`.
+ * browser, and the model then reads what the run's `checkHandoff` function found. A handoff on an error result
+ * still reaches the person, but a clarification on one is dropped. `outcome` reports what a write did: any kind except
+ * `applied` sets `isError`, and the model reads the outcome's sentence and fields before `content`.
  */
 export interface ToolResult<S = unknown> {
   readonly content: readonly ModelContent[];

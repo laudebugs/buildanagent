@@ -405,7 +405,7 @@ A handoff that fails its check on resume never asks again as an approval, becaus
 - **A request that changed while it waited** ends the run with `error.kind` `request_unverified`. Nothing runs, and `result.context` keeps the stored request.
 - **Other `app` data** ends the run with `error.kind` `app_mismatch`, and the handoff keeps waiting for the right caller.
 
-One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check. If your app answers it with a report, the run ends with `request_unverified`. With any other answer, or none, it is asked again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
+One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check. If your app answers it with a report, the run ends with `request_unverified`. With any other answer, or none, a run without `app` data asks it again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
 
 Update every buildanagent package together. An older version shows a handoff as an ordinary approval, and allowing it could start the call again.
 
