@@ -1,6 +1,6 @@
 # @buildanagent/agent-safety
 
-When a tool changes the world, such as sending an email or issuing a refund, your agent must know exactly what happened, and a person must approve exactly what runs. This package gives every write one of five typed outcomes and an identity that a crash can't repeat. It hashes tool inputs the same way on every runtime and signs approvals, so a forged or stale one runs nothing. A person can approve a whole plan once, before a step that can't be undone. Every model call stays on the user's own key, and the package refuses a call before it is sent when the call could push a run past its USD cap.
+When a tool changes the world, such as sending an email or issuing a refund, your agent must know exactly what happened, and a person must approve exactly what runs. This package gives every write one of five typed outcomes and an identity that a crash can't repeat. It hashes tool inputs the same way on every runtime and signs approvals, so a forged or stale one runs nothing. A signed receipt shows later what an agent did and why. A person can approve a whole plan once, before a step that can't be undone. Every model call stays on the user's own key, and the package refuses a call before it is sent when the call could push a run past its USD cap.
 
 The package holds the write outcomes (`renderOutcome()`, `canonicalInputHash()`) and the approval signers. `guardedWrite()` keeps a crash or a regenerated turn from repeating a write, and `runPlan()` runs and compensates an approved plan. For model calls, its guards keep each call on the user's key, and `costGuard()` caps what AI SDK calls may spend. Adapters for the Vercel AI SDK hand all of this to an AI SDK agent, and they also serve Cloudflare's `AIChatAgent`.
 
@@ -399,10 +399,90 @@ Pass `ownerSigner` to `signLease()`. Pass `leaseVerifier` as the `signer` of `ve
 - **Key forms.** The private key is in PKCS#8 form and each public key is 32 raw bytes. Node 22 and Cloudflare's runtime both refuse a private key given as raw bytes.
 - **Bad keys fail when the signer is made.** Both functions read every key at once and reject with `invalid_key_ring`. `ed25519Signer()` also checks that the private key belongs to the public key `current` names. A public key that anyone can sign for, such as one of all zeros, is refused.
 - **Some damaged public keys can't be found.** Both functions refuse a public key that isn't a point on the curve. About half of all damaged keys still are one, and only the private key could show the damage. Such a key is accepted and then verifies no signature, so check a real lease once after you copy a key.
-- **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended.
+- **Rotation.** Add the new public key and make it `current` with its private key. Keep the old public key until every lease it signed has ended, and as long as you keep a receipt that it signed.
 - **Approvals refuse these keys.** `runPlan()` and `signedToolApproval()` throw before they do anything, and so do the SDK's `run()` and `continueRun()` and the harness's `createHarness()`. `signPending()` and `signPlan()` throw too, `verifyResolution()` returns `signature_invalid` and `verifyPlanBeforeStep()` returns `tampered`.
 - **Your own signer.** Approvals recognise an Ed25519 signer by its `algorithm`, which is `"Ed25519"`. An `ApprovalSigner` of your own without an `algorithm` is accepted for approvals, so set it if yours signs with Ed25519.
 - **Sign older leases again after a switch.** Under a new id, a verifier that holds only Ed25519 keys doesn't know the key of a lease that `hmacSigner()` signed. `verifyLease()` then returns `unknown_key` for it, and the harness ignores the lease, its `denyTools` included. Give the Ed25519 key an id that your old keys never used. Under a reused id, an old lease reads as a changed one, and the pipeline refuses the tools it names, on the hosts it names.
+
+## A signed receipt shows what an agent did and why
+
+Your agent bought something last month, and now someone asks who allowed it. A receipt answers from one signed record: what the person asked for, what a rule or a check decided, who approved, what happened and what the agent replied. It reads without the session log, and anyone with your public key can check it.
+
+A receipt covers one turn and every action in it that reached outside. Its seven steps always stand in this order:
+
+```ts
+const callId = "call-1";
+const at = "2026-12-27T10:00:00.000Z";
+const none = { callId, status: "none" } as const;
+
+/** What one turn did, from the person's request to the agent's reply. */
+export const purchaseSteps: ReceiptStepFields[] = [
+  { step: "goal", messages: [[{ type: "text", text: "Buy the blue coat" }]] },
+  { step: "policy", calls: [{ callId, tool: "buy", input: { sku: "coat", usd: 95 }, decision: "ask" }] },
+  { step: "evidence", calls: [none] },
+  { step: "check", calls: [none] },
+  { step: "approval", calls: [{ callId, answers: [{ kind: "approval", decision: "allow", by: "ada", at }] }] },
+  { step: "effect", calls: [{ callId, outcome: "applied", result: [{ type: "text", text: "Order 4417" }], at }] },
+  { step: "reply", text: "I bought the blue coat for $95." },
+];
+```
+
+Sign the steps with an [`ed25519Signer()`](#ed25519-keys-let-a-program-check-a-lease-without-being-able-to-sign-one), and check the receipt with its public key:
+
+```ts
+const turn = { sessionId: "s-1", turnId: "run-7", userId: "u-17", previousReceiptHash: null };
+const receipt = await signReceipt({ ...turn, steps: purchaseSteps }, receiptSigner);
+const check = await verifyReceipt(receipt, { verifier: receiptVerifier });
+if (!check.ok) console.log(check.cause);
+```
+
+A receipt proves that the holder of the private key wrote it and that nobody changed it since. It can't prove that its texts were true, or that its times are right, because they come from your app's clock. If someone steals the private key, they can sign receipts with any date.
+
+- **What each step holds.** The five steps between `goal` and `reply` hold one item for each call, with the same call ids in the same order. The call's `tool` and `input` stand under `policy`, because a refused call has no effect to name them.
+- **Steps that say what is missing.** `{ status: "none" }` means that the step did not happen, such as a check that nobody set up. `"lost"` means that it did, and a crash took the record. `"not_reported"`, for an effect only, means that the tool ran and did not say what it did. An empty list of messages, checks or answers is refused, because it could mean any of these.
+- **Call ids.** Each call id must be unique within the receipt. Some providers use one twice in a turn, or send none, so your code gives a repeat a number, such as `call_0#2`, and gives a blank one an id.
+- **An answer that holds for later calls.** A person can allow a call for the whole run or session. Their answer then says so in `heldFor`, which is `"run"` or `"session"`. If they allowed every command with one beginning, `commandPrefix` holds the words of that beginning.
+- **An earlier answer.** A later call that such an answer covers runs without asking again. Its item then holds an answer of the kind `earlier_approval`, with `heldFor`, the time of the earlier answer and, when there are any, who gave it, the card they saw and `commandPrefix`. With a `commandPrefix`, the person may not have seen this command.
+- **A lease and an answer.** When a lease allowed the call, its item holds `leaseId`. It can hold `answers` too, for example when the shop then asked the person to sign in.
+- **Errors.** `isError: true` in an effect means that the tool returned an error, and `result` holds its text.
+- **Whose receipt it is.** `userId` is the id that your app gives its user, and `{ status: "none" }` when it has none. For a helper agent with a session of its own, `parent` names the session and the call or workflow step that started it.
+- **An action by your own code.** A call that your own code makes outside a turn gets its own receipt. Its `turnId` is the call's id, and its `goal` and `reply` say `none`.
+- **Pictures.** A receipt holds a picture's type and the SHA-256 of its bytes, never the picture. Pictures inside a call's `input` or `evidence` are not recognised, so take them out first.
+- **What signing changes.** Half of a character pair, which a badly cut web page can hold, becomes the replacement character U+FFFD. A property name with such a half also gets a number, so that it can't replace another name. Every other text stays as it is, so make hidden characters visible when you show a receipt. A receipt has no size limit.
+- **What signing refuses.** `signReceipt()` throws `invalid_receipt` for fields that don't fit, for a signer with a blank key id or signature, and for one without the `algorithm` `"Ed25519"`. With a secret key, only those who could forge a receipt could check it.
+
+### `verifyReceipt()` says what is wrong
+
+`verifyReceipt()` never throws for a bad record. Any changed value makes it fail, while spaces and the order of an object's fields don't count. It returns the first cause it finds:
+
+| `cause` | What it means |
+| --- | --- |
+| `wrong_step` | `step` names a step, and `problem` says that it is `missing`, `misplaced` or `changed` |
+| `invalid_signature` | One of the receipt's own fields was changed, or the signature is forged |
+| `unknown_key` | The signature didn't verify, and the verifier doesn't hold the key that the receipt names, or has no `hasKey()` to say |
+| `unsupported_version` | The receipt names a later version than this package knows. Nothing else was checked, so update the package and check again |
+| `malformed` | The record isn't a receipt |
+| `signer_failed` | The verifier threw an error |
+
+**Show `check.receipt`, never the stored text.** A JSON text can hold one name twice, and programs differ on which of the two they show. Long numbers are compared as JavaScript reads them, which rounds them, so store a long id as text.
+
+Nobody checks whether the steps agree with each other. A receipt can say that a call was refused and also that it was done, and it still verifies.
+
+Receipts never expire. When you change the key, keep the old public key in the verifier for as long as you keep the receipts that it signed.
+
+### `verifyReceiptSeries()` finds missing receipts
+
+Each receipt names the one before it in its session by `receiptHash()`, and the first says `null`. Keep the newest hash somewhere else, and this check tells you when a receipt is missing, the newest one included:
+
+```ts
+const lastReceiptHash = await receiptHash(receipt);
+const series = await verifyReceiptSeries([receipt], { verifier: receiptVerifier, lastReceiptHash });
+if (!series.ok) console.log(series.problems);
+```
+
+The list may be in any order, and `problems` holds everything the check found. It reports a receipt that fails, a gap, a repeated receipt, two receipts that name the same one before them, and one of another session. It doesn't report two receipts with the same `receiptId`, so tell receipts apart by their hash. It can't tell how many receipts a gap hides, and without `lastReceiptHash` it can't see that the newest ones are missing.
+
+**Receipts hold personal data.** They keep texts in full, so blank out secrets before you sign. `userId` and the name of the person who approved are personal data too. When you delete someone's data, delete each receipt that holds it. The series check then shows a gap there, or `last_missing` for the newest receipt if you pass `lastReceiptHash`, so note why you deleted it.
 
 ## One signed approval covers a whole plan whose pivot can't be undone
 

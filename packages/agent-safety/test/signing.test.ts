@@ -64,6 +64,28 @@ test("an hmac signer verifies its own signature and nothing else", async () => {
   assert.equal(await signer.verify("a", PAYLOAD, flipped), false, "a tampered signature fails");
 });
 
+test("a clock that gives no valid time is refused before anything is signed", async () => {
+  let signatures = 0;
+  const signer = testSigner();
+  const counting: ApprovalSigner = {
+    keyId: signer.keyId,
+    sign: (payload) => {
+      signatures += 1;
+      return signer.sign(payload);
+    },
+    verify: (...args) => signer.verify(...args),
+  };
+  await assert.rejects(
+    signPending({ kind: "approval", ...CALL }, counting, { now: () => new Date("no date") }),
+    (error: unknown) => {
+      assertSafetyError("invalid_pending")(error);
+      assert.match((error as Error).message, /now\(\) must return a valid time/);
+      return true;
+    },
+  );
+  assert.equal(signatures, 0);
+});
+
 test("a malformed signature, key id or payload resolves to false instead of throwing", async () => {
   const signer = hmacSigner({ keys: { a: KEY_A }, current: "a" });
   const signature = await signer.sign(PAYLOAD);
