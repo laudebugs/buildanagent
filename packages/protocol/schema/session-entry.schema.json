@@ -1016,6 +1016,7 @@
             "error",
             "stopped",
             "awaiting_approval",
+            "awaiting_handoff",
             "clarification_requested"
           ]
         },
@@ -1766,6 +1767,16 @@
                 "partition"
               ],
               "additionalProperties": false
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "applied",
+                "not_applied",
+                "compensated",
+                "partial",
+                "unknown"
+              ]
             },
             "question": {
               "type": "string"

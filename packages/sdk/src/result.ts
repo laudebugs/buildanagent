@@ -15,9 +15,10 @@ export interface Context {
   readonly system: string;
   readonly messages: readonly Message[];
   /**
-   * The signed requests of a run that paused, `awaiting_approval` or `clarification_requested`: the same ones as
-   * `result.pending`. Each one's tool call is in `messages` without a result. Absent for every other stop reason.
-   * `continueRun()` refuses a context whose last assistant message has a call with no result and no request here.
+   * The signed requests of a run that paused, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`: the
+   * same ones as `result.pending`. Each one's tool call is in `messages` without a result. Absent for every other stop
+   * reason. `continueRun()` refuses a context whose last assistant message has a call with no result and no request
+   * here.
    */
   readonly pending?: readonly SignedPendingRequest[];
   /**
@@ -43,8 +44,9 @@ export interface RunError {
    * `unknown_price`: the run has a `budgetUsd`, but a price it needs is unknown, so it can't check the spend.
    * `app_mismatch`: `continueRun()` got app data that differs from, or lacks, what a stored request is bound to.
    * `app_unhashable`: the stored request is bound to app data, and the `app` it got has no canonical JSON form.
-   * `request_unverified`: in a run with app data, a stored request failed its signature or shape check, so the run
-   * stopped instead of asking again for the caller who resumed.
+   * `request_unverified`: a stored request failed a check, so the run stopped instead of asking again. A handoff ends
+   * the run this way for any change to it or its call, and another request only in a run with app data and for its
+   * signature or shape.
    */
   readonly kind:
     | NonNullable<AssistantMessage["error"]>["kind"]
@@ -146,8 +148,8 @@ export interface StoppedResult extends ResultBase {
  * one signs. Those calls did not run and have no result in the transcript; the step's other calls ran or were denied
  * as usual. Each request's signature covers its id, kind, call id, tool, input hash and policy version, so store the
  * requests and their inputs with the context, show them to a person, and pass each answer to `continueRun()` as a
- * `Resolution`, which checks it against its request and input before the call runs. When a tool asked a question in
- * the same step, its clarification request is in `pending` too.
+ * `Resolution`, which checks it against its request and input before the call runs. When a tool asked a question or
+ * handed off in the same step, its request is in `pending` too.
  */
 export interface AwaitingApprovalResult extends ResultBase {
   readonly stopReason: "awaiting_approval";
@@ -155,8 +157,20 @@ export interface AwaitingApprovalResult extends ResultBase {
 }
 
 /**
- * A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call
- * waits for an approval. `pending` holds one signed request of kind `clarification` for each question, in model
+ * A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for
+ * example to sign in. No call waits for an approval. `pending` holds one signed request of kind `handoff` for each such
+ * call, in model order, with the site and what is in the way in `handoff`. The call has no result in the transcript.
+ * Pass the person's report to `continueRun()` as `{ requestId, report: "finished" | "cancelled" }`, and the model reads
+ * what `checkHandoff` found. When a tool asked a question in the same step, its request is in `pending` too.
+ */
+export interface AwaitingHandoffResult extends ResultBase {
+  readonly stopReason: "awaiting_handoff";
+  readonly pending: readonly SignedPendingRequest[];
+}
+
+/**
+ * A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits
+ * for an approval or a handoff. `pending` holds one signed request of kind `clarification` for each question, in model
  * order, with the question in `question`. The asking call has no result in the transcript. Pass the user's answer to
  * `continueRun()` as `{ requestId, answer }`, and the model reads the answer as the call's result.
  */
@@ -169,6 +183,7 @@ export interface ClarificationRequestedResult extends ResultBase {
 export type RunResult<S = unknown> =
   | DoneResult<S>
   | AwaitingApprovalResult
+  | AwaitingHandoffResult
   | ClarificationRequestedResult
   | BudgetResult
   | EndedResult

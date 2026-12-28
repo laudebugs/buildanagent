@@ -5,6 +5,7 @@
 import type { ContentBlock, ModelContent } from "@buildanagent/gateway";
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import type { Clock } from "../testing/determinism.js";
+import type { HandoffDetails } from "../vendor/agent-safety/handoff-details.js";
 import type { WriteOutcome } from "../vendor/agent-safety/outcome.js";
 
 /** A JSON Schema object, draft 2020-12 or draft 7, such as `{ type: "object", properties: { … } }`. */
@@ -109,9 +110,11 @@ export interface ToolContext<A = unknown> {
 /**
  * What a tool returns. `content` is what the model reads, `details` is for logs and user interfaces, and
  * `structured` is typed data for your code; only `content` reaches the model. `isError` marks a failure for the model.
- * `terminate` asks the run to end after this step. `pause` asks the user a question: the call then waits for the
- * answer, which reaches the model as its result. `outcome` reports what a write did: any kind except `applied` sets
- * `isError`, and the model reads the outcome's sentence and fields before `content`.
+ * `terminate` asks the run to end after this step. `pause` makes the call wait for a person. A `clarification` asks the
+ * user a question, and the answer reaches the model as the call's result. A `handoff` asks a person to take over the
+ * browser, and the model then reads what the run's `checkHandoff` function found. A handoff on an error result
+ * still reaches the person, but a clarification on one is dropped. `outcome` reports what a write did: any kind except
+ * `applied` sets `isError`, and the model reads the outcome's sentence and fields before `content`.
  */
 export interface ToolResult<S = unknown> {
   readonly content: readonly ModelContent[];
@@ -119,7 +122,9 @@ export interface ToolResult<S = unknown> {
   readonly structured?: S;
   readonly isError?: boolean;
   readonly terminate?: boolean;
-  readonly pause?: { readonly kind: "clarification"; readonly question: string };
+  readonly pause?:
+    | { readonly kind: "clarification"; readonly question: string }
+    | { readonly kind: "handoff"; readonly handoff: HandoffDetails };
   readonly outcome?: WriteOutcome;
 }
 

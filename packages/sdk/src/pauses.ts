@@ -142,7 +142,7 @@ export function withBlockingHandler(interceptors: Interceptors, handler: Approva
  * `decision: "allow"` runs the call with the input the request signs, and `"deny"` gives the model an error result
  * with the reason. An answer that doesn't name the request, isn't allow or deny, or comes from a handler that throws
  * denies the call and emits `hook_error`, whatever `onFailure` says, and an abort while the run waits denies it too.
- * A question from `clarificationTool()` still ends the run `clarification_requested`.
+ * A question from `clarificationTool()` still ends the run `clarification_requested`, and a handoff `awaiting_handoff`.
  *
  * Use it only where the run and the person share a process. Anywhere else, let the run end `awaiting_approval` and
  * resume it with `continueRun()`. Throws an `SdkError` with code `invalid_run_options` when `handler` isn't a

@@ -3,20 +3,22 @@
  * call runs. The signature covers D5's six fields in D5's order (request id, kind, call id, tool name, input hash and
  * the optional policy version). A request bound to a caller also signs the app MAC, and one bound to an approval card
  * signs the card's hash, so a stored pause whose call, tool, input, caller or card changed no longer verifies. A handoff
- * signs its details too. The shapes match build-sdk.md §3.3 field for field, because our SDK re-exports them.
+ * signs its details and the kind of any outcome its tool reported too. The shapes match build-sdk.md §3.3 field for
+ * field, because our SDK re-exports them.
  */
 import { constantTimeEqual } from "./bytes.js";
 import { approvalCardHash, type CanonicalApprovalCard } from "./card-hygiene.js";
 import { SafetyError } from "./errors.js";
 import { codedHandoffDetails, type HandoffDetails, isCodedHandoff } from "./handoff-details.js";
 import { canonicalInputHash, canonicalJson } from "./hash.js";
+import { OUTCOME_KINDS, type OutcomeKind } from "./outcome.js";
 import { type ApprovalSigner, isEd25519 } from "./signer.js";
 
 /**
  * A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a
  * person can do. `signature` signs `id`, `kind`, `callId`, `tool`, `inputHash` and `policyVersion`, and `appHash`,
- * `cardHash` and `handoff` when set, under the key `keyId` names. `question`, `reason` and `createdAt` are shown to
- * people and aren't signed, so never let them decide anything.
+ * `cardHash`, `handoff` and `outcome` when set, under the key `keyId` names. `question`, `reason` and `createdAt` are
+ * shown to people and aren't signed, so never let them decide anything.
  */
 export interface SignedPendingRequest {
   /** The request's own id, which a `Resolution` names. */
@@ -47,6 +49,11 @@ export interface SignedPendingRequest {
   cardHash?: string;
   /** Where the person takes over and what is in the way. A handoff always has it, and no other kind does. */
   handoff?: HandoffDetails;
+  /**
+   * The kind of write outcome that the tool reported before it handed off, such as `applied` for an order that is
+   * placed. Without it, the tool reported none. Only a handoff can have it.
+   */
+  outcome?: OutcomeKind;
   /** The question a clarification asks. A handoff never has one. */
   question?: string;
   /** Why the call needs a person, as shown to the approver. A handoff never has one. */
@@ -91,6 +98,8 @@ export interface PendingFields {
    * in their coded form. A handoff takes no `card`, `question` or `reason`.
    */
   readonly handoff?: HandoffDetails;
+  /** The kind of write outcome that the tool reported before it handed off. No other kind of request takes it. */
+  readonly outcome?: OutcomeKind;
   readonly question?: string;
   readonly reason?: string;
 }
@@ -162,7 +171,7 @@ const APP_PAYLOAD_TAG = "buildanagent.pending.v2";
 // A request bound to a card signs a third layout, which always has a place for the app MAC, so the MAC and the card's
 // hash can't stand in for each other. The first two layouts are unchanged.
 const CARD_PAYLOAD_TAG = "buildanagent.pending.v3";
-// A handoff signs a fourth layout, which has a place for the app MAC and for each detail, set or not.
+// A handoff signs a fourth layout, which has a place for the app MAC, each detail and the outcome's kind, set or not.
 const HANDOFF_PAYLOAD_TAG = "buildanagent.pending.v4";
 // Ties an app MAC to this use, so the signer's signature over an app can't verify as a pending request or any other
 // payload it signs.
@@ -181,11 +190,15 @@ function isOptionalText(value: unknown): boolean {
   return value === undefined || isText(value);
 }
 
-/** A handoff holds its details and nothing that is unsigned or belongs to another kind; other kinds hold no details. */
+function isOptionalOutcome(value: unknown): boolean {
+  return value === undefined || OUTCOME_KINDS.includes(value as OutcomeKind);
+}
+
+/** A handoff holds its own fields and nothing that is unsigned or belongs to another kind; other kinds hold none of them. */
 function hasFieldsOfItsKind(p: Record<string, unknown>): boolean {
-  if (p.kind !== "handoff") return p.handoff === undefined;
+  if (p.kind !== "handoff") return p.handoff === undefined && p.outcome === undefined;
   const holdsOtherFields = [p.question, p.reason, p.cardHash].some((field) => field !== undefined);
-  return !holdsOtherFields && isCodedHandoff(p.handoff);
+  return !holdsOtherFields && isOptionalOutcome(p.outcome) && isCodedHandoff(p.handoff);
 }
 
 /** True when `value` has the shape of a pending request; a store's record is untrusted until this and the signature pass. */
@@ -209,21 +222,22 @@ function isWellFormed(value: unknown): value is SignedPendingRequest {
  * tool name, input hash and policy version, in that order, with `null` for an absent policy version. A request bound
  * to app data signs a second tag and adds the app hash last. A request bound to a card signs a third tag and adds the
  * app hash, or `null` when it has none, and then the card's hash. A handoff signs a fourth tag and adds the app hash or
- * `null`, then its site, obstacle, partition and external address or `null`. Every field is a well-formed string, so
- * `JSON.stringify` writes the same bytes on every runtime.
+ * `null`, then its site, obstacle, partition, external address or `null`, and outcome kind or `null`. Every field is a
+ * well-formed string, so `JSON.stringify` writes the same bytes on every runtime.
  */
 export function pendingPayload(
   fields: Pick<
     SignedPendingRequest,
-    "id" | "kind" | "callId" | "tool" | "inputHash" | "policyVersion" | "appHash" | "cardHash" | "handoff"
+    "id" | "kind" | "callId" | "tool" | "inputHash" | "policyVersion" | "appHash" | "cardHash" | "handoff" | "outcome"
   >,
 ): Uint8Array {
-  const { id, kind, callId, tool, inputHash, policyVersion, appHash, cardHash, handoff } = fields;
+  const { id, kind, callId, tool, inputHash, policyVersion, appHash, cardHash, handoff, outcome } = fields;
   const head = [id, kind, callId, tool, inputHash, policyVersion ?? null];
   let payload = [PAYLOAD_TAG, ...head];
   if (handoff !== undefined) {
     const { site, obstacle, partition, externalUrl } = handoff;
-    payload = [HANDOFF_PAYLOAD_TAG, ...head, appHash ?? null, site, obstacle, partition, externalUrl ?? null];
+    const details = [site, obstacle, partition, externalUrl ?? null];
+    payload = [HANDOFF_PAYLOAD_TAG, ...head, appHash ?? null, ...details, outcome ?? null];
   } else if (cardHash !== undefined) {
     payload = [CARD_PAYLOAD_TAG, ...head, appHash ?? null, cardHash];
   } else if (appHash !== undefined) {
@@ -232,12 +246,12 @@ export function pendingPayload(
   return ENCODER.encode(JSON.stringify(payload));
 }
 
-/**
- * Checks each field that signing takes as it is, and that the request holds only fields of its kind.
- * `codedHandoffDetails()` then checks that a handoff has details, and what they say.
- */
+function bad(what: string): SafetyError {
+  return new SafetyError("invalid_pending", `a pending request's ${what}`);
+}
+
+/** Checks each field that signing takes as it is, and that the request holds only fields of its kind. */
 function checkFields(fields: PendingFields, id: unknown): void {
-  const bad = (what: string) => new SafetyError("invalid_pending", `a pending request's ${what}`);
   if (!isText(id)) throw bad("id must be a non-empty, well-formed string");
   if (!KINDS.includes(fields.kind)) throw bad(`kind must be "approval", "clarification" or "handoff"`);
   for (const field of ["callId", "tool"] as const) {
@@ -246,10 +260,18 @@ function checkFields(fields: PendingFields, id: unknown): void {
   for (const field of ["policyVersion", "question", "reason"] as const) {
     if (!isOptionalText(fields[field])) throw bad(`${field} must be a non-empty, well-formed string when it is set`);
   }
+  checkFieldsOfKind(fields);
+}
+
+/** `codedHandoffDetails()` later checks that a handoff has details, and what they say. */
+function checkFieldsOfKind(fields: PendingFields): void {
   if (fields.kind !== "handoff") {
-    if (fields.handoff !== undefined) throw bad(`handoff is only for the kind "handoff"`);
+    for (const field of ["handoff", "outcome"] as const) {
+      if (fields[field] !== undefined) throw bad(`${field} is only for the kind "handoff"`);
+    }
     return;
   }
+  if (!isOptionalOutcome(fields.outcome)) throw bad("outcome must be one of the five outcome kinds when it is set");
   for (const field of ["question", "reason", "card"] as const) {
     if (fields[field] !== undefined) throw bad(`${field} can't be set on a handoff, which shows only its details`);
   }
@@ -295,7 +317,8 @@ export async function signPending(
   const withApp = appHash === undefined ? withPolicy : { ...withPolicy, appHash };
   const cardHash = fields.card === undefined ? undefined : await approvalCardHash(fields.card);
   const withCard = cardHash === undefined ? withApp : { ...withApp, cardHash };
-  const bound = handoff === undefined ? withCard : { ...withCard, handoff };
+  const withHandoff = handoff === undefined ? withCard : { ...withCard, handoff };
+  const bound = fields.outcome === undefined ? withHandoff : { ...withHandoff, outcome: fields.outcome };
   const signature = await signer.sign(pendingPayload(bound));
   return {
     ...bound,

@@ -186,7 +186,7 @@ describe("toMiniSweTrajectory()", () => {
   });
 
   test("a log with no ended turn, or one paused for a person, has an empty exit_status and no exit message", () => {
-    for (const stop of [undefined, "awaiting_approval", "clarification_requested"]) {
+    for (const stop of [undefined, "awaiting_approval", "awaiting_handoff", "clarification_requested"]) {
       const trajectory = toMiniSweTrajectory(log(stop));
       assert.equal(trajectory.info.exit_status, "", String(stop));
       assert.notEqual(trajectory.messages.at(-1)?.role, "exit", String(stop));

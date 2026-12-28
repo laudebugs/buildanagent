@@ -2,7 +2,6 @@
 // input, a deny reaches the model, every failed check runs nothing and asks again, and a context survives a JSON
 // round trip and a rebuild by hand from stored events, checked by a second signer over the same key ring.
 import assert from "node:assert/strict";
-import { signPending } from "@buildanagent/agent-safety";
 import { emptyUsage, transformMessages } from "@buildanagent/gateway";
 import {
   type AgentEvent,
@@ -313,42 +312,6 @@ test("continueRun() refuses a waiting call with no pending request and a request
     () => continueRun(roundTrip(context), { model, resolutions: [{} as Resolution] }),
     (error) => isSdkError(error) && error.code === "invalid_run_options",
   );
-});
-
-test("continueRun() refuses a waiting handoff, answered or not, so a finished handoff never runs its call", async () => {
-  const { context, pending } = await pause();
-  const [approval] = pending as [SignedPendingRequest];
-  const input = context.pendingInputs?.[approval.id];
-  const handoff = await signPending(
-    {
-      kind: "handoff",
-      callId: approval.callId,
-      tool: approval.tool,
-      input,
-      handoff: { site: "https://bank.example", obstacle: "login", partition: "auth" },
-    },
-    processSigner(),
-    { generateId: () => approval.id },
-  );
-  const refund = recordingTool("refund");
-  const lookup = recordingTool("lookup");
-  const { adapter, model } = scripted([]);
-  const report = (value: "finished" | "cancelled"): Resolution => ({ requestId: handoff.id, report: value });
-  for (const resolutions of [[], [report("finished")], [report("cancelled")], [allow(handoff)]]) {
-    assert.throws(
-      () =>
-        continueRun(roundTrip({ ...context, pending: [handoff] }), {
-          model,
-          tools: [lookup.tool, refund.tool],
-          signer: processSigner(),
-          resolutions,
-        }),
-      (error) =>
-        isSdkError(error) && error.code === "invalid_run_options" && /can't resume a handoff/.test(error.message),
-    );
-  }
-  assert.deepEqual(refund.inputs, []);
-  assert.equal(adapter.calls.length, 0);
 });
 
 test("no key's bytes reach the events or the result of a resume", async () => {

@@ -25,4 +25,5 @@ export const CAPABILITIES: readonly string[] = Object.freeze([
   "turn_retries_v1",
   "raw_events_v1",
   "before_model_call_stop_v1",
+  "interactive_handoff_v1",
 ]);
