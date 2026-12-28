@@ -37,11 +37,20 @@ export interface BrowserBrokerOptions {
   /** The sites that each profile may open. */
   readonly sites: BrowserSites;
   /**
-   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot
-   * and before it opens a page, so a new secret counts at once. An empty text is ignored. When the function throws, or
-   * returns anything but a list of texts, the agent gets an error and nothing of the page.
+   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot and
+   * after `navigate()` has opened a page, so a new secret counts at once. An empty text is ignored. When the function
+   * throws, returns anything but a list of texts or takes longer than 5 seconds, the agent reads nothing of the page: a
+   * snapshot fails, and `navigate()` returns a `WithheldPage`.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
+}
+
+/**
+ * What `navigate()` returns when the page opened and the app's secrets can't be read. It names no address, status or
+ * obstacle, because the broker can't clean them.
+ */
+export interface WithheldPage {
+  readonly isWithheld: true;
 }
 
 /** Stops a call when it aborts. The call then rejects with the signal's own reason. */
@@ -57,10 +66,11 @@ interface CallOptions {
 export interface BrowserBroker {
   /**
    * Opens a page of a listed site. It rejects with `egress_host_blocked` when the site isn't listed or a redirect left
-   * the list, and with `page_refused` when the page answered 403 and named no obstacle. It never tries again. The
-   * known secrets are removed from the addresses in the result.
+   * the list, and with `page_refused` when the page answered 403 and named no obstacle. It never tries again. The known
+   * secrets are removed from the addresses in the result. When the app's secrets can't be read, the page opens all the
+   * same, and the result is a `WithheldPage`.
    */
-  readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
+  readonly navigate: (target: NavigateTarget) => Promise<NavigateResult | WithheldPage>;
   /** Shows or hides the drawer, and opens an address in it when the `auth` list names its site. */
   readonly setDrawerState: (state: DrawerState) => Promise<void>;
   /**
@@ -119,6 +129,23 @@ const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocke
 const notCleaned = (message: string, cause: unknown) =>
   new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
 
+/** How long the app may take to name its secrets, so an app that never answers can't hold up the agent for ever. */
+const SECRETS_TIMEOUT_MS = 5_000;
+
+/** Settles as `work` does. It rejects when `limitMs` have passed, and as soon as `stop` aborts. */
+async function withinLimit<T>(work: Promise<T>, limitMs: number, stop: AbortSignal): Promise<T> {
+  const limit = Promise.withResolvers<never>();
+  const timer = setTimeout(() => limit.reject(new Error(`no answer within ${limitMs} ms`)), limitMs);
+  const end = () => limit.reject(stop.reason);
+  stop.addEventListener("abort", end, { once: true });
+  try {
+    return await Promise.race([work, limit.promise]);
+  } finally {
+    clearTimeout(timer);
+    stop.removeEventListener("abort", end);
+  }
+}
+
 const CLOSED = "This browser is closed to the agent.";
 const CLOSED_WHILE_OPENING = `${CLOSED} Nobody knows whether the address opened in the person's own browser.`;
 
@@ -153,11 +180,10 @@ class ListedSitesBroker implements BrowserBroker {
 
   // Each method is a property, so an app can pass one on without its broker.
 
-  readonly navigate = async ({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> =>
+  readonly navigate = async ({ partition, url, signal }: NavigateTarget): Promise<NavigateResult | WithheldPage> =>
     this.#run(signal, async (stop) => {
       const profile = this.#profileOf(partition);
       const address = this.#requireListed(url, partition);
-      const secrets = await this.#readSecrets();
       const showingBefore = profile.showing;
       const look = this.#beginLook();
       const result = await callShell(stop, async () =>
@@ -165,13 +191,18 @@ class ListedSitesBroker implements BrowserBroker {
       );
       // A report that came during the load is newer than the result, because a page can move on by itself.
       if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
-      this.#requireReadable(judgeAddress(result.finalUrl, partition, this.#sites).blocked, partition, secrets);
-      if (profile.showing?.url === result.finalUrl) this.#noteObstacle(profile, look, result.obstacle, stop);
-      if (result.status === 403 && result.obstacle === undefined) {
+      const shown = profile.showing;
+      const { blocked } = judgeAddress(result.finalUrl, partition, this.#sites);
+      if (blocked === undefined && result.status === 403 && result.obstacle === undefined) {
         const message = "The page answered with status 403, which refuses access. Opening it again won't help.";
         throw new BrowserBoundaryError("page_refused", message);
       }
-      return redactNavigateResult(result, secrets);
+      // Without the secrets, nothing that the page chose may reach the agent, not even the name of its host.
+      const secrets = await this.#readSecrets(stop).catch(() => undefined);
+      this.#requireReadable(blocked, partition, secrets);
+      const isStillShown = profile.showing === shown && shown?.url === result.finalUrl;
+      if (isStillShown && secrets !== undefined) this.#noteObstacle(profile, look, result.obstacle, stop);
+      return secrets === undefined ? { isWithheld: true } : redactNavigateResult(result, secrets);
     });
 
   readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> =>
@@ -196,7 +227,7 @@ class ListedSitesBroker implements BrowserBroker {
   readonly snapshotAccessibility = async ({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> =>
     this.#run(signal, async (stop) => {
       const profile = this.#profileOf(partition);
-      const secrets = await this.#readSecrets();
+      const secrets = await this.#readSecrets(stop);
       const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
       this.#requireReadable(showingBefore?.blocked, partition, secrets);
       const look = this.#beginLook();
@@ -205,9 +236,13 @@ class ListedSitesBroker implements BrowserBroker {
       const snapshot = this.#readSnapshot(answer);
       const wasBlockedMeanwhile = profile.lastBlocked !== lastBlockedBefore;
       if (wasBlockedMeanwhile) this.#requireReadable(profile.lastBlocked?.blocked, partition, secrets);
-      this.#requireReadable(judgeAddress(snapshot.url, partition, this.#sites).blocked, partition, secrets);
+      const { blocked } = judgeAddress(snapshot.url, partition, this.#sites);
       // After a move, nobody knows which of the pages the obstacle belongs to.
-      if (profile.showing === showingBefore) this.#noteObstacle(profile, look, snapshot.obstacle, stop);
+      const hasMoved = profile.showing !== showingBefore;
+      // The shell never reported this page, so the address of the page before it still counts until now.
+      if (blocked !== undefined && !hasMoved) this.#noteObstacle(profile, look, undefined);
+      this.#requireReadable(blocked, partition, secrets);
+      if (!hasMoved) this.#noteObstacle(profile, look, snapshot.obstacle, stop);
       return redactSnapshot(snapshot, secrets);
     });
 
@@ -281,7 +316,11 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /** Throws `egress_host_blocked` for a page that a profile showed and may not show. */
-  #requireReadable(blocked: BlockedAddress | undefined, partition: BrowserPartition, secrets: readonly string[]): void {
+  #requireReadable(
+    blocked: BlockedAddress | undefined,
+    partition: BrowserPartition,
+    secrets: readonly string[] | undefined,
+  ): void {
     if (blocked !== undefined) throw refused(explainHiddenPage(blocked, partition, secrets));
   }
 
@@ -329,10 +368,12 @@ class ListedSitesBroker implements BrowserBroker {
     this.#show("auth", undefined);
   }
 
-  async #readSecrets(): Promise<readonly string[]> {
+  async #readSecrets(stop: AbortSignal): Promise<readonly string[]> {
+    stop.throwIfAborted();
     try {
       const secrets = this.#secrets;
-      return readSecrets(await secrets());
+      const answer = (async () => secrets())();
+      return readSecrets(await withinLimit(answer, SECRETS_TIMEOUT_MS, stop));
     } catch (cause) {
       throw notCleaned("The app's secrets can't be read, so no page can be cleaned of them or shown.", cause);
     }

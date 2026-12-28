@@ -26,11 +26,16 @@ const sites = { public: ["news.example", "*.wiki.example"], auth: ["shop.example
 const broker = createBrowserBroker({ shell, sites, secrets: () => vault.knownSecrets() });
 ```
 
-Each profile has a list of its own. A site is a host, and `*.wiki.example` covers `wiki.example` with every host below it. A port counts only when you write it, as in `shop.example:8443`. A misspelled site throws `invalid_sites` at startup, and an empty list opens nothing. Your permission rules must allow each call as well, because the broker checks only sites.
+Each profile has a list of its own. A site is a host, and `*.wiki.example` covers `wiki.example` with every host below it. A site without a port covers only the scheme's own port. To open another one, write it, as in `shop.example:8443`. A malformed site throws `invalid_sites` at startup, and an empty list opens nothing. Your permission rules must allow each call as well, because the broker checks only sites.
 
 ### A page off the list never reaches the agent
 
 The broker checks an address before it opens, after its redirects and whenever the shell reports a new one. It checks the address of each snapshot too. While a profile shows a page off its list, a snapshot fails with `egress_host_blocked`. Once a listed site is back, the agent can go on. A person can therefore sign in through another company's page and return.
+
+Two moves can go unnoticed for a while:
+
+- **A redirect in the drawer.** `setDrawerState` still succeeds when a redirect there leaves the list. The next snapshot fails.
+- **A late report.** When a shell reports an address late, the broker can't know of the move until then.
 
 The `auth` profile opens `https` only, and `public` opens `http` as well. Neither opens `file:`, `data:` or any other kind of address.
 
@@ -43,7 +48,9 @@ Two more calls have rules of their own:
 
 Before every snapshot, the broker calls your `secrets` function, so a new password counts at once. It then replaces each secret with `[REDACTED]` in every text, whether the page holds it as written, spelled as in a URL, escaped inside JSON or in base64. It also drops what a password field holds, known or not. The addresses that `navigate` returns are cleaned in the same way.
 
-If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page. `navigate` asks for the secrets too, and opens nothing when they can't be read.
+If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page. A `secrets` function that takes longer than 5 seconds counts as failed.
+
+`navigate` asks for the secrets too, and opens the page even when they can't be read. The agent then learns only that the page opened, or that it answered 403 or left the list. The result is a `WithheldPage`, whose only field is `isWithheld: true`, so check for that field before you read an address.
 
 The broker can't remove these:
 
@@ -60,16 +67,16 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell or your `secrets` function fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
+When the shell fails, or your `secrets` function fails for a snapshot, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
 
 | Code | What happened |
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
-| `snapshot_not_cleaned` | Your secrets can't be read, or the shell's snapshot is broken |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, or the shell's snapshot is broken |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
 | `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
-| `invalid_sites` | A list of sites is missing or misspelled |
+| `invalid_sites` | A list of sites is missing or malformed |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
 When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, nobody knows whether it opened, and the error says so.

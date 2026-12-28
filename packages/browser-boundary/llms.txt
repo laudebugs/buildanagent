@@ -45,6 +45,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface SnapshotNode`: One element of a page.
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
 - `interface VerifiedOrigin`: An address that a profile now shows, as the browser itself reports it and never the page.
+- `interface WithheldPage`: What `navigate()` returns when the page opened and the app's secrets can't be read.
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 
