@@ -894,6 +894,16 @@ test.each([
 });
 
 describe("memorySecretStore()", () => {
+  test.each(["siteOf", "readPassword"] as const)(
+    "%s() rejects when its signal aborts right after the call",
+    async (method) => {
+      const controller = new AbortController();
+      const call = memorySecretStore(ENTRIES)[method]("shop", { signal: controller.signal });
+      controller.abort(new Error("stopped by the user"));
+      await assert.rejects(call, { message: "stopped by the user" });
+    },
+  );
+
   test("gives a site and a password by handle, and undefined for one it doesn't know", async () => {
     const store = memorySecretStore(ENTRIES);
     assert.equal(await store.siteOf("shop"), SHOP);

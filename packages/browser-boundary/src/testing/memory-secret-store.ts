@@ -17,14 +17,15 @@ export function memorySecretStore(entries: Readonly<Record<string, StoredPasswor
     if (problem !== undefined) throw new TypeError(`the password of "${handle}" ${problem}`);
   }
   const byHandle = new Map(Object.entries(entries));
+  const find = async (handle: string, signal: AbortSignal | undefined) => {
+    signal?.throwIfAborted();
+    // The caller gets the promise before the answer is there, and can still stop the call then.
+    await Promise.resolve();
+    signal?.throwIfAborted();
+    return byHandle.get(handle);
+  };
   return {
-    siteOf: async (handle, { signal } = {}) => {
-      signal?.throwIfAborted();
-      return byHandle.get(handle)?.site;
-    },
-    readPassword: async (handle, { signal } = {}) => {
-      signal?.throwIfAborted();
-      return byHandle.get(handle);
-    },
+    siteOf: async (handle, { signal } = {}) => (await find(handle, signal))?.site,
+    readPassword: (handle, { signal } = {}) => find(handle, signal),
   };
 }
