@@ -55,6 +55,43 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     await session.close();
   });
 
+  test("a grouped allow never reaches a question of the same call, and one text answers two identical questions", async () => {
+    const backend = make();
+    const asking = {
+      async execute() {
+        return {
+          content: [{ type: "text" as const, text: "waiting" }],
+          pause: { kind: "clarification" as const, question: "Which card?" },
+        };
+      },
+    };
+    const { harness } = reuseSetup([calls("refund", [{ orderId: "o1" }, { orderId: "o1" }]), done()], {
+      refund: asking,
+    });
+    const session = await open(backend);
+    await runTurn(session, harness, { input: "refund them" });
+    const approvals = createApprovals(harness);
+    const requestIdOf = async (callId: string) =>
+      (await approvals.pending(session)).find(({ request }) => request.callId === callId)?.request.id as string;
+    const allowOf = async (callId: string) => ({ requestId: await requestIdOf(callId), decision: "allow" as const });
+    await approvals.resolve(session, [await allowOf("c1")]);
+    const question = await requestIdOf("c1");
+    await approvals.resolve(session, [await allowOf("c2")], { group: true });
+    const answered = (await entriesOf(backend)).flatMap((entry) =>
+      entry.type === "approval_resolved" ? [entry.resolution.requestId] : [],
+    );
+    assert.ok(!answered.includes(question), "the allow stays with the approval");
+    const waiting = await approvals.pending(session);
+    assert.deepEqual(
+      waiting.map(({ request }) => request.kind),
+      ["clarification", "clarification"],
+    );
+    const text = { requestId: await requestIdOf("c1"), answer: "The blue one." };
+    const result = await approvals.resolve(session, [text], { group: true });
+    assert.equal("stopReason" in result && result.stopReason, "done", "both questions took the text");
+    await session.close();
+  });
+
   test("a grouped answer on a tool whose approvalReuse is none or sticky is refused before anything is written", async () => {
     for (const refundReuse of ["none", "sticky"] as const) {
       const backend = make();

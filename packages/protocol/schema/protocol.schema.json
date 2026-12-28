@@ -906,6 +906,44 @@
             },
             "method": {
               "type": "string",
+              "const": "handoff/request"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string"
+                },
+                "request": {
+                  "$ref": "#/$defs/SignedPendingRequest"
+                }
+              },
+              "required": [
+                "session",
+                "request"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "jsonrpc",
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {
+              "$ref": "#/$defs/shape-488349aa39"
+            },
+            "id": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string",
               "const": "tool/call"
             },
             "params": {

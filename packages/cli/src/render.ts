@@ -5,7 +5,8 @@
  * `visibleBlock()`, so an escape sequence or a `\r` in it can't move the cursor or overwrite what was printed.
  */
 import type { HarnessEvent, SessionEntry } from "@buildanagent/protocol";
-import type { AgentEvent, Resolution } from "@buildanagent/sdk";
+import type { AgentEvent, Resolution, SignedPendingRequest } from "@buildanagent/sdk";
+import { handoffPlace } from "./ask.js";
 import { chainedCommands, commandOf } from "./command-lines.js";
 import type { CliIo } from "./io.js";
 import { visible, visibleBlock } from "./visible.js";
@@ -53,6 +54,12 @@ function resolutionText(resolution: Resolution): string {
   return "report" in resolution ? resolution.report : resolution.decision;
 }
 
+/** What a request made its call wait for: approval, an answer, or a person at a site. */
+function waitedFor(request: SignedPendingRequest): string {
+  if (request.kind === "handoff") return `a person at ${handoffPlace(request)}`;
+  return request.kind === "clarification" ? "an answer" : "approval";
+}
+
 /** One entry as a line of the conversation, or `undefined` for an entry a reader doesn't need. */
 export function entryLine(entry: SessionEntry): string | undefined {
   switch (entry.type) {
@@ -65,7 +72,7 @@ export function entryLine(entry: SessionEntry): string | undefined {
     case "tool_result":
       return `  ${visible(entry.tool)} → ${resultText(entry)}`;
     case "approval_requested":
-      return `? ${visible(entry.request.tool)} waited for ${entry.request.kind === "clarification" ? "an answer" : "approval"}`;
+      return `? ${visible(entry.request.tool)} waited for ${waitedFor(entry.request)}`;
     case "approval_resolved": {
       const { resolution } = entry;
       return `  ${resolutionText(resolution)}${resolution.by === undefined ? "" : ` by ${visible(resolution.by)}`}`;

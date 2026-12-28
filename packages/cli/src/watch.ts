@@ -17,11 +17,14 @@ import {
 import type { AgentEvent } from "@buildanagent/sdk";
 import { CliError } from "./errors.js";
 
-/** A request for a person: an approval or a clarification. */
-export type PersonRequest = Extract<ServerRequest, { method: "approval/request" | "clarification/request" }>;
+/** A request for a person: an approval, a clarification or a handoff. */
+export type PersonRequest = Exclude<ServerRequest, { method: "tool/call" }>;
 
-/** What a person answered: a decision about calls, or the text of a clarification. */
-export type PersonAnswer = { readonly decision: "allow" | "deny" } | { readonly answer: string };
+/** What a person answered: a decision about calls, the text of a clarification, or how a handoff ended. */
+export type PersonAnswer =
+  | { readonly decision: "allow" | "deny" }
+  | { readonly answer: string }
+  | { readonly report: "finished" | "cancelled" };
 
 /** Called with each event of the session; `replayed` is true for an event read back from the log on open. */
 export type EventListener = (event: AgentEvent | HarnessEvent, seq: number, replayed: boolean) => void;
@@ -33,7 +36,11 @@ export interface Settled {
 }
 
 /** The stop reasons that mean a turn waits for a person. */
-export const WAITING_REASONS: ReadonlySet<string> = new Set(["awaiting_approval", "clarification_requested"]);
+export const WAITING_REASONS: ReadonlySet<string> = new Set([
+  "awaiting_approval",
+  "awaiting_handoff",
+  "clarification_requested",
+]);
 
 /** How long `whenAsked()` waits for the server to ask about a request before it checks the log. */
 export const ASK_WAIT_MS = 5_000;
@@ -87,16 +94,16 @@ export class SessionWatch {
       const waiter = this.#waiters.shift();
       if (waiter === undefined) this.#settled.push(settled);
       else waiter(settled);
-    } else if (message.method === "approval/request" || message.method === "clarification/request") {
-      this.asked.set(message.params.request.id, message);
-      this.#unwritten.delete(message.params.request.id);
-      this.#changed();
     } else if (message.method === "tool/call") {
       // The terminal has no client side for a tool to run on, so the call fails at once instead of waiting forever.
       this.#client.fail(message, {
         code: ErrorCodes.MethodNotFound,
         message: `the buildanagent CLI runs no client tools, so register ${message.params.tool} to run in process`,
       });
+    } else if (message.method !== "$/cancelRequest") {
+      this.asked.set(message.params.request.id, message);
+      this.#unwritten.delete(message.params.request.id);
+      this.#changed();
     }
   }
 
@@ -171,8 +178,8 @@ export class SessionWatch {
   }
 
   /**
-   * Gives one answer to `requests`: a clarification, or approvals for calls that are the same. It goes out as one
-   * response, so the server counts it as one answer.
+   * Gives one answer to `requests`: a clarification, a handoff, or approvals for calls that are the same. It goes out
+   * as one response, so the server counts it as one answer.
    */
   answer(requests: readonly PersonRequest[], answer: PersonAnswer): void {
     const [first] = requests;
@@ -184,6 +191,11 @@ export class SessionWatch {
       this.#unwritten.add(id);
     }
     this.#client.respond(first, { resolutions: ids.map((requestId) => ({ requestId, ...answer })) });
+  }
+
+  /** Whether this client has answered the request `requestId`, whatever became of the answer. */
+  hasAnswered(requestId: string): boolean {
+    return this.#answered.has(requestId);
   }
 
   /**

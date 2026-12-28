@@ -27,7 +27,6 @@ import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
-import { withoutHandoff } from "./handoffs.js";
 import { rememberingPolicySession } from "./receipt-memory.js";
 import { recordingReceipts } from "./receipt-writer.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
@@ -280,6 +279,22 @@ function thrownResult(tool: RegisteredTool, error: unknown): ToolResult<unknown>
     ],
     isError: true,
     details: { outcome: rendered.payload },
+  };
+}
+
+/**
+ * `result`, or an error in its place when the tool asked a person to take over, because a code call has no turn that
+ * could wait for the person. The error keeps the outcome that the tool reported, because the tool already ran.
+ */
+function withoutHandoff(tool: string, result: ToolResult<unknown>): ToolResult<unknown> {
+  if (result?.pause?.kind !== "handoff") return result;
+  const text =
+    `Tool "${tool}" asked a person to take over, but a call from the host's own code can't wait for that, so nobody ` +
+    "was asked. Check what the call already did before you try again.";
+  return {
+    content: [{ type: "text", text }],
+    isError: true,
+    ...(result.outcome === undefined ? {} : { outcome: result.outcome }),
   };
 }
 

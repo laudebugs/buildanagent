@@ -24,7 +24,7 @@ export const BUILDANAGENT_ATTRIBUTES = Object.freeze({
   turnSteps: "buildanagent.turn.steps",
   /** The id of the signed request an `approval_wait` span covers. */
   approvalRequestId: "buildanagent.approval.request_id",
-  /** `allow`, `deny` or `answer`, from the entry that resolved the request. */
+  /** `allow`, `deny`, `answer`, or a handoff's `finished` or `cancelled`, from the entry that resolved the request. */
   approvalDecision: "buildanagent.approval.decision",
   /** `true` on a tool call that host code made with no model step. */
   toolCodeCall: "buildanagent.tool.code_call",

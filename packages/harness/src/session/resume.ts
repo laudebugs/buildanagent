@@ -148,7 +148,11 @@ async function endDanglingMessages<H>(
 }
 
 /** The stop reasons of a run that waits for a person. */
-export const PAUSES: ReadonlySet<string> = new Set(["awaiting_approval", "clarification_requested"]);
+export const PAUSES: ReadonlySet<string> = new Set([
+  "awaiting_approval",
+  "awaiting_handoff",
+  "clarification_requested",
+]);
 
 /**
  * The calls the path's assistant blocks make that no `tool_result` answers, in the order the model made them. A turn

@@ -345,7 +345,7 @@ A tool may have done something before it stopped, such as placing an order. Pass
 
 The person answers `{ requestId, report: "finished" }` or `{ requestId, report: "cancelled" }`, with an optional `by`. `verifyResolution()` refuses anything else with `resolution_mismatch`, and refuses a report as the answer to an approval. `finished` is only what the person says, so check the site before you rely on it. A handoff never expires, and `createdAt` isn't signed, so drop the ones that wait too long.
 
-A tool in an SDK run pauses with a handoff, and `continueRun()` asks your app's [`checkHandoff` function](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person) what really happened. A harness session can't wait for one yet, so its tool gets an error result. `signedToolApproval()` denies a call that waits for a handoff. Update every buildanagent package together: an older version shows a handoff as an ordinary approval, and allowing it could start the call again.
+A tool in an SDK run pauses with a handoff, and `continueRun()` asks your app's [`checkHandoff` function](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person) what really happened. A harness session waits for one too, and passes the harness's `checkHandoff` to every turn and resume. `signedToolApproval()` denies a call that waits for a handoff. Update every buildanagent package together: an older version shows a handoff as an ordinary approval, and allowing it could start the call again.
 
 ## A signed lease lets an owner allow some calls in advance
 

@@ -61,6 +61,12 @@ export interface PlanOptions {
   readonly toolArguments: boolean;
 }
 
+/** How a wait for a person ended: the decision, the report on a handoff, or `answer` for a question. */
+function howItEnded(resolution: Extract<SessionEntry, { type: "approval_resolved" }>["resolution"]): string {
+  if ("decision" in resolution) return resolution.decision;
+  return "report" in resolution ? resolution.report : "answer";
+}
+
 interface Running {
   usage: Usage;
   cost: Cost;
@@ -411,7 +417,7 @@ export class Planner {
     if (wait === undefined) return;
     this.#approvals.delete(resolution.requestId);
     wait.end = at;
-    wait.attributes[B.approvalDecision] = "decision" in resolution ? resolution.decision : "answer";
+    wait.attributes[B.approvalDecision] = howItEnded(resolution);
   }
 
   /** Ends the open turn at `end`. A turn that no `turn_end` closed, as after a crash, is marked unfinished. */
