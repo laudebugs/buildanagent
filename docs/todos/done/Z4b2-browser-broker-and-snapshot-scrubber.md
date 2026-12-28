@@ -48,7 +48,7 @@ Later that day, the owner also decided:
 4. After a page off the list, the agent may go on as soon as the profile shows a listed site again. Nothing of the other page reaches it.
 5. The agent may read the text of a page that answered 403. `navigate()` still fails, doesn't retry and calls no person.
 6. `http` opens only in `public`, and `auth` opens `https` only. `file:`, `data:` and similar addresses never open.
-7. `openExternal()` opens a page of a listed site. It also opens an obstacle's exact address, only while the page that reported it is showing.
+7. `openExternal()` opens a page of a listed site. It also opens an obstacle's exact address, only while the page that reported it is showing. Decision 22 replaces the second half.
 8. The login signal may be read only for sites on the `auth` list.
 9. When the shell fails, the agent reads a fixed sentence, and the app gets the original error in `cause`.
 10. The conformance suite gains cases that run behind the broker.
@@ -63,11 +63,15 @@ After the first review, the owner also decided:
 16. The error for a blocked page names the host, cleaned of known secrets, and says that the page chose the name.
 17. Ready-made browser tools for the agent get a todo of their own, `Z4b6`.
 
-After the last review, the owner also decided, against two of the builder's choices:
+After the last review, the owner also decided, against two of the builder's choices, and all of it is built:
 
 18. When the app can't give the known secrets, `navigate()` still opens the page. The agent learns only that it opened, without the address, and can't read the page.
 19. Each step that a page asks for, such as a sign-in elsewhere, gets a short number. The agent names the step by that number to have its address opened in the person's own browser. Once the page has moved on, an old number opens nothing. A secret in the address stays hidden from the agent.
 20. `openExternal()` opens listed sites over `https` only, except listed addresses on the person's own computer, such as `http://localhost:3000`.
+21. `broker.openStep(3)` opens a step. Its number stands as `stepNumber` in the `obstacle` of a result or a snapshot. A step that is gone gives the error code `step_gone`, whose message tells the agent to look at the page again.
+22. `openExternal()` accepts only listed sites, and no longer an obstacle's address.
+23. A step keeps its number while the page stays. A reload or a move gives a new one, and the old number opens nothing.
+24. Reading the secrets has a limit of 5 seconds, which an app can change.
 
 ## Scope
 
@@ -75,7 +79,7 @@ After the last review, the owner also decided, against two of the builder's choi
 
 - Check every address against the list of its partition: in `navigate()`, after redirects, in `setDrawerState()` and when the shell reports a new address.
 - Move the code that removes secrets from text to agent-safety, in a commit of its own that changes no behaviour.
-- Let `openExternal()` open only a listed site, or the address that the shell reported with an obstacle.
+- Let `openExternal()` open only a listed site, and `openStep()` the address that the shell reported with an obstacle.
 - Fail `navigate()` on a plain 403, with no retry, and let the agent read the page's text.
 - Remove known secrets from every text of a snapshot, and drop the values of password fields.
 - Reject a login signal that carries more than cookie names.
@@ -117,6 +121,7 @@ After the last review, the owner also decided, against two of the builder's choi
 | A site that is not on the list, in either partition | `egress_host_blocked`, and the shell's `navigate()` is never called |
 | `setDrawerState()` with an address that is not on the list | `egress_host_blocked`, and the shell is never called |
 | `openExternal()` with an address the rule doesn't allow | Refused, and the shell is never called |
+| `openStep()` with an old number, or a value that was never one | `step_gone`, and the shell is never called |
 | A listed site redirects to one that is not | The agent is stopped, and the page's content is never returned |
 | A site allowed in `public` and opened in `auth` | Blocked, unless the `auth` list names it too |
 | The shell reports a 403 and no obstacle | An error; the broker doesn't retry, no person is called, and the page can still be read |
@@ -169,10 +174,15 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 **Choices by the builder, which the owner was not asked about:**
 
 - The six names in `./secrets`: `REDACTED`, `scrubString`, `scrubCutString`, `secretForms`, `headerSecretParts` and `scrubValue`. The harness used the first five internally, and `scrubValue` cleans a whole plain value.
-- `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal` and `close`. After `close()`, every call fails.
+- `BrowserBroker` has `navigate`, `setDrawerState`, `snapshotAccessibility`, `readSessionReadySignal`, `openExternal`, `openStep` and `close`. After `close()`, every call fails.
 - `secrets` may return a promise. An empty text in its list is ignored. `navigate()` asks for them after the page has opened.
-- A `secrets` function that takes longer than 5 seconds counts as failed, for a snapshot too. The harness's checks have the same limit.
-- Without the secrets, `navigate()` returns a `WithheldPage`, whose only field is `isWithheld: true`. A plain 403 and a redirect off the list still fail, and then the error names no host. An obstacle's address from such a page doesn't open until a snapshot names it.
+- The setting for the limit is `secretsTimeoutMs`, a whole number from 1 to 2147483647. Any other value throws `invalid_timeout` at startup. The limit holds for a snapshot too.
+- Only an address that may open gets a number, so an `http` one gets none. Neither does an obstacle of a page that has moved on, nor one that an older look found and the newest no longer has.
+- If a page asks for another step without a reload, that step gets a new number, and the old one opens nothing.
+- A value that was never a step's number, such as `"3"` or `3.5`, gives `step_gone` too, with a message of its own.
+- The types `AgentNavigateResult`, `AgentPageSnapshot` and `AgentObstacle` describe what the agent reads. The shell's own types have no number.
+- When the shell fails to open a step whose address holds a known secret, `cause` is a copy with only the cleaned name and message. In every other case the app gets the original error.
+- Without the secrets, `navigate()` returns a `WithheldPage`, whose only field is `isWithheld: true`. A plain 403 and a redirect off the list still fail, and then the error names no host. The step of such a page has no number until a snapshot names it.
 - `isLoopbackHost()` in agent-safety tells which hosts are the person's own computer. The rule was already there for model URLs, and is public now.
 - The class `BrowserBoundaryError`, its guard `isBrowserBoundaryError()`, and the codes `page_refused`, `snapshot_not_cleaned`, `invalid_login_signal`, `shell_failed`, `invalid_sites` and `broker_closed`.
 - For `openExternal()`, a site on either list counts as listed.
@@ -185,7 +195,7 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - A path in a URL turns a backslash into a slash, so that spelling of a secret is found as well.
 - Two secrets that overlap in a text are replaced together, by one mark, in the session log too. Two places in the sandboxes still leave the end of the second one, and `N56` covers them.
 - The scrubber also finds what `encodeURI()` writes, and what `URL` writes in the query of an address such as `postgres:`.
-- If the page moves during a snapshot, the obstacle of that snapshot is ignored. So is the obstacle of a call that was stopped, and of one that began before a newer one the agent has read. While the drawer opens a page that the shell hasn't reported, no snapshot that has already begun counts either.
+- If the page moves during a snapshot, the step of that snapshot gets no number. So is the obstacle of a call that was stopped, and of one that began before a newer one the agent has read. While the drawer opens a page that the shell hasn't reported, no snapshot that has already begun counts either.
 - One conformance case has the name "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back". It said before that it tests `onVerifiedOriginChanged()`.
 - A site without a port covers only the scheme's own port, as in the harness's permission rules.
 - The broker copies the fields of the contract and drops any other. A broken answer from the shell is an error.
@@ -199,10 +209,9 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - `setDrawerState()` returns no status, so a 403 in the drawer goes unnoticed. A redirect there off the list shows only with the next snapshot.
 - The broker checks the address of the whole page. A snapshot can hold text from a frame of another site.
 - A secret that nobody named, or that a page splits over two elements, stays in the snapshot. So does one in another case or Unicode form, in some JSON escapes, or without the line break at its end.
-- Decision 19 isn't built yet, so the agent can't open an obstacle's address that held a secret.
 - When a shell reports an address late, the broker can't know of a move until then.
 
-**Tests:** The broker and the scrubber have over 170 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 200 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 97 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 
