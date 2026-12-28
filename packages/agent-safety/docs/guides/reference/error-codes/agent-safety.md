@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/agent-safety sets on a SafetyError: what happened, why and how to fix it.
 
-`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 17 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/agent-safety` throws a `SafetyError` and sets `code` to one of these 18 values. Read `error.code` to tell the causes apart, and test for the class with `isSafetyError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `invalid_outcome`
 
@@ -137,6 +137,21 @@ Every code that @buildanagent/agent-safety sets on a SafetyError: what happened,
 - `policyVersion` is empty, or the id from `generateId` is not 1 to 64 letters, digits, `.`, `_`, `:` or `-`.
 
 **Fix.** Correct the field. Write `"unlimited"` for a limit you don't want. Name each tool in full, and write a host as `www.shop.example` or `*.shop.example`.
+
+## `invalid_receipt`
+
+**What happened.** A receipt could not be signed.
+
+**Why.** The message names the field. These are the causes:
+
+- A field is missing, has the wrong form, or is one that a receipt doesn't have. `userId` and `previousReceiptHash` must always be there.
+- The seven steps are not `goal`, `policy`, `evidence`, `check`, `approval`, `effect` and `reply`, once each and in this order.
+- The steps between `goal` and `reply` don't name the same calls in the same order, name one call twice, or name none.
+- A picture holds its data. A receipt takes its `mediaType` and `sha256` only.
+- A time is not a UTC timestamp such as `2026-12-27T10:00:00.000Z`.
+- The signer's `algorithm` is not `"Ed25519"`.
+
+**Fix.** Correct the field. Write `{ status: "none" }` for a step that didn't happen or a user you have no id for, and `null` for the hash before the first receipt. Sign with `ed25519Signer()`.
 
 ## `invalid_byok_config`
 

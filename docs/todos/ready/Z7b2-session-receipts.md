@@ -30,6 +30,16 @@ Give the owner a record of what the agent did outside, which stays readable when
 - They are kept apart from the log, in a place the app gives. Known secrets are blanked out as in the log.
 - If private data is deleted from the log, the app must delete it from the receipts too.
 
+**What the owner decided on 2026-12-27, in `Z7b1`:**
+
+- A turn with an outside action or a refusal gets one receipt, and so does each action of the app's own code.
+- Each session has its own series. A helper agent's receipts name what started its session.
+- A receipt always says whose session it was, or "none".
+- A step whose record a crash took says `lost`, and a tool that ran and didn't say what it did leaves `not_reported`.
+- A picture is kept as its type and SHA-256. This todo computes the hash.
+
+The log holds no reason for a rule's decision, so this todo passes it on or leaves the field `reason` out.
+
 ## Scope
 
 **In scope:**
@@ -76,7 +86,7 @@ The rows assume the recommended answers below and in `Z7b1`. Change them if the 
 | A turn pauses for approval and resumes in another process | One receipt, with the checks of the last decision |
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
 | The session is purged | The receipt still verifies and still holds the text |
-| The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say they were lost |
+| The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say `lost` |
 | The app's store fails | As the owner chooses below |
 
 ## Acceptance criteria
