@@ -9,6 +9,7 @@ import { handoffPlace } from "./ask.js";
 import { type Host, openHost } from "./host.js";
 import { Meter, readingText, warningText } from "./meter.js";
 import { modelFromSpec } from "./model.js";
+import { callsNotRun } from "./not-run.js";
 import type { CommandContext } from "./options.js";
 import { Output } from "./output.js";
 import { liveRenderer } from "./render.js";
@@ -119,18 +120,23 @@ export function noteWaitingHandoffs({ out, watch }: Live): void {
   }
 }
 
+const NOT_USED = "Your answer was not used.";
+
 /**
  * Stops the session's turns and says on standard error what still waits for the person, once nobody is asked any more.
- * An answer that the person gave just before may be lost, because the stop ends a resume that has not written it. The
- * log decides that, so it is read after the stop. With `--json` nothing is said, as in `noteWaitingHandoffs()`.
+ * The stop also ends a resume that is still applying the person's last answers. A step whose answer it cut off may
+ * wait again, and an approved call may be cancelled before it runs, so both get a line that says the answer was not
+ * used. The log decides which, so it is read after the stop. With `--json` nothing is said, as in
+ * `noteWaitingHandoffs()`.
  */
 export async function stopAndNoteWaiting({ host, out, watch }: Live): Promise<void> {
   watch.stop();
-  const waiting = await host.stop(watch.session);
+  const { path, waiting } = await host.stop(watch.session);
   if (out.json) return;
+  const hasAnswered = (requestId: string) => watch.hasAnswered(requestId);
+  for (const { tool } of callsNotRun(path, hasAnswered)) out.note(`${visible(tool)} was not run. ${NOT_USED}`, {});
   for (const { request } of waiting) {
-    const lost = watch.hasAnswered(request.id) ? ". Your answer was not used." : "";
-    out.note(`${waitingText(request)}${lost}`, {});
+    out.note(`${waitingText(request)}${hasAnswered(request.id) ? `. ${NOT_USED}` : ""}`, {});
   }
 }
 

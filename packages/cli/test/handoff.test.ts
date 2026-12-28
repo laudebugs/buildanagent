@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CliOptions } from "@buildanagent/cli";
+import type { SessionEntry } from "@buildanagent/protocol";
 import { clarificationTool, defineTool, type HandoffCheck, type ToolResult } from "@buildanagent/sdk";
-import { afterEach, test } from "vitest";
+import { afterEach, describe, test } from "vitest";
 import { groupRequests } from "../src/ask.js";
+import { callsNotRun } from "../src/not-run.js";
 import type { PersonRequest } from "../src/watch.js";
 import { callTool, cli, jsonLines, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -195,6 +197,79 @@ test("a report that was already written when input ends is not called unused", a
   };
   await cli({ ...term, io }, dir, ["chat"], { model: scripted([bothCheckouts]).model, ...checkout() });
   assert.deepEqual(waitsIn(term.stderr.join("")), [WAITS.trim()]);
+});
+
+/** A `refund` whose calls run one after the other. Its first call lasts until the run is cancelled. */
+function slowRefund(ran: string[]) {
+  let started = () => {};
+  const isRunning = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const definition = defineTool({
+    name: "refund",
+    description: "Refunds an order.",
+    inputSchema: { type: "object", properties: {} },
+    executionMode: "sequential",
+    async execute(_input, { callId, signal }): Promise<ToolResult> {
+      ran.push(callId);
+      started();
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        else signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      return { content: [{ type: "text", text: "refunded" }] };
+    },
+  });
+  return { tool: { name: "refund", source: "builtin" as const, definition: definition as never }, isRunning };
+}
+
+test("an approved call that the stop cancels before it runs gets a line, and one that ran gets none", async () => {
+  const ran: string[] = [];
+  const { tool, isRunning } = slowRefund(ran);
+  const { tools = [], rules } = checkout();
+  const options = { tools: [...tools, tool], rules: { ...rules, ask: [{ tool: "refund" }] } };
+  const step = {
+    content: [callTool("c1", "refund", {}), callTool("c2", "refund", {}), callTool("c3", "checkout", {})],
+  };
+  const term = terminal(["Refund both and buy", "y"]);
+  const io = {
+    ...term.io,
+    async readLine() {
+      const line = await term.io.readLine();
+      if (line === undefined) await isRunning;
+      return line;
+    },
+  };
+  await cli({ ...term, io }, fresh(), ["chat"], { model: scripted([step]).model, ...options });
+  assert.deepEqual(ran, ["c1"], "one answer approved both calls, and the stop came while the first ran");
+  const stderr = term.stderr.join("");
+  assert.equal(stderr.split("refund was not run. Your answer was not used.\n").length - 1, 1, stderr);
+  assert.deepEqual(waitsIn(stderr), [WAITS.trim()]);
+});
+
+describe("callsNotRun()", () => {
+  const entry = (fields: object) => fields as SessionEntry;
+  const call = entry({ type: "message_block", role: "assistant", block: { type: "tool_call", callId: "c1" } });
+  const asked = (kind = "approval") =>
+    entry({ type: "approval_requested", request: { id: `r-${kind}`, kind, callId: "c1" } });
+  const result = (details?: object) => entry({ type: "tool_result", callId: "c1", tool: "refund", details });
+  const cancelled = result({ failure: { kind: "not_run", reason: "run_aborted" } });
+  const found = (path: SessionEntry[], hasAnswered = true) => callsNotRun(path, () => hasAnswered).length;
+
+  test("finds a cancelled call that the person approved", () => {
+    assert.equal(found([call, asked(), cancelled]), 1);
+  });
+
+  test.each<[string, SessionEntry[], boolean?]>([
+    ["a call that ran", [call, asked(), result()]],
+    ["a call whose tool threw", [call, asked(), result({ failure: { kind: "execution_error" } })]],
+    ["a call that ran and asked before it was approved again", [call, asked("handoff"), asked(), cancelled]],
+    ["a call that somebody else approved", [call, asked(), cancelled], false],
+    ["a call of an earlier step", [call, asked(), cancelled, call]],
+    ["a cancelled call that needed no answer", [call, cancelled]],
+  ])("leaves out %s", (_, path, hasAnswered) => {
+    assert.equal(found(path, hasAnswered), 0);
+  });
 });
 
 test("a stored session shows where a person was needed, and the report", async () => {

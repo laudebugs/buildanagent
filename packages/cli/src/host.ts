@@ -15,7 +15,7 @@ import {
   type InProcessClient,
   inProcessTransport,
 } from "@buildanagent/harness/server";
-import { openSession, type PendingApproval } from "@buildanagent/harness/session";
+import { openSession, type PendingApproval, type SessionEntry } from "@buildanagent/harness/session";
 import { fileIndex, fileKeyStore, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
 import { type HandoffCheck, hmacSigner, type Observer } from "@buildanagent/sdk";
@@ -70,6 +70,12 @@ export interface HostOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
+/** A session as its log has it once every turn has ended. */
+export interface Stopped {
+  readonly path: readonly SessionEntry[];
+  readonly waiting: readonly PendingApproval[];
+}
+
 /** A harness, its dispatcher and one in-process client. */
 export interface Host {
   readonly harness: Harness;
@@ -81,10 +87,10 @@ export interface Host {
   allowsSharedAnswer(tool: string): boolean;
   readonly paths: StatePaths;
   /**
-   * Ends every turn, and resolves with the requests that still wait in `session`, oldest first. An answer that no resume
-   * has written by then is lost, so its request is among them. No turn can run on this host afterwards.
+   * Ends every turn, and resolves with what the log of `session` then holds: its path, and the requests that still wait,
+   * oldest first. No turn can run on this host afterwards.
    */
-  stop(session: string): Promise<PendingApproval[]>;
+  stop(session: string): Promise<Stopped>;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
 }
@@ -196,7 +202,8 @@ export async function openHost(options: HostOptions): Promise<Host> {
     async stop(session) {
       await dispatcher.close();
       const { store, index, userId } = files;
-      return lockout.approvals.pending(await openSession({ store, index, key: { userId, sessionId: session } }));
+      const reader = await openSession({ store, index, key: { userId, sessionId: session } });
+      return { path: await reader.path(), waiting: await lockout.approvals.pending(reader) };
     },
     async close() {
       await dispatcher.close();
