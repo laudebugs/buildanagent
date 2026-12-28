@@ -13,7 +13,7 @@ import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protoc
 import { canonicalInputHash, type SignedPendingRequest, type ToolFailure } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import type { ApprovalReuse, ToolRegistry } from "../tools/types.js";
-import { PURGED_TEXT } from "./purge.js";
+import { isPurgedContent } from "./purge.js";
 import { isInterruptedResult } from "./resume.js";
 
 /** The command prefixes no sticky allowance may cover: each runs whatever text follows it. */
@@ -277,8 +277,7 @@ export function marksNotRun(details: unknown): boolean {
  * a crash cut off may not have run, and a purged result has lost the `details` that would tell, so neither shows it.
  */
 function showsRun(result: Extract<SessionEntry, { type: "tool_result" }>): boolean {
-  const [first] = result.content;
-  const purged = first?.type === "text" && first.text === PURGED_TEXT;
+  const purged = isPurgedContent(result.content);
   return result.origin === "tool" && !purged && !isInterruptedResult(result) && !marksNotRun(result.details);
 }
 
