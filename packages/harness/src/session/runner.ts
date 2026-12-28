@@ -42,10 +42,12 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import { waitsForAnswers } from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
+import { guardLostRecheck } from "./lost-recheck.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { contextOf } from "./rebuild.js";
 import {
@@ -695,8 +697,20 @@ function interceptorsOf<H>(
     pipelineGate === undefined
       ? undefined
       : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
+  const appHooks = harness.interceptors ?? {};
+  const { recheck } = harness;
+  const isWaiting = waitsForAnswers(appHooks);
+  const guard = recheck === undefined ? guardLostRecheck(appHooks) : undefined;
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
-  const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
+  const joined = composeInterceptors(
+    turnContext?.interceptors ?? {},
+    guard?.appHooks ?? appHooks,
+    gate ?? {},
+    // On a resume, `recheckThrough()` asks it. It comes last, so it isn't asked about a call that policy denies.
+    recheck !== undefined && isWaiting ? { beforeToolCall: () => ({ decision: "allow", recheck }) } : {},
+  );
+  // A resumed run doesn't wait when it asks about a call again.
+  const composed = guard?.refuseLoss(joined, () => !isWaiting || isBeforeFirstModelCall) ?? joined;
   const inner = composed.beforeModelCall;
   return {
     ...composed,
@@ -1090,7 +1104,8 @@ export interface ResumeOptions<H = unknown> extends RunSettings<H> {
 }
 
 /**
- * The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins.
+ * The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins. Unless it
+ * denies the call, the app's own `recheck` is asked too.
  */
 function recheckThrough<H>(
   session: Session,
@@ -1111,11 +1126,13 @@ function recheckThrough<H>(
       sessionScope: sessionScope(session, harness),
     };
     const decision = await harness.pipeline?.decide(
-      { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
+      // A copy, so that a hook of the pipeline can't change what the app's `recheck` sees.
+      { callId: pending.callId, tool: pending.tool, input: structuredClone(input), initiator: "model" },
       hasPersonsYes(entries, pending.id) ? markNeedsPersonsYes(pending, policy) : policy,
     );
     // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
-    return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
+    if (decision?.decision === "deny") return { deny: decision.reason };
+    return harness.recheck === undefined ? "allow" : harness.recheck(pending, input);
   };
 }
 

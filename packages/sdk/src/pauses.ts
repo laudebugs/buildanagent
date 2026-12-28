@@ -116,8 +116,9 @@ export interface ApprovalDetails {
 export type ApprovalHandler = (request: SignedPendingRequest, details: ApprovalDetails) => MaybePromise<Resolution>;
 
 // The handler travels on an interceptors object under this key, so it joins with `composeInterceptors()` and a
-// spread, and the six hook moments stay as they are.
-const BLOCKING_HANDLER = Symbol("buildanagent.sdk.blockingApprovals");
+// spread, and the six hook moments stay as they are. The symbol is registered because the harness looks for it too, in
+// its `sdk-links.ts`.
+const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 /** The blocking approval handler an interceptors object carries, if it carries one. */
 export function blockingHandlerOf(interceptors: Interceptors): ApprovalHandler | undefined {

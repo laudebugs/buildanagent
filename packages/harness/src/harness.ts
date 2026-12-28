@@ -13,6 +13,7 @@ import type {
   HandoffCheck,
   Interceptors,
   Observer,
+  Recheck,
   SignedPendingRequest,
   ToolResult,
 } from "@buildanagent/sdk";
@@ -84,6 +85,24 @@ export interface HarnessOptions<H = unknown> {
    * them. A code call from `invokeTool()` runs no turn, so they don't see it.
    */
   readonly interceptors?: Interceptors;
+  /**
+   * The second look of your own gates in `interceptors`, right before a call of a turn that a person allowed. Return
+   * `"allow"`, or `{ deny: reason }` to stop the call. Set it once here, so that it exists after a restart too: when a
+   * turn ends to wait for a person and continues later, a `recheck` that a gate returned is gone.
+   *
+   * Without this function, a turn in which a gate of yours gives a `recheck` rejects with an `SdkError`, code
+   * `invalid_hook_result`, when it would end to ask a person about that call. Nobody is asked, and the call doesn't run.
+   * The pipeline's own `recheck` never causes this.
+   *
+   * It is asked after the pipeline, and only when the pipeline doesn't deny the call. With `blockingApprovals()` in
+   * `interceptors`, the turn waits for the answer, so a gate's own `recheck` is asked first. This one is asked too, and
+   * either can stop the call. A function that throws stops it as well. Aborting the turn ends the wait for it.
+   * Set it beside `blockingApprovals()` too if your app answers the requests that a crash left waiting.
+   *
+   * A code call and a sandbox rerun run no `interceptors`, so this function isn't asked about them. A rule for those
+   * belongs in the pipeline.
+   */
+  readonly recheck?: Recheck;
   /** The context layers every turn runs through, from `createContextPolicy()`. Without one a turn sends its whole transcript. */
   readonly context?: ContextPolicy;
   /**
