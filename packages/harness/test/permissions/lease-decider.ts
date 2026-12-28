@@ -49,5 +49,7 @@ const first = await composeInterceptors(
   pipeline.gate(() => input()),
   asks,
 ).beforeToolCall?.(call as never);
-const second = first?.decision === "ask" ? await first.recheck?.({} as never, call.input) : first?.decision;
+// The request as a run hands it to a `recheck`, with the answer that a person gave.
+const answered = { [Symbol.for("buildanagent.recheck.answeredBy")]: { by: "ada" } } as never;
+const second = first?.decision === "ask" ? await first.recheck?.(answered, call.input) : first?.decision;
 printAndDie([first?.decision, second]);
