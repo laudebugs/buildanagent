@@ -590,7 +590,8 @@ describe("the write timeout", () => {
     });
   });
 
-  test("Infinity waits as long as it takes, and the abort clears the poll timer", async () => {
+  // The hour of fake time fires 144,000 timers, which can take a busy machine longer than the default limit.
+  test("Infinity waits as long as it takes, and the abort clears the poll timer", { timeout: 60_000 }, async () => {
     await onFakeClock(async () => {
       const fake = fakeDispatcher();
       const [server, client] = MemorySocket.pair();

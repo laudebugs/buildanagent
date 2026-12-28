@@ -31,6 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
+import { callsThatRanOf } from "./gate-links.js";
 import { type HandoffCheck, reportedOutcome } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
@@ -50,7 +51,7 @@ import {
 } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
-import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
+import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
 
 /**
@@ -904,12 +905,16 @@ interface ApprovedRun {
 
 const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
 
-/** Runs the approved calls of a resume, and holds each one whose card had changed by the time it was its turn. */
+/**
+ * Runs the approved calls of a resume. When a call's turn comes, `recheck` may block it, and a call whose card has
+ * changed is held.
+ */
 async function runApproved(
   state: LoopState,
   message: AssistantMessage,
   approved: readonly Extract<Verdict, { kind: "run" }>[],
   asks: ToolCallResult[],
+  recheck: Recheck | undefined,
 ): Promise<ApprovedRun> {
   const held = new Set<string>();
   const { after } = state.hooks.pipelineHooks();
@@ -917,14 +922,16 @@ async function runApproved(
   const ctx: PipelineContext = {
     ...pipelineOf(state, asks),
     approved: true,
-    beforeRunOf: ({ callId }) => {
+    beforeRunOf: ({ callId }, tool) => {
       const verdict = verdictOf.get(callId);
-      const cardCause = verdict?.cardCause;
-      if (verdict === undefined || cardCause === undefined) return undefined;
+      if (verdict === undefined || (recheck === undefined && verdict.cardCause === undefined)) return undefined;
+      const { request, cardCause } = verdict;
       return async () => {
-        const cause = await cardCause();
+        const refused = recheck === undefined ? undefined : await state.hooks.recheck(recheck, verdict, tool);
+        if (refused !== undefined) return refused;
+        const cause = await cardCause?.();
         if (cause === undefined) return undefined;
-        state.send({ type: "resolution_rejected", requestId: verdict.requestId, callId, cause });
+        state.send({ type: "resolution_rejected", requestId: request.id, callId, cause });
         held.add(callId);
         return "held";
       };
@@ -943,9 +950,9 @@ async function runApproved(
 /**
  * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
  * input their requests sign; requests that still wait stay pending; and approvals and questions whose checks failed ask
- * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. An approved
- * call's card is built again just before that call runs, and a call whose card has changed asks again too, while the
- * calls that ran keep their results.
+ * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. Just before an
+ * approved call runs, `recheck` looks at it, and its card is built again. A call whose card has changed asks again too,
+ * while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
   const { signer, app, approvalCard, checkHandoff, signal } = state.setup;
@@ -968,7 +975,8 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const { message } = setup;
   if (message === undefined) return undefined;
   const approved = of("run");
-  const { ran, held } = approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks);
+  const { ran: results, held } =
+    approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks, setup.recheck);
   for (const waiting of of("wait")) keepPending(state, waiting);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
   // The model's own calls, not the approved ones, which carry the signed input.
@@ -981,11 +989,14 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     // tool. Nothing verified the others, so they may ask again only for a tool that requests send by default: a stored
     // context can't get a new signed request for a tool the model is never sent.
     const offers = (call: ToolCall, tool: AnyTool) => held.has(call.callId) || isDirect(tool);
-    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers };
+    const questions = setup.open.filter(({ request }) => request.kind === "clarification");
+    const ran = new Set([...questions.map(({ call }) => call.callId), ...callsThatRanOf(state.setup.interceptors)]);
+    const hasRun = ({ callId }: ToolCall) => ran.has(callId);
+    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers, hasRun };
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
-  const ends = ran.some(({ result }) => result.terminate === true && !result.isError);
+  const ends = results.some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;
 }
 

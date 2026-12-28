@@ -21,12 +21,14 @@ import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
 import { HarnessError } from "../errors.js";
 import type { CodeCall, CodeCallResult, Harness } from "../harness.js";
-import type { Decision, PolicySession } from "../permissions/types.js";
+import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import type { Decision, PolicyInput, PolicySession } from "../permissions/types.js";
 import type { RegisteredTool } from "../tools/types.js";
 import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
+import { hasPersonsYes } from "./persons-yes.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
@@ -203,13 +205,17 @@ async function deny(io: Io, call: CodeCallEntry, reason: string, error?: unknown
   return { status: "denied", callId: call.callId, reason, entryId: entry.id };
 }
 
-/** Decides the call with the pipeline, which writes its `permission_decision`, and keeps the policy version it used. */
+/**
+ * Decides the call with the pipeline, which writes its `permission_decision`, and keeps the policy version it used.
+ * `mark` may add to what the pipeline is told about the call.
+ */
 async function decide<H>(
   harness: Harness<H>,
   session: Session,
   io: Io,
   call: CodeCallEntry,
   hostContext: H | undefined,
+  mark = (input: PolicyInput): PolicyInput => input,
 ): Promise<{ decision: Decision; policyVersion: string | undefined }> {
   let policyVersion: string | undefined;
   const policySession: PolicySession = {
@@ -222,12 +228,12 @@ async function decide<H>(
   const pipeline = harness.pipeline as NonNullable<Harness<H>["pipeline"]>;
   const decision = await pipeline.decide(
     { callId: call.callId, tool: call.tool, input: call.input, initiator: "code" },
-    {
+    mark({
       session: policySession,
       hostContext,
       entries: await session.path(),
       sessionScope: sessionScope(session, harness),
-    },
+    }),
   );
   return { decision, policyVersion: policyVersion === "" ? undefined : policyVersion };
 }
@@ -555,8 +561,10 @@ export async function finishCodeCall<H>(
   if (tool?.canonicalName !== call.tool || tool.pattern !== "in_process") {
     return deny(io, call, `The tool "${call.tool}" is no longer registered for code calls, so the call did not run.`);
   }
-  const { decision } = await decide(harness, session, io, call, options.hostContext);
-  // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
+  const isByPerson = hasPersonsYes(await session.path(), waiting.request.id);
+  const markApproved = (input: PolicyInput) => (isByPerson ? markNeedsPersonsYes(call, input) : input);
+  const { decision } = await decide(harness, session, io, call, options.hostContext, markApproved);
+  // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
   if (decision.decision === "deny") return deny(io, call, decision.reason);
   return runTool(harness, io, tool, call, { ...options, effectKey: key });
 }

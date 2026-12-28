@@ -10,9 +10,9 @@
  * A gate's `ask` pauses its call (D5): the runner signs a pending request through the one signing path, over the input
  * the call would run with, and hands the request and that input to the pipeline, which reports the pause once every
  * call of the step has been gated. Under `blockingApprovals()` the runner instead emits the request, waits for the
- * handler's answer, checks it against the request, and allows or denies the call. A tool's clarification question or
- * handoff is signed through the same path. A pause that can't be signed never pauses unsigned: the call is blocked
- * instead, whatever `onFailure` says.
+ * handler's answer, checks it against the request, and allows or denies the call. An allowed call then goes through the
+ * ask's `recheck` right before it runs. A tool's clarification question or handoff is signed through the same path. A
+ * pause that can't be signed never pauses unsigned: the call is blocked instead, whatever `onFailure` says.
  */
 import type { AssistantMessage, Message, ModelContext, ModelRef, Usage } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
@@ -21,6 +21,7 @@ import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
+import { tellPersonAsked } from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -41,6 +42,7 @@ import type {
   ModelCallStop,
 } from "./hooks.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
+import { type ApprovedCall, policyBlock } from "./recheck.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
 import {
@@ -49,6 +51,8 @@ import {
   type GateOutcome,
   isContentList,
   isOptionalPause,
+  notRun,
+  type PausedGate,
   type PipelineContext,
 } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
@@ -58,6 +62,7 @@ import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
 import type { OutcomeKind } from "./vendor/agent-safety/outcome.js";
 import {
   type PendingFields,
+  type Recheck,
   type Resolution,
   type SignedPendingRequest,
   verifyResolution,
@@ -118,8 +123,17 @@ export interface HookRunnerSetup {
   readonly nextId: () => string;
 }
 
+type AllowDecision = Extract<GateDecision, { decision: "allow" }>;
 /** The decision of a gate that asks for a person. */
 type AskDecision = Extract<GateDecision, { decision: "ask" }>;
+
+/** A call whose signed request waits for the handler of `blockingApprovals()`. */
+interface WaitingCall extends PausedGate {
+  /** The ask's own `recheck`, for after the answer. */
+  readonly recheck: Recheck | undefined;
+  /** Whether the call would run with the input the gate saw. */
+  readonly unchanged: boolean;
+}
 
 function blocked(text: string, details: Record<string, unknown>): ToolResult {
   return { content: [{ type: "text", text }], isError: true, details };
@@ -145,6 +159,11 @@ export function denied(
       ? fillTemplate(APPROVALS.deniedByApprover, { tool })
       : fillTemplate(APPROVALS.denied, { tool, reason });
   return blocked(text, { decision: "deny", requestId, ...(by === undefined ? {} : { by }) });
+}
+
+/** The error result of a call that a person approved and that current policy then refused. */
+export function deniedByPolicy(tool: string, reason: string, requestId: string): ToolResult {
+  return blocked(fillTemplate(APPROVALS.policyDenied, { tool, reason }), { decision: "deny", requestId, policy: true });
 }
 
 /** The error result of a call whose gate, or whose gate's `confirm`, threw. */
@@ -345,21 +364,23 @@ export class HookRunner {
     if (guarded.status === "closed") return guarded.value;
     const decision = checkDecision(guarded.value);
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
+    // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
+    if (!block) await tellPersonAsked([decision]);
     const outcome = gateOutcome(tool.name, decision);
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
-    const { confirm, input: replacement } = decision;
-    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, replacement }) };
+    const { confirm } = decision;
+    return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, allow: decision }) };
   }
 
   /**
    * Asks an allow's `confirm` whether the call may still run, right before it does. An ask pauses the call over the input
-   * it was about to run with: `replacement`, or `seen`, the input the gate saw, when the gate replaced none. A deny
+   * it was about to run with: the allow's own, or `seen`, the input the gate saw, when the gate replaced none. A deny
    * blocks it as a gate's does. A `confirm` that throws denies the call even under `onFailure: "continue"`, because the
    * allow it belongs to rests on it.
    */
   async #confirm(
     confirm: () => unknown,
-    { call, tool, seen, replacement }: { call: ToolCall; tool: AnyTool; seen: unknown; replacement: unknown },
+    { call, tool, seen, allow }: { call: ToolCall; tool: AnyTool; seen: unknown; allow: AllowDecision },
   ): ReturnType<BeforeRun> {
     let stop: ConfirmDecision | undefined;
     try {
@@ -371,10 +392,15 @@ export class HookRunner {
     }
     if (stop === undefined) return undefined;
     if (stop.decision === "deny") return refusedByGate(tool.name, stop.reason);
-    const decision = replacement === undefined ? stop : { ...stop, input: replacement };
+    const recheck = stop.recheck ?? allow.recheck;
+    const decision = {
+      ...stop,
+      ...(allow.input === undefined ? {} : { input: allow.input }),
+      ...(recheck === undefined ? {} : { recheck }),
+    };
     const outcome = await this.#pause(call, tool, seen, decision, true);
     if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
-    // The handler of `blockingApprovals()` allowed the call, whose card may have changed while it decided.
+    // The handler of `blockingApprovals()` allowed the call, and things may have changed while it decided.
     return outcome.beforeRun?.();
   }
 
@@ -404,7 +430,8 @@ export class HookRunner {
     };
     const outcome = await this.#sign(tool.name, fields, input);
     if (!block || this.#blocking === undefined || !("paused" in outcome)) return outcome;
-    return this.#waitFor(this.#blocking, call, tool.name, outcome, decision.input === undefined);
+    const waiting = { ...outcome, recheck: decision.recheck, unchanged: decision.input === undefined };
+    return this.#waitFor(this.#blocking, call, tool, waiting);
   }
 
   /** Signs one pending request through the one signing path, or blocks the call when it can't be signed. */
@@ -449,11 +476,11 @@ export class HookRunner {
   async #waitFor(
     handler: ApprovalHandler,
     call: ToolCall,
-    tool: string,
-    { paused: request, input, card }: Extract<GateOutcome, { paused: unknown }>,
-    unchanged: boolean,
+    definition: AnyTool,
+    { paused: request, input, card, recheck, unchanged }: WaitingCall,
   ): Promise<GateOutcome | undefined> {
     const { signal, signer } = this.#setup;
+    const tool = definition.name;
     const shown = { input, ...(card === undefined ? {} : { card }) };
     this.#setup.send({ type: "approval_request", request, ...shown });
     const refuseWith = (text: string, error: string): { readonly blocked: ToolResult } => {
@@ -487,12 +514,18 @@ export class HookRunner {
     }
     if (!check.ok) return refuse(APPROVALS.unverified, `the approval was refused (${check.cause})`);
     const resolution = check.resolution;
-    // An unchanged input is the checked one the gate saw, which the pipeline runs as it is; a replacement is passed on.
+    // An unchanged input is the checked one the gate saw, which the pipeline runs as it is. A replacement is passed on,
+    // as `#replacement()` checked it, because the person approved that value.
     if ("decision" in resolution && resolution.decision === "allow") {
-      const allowed = unchanged ? {} : { input };
-      if (!needsCardCheck(request, this.#setup)) return allowed;
-      // Every call of the step is answered before any runs, so the card is checked when this call's turn comes.
+      const allowed = unchanged ? {} : { input, isValidated: true };
+      const mustCheckCard = needsCardCheck(request, this.#setup);
+      if (recheck === undefined && !mustCheckCard) return allowed;
+      // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
+      const approved = { call: { ...call, input }, request, by: textOf(resolution.by) };
       const beforeRun = async () => {
+        const refused = recheck === undefined ? undefined : await this.recheck(recheck, approved, definition);
+        if (refused !== undefined) return refused;
+        if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
         if (rejection === undefined) return undefined;
         const error = `the approval was refused (${rejection.cause})`;
@@ -504,6 +537,29 @@ export class HookRunner {
     }
     const reason = "reason" in resolution ? textOf(resolution.reason) : undefined;
     return { blocked: denied(tool, reason, request.id, textOf(resolution.by)) };
+  }
+
+  /**
+   * Asks `recheck` about a call that a person allowed, and returns the result of a call it blocks. An abort ends the
+   * wait for it, so that one that never answers can't hold the run. A joined gate's wrong return shape is a programmer
+   * error here as anywhere.
+   */
+  async recheck(
+    recheck: Recheck,
+    approved: ApprovedCall,
+    tool: AnyTool,
+  ): Promise<{ readonly blocked: ToolResult } | undefined> {
+    const { signal } = this.#setup;
+    const { call, request } = approved;
+    const onError = (error: unknown) => {
+      if (isSdkError(error) && error.code === "invalid_hook_result") throw error;
+      // After an abort the run may have ended, and nobody waits for this answer.
+      if (!signal.aborted) this.#setup.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
+    };
+    const reason = await unlessAborted(policyBlock(recheck, approved, onError), signal);
+    if (reason === undefined) return undefined;
+    if (reason === ABORTED) return { blocked: notRun(call, tool, "run_aborted") };
+    return { blocked: deniedByPolicy(call.name, reason, request.id) };
   }
 
   /**

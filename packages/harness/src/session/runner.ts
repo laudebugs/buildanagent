@@ -41,16 +41,22 @@ import type { ContextFill, TurnContext } from "../context/types.js";
 import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
-import type { PolicySession } from "../permissions/types.js";
+import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
+import { waitsForAnswers, withCallsThatRan } from "../permissions/sdk-links.js";
+import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
+import { guardLostRecheck, isLostRecheck } from "./lost-recheck.js";
+import { hasPersonsYes } from "./persons-yes.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
   type CallRuns,
+  callsThatRan,
   mayHaveWritten,
   outcomeOfRuns,
+  settleFailedRun,
   settleOpenCalls,
   unansweredCalls,
 } from "./resume.js";
@@ -161,6 +167,7 @@ class EntryWriter {
   #chain: Promise<unknown> = Promise.resolve();
   #failure: unknown;
   #failed = false;
+  #isClosed = false;
 
   constructor(session: Session, newId: () => string, now: () => Date, onFailure: () => void) {
     this.#session = session;
@@ -174,7 +181,9 @@ class EntryWriter {
     return this.#failed ? { error: this.#failure } : undefined;
   }
 
+  /** Queues an entry. It rejects once the turn has ended. */
   write(origin: Origin, body: Body): Promise<SessionEntry> {
+    if (this.#isClosed) return Promise.reject(new Error("the turn has ended, so nothing more of it is logged"));
     // Draw the id and the timestamp now, when the write is queued, not when its turn in the chain comes. The recorder's
     // message ids and the SDK's own clock reads use the same generators while earlier appends run, so a slow store
     // would decide which entry got which value. The parent is read in the chain, because it is the head the previous
@@ -208,6 +217,15 @@ class EntryWriter {
   settled(): Promise<unknown> {
     return this.#chain;
   }
+
+  /**
+   * Waits for every write queued so far, and takes no more. A decision that an abort didn't wait for may end only now,
+   * and its entry would move the head under the next turn.
+   */
+  close(): Promise<unknown> {
+    this.#isClosed = true;
+    return this.#chain;
+  }
 }
 
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
@@ -218,11 +236,12 @@ const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000
  * the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
  * withheld, and a question to the person takes the place of the result that asked it.
  */
-type CallOutcomes = Map<string, CallRuns>;
+type CallOutcomes = Map<string, CallRuns & { readonly ranInThisTurn?: true }>;
 
 /** Notes what the call's current run did, and keeps whether an earlier run applied. */
 function noteRun(outcomes: CallOutcomes, callId: string, latest: CallRuns["latest"]): void {
-  outcomes.set(callId, { latest, appliedEarlier: outcomes.get(callId)?.appliedEarlier ?? false });
+  const appliedEarlier = outcomes.get(callId)?.appliedEarlier ?? false;
+  outcomes.set(callId, { latest, appliedEarlier, ranInThisTurn: true });
 }
 
 /** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
@@ -648,7 +667,10 @@ function contextFor<H>(
   });
 }
 
-/** The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn. */
+/**
+ * The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn.
+ * `isResume` says that the run starts with the calls that waited for a person.
+ */
 function interceptorsOf<H>(
   harness: Harness<H>,
   session: Session,
@@ -657,29 +679,46 @@ function interceptorsOf<H>(
   hostContext: H | undefined,
   turnModel: Model,
   turnContext: TurnContext | undefined,
+  { isResume = false }: { readonly isResume?: boolean } = {},
 ): Interceptors {
+  // Until a resumed run first calls the model, it asks the gate only about calls that it then asks a person about again.
+  let isBeforeFirstModelCall = isResume;
   const policySession: PolicySession = { append: (entry) => writer.write("harness", entry) };
-  const pipelineGate = harness.pipeline?.gate(async () => {
+  const pipelineGate = harness.pipeline?.gate(async (event) => {
     // The model's message and the earlier results are queued first, so the gate's entries follow them in the log.
     recorder.flush();
     await writer.settled();
-    return {
+    const input = {
       session: policySession,
       hostContext,
       entries: await session.path(),
       sessionScope: sessionScope(session, harness),
     };
+    return isBeforeFirstModelCall ? markNeedsPersonsYes(event, input) : input;
   });
   const gate =
     pipelineGate === undefined
       ? undefined
       : withStickyAllowances(pipelineGate, harness, session, writer, recorder, hostContext);
+  const appHooks = harness.interceptors ?? {};
+  const { recheck } = harness;
+  const isWaiting = waitsForAnswers(appHooks);
+  const guard = recheck === undefined ? guardLostRecheck(appHooks) : undefined;
   // The context policy runs first, so it reads and indexes the run's own transcript, and the harness's hooks see its view.
-  const composed = composeInterceptors(turnContext?.interceptors ?? {}, harness.interceptors ?? {}, gate ?? {});
+  const joined = composeInterceptors(
+    turnContext?.interceptors ?? {},
+    guard?.appHooks ?? appHooks,
+    gate ?? {},
+    // On a resume, `recheckThrough()` asks it. It comes last, so it isn't asked about a call that policy denies.
+    recheck !== undefined && isWaiting ? { beforeToolCall: () => ({ decision: "allow", recheck }) } : {},
+  );
+  const turn = { isWaiting, isAskingAgain: () => isBeforeFirstModelCall };
+  const composed = guard?.refuseLoss(joined, turn) ?? joined;
   const inner = composed.beforeModelCall;
   return {
     ...composed,
     async beforeModelCall(event) {
+      isBeforeFirstModelCall = false;
       const patch = await inner?.(event);
       if (
         patch !== undefined &&
@@ -763,11 +802,12 @@ function withStickyAllowances<H>(
     };
   /** The answer to a call the pipeline asks about at once: its own ask, or an allow when an allowance covers it. */
   const answerAsk = async (event: ToolCallEvent, decision: Ask): Promise<GateDecision> => {
-    const { reason, policyVersion } = decision;
+    const { reason, policyVersion, recheck } = decision;
     const covered = await recordSticky(event, policyVersion);
     if (covered === undefined) return decision;
     const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
-    if (harness.approvalCard === undefined) return allow;
+    const again = recheck === undefined ? {} : { recheck };
+    if (harness.approvalCard === undefined) return { ...allow, ...again };
     const ask = {
       decision: "ask" as const,
       ...(reason === undefined ? {} : { reason }),
@@ -775,6 +815,7 @@ function withStickyAllowances<H>(
     };
     return {
       ...allow,
+      ...again,
       // An earlier call of the step may have changed the card since.
       async confirm() {
         try {
@@ -843,15 +884,26 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
 }
 
 /** Waits for the run and for every queued write, and returns the result with where the log ends. */
-async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Session): Promise<TurnResult> {
+async function settleTurn(
+  handle: Run<unknown>,
+  { writer, outcomes }: Pick<ReturnType<typeof turnPlumbing>, "writer" | "outcomes">,
+  session: Session,
+): Promise<TurnResult> {
   let result: RunResult<unknown> | undefined;
   let runError: unknown;
+  const settleLostRecheck = async () => {
+    await writer.settled();
+    const ranInRun = (callId: string) => outcomes.get(callId)?.ranInThisTurn === true;
+    await settleFailedRun(await session.path(), (origin, body) => writer.write(origin, body as Body), ranInRun);
+  };
   try {
     result = (await handle.result) as RunResult<unknown>;
   } catch (error) {
     runError = error;
+    // A write that fails is the writer's failure, which is thrown below.
+    if (isLostRecheck(error)) await settleLostRecheck().catch(() => undefined);
   }
-  await writer.settled();
+  await writer.close();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
   const failed = writer.failure();
   if (failed !== undefined) throw failed.error;
@@ -1003,7 +1055,7 @@ async function runTurnOnce<H = unknown>(
     ...optionalRunOptions(options, harness, history),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, { writer, outcomes }, session);
 }
 
 /**
@@ -1065,7 +1117,10 @@ export interface ResumeOptions<H = unknown> extends RunSettings<H> {
   readonly clientTool?: ClientToolRunner;
 }
 
-/** The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins. */
+/**
+ * The resume's policy check: the pipeline decides the call again, so a deny written after the pause wins. Unless it
+ * denies the call, the app's own `recheck` is asked too.
+ */
 function recheckThrough<H>(
   session: Session,
   harness: Harness<H>,
@@ -1077,17 +1132,21 @@ function recheckThrough<H>(
     // The earlier results and decisions are queued first, so the pipeline reads a log that holds them.
     recorder.flush();
     await writer.settled();
+    const entries = await session.path();
+    const policy: PolicyInput = {
+      session: { append: (entry) => writer.write("harness", entry) },
+      hostContext,
+      entries,
+      sessionScope: sessionScope(session, harness),
+    };
     const decision = await harness.pipeline?.decide(
-      { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      {
-        session: { append: (entry) => writer.write("harness", entry) },
-        hostContext,
-        entries: await session.path(),
-        sessionScope: sessionScope(session, harness),
-      },
+      // A copy, so that a hook of the pipeline can't change what the app's `recheck` sees.
+      { callId: pending.callId, tool: pending.tool, input: structuredClone(input), initiator: "model" },
+      hasPersonsYes(entries, pending.id) ? markNeedsPersonsYes(pending, policy) : policy,
     );
-    // A person approved the call, so a question the pipeline would ask again doesn't stop it; a deny does.
-    return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
+    // The call was approved, so a question the pipeline would ask again doesn't stop it; a deny does.
+    if (decision?.decision === "deny") return { deny: decision.reason };
+    return harness.recheck === undefined ? "allow" : harness.recheck(pending, input);
   };
 }
 
@@ -1140,6 +1199,9 @@ export async function resumeTurn<H = unknown>(
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
+  const interceptors = interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, {
+    isResume: true,
+  });
   const handle = continueRun(context, {
     model,
     tools,
@@ -1147,7 +1209,7 @@ export async function resumeTurn<H = unknown>(
     recheck: recheckThrough(session, harness, writer, recorder, options.hostContext),
     signer: harness.signer,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext),
+    interceptors: withCallsThatRan(interceptors, callsThatRan(path)),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),
@@ -1156,7 +1218,7 @@ export async function resumeTurn<H = unknown>(
     ...optionalRunOptions(options, harness, []),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, { writer, outcomes }, session);
 }
 
 /**
@@ -1223,7 +1285,7 @@ async function retryAfterOverflow<H>(
     ...optionalRunOptions(stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft }, harness, []),
   });
   options.onRun?.(handle);
-  const retried = await settleTurn(handle, writer, session);
+  const retried = await settleTurn(handle, { writer, outcomes }, session);
   // The turn's result counts both attempts: what the first one spent and the steps it took.
   return {
     ...retried,
