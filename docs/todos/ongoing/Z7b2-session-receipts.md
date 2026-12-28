@@ -54,6 +54,8 @@ Give the owner a record of what the agent did outside, which stays readable when
 **What the owner decided on 2026-12-28, for this todo:**
 
 - If the app's store fails, the turn still succeeds, because the action has already happened. The app gets the error and the finished receipt, so it can store the receipt later.
+- When the program dies after an action and before its receipt, the next turn writes the missing one from the log. That receipt says that what was checked was lost.
+- When a call has several permission decisions, the receipt holds the last one.
 
 **Where the log and the format differ:**
 
@@ -93,14 +95,16 @@ A permission decision in the log holds no reason. Take the policy item's `reason
 ## Steps
 
 - [x] Get the owner's answers to the questions that had to be settled before the start.
-- [ ] Build a receipt from a scripted session.
+- [x] Build a receipt's seven steps from a session's log, with secrets blanked out and call ids made unique.
+- [ ] Get the owner's answers to the questions below, and wait for `Z3b` to merge.
+- [ ] Add the setting, sign and store each receipt, and write a missing one in the next turn.
 - [ ] Blank out secrets, with a test for each step that can hold one.
 - [ ] Handle a store that fails, and a turn that ends in a pause.
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
-The rows follow the owner's answers above and the proposed default below. Change them if the owner chooses otherwise.
+The rows follow the owner's answers above.
 
 | Input | Expected |
 | --- | --- |
@@ -153,15 +157,28 @@ pnpm test
 
 ## Risks and open questions
 
-No question for the owner is open.
+`packages/harness/src/session/receipts.ts` turns the log of one turn, or of one code call, into the seven steps. Nothing calls it yet. The setting, the signing and the storing wait for these answers from the owner:
 
-**Proposed defaults, which the owner has not decided:**
+1. The setting's name and shape, where the app hears of a failed store, and what the store function gets.
+2. Where the harness records that a receipt was written, and its hash. The next turn needs both to find a missing receipt and to continue the series.
+3. Whether turns from before receipts were switched on get one.
+4. What happens to a missing receipt when the app's key or store has changed.
+5. When a turn that waits for days gets its receipt, if an action already ran, and what happens if nobody ever answers.
+6. What the evidence and check steps say of a call that ran before a pause, when another process goes on after it.
+7. What the goal says when the app wrote the turn's input, such as a scheduled prompt.
+8. What a receipt keeps of a result that the log cut short.
+9. Whether a command that a person allowed to run again outside the sandbox gets a receipt of its own.
+10. Whether a fork of a waiting turn repeats, in its own series, an action that ran before the fork.
+11. Which id a helper's receipt names when a later call of the parent turns out to have that id.
 
-- When the process dies after an action and before its receipt, the next turn writes one whose evidence and check steps say that they were lost.
+**Choices by the builder:**
 
-Names that neither a question nor a source above covers are proposals.
+- A receipt is about the calls that may have changed something and the calls that were refused. A read that ran is left out. Whether a tool may change something is what `mayHaveWritten()` says, as in the log.
+- Ids are counted over every call of the turn, so an id doesn't depend on which calls the receipt is about. A blank id becomes `call`.
+- When a rule or a person let a call run, a result whose `details` claim that it was refused doesn't count as a refusal, because a tool can write `details`.
+- A picture whose data can't be read is replaced by a sentence.
 
-`Z7b1` settles what a receipt covers. The receipt can't be built again from the log, which holds no evidence and no reason of a check.
+`Z7b1` settles what a receipt covers. The log holds no evidence and no reason of a check, so a receipt written from the log alone calls them lost.
 
 ## Definition of done
 
