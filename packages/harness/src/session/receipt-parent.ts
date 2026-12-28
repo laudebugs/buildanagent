@@ -44,13 +44,13 @@ const hasEntry = (entries: readonly SessionEntry[], id: string): boolean => entr
  * that the parent's session has moved on from never ends, and one without receipts writes none.
  */
 export function isParentTurnOpen({ linkId, parentHead, parentLog }: HelperStart): boolean {
-  if (parentHead === null || unitsOf(parentLog).turnOf(linkId)?.isOn !== true) return false;
+  if (parentHead === null || unitsOf(parentLog).turnOf(linkId)?.hasReceipts !== true) return false;
   const current = turnsOf(parentLog.pathTo(parentHead)).at(-1);
   return current !== undefined && current.state !== "ended" && hasEntry(current.entries, linkId);
 }
 
 /** The id that the parent's receipt gives the call that started the helper. An id that no call has stays as it is. */
-async function spawningCallId(start: HelperStart, callId: string, secrets: readonly string[]): Promise<string> {
+async function callIdInParentReceipt(start: HelperStart, callId: string, secrets: readonly string[]): Promise<string> {
   const { linkId, parentLog } = start;
   const ends = [...(unitsOf(parentLog).turnOf(linkId)?.lastEntryIds ?? [])];
   const path = ends.map((end) => parentLog.pathTo(end)).find((entries) => hasEntry(entries, linkId));
@@ -74,5 +74,5 @@ export async function receiptParentOf(start: HelperStart, secrets: readonly stri
   const { parentId: sessionId, spawn } = start;
   if (spawn.spawningCallId === undefined) return { sessionId, stepId: spawn.stepId as string };
   const callId = scrubString(spawn.spawningCallId, secrets);
-  return { sessionId, callId: await spawningCallId(start, callId, secrets) };
+  return { sessionId, callId: await callIdInParentReceipt(start, callId, secrets) };
 }

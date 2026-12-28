@@ -90,8 +90,11 @@ async function receiptIdOf({ key }: Session, lastEntryId: string): Promise<strin
 
 const timeOf = ({ clock }: RecordingOptions): Date => (clock === undefined ? new Date() : new Date(clock.now()));
 
-/** Passes a receipt to the app's store and returns the one it holds, which can be from before a crash. */
-async function storeReceipt({ store }: ReceiptSettings, receipt: SignedReceipt): Promise<string> {
+/**
+ * Passes a receipt to the app's store and returns the hash of the receipt the store holds, which can be from before a
+ * crash.
+ */
+async function storedReceiptHash({ store }: ReceiptSettings, receipt: SignedReceipt): Promise<string> {
   // A store in plain JavaScript may return nothing.
   const held: SignedReceipt | undefined = await store(receipt);
   if (held?.receiptId !== receipt.receiptId || held.sessionId !== receipt.sessionId || held.turnId !== receipt.turnId) {
@@ -108,12 +111,15 @@ async function noteReceipt({ session, options }: Pass, body: ReceiptWrittenEntry
   await session.append([{ id: newId(), parentId: session.head(), timestamp, origin: "harness", ...body }]);
 }
 
+/** Thrown in place of an error that `onError` has heard of. */
+const ALREADY_REPORTED = new Error("the secrets couldn't be read");
+
 /** The receipts of one session: which ones are missing, and the hash that the next one names. */
 class Series {
   readonly #pass: Pass;
   readonly #log: OwnLog;
   readonly #start: HelperStart | undefined;
-  readonly #notes: ReceiptNote[];
+  readonly #written: ReceiptNote[];
   readonly #inherited: ReadonlySet<string>;
   #previousHash: string | null;
 
@@ -121,15 +127,15 @@ class Series {
     this.#pass = pass;
     this.#log = log;
     this.#start = start;
-    this.#notes = log.own.filter((entry) => entry.type === "receipt_written");
+    this.#written = log.own.filter((entry) => entry.type === "receipt_written");
     this.#inherited = new Set(log.inherited.map((entry) => entry.id));
-    this.#previousHash = this.#notes.at(-1)?.hash ?? null;
+    this.#previousHash = this.#written.at(-1)?.hash ?? null;
   }
 
   /** The entries of `path` that an earlier receipt of the same turn covers, or that another session wrote. */
-  #recordedOn(path: readonly SessionEntry[], turnId: string): ReadonlySet<string> {
-    const covered = new Set(this.#notes.flatMap((note) => (note.turnId === turnId ? [note.lastEntryId] : [])));
-    const last = path.findLastIndex(({ id }) => covered.has(id) || this.#inherited.has(id));
+  #coveredOn(path: readonly SessionEntry[], turnId: string): ReadonlySet<string> {
+    const notedEnds = new Set(this.#written.flatMap((note) => (note.turnId === turnId ? [note.lastEntryId] : [])));
+    const last = path.findLastIndex(({ id }) => notedEnds.has(id) || this.#inherited.has(id));
     return new Set(path.slice(0, last + 1).map(({ id }) => id));
   }
 
@@ -137,12 +143,12 @@ class Series {
   async #bodyOf(unit: ReceiptUnit, secrets: readonly string[]): Promise<ReceiptBody | "later" | undefined> {
     const { registry, scope, state } = this.#pass;
     const path = this.#log.pathTo(unit.lastEntryId);
-    const recorded = this.#recordedOn(path, unit.turnId);
+    const covered = this.#coveredOn(path, unit.turnId);
     const source: ReceiptSource = {
       registry,
       secrets,
       memoryOf: (call) => recallCall(call, state),
-      isRecorded: (entryId) => recorded.has(entryId),
+      isCovered: (entryId) => covered.has(entryId),
     };
     if (unit.kind !== "turn") {
       if (!unit.hasResult && !scope.withCutOffCalls) return "later";
@@ -153,12 +159,12 @@ class Series {
     }
     const turn = turnsOf(path).at(-1);
     if (turn === undefined || !scope.states.has(turn.state)) return "later";
-    const body = await turnReceipt(path, turn, source, this.#wasCutOff(turn));
+    const body = await turnReceipt(path, turn, source, this.#isReplyLost(turn));
     return body === undefined && turn.state !== "ended" ? "later" : body;
   }
 
   /** Whether a crash ended the turn. One that this process saw end as aborted was stopped on purpose. */
-  #wasCutOff({ entries, state }: LoggedTurn): boolean {
+  #isReplyLost({ entries, state }: LoggedTurn): boolean {
     if (state === "open") return true;
     const end = entries.findLast((entry) => entry.type === "turn_end");
     return end?.type === "turn_end" && end.stopReason === "aborted" && !this.#pass.state.notes.has(end.id);
@@ -196,10 +202,11 @@ class Series {
 
   async #write(unit: ReceiptUnit, secretsOnce: () => Promise<readonly string[]>): Promise<void> {
     const { settings, session } = this.#pass;
-    // Most turns need no receipt, and their secrets needn't be read.
-    const unscrubbed = await this.#bodyOf(unit, []);
-    if (unscrubbed === "later") return;
-    if (unscrubbed === undefined) {
+    // Most units need no receipt, so build a draft before reading the secrets. Blanking them out changes only text, never
+    // whether there is a receipt, so the second build returns a body too.
+    const draft = await this.#bodyOf(unit, []);
+    if (draft === "later") return;
+    if (draft === undefined) {
       finishedIn(session).add(unit.lastEntryId);
       this.#forget(unit);
       return;
@@ -210,7 +217,7 @@ class Series {
     let hash = await receiptHash(receipt);
     let stored = true;
     try {
-      hash = await storeReceipt(settings, receipt);
+      hash = await storedReceiptHash(settings, receipt);
     } catch (error) {
       stored = false;
       report(settings, { error, receipt });
@@ -232,33 +239,26 @@ class Series {
   /** Writes every missing receipt, the oldest first. One that can't be signed doesn't stop the others. */
   async writeMissing(units: readonly ReceiptUnit[]): Promise<void> {
     const { settings, session } = this.#pass;
-    const noted = new Set(this.#notes.map((note) => note.lastEntryId));
+    const noted = new Set(this.#written.map((note) => note.lastEntryId));
     const missing = units.filter(({ lastEntryId }) => !noted.has(lastEntryId) && !finishedIn(session).has(lastEntryId));
     let secrets: Promise<readonly string[]> | undefined;
     const secretsOnce = () => {
-      secrets ??= readSecrets(settings);
+      // One failure to read the secrets keeps every receipt back, and is one failure.
+      secrets ??= readSecrets(settings).catch((error: unknown) => {
+        report(settings, { error });
+        throw ALREADY_REPORTED;
+      });
       return secrets;
     };
-    let secretsFailed = false;
     for (const unit of missing) {
       try {
         await this.#write(unit, secretsOnce);
       } catch (error) {
-        const isSecretsError = secrets !== undefined && (await isSettledWith(secrets, error));
-        // One failure to read the secrets keeps every receipt back, and is one failure.
-        if (!isSecretsError || !secretsFailed) report(settings, { error });
-        secretsFailed ||= isSecretsError;
+        if (error !== ALREADY_REPORTED) report(settings, { error });
       }
     }
   }
 }
-
-/** Whether `promise` was rejected with `error`. */
-const isSettledWith = (promise: Promise<unknown>, error: unknown): Promise<boolean> =>
-  promise.then(
-    () => false,
-    (reason: unknown) => reason === error,
-  );
 
 /** Writes the receipts of one helper, whose parent's turn has ended. Returns false when another process has it open. */
 async function writeHelper(parent: Pass, childId: string): Promise<boolean> {
@@ -289,7 +289,7 @@ async function writeHelpers(pass: Pass, log: OwnLog, { turnOf }: LogUnits): Prom
   for (const link of log.own) {
     if (link.type !== "subagent_link" || finished.has(link.id)) continue;
     const turn = turnOf(link.id);
-    if (turn?.isOn !== true) continue;
+    if (turn?.hasReceipts !== true) continue;
     const isOver = [...turn.lastEntryIds].some((end) => {
       const path = log.pathTo(end);
       const state = turnsOf(path).at(-1)?.state;
@@ -307,15 +307,15 @@ async function writeHelpers(pass: Pass, log: OwnLog, { turnOf }: LogUnits): Prom
 async function runPass(pass: Pass, harness: Harness<never> | undefined): Promise<void> {
   const { session, state } = pass;
   const log = await ownLogOf(session);
-  const units = unitsOf(log);
-  await writeHelpers(pass, log, units);
+  const logUnits = unitsOf(log);
+  await writeHelpers(pass, log, logUnits);
   const start = await helperStartOf(session, log);
   if (start !== undefined && pass.isParentDone !== true && isParentTurnOpen(start)) {
     if (harness !== undefined) state.helper = { session, harness };
     return;
   }
   delete state.helper;
-  await new Series(pass, log, start).writeMissing(units.units);
+  await new Series(pass, log, start).writeMissing(logUnits.units);
 }
 
 /** Writes a session's missing receipts, after any that are being written now. It never rejects. */

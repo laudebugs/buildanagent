@@ -21,7 +21,7 @@ export interface ReceiptUnit {
 export interface TurnInLog {
   readonly turnId: string;
   /** Whether receipts were on when the turn began. */
-  readonly isOn: boolean;
+  readonly hasReceipts: boolean;
   /** The last entry of the turn on each branch that this session wrote. */
   readonly lastEntryIds: Set<string>;
 }
@@ -35,7 +35,7 @@ export interface LogUnits {
 
 /** Where an entry stands: what the entries before it on its branch say. */
 interface Place {
-  readonly isOn: boolean;
+  readonly hasReceipts: boolean;
   readonly turn?: TurnInLog;
   /** The last entry so far that says something about the turn. */
   readonly lastEntryId?: string;
@@ -44,7 +44,7 @@ interface Place {
 interface AsideCall {
   readonly kind: "code_call" | "escalation";
   readonly turnId: string;
-  readonly isOn: boolean;
+  readonly hasReceipts: boolean;
   lastEntryId: string;
   hasResult: boolean;
 }
@@ -54,9 +54,9 @@ class AsideCalls {
   readonly #calls = new Map<string, AsideCall>();
   readonly #callOfRequest = new Map<string, AsideCall>();
 
-  #begun(entry: SessionEntry, isOn: boolean): AsideCall | undefined {
+  #begun(entry: SessionEntry, hasReceipts: boolean): AsideCall | undefined {
     const begin = (kind: AsideCall["kind"], turnId: string): AsideCall => {
-      const call = this.#calls.get(turnId) ?? { kind, turnId, isOn, lastEntryId: entry.id, hasResult: false };
+      const call = this.#calls.get(turnId) ?? { kind, turnId, hasReceipts, lastEntryId: entry.id, hasResult: false };
       this.#calls.set(turnId, call);
       return call;
     };
@@ -74,8 +74,8 @@ class AsideCalls {
   }
 
   /** Takes an entry that belongs to such a call, and says whether it did. */
-  take(entry: SessionEntry, isOn: boolean): boolean {
-    const call = this.#begun(entry, isOn) ?? this.#known(entry);
+  take(entry: SessionEntry, hasReceipts: boolean): boolean {
+    const call = this.#begun(entry, hasReceipts) ?? this.#known(entry);
     if (call === undefined) return false;
     if (call.hasResult) return true;
     call.lastEntryId = entry.id;
@@ -105,14 +105,16 @@ const isAboutTurn = (entry: SessionEntry): boolean =>
   TURN_ENTRIES.has(entry.type) && !(entry.type === "message_block" && entry.delivery === "input");
 
 function placeAfter(before: Place, entry: SessionEntry, isOwn: boolean, asides: AsideCalls): Place {
-  if (entry.type === "receipts_switched") return { ...before, isOn: entry.on };
-  if (asides.take(entry, before.isOn) || !isAboutTurn(entry)) return before;
+  if (entry.type === "receipts_switched") return { ...before, hasReceipts: entry.on };
+  if (asides.take(entry, before.hasReceipts) || !isAboutTurn(entry)) return before;
   const begins = entry.type === "turn_start" && entry.mode === "run";
-  const turn = begins ? { turnId: entry.runId, isOn: before.isOn, lastEntryIds: new Set<string>() } : before.turn;
+  const turn = begins
+    ? { turnId: entry.runId, hasReceipts: before.hasReceipts, lastEntryIds: new Set<string>() }
+    : before.turn;
   if (turn === undefined) return before;
   if (!begins && before.lastEntryId !== undefined) turn.lastEntryIds.delete(before.lastEntryId);
   if (isOwn) turn.lastEntryIds.add(entry.id);
-  return { isOn: before.isOn, turn, lastEntryId: entry.id };
+  return { hasReceipts: before.hasReceipts, turn, lastEntryId: entry.id };
 }
 
 /** Finds the units of a session's log. */
@@ -121,7 +123,7 @@ export function unitsOf({ own, inherited }: OwnLog): LogUnits {
   const turns = new Set<TurnInLog>();
   const asides = new AsideCalls();
   const read = (entry: SessionEntry, isOwn: boolean) => {
-    const before = places.get(entry.parentId ?? "") ?? { isOn: false };
+    const before = places.get(entry.parentId ?? "") ?? { hasReceipts: false };
     const place = placeAfter(before, entry, isOwn, asides);
     places.set(entry.id, place);
     if (place.turn !== undefined) turns.add(place.turn);
@@ -130,12 +132,12 @@ export function unitsOf({ own, inherited }: OwnLog): LogUnits {
   for (const entry of own) read(entry, true);
 
   const positions = new Map(own.map((entry, index) => [entry.id, index]));
-  const turnUnits = [...turns].flatMap(({ turnId, isOn, lastEntryIds }) =>
-    isOn
+  const turnUnits = [...turns].flatMap(({ turnId, hasReceipts, lastEntryIds }) =>
+    hasReceipts
       ? [...lastEntryIds].map((lastEntryId) => ({ kind: "turn" as const, turnId, lastEntryId, hasResult: true }))
       : [],
   );
-  const asideUnits = asides.all().filter((call) => call.isOn && positions.has(call.lastEntryId));
+  const asideUnits = asides.all().filter((call) => call.hasReceipts && positions.has(call.lastEntryId));
   const positionOf = ({ lastEntryId }: ReceiptUnit) => positions.get(lastEntryId) as number;
   return {
     units: [...turnUnits, ...asideUnits].sort((a, b) => positionOf(a) - positionOf(b)),

@@ -62,7 +62,7 @@ export interface ReceiptSource {
    * Whether an entry is in the session that this one was copied from, or an earlier receipt covers it. A call that is
    * over there is left out. Default no entry is.
    */
-  readonly isRecorded?: (entryId: string) => boolean;
+  readonly isCovered?: (entryId: string) => boolean;
 }
 
 /** The part of a receipt that comes from the log. */
@@ -111,7 +111,7 @@ export function turnsOf(path: readonly SessionEntry[]): LoggedTurn[] {
 /** One call with everything that is known about it. */
 interface KnownCall extends LoggedCall {
   /** The call's id in the receipt. */
-  readonly receiptId: string;
+  readonly idInReceipt: string;
   readonly memory: CallMemory;
   /** Whether a crash cut the call off while it may have run, so that nobody knows what it did. */
   readonly wasCutOff: boolean;
@@ -206,7 +206,7 @@ function inputOf(call: KnownCall): unknown {
 
 function policyItem(call: KnownCall, registry: ToolRegistry): ItemOf<"policy"> {
   const named = {
-    callId: call.receiptId,
+    callId: call.idInReceipt,
     tool: registry.get(call.tool)?.canonicalName ?? call.tool,
     input: inputOf(call),
   };
@@ -225,12 +225,12 @@ function policyItem(call: KnownCall, registry: ToolRegistry): ItemOf<"policy"> {
   };
 }
 
-function evidenceItem({ receiptId: callId, memory: { checked } }: KnownCall): StepOf<"evidence">["calls"][number] {
+function evidenceItem({ idInReceipt: callId, memory: { checked } }: KnownCall): StepOf<"evidence">["calls"][number] {
   if (checked === "lost") return { callId, status: "lost" };
   return checked === undefined ? { callId, status: "none" } : { callId, evidence: checked.evidence };
 }
 
-function checkItem({ receiptId: callId, memory: { checked } }: KnownCall): ItemOf<"check"> {
+function checkItem({ idInReceipt: callId, memory: { checked } }: KnownCall): ItemOf<"check"> {
   if (checked === "lost") return { callId, status: "lost" };
   return checked === undefined ? { callId, status: "none" } : { callId, checks: checked.checks };
 }
@@ -307,7 +307,7 @@ function eventsSinceAsked(call: LoggedCall): readonly CallEvent[] {
 }
 
 function approvalItem(call: KnownCall, log: ApprovalLog): ItemOf<"approval"> {
-  const callId = call.receiptId;
+  const callId = call.idInReceipt;
   const inForce = eventsSinceAsked(call);
   const allowedBy = (by: string) =>
     inForce.find((event) => event.type === "permission_decision" && event.decision === "allow" && event.by === by) as
@@ -332,14 +332,14 @@ function unfinishedEffect(call: KnownCall): ItemOf<"effect"> {
   const asked = requestByTool(call);
   const outcome = asked === undefined ? "unknown" : asked.outcome;
   return {
-    callId: call.receiptId,
+    callId: call.idInReceipt,
     ...(outcome === undefined ? { status: "not_reported" as const } : { outcome }),
     at: isoTime((asked ?? call.events.at(-1))?.timestamp ?? call.madeAt),
   };
 }
 
 async function effectItem(call: KnownCall): Promise<ItemOf<"effect">> {
-  const { receiptId: callId, result } = call;
+  const { idInReceipt: callId, result } = call;
   if (!hasRun(call)) return { callId, status: "none" };
   if (result === undefined) return unfinishedEffect(call);
   const { outcome, isError, content, timestamp } = result;
@@ -355,27 +355,27 @@ async function effectItem(call: KnownCall): Promise<ItemOf<"effect">> {
 /** The five middle steps, or `undefined` when no call belongs in a receipt. */
 async function middleSteps(
   calls: readonly KnownCall[],
-  { registry, isRecorded = () => false }: ReceiptSource,
+  { registry, isCovered = () => false }: ReceiptSource,
   log: ApprovalLog,
 ): Promise<ReceiptStepFields[] | undefined> {
-  const recorded = calls.filter((call) => belongsInReceipt(call, registry) && !isRecordedElsewhere(call, isRecorded));
-  if (recorded.length === 0) return undefined;
+  const listed = calls.filter((call) => belongsInReceipt(call, registry) && !isAlreadyCovered(call, isCovered));
+  if (listed.length === 0) return undefined;
   return [
-    { step: "policy", calls: recorded.map((call) => policyItem(call, registry)) },
-    { step: "evidence", calls: recorded.map(evidenceItem) },
-    { step: "check", calls: recorded.map(checkItem) },
-    { step: "approval", calls: recorded.map((call) => approvalItem(call, log)) },
-    { step: "effect", calls: await Promise.all(recorded.map(effectItem)) },
+    { step: "policy", calls: listed.map((call) => policyItem(call, registry)) },
+    { step: "evidence", calls: listed.map(evidenceItem) },
+    { step: "check", calls: listed.map(checkItem) },
+    { step: "approval", calls: listed.map((call) => approvalItem(call, log)) },
+    { step: "effect", calls: await Promise.all(listed.map(effectItem)) },
   ];
 }
 
 /**
- * Whether a call is over in the entries that `isRecorded` names. A call that was cut off there may only have been
+ * Whether a call is over in the entries that `isCovered` names. A call that was cut off there may only have been
  * settled later: that result says nothing new.
  */
-function isRecordedElsewhere(call: LoggedCall, isRecorded: (entryId: string) => boolean): boolean {
-  if (call.result !== undefined && isRecorded(call.result.id)) return true;
-  if (!isRecorded(call.entryId) || call.events.some(({ id }) => !isRecorded(id))) return false;
+function isAlreadyCovered(call: LoggedCall, isCovered: (entryId: string) => boolean): boolean {
+  if (call.result !== undefined && isCovered(call.result.id)) return true;
+  if (!isCovered(call.entryId) || call.events.some(({ id }) => !isCovered(id))) return false;
   return call.result === undefined || isInterruptedResult(call.result);
 }
 
@@ -402,23 +402,23 @@ function scrubbedMemory({ ran, input, reason, checked }: CallMemory, patterns: r
 }
 
 /** Whether a call without a result may have run. A call that asked a person, and got no answer, waits. */
-const mayHaveRun = (call: LoggedCall): boolean =>
+const couldBeCutOff = (call: LoggedCall): boolean =>
   call.result === undefined && !call.shadowed && (call.events.length === 0 || wasLetRun(call));
 
 /** Each call with its id in the receipt and what this process remembers of it, blanked out like the log's entries. */
 function knownCalls(
   calls: readonly LoggedCall[],
   { memoryOf, secrets }: ReceiptSource,
-  isCutOff: boolean,
+  mayBeCutOff: boolean,
 ): KnownCall[] {
   // Every call of the turn is counted, so an id doesn't depend on which calls the receipt is about.
   const ids = uniqueCallIds(calls.map(({ callId }) => callId));
   const patterns = secretForms(secrets);
   return calls.map((call, index) => ({
     ...call,
-    receiptId: ids[index] as string,
+    idInReceipt: ids[index] as string,
     memory: scrubbedMemory(memoryOf(call), patterns),
-    wasCutOff: isCutOff && mayHaveRun(call),
+    wasCutOff: mayBeCutOff && couldBeCutOff(call),
   }));
 }
 
@@ -437,8 +437,8 @@ async function goalStep(entries: readonly SessionEntry[]): Promise<StepOf<"goal"
 }
 
 /** The model's finished answer, which is its last message, unless that one calls a tool or was cut off. */
-function replyStep(entries: readonly SessionEntry[], wasCutOff: boolean): StepOf<"reply"> {
-  const noReply = { step: "reply", status: wasCutOff ? "lost" : "none" } as const;
+function replyStep(entries: readonly SessionEntry[], isLost: boolean): StepOf<"reply"> {
+  const noReply = { step: "reply", status: isLost ? "lost" : "none" } as const;
   const last = entries.findLast((entry) => entry.type === "message_end" || entry.type === "tool_result");
   if (last?.type !== "message_end" || (last.stopReason !== "stop" && last.stopReason !== "length")) return noReply;
   const blocks = entries.flatMap((entry) =>
@@ -452,20 +452,20 @@ function replyStep(entries: readonly SessionEntry[], wasCutOff: boolean): StepOf
 /**
  * The receipt of a turn, without the fields that only its series knows. `path` is the whole log, because an answer from
  * an earlier turn may cover a call. Returns `undefined` for a turn that changed nothing and had nothing refused.
- * `wasCutOff` says that the program died during the turn, so a missing reply is lost.
+ * `isReplyLost` says that the program died during the turn, so a missing reply is lost.
  */
 export async function turnReceipt(
   path: readonly SessionEntry[],
   turn: LoggedTurn,
   source: ReceiptSource,
-  wasCutOff = false,
+  isReplyLost = false,
 ): Promise<ReceiptBody | undefined> {
   // Blanked out before the ids are made unique, because two ids may differ only in the secret they hold.
   const entries = turn.entries.map((entry) => scrubSecrets(entry, source.secrets));
   const calls = knownCalls(await callsIn(entries, "model"), source, turn.state === "open");
   const middle = await middleSteps(calls, source, scrubbedApprovals(path, source.secrets));
   if (middle === undefined) return undefined;
-  return { turnId: turn.turnId, steps: [await goalStep(entries), ...middle, replyStep(entries, wasCutOff)] };
+  return { turnId: turn.turnId, steps: [await goalStep(entries), ...middle, replyStep(entries, isReplyLost)] };
 }
 
 /**

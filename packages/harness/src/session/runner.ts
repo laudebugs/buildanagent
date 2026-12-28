@@ -285,12 +285,8 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
       ...definition,
       async execute(input, ctx) {
         // Copied before the tool runs, because a tool can change the object it is given.
-        outcomes.set(ctx.callId, {
-          appliedEarlier: false,
-          ...outcomes.get(ctx.callId),
-          latest: undefined,
-          ranWith: copyOf(input),
-        });
+        noteRun(outcomes, ctx.callId, undefined);
+        outcomes.set(ctx.callId, { ...(outcomes.get(ctx.callId) as CallRuns), ranWith: copyOf(input) });
         try {
           const result = await definition.execute(input, ctx);
           // The pipeline checks the result's shape only after this, so a malformed one must not throw here.
@@ -611,6 +607,7 @@ class EventRecorder {
         }
         return;
       case "run_end":
+        // The empty note marks that this process saw the run end, so its receipt doesn't call an aborted reply lost.
         this.#queueNoted(
           "harness",
           {
@@ -649,6 +646,7 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
+    // Before #takeOutcome(), which forgets the call's runs.
     const note = this.#noteOf(event.callId);
     const outcome = this.#takeOutcome(event);
     const spill = this.#spillOf?.(event.callId);
@@ -960,7 +958,7 @@ export async function runTurn<H = unknown>(
   options: TurnOptions<H>,
 ): Promise<TurnResult> {
   refuseEd25519Signer(harness.signer);
-  return recordedTurn(session, harness, options, () => runCheckedTurn(session, harness, options));
+  return recordedTurn(session, harness, options, () => runTurnWithCompletion(session, harness, options));
 }
 
 /** Runs a turn, or resumes one, and writes the missing receipts after it. The result then ends at the last of them. */
@@ -975,7 +973,11 @@ async function recordedTurn<H>(
 }
 
 /** Runs one turn with its overflow retry and its completion check. */
-async function runCheckedTurn<H>(session: Session, harness: Harness<H>, options: TurnOptions<H>): Promise<TurnResult> {
+async function runTurnWithCompletion<H>(
+  session: Session,
+  harness: Harness<H>,
+  options: TurnOptions<H>,
+): Promise<TurnResult> {
   const settings = harness.ablation?.completionCheck === false ? undefined : options.completion;
   // The start state is taken before the turn writes anything, and with the turn's own signal, so an abort stops it.
   // It is taken for every turn, because whether the turn ends `done` is known only after the model has run.
@@ -1021,7 +1023,11 @@ async function recordCompletion<H>(
  * Settles what a crash left open and returns the session's path after it, so the log reads as a whole and the context
  * has no call without a result.
  */
-async function settledPath<H>(session: Session, harness: Harness<H>, writer: EntryWriter): Promise<SessionEntry[]> {
+async function settleAndReadPath<H>(
+  session: Session,
+  harness: Harness<H>,
+  writer: EntryWriter,
+): Promise<SessionEntry[]> {
   const path = await session.path();
   const write = (origin: Origin, body: unknown) => writer.write(origin, body as Body);
   return (await settleOpenCalls(path, harness, write, !session.headMoved())) ? session.path() : path;
@@ -1039,7 +1045,7 @@ async function runTurnOnce<H = unknown>(
   // are built, so nothing it does lands inside the run.
   const notices = await crossBoundaries(harness, signal);
   const tools = toolsOf(harness, options, outcomes);
-  let path = await settledPath(session, harness, writer);
+  let path = await settleAndReadPath(session, harness, writer);
   await recordLoadout(harness, writer, model, tools, path);
   const turnContext = contextFor(harness, session, model, options);
   const waiting = options.history === undefined ? unansweredCalls(path, true) : [];
@@ -1194,11 +1200,11 @@ export async function resumeTurn<H = unknown>(
   }
   refuseEd25519Signer(harness.signer);
   const { signer } = harness;
-  return recordedTurn(session, harness, options, () => resumeCheckedTurn(session, { ...harness, signer }, options));
+  return recordedTurn(session, harness, options, () => resumeSignedTurn(session, { ...harness, signer }, options));
 }
 
 /** Resumes a turn on a harness that can check its approvals. */
-async function resumeCheckedTurn<H>(
+async function resumeSignedTurn<H>(
   session: Session,
   harness: Harness<H> & { readonly signer: ApprovalSigner },
   options: ResumeOptions<H>,

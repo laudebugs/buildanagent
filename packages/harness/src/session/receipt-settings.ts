@@ -35,7 +35,7 @@ export interface ReceiptSettings {
   readonly onError: (failure: ReceiptFailure) => void;
 }
 
-/** Throws `invalid_permission_config` for a receipt signer that isn't marked `"Ed25519"`. No setting passes. */
+/** Throws `invalid_permission_config` for a receipt signer that isn't marked `"Ed25519"`. A harness without `receipts` passes. */
 export function requireEd25519ReceiptSigner(settings: ReceiptSettings | undefined): void {
   if (settings === undefined || settings.signer?.algorithm === "Ed25519") return;
   throw new HarnessError(
