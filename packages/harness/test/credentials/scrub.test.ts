@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { REDACTED, scrubSecrets } from "@buildanagent/harness/credentials";
 import type { SessionEntry } from "@buildanagent/protocol";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 const SECRET = "live-credential-9f8e7d6c5b4a39281706";
 
@@ -58,6 +58,34 @@ test("a secret inside an address is removed, however the address spells it", () 
   addresses.push(...addresses.map((address) => address.replaceAll(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase())));
   const { content } = scrubSecrets(entry({ content: addresses }), [passphrase]) as unknown as { content: string[] };
   assert.deepEqual(new Set(content), new Set([`https://shop.example/?q=${REDACTED}`]));
+});
+
+test("a password inside a connection string is removed, and so is a key in a fragment", () => {
+  const password = "p@ss&word=1 it's";
+  const database = new URL("postgres://app:x@db.example/main");
+  database.password = password;
+  const page = new URL("https://shop.example/");
+  page.hash = `key=${password}`;
+  const { content } = scrubSecrets(entry({ content: [database.href, page.href] }), [password]) as unknown as {
+    content: string[];
+  };
+  assert.deepEqual(content, [`postgres://app:${REDACTED}@db.example/main`, `https://shop.example/#key=${REDACTED}`]);
+});
+
+test("the forms of the secrets are worked out once for each entry, however many fields it has", () => {
+  const encode = vi.spyOn(globalThis, "btoa");
+  const callsFor = (rest: Record<string, unknown>) => {
+    encode.mockClear();
+    scrubSecrets(entry(rest), [SECRET]);
+    return encode.mock.calls.length;
+  };
+  try {
+    const once = callsFor({ content: "a" });
+    assert.ok(once > 0, "the test no longer sees the work");
+    assert.equal(callsFor({ content: "a", details: "b", more: "c", evenMore: "d" }), once);
+  } finally {
+    encode.mockRestore();
+  }
 });
 
 test("a secret inside a Basic authorization header is removed, whatever the prefix and suffix", () => {

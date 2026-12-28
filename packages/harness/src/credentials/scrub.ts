@@ -19,8 +19,12 @@ const STRUCTURAL = new Set(["type", "id", "parentId", "seq", "timestamp", "origi
  */
 export function scrubSecrets<T extends SessionEntry>(entry: T, secrets: readonly string[]): T {
   if (secrets.every((secret) => secret === "")) return { ...entry };
-  const fields = Object.entries(entry).map((field) =>
-    STRUCTURAL.has(field[0]) ? field : (scrubValue(field, secrets) as [string, unknown]),
-  );
-  return Object.fromEntries(fields) as T;
+  const fields = Object.entries(entry);
+  // All fields go in at once, because each call works out every form of every secret again.
+  const scrubbed = scrubValue(fields, secrets) as typeof fields;
+  const kept = scrubbed.map((cleanField, index) => {
+    const field = fields[index];
+    return field !== undefined && STRUCTURAL.has(field[0]) ? field : cleanField;
+  });
+  return Object.fromEntries(kept) as T;
 }

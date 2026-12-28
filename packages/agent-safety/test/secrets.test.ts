@@ -57,6 +57,7 @@ test("a secret is found in every way that a URL spells it", () => {
       url.pathname = `/q/${odd}`;
     }),
     `https://shop.example/?q=${encodeURIComponent(odd)}`,
+    `https://shop.example/?q=${encodeURI(odd)}`,
     `https://shop.example/?q=${encodeURIComponent(odd).replaceAll("%20", "+")}`,
   ];
   for (const spelling of spellings) {
@@ -65,6 +66,26 @@ test("a secret is found in every way that a URL spells it", () => {
       assert.match(scrubString(url, [odd]), /^https:\/\/shop\.example\/(\?q=|q\/)\[REDACTED\]$/, url);
     }
   }
+});
+
+test("a secret is found as the password, the user name or the fragment of a URL", () => {
+  const odd = "p@ss&word=1 it's`x`{y}^|[z]:;/?#$,+";
+  const database = new URL("postgres://app:x@db.example/main");
+  database.password = odd;
+  assert.equal(scrubString(database.href, [odd]), `postgres://app:${REDACTED}@db.example/main`);
+  database.username = odd;
+  assert.equal(scrubString(database.href, [odd]), `postgres://${REDACTED}:${REDACTED}@db.example/main`);
+  const inFragment = inUrl((url) => {
+    url.hash = `key=${odd}`;
+  });
+  assert.equal(scrubString(inFragment, [odd]), `https://shop.example/#key=${REDACTED}`);
+});
+
+test("a secret is found in the query of an address that isn't a web address", () => {
+  const odd = "it's `my` key";
+  const database = new URL("postgres://db.example/main");
+  database.search = `?password=${odd}`;
+  assert.equal(scrubString(database.href, [odd]), `postgres://db.example/main?password=${REDACTED}`);
 });
 
 test("a backslash that a path turns into a slash hides no secret", () => {
@@ -88,6 +109,15 @@ test("a cut text loses the start of a secret at its end", () => {
   assert.equal(scrubCutString(`page ${SECRET.slice(0, 12)}`, [SECRET]), "page ");
   assert.equal(scrubString(`page ${SECRET.slice(0, 12)}`, [SECRET]), `page ${SECRET.slice(0, 12)}`);
   assert.equal(scrubCutString(`${SECRET} page`, [SECRET]), `${REDACTED} page`);
+});
+
+test("a cut text keeps no rest of a secret that overlaps another", () => {
+  const secrets = ["abcdefgh", "efghijkl"];
+  assert.equal(scrubCutString("x abcdefghijkl y", secrets), `x ${REDACTED} y`);
+  // The cut split the second secret, whose start lies inside the first one.
+  assert.equal(scrubCutString("x abcdefghij", secrets), `x ${REDACTED}`);
+  // A whole secret inside the start of a longer one goes with it.
+  assert.equal(scrubCutString("x a-long-key", ["a-long-key-and-more", "long"]), "x ");
 });
 
 test("a header value counts as a secret whole and without its scheme", () => {

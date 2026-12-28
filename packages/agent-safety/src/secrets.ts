@@ -41,12 +41,17 @@ function base64Forms(text: string): string[] {
   return [...found];
 }
 
-// The characters that each part of a URL holds unescaped. JavaScript's own functions fix the first two, and the URL
+// The characters that each part of a URL holds unescaped. JavaScript's own functions fix the first three, and the URL
 // standard the others: it escapes every control character, the space and every byte past ASCII. It added `^` to what
 // a path escapes later than the rest, so both kinds of path are in use.
 const UNESCAPED_IN_COMPONENT = /[A-Za-z0-9\-_.!~*'()]/;
+const UNESCAPED_IN_WHOLE_ADDRESS = /[A-Za-z0-9\-_.!~*'();/?:@&=+$,#]/;
 const UNESCAPED_IN_FORM = /[A-Za-z0-9*\-._ ]/;
 const UNESCAPED_IN_QUERY = /[^\0- "#<>'\x7f-\xff]/;
+// An address that isn't a web address, such as `postgres:`, keeps the quote in its query.
+const UNESCAPED_IN_OTHER_QUERY = /[^\0- "#<>\x7f-\xff]/;
+const UNESCAPED_IN_FRAGMENT = /[^\0- "<>`\x7f-\xff]/;
+const UNESCAPED_IN_USER_INFO = /[^\0- "#<>?^`{}/:;=@[\\\]|\x7f-\xff]/;
 const UNESCAPED_IN_PATH = /[^\0- "#<>?^`{}\x7f-\xff]/;
 const UNESCAPED_IN_OLDER_PATH = /[^\0- "#<>?`{}\x7f-\xff]/;
 
@@ -62,8 +67,9 @@ function percentEncode(text: string, unescaped: RegExp): string {
 }
 
 /**
- * How a secret reads inside a URL: as `encodeURIComponent()` writes it, as `URLSearchParams` does, and as `URL` keeps it
- * in a query and in a path. A space can be `%20` or `+`, and the hex digits can be lower case.
+ * How a secret reads inside a URL: as `encodeURIComponent()` and `encodeURI()` write it, as `URLSearchParams` does, and
+ * as `URL` keeps it in a query, a path, a fragment, a user name and a password. A space can be `%20` or `+`, and the hex
+ * digits can be lower case.
  */
 function urlForms(secret: string): string[] {
   const component = percentEncode(secret, UNESCAPED_IN_COMPONENT);
@@ -72,8 +78,12 @@ function urlForms(secret: string): string[] {
   const forms = [
     component,
     component.replaceAll("%20", "+"),
+    percentEncode(secret, UNESCAPED_IN_WHOLE_ADDRESS),
     percentEncode(secret, UNESCAPED_IN_FORM).replaceAll(" ", "+"),
     percentEncode(secret, UNESCAPED_IN_QUERY),
+    percentEncode(secret, UNESCAPED_IN_OTHER_QUERY),
+    percentEncode(secret, UNESCAPED_IN_FRAGMENT),
+    percentEncode(secret, UNESCAPED_IN_USER_INFO),
     percentEncode(asPath, UNESCAPED_IN_PATH),
     percentEncode(asPath, UNESCAPED_IN_OLDER_PATH),
   ];
@@ -139,8 +149,8 @@ function matchedSpans(text: string, patterns: readonly string[]): readonly Span[
   return joined;
 }
 
-function scrubText(text: string, patterns: readonly string[]): string {
-  const spans = matchedSpans(text, patterns);
+/** `text` with each of `spans` replaced by the mark. The last one may end after a text that was cut. */
+function replaceSpans(text: string, spans: readonly Span[]): string {
   let result = "";
   let keptUntil = 0;
   for (const { start, end } of spans) {
@@ -150,6 +160,23 @@ function scrubText(text: string, patterns: readonly string[]): string {
   return result + text.slice(keptUntil);
 }
 
+const scrubText = (text: string, patterns: readonly string[]): string =>
+  replaceSpans(text, matchedSpans(text, patterns));
+
+/** Where the end of `text` may be the start of one of `patterns`, or the length of `text`. */
+function splitPatternStart(text: string, patterns: readonly string[]): number {
+  let start = text.length;
+  for (const pattern of patterns) {
+    for (let size = Math.min(pattern.length - 1, text.length); size > 0; size -= 1) {
+      if (text.endsWith(pattern.slice(0, size))) {
+        start = Math.min(start, text.length - size);
+        break;
+      }
+    }
+  }
+  return start;
+}
+
 /** `text` with every form of each secret replaced, for a host-side tool that returns text it fetched. */
 export function scrubString(text: string, secrets: readonly string[]): string {
   return scrubText(text, secretForms(secrets));
@@ -157,21 +184,14 @@ export function scrubString(text: string, secrets: readonly string[]): string {
 
 /**
  * `text`, the start of a longer text that was cut, with every form of each secret replaced and any start of one left at
- * its end removed, so a secret that the cut split leaks none of its first characters.
+ * its end removed, so a secret that the cut split leaks none of its first characters. Overlapping secrets go together.
  */
 export function scrubCutString(text: string, secrets: readonly string[]): string {
   const patterns = secretForms(secrets);
-  const scrubbed = scrubText(text, patterns);
-  let keep = scrubbed.length;
-  for (const pattern of patterns) {
-    for (let size = Math.min(pattern.length - 1, scrubbed.length); size > 0; size -= 1) {
-      if (scrubbed.endsWith(pattern.slice(0, size))) {
-        keep = Math.min(keep, scrubbed.length - size);
-        break;
-      }
-    }
-  }
-  return scrubbed.slice(0, keep);
+  // Both searches read the text as it was, because a mark could hide where a split secret starts.
+  const splitStart = splitPatternStart(text, patterns);
+  const spans = matchedSpans(text, patterns).filter(({ start }) => start < splitStart);
+  return replaceSpans(text.slice(0, splitStart), spans);
 }
 
 function scrubWith(value: unknown, patterns: readonly string[]): unknown {
