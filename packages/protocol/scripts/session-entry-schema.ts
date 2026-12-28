@@ -270,6 +270,13 @@ export const SessionEntry = z.discriminatedUnion("type", [
     hash: z.string(),
     stored: z.boolean(),
   }),
+  entry("receipt_data", {
+    about: z.enum(["checks", "input", "receipt"]),
+    subjectId: z.string(),
+    part: z.number().int().min(0),
+    parts: z.number().int().min(1),
+    json: z.string(),
+  }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);
 

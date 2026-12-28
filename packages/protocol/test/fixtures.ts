@@ -270,6 +270,7 @@ export const FIXTURES = [
     hash: "a".repeat(64),
     stored: true,
   },
+  { ...at("harness"), type: "receipt_data", about: "input", subjectId: "c1", part: 0, parts: 1, json: '{"id":7}' },
   { ...at("harness"), type: "product_record", name: "triage.record", data: { category: "bug", priority: "high" } },
   {
     ...at("harness"),

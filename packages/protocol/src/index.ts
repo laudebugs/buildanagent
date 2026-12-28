@@ -22,6 +22,7 @@ export type {
   PermissionDecisionEntry,
   PermissionMode,
   ProductRecordEntry,
+  ReceiptDataEntry,
   ReceiptsSwitchedEntry,
   ReceiptWrittenEntry,
   SandboxTier,

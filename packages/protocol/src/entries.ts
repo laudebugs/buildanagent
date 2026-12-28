@@ -366,7 +366,7 @@ export interface ReceiptsSwitchedEntry {
   on: boolean;
 }
 
-/** A receipt was signed for a turn, a code call or a rerun outside the sandbox. The log doesn't hold the receipt. */
+/** A receipt was signed for a turn, a code call or a rerun outside the sandbox. The app's store keeps the receipt. */
 export interface ReceiptWrittenEntry {
   /** The entry type name. @stable */
   type: "receipt_written";
@@ -377,8 +377,33 @@ export interface ReceiptWrittenEntry {
   receiptId: string;
   /** `receiptHash()` of the receipt, which the session's next receipt names. */
   hash: string;
-  /** False when the app's store failed. The app then got the receipt with the error, and may have stored it since. */
+  /**
+   * False when the app's store has yet to take the receipt. `receipt_data` entries then hold it, and the harness tries
+   * again after each turn. Once the store has it, another entry with the same `receiptId` says `true`.
+   */
   stored: boolean;
+}
+
+/**
+ * One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed. A long text is
+ * cut into parts that follow each other in the log, because a store limits the size of an entry.
+ *
+ * - `about: "checks"`: what the checks of the `permission_decision` entry `subjectId` were given and found, and why the
+ *   decision fell as it did. It is written before a turn waits for a person.
+ * - `about: "input"`: the input that the call `subjectId` ran with, after the app's code changed the model's.
+ * - `about: "receipt"`: the signed receipt with the id `subjectId`, which the app's store has yet to take.
+ */
+export interface ReceiptDataEntry {
+  /** The entry type name. @stable */
+  type: "receipt_data";
+  about: "checks" | "input" | "receipt";
+  subjectId: string;
+  /** Which part this is, from 0. */
+  part: number;
+  /** How many parts the text has. */
+  parts: number;
+  /** This part of the text. When every part is empty, the content couldn't be saved or was purged. */
+  json: string;
 }
 
 /** A record that the product owns. `name` is namespaced, such as `triage.record`. Outside the stable surface. */
@@ -415,6 +440,7 @@ export type SessionEntry = EntryBase &
     | ShadowCallEntry
     | ReceiptsSwitchedEntry
     | ReceiptWrittenEntry
+    | ReceiptDataEntry
     | ProductRecordEntry
   );
 
@@ -443,6 +469,7 @@ export const SESSION_ENTRY_TYPES = [
   "shadow_call",
   "receipts_switched",
   "receipt_written",
+  "receipt_data",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];
 

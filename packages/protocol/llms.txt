@@ -73,6 +73,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type ProtocolErrorCode`: Why something was refused.
 - `interface ProtocolErrorOptions`: What a `ProtocolError` carries when it is also a JSON-RPC error a peer can be answered with.
 - `type ProtocolMessage`: Any message of the protocol, in either direction.
+- `interface ReceiptDataEntry`: One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed.
 - `interface ReceiptsSwitchedEntry`: Receipts were switched on or off.
 - `interface ReceiptWrittenEntry`: A receipt was signed for a turn, a code call or a rerun outside the sandbox.
 - `type ResponseMessage`: A response: the result of one request, or an error.
