@@ -1,35 +1,58 @@
 /**
- * Checks in the permission pipeline. A hook refuses a call that a check says `NO` to, and asks a person when a check
- * can't decide. The same verdicts answer a lease that requires a check, and each check runs once for a decision.
+ * `createChecks()`: checks in the permission pipeline. A hook refuses a call that a check says `NO` to, and asks a
+ * person when a check can't decide. The same verdicts answer a lease that requires a check, and each check runs once
+ * for a decision.
  *
  * Only `YES` from every check that covers a call leaves it to the other rules. Any other result refuses it or asks.
  */
-import { assertSafeCardText } from "@buildanagent/agent-safety";
 import type { ToolRegistry } from "../tools/types.js";
-import type { CheckResult, CheckRunner } from "./check-runner.js";
+import type { CheckResult, CheckRunner, CheckRunnerOptions } from "./check-runner.js";
+import { quotationOf, reasonOf } from "./check-text.js";
 import { PermissionConfigError } from "./errors.js";
 import type { CheckVerdict, HookDecision, LeaseConfig, PermissionHook, PolicyContext, ToolCall } from "./types.js";
 
-/** One check, with the runner that was made for its file. */
-export interface CheckWithRunner {
+/** One check in the list for `createChecks()`. */
+export interface Check {
+  /** The name that a decision's `rule`, a question and a lease's `requireCheckPass` use. No two checks share one. */
   readonly id: string;
-  /** The tools whose calls it judges, by name or alias. */
+  /** The absolute path of the check's file, in a folder of its own. */
+  readonly file: string;
+  /** The tools whose calls the check judges, by name or alias. Each must be registered already. */
   readonly tools: readonly string[];
-  readonly runner: CheckRunner;
+  /** The longest that one run may take, in milliseconds. Left out, the runner's own limit applies. */
+  readonly timeoutMs?: number;
 }
 
-export interface CallChecksOptions {
-  readonly checks: readonly CheckWithRunner[];
-  /** Gives the facts that the checks judge a call by, once for each decision. All of the call's checks get them. */
+/** The options of `createChecks()`. */
+export interface ChecksOptions {
+  readonly checks: readonly Check[];
+  /** Makes the runner of one check: `createCheckRunner` from `@buildanagent/harness/permissions/node`. */
+  readonly run: (options: CheckRunnerOptions) => Promise<CheckRunner>;
+  /**
+   * Gives the facts to judge a call by, such as the text of the shop's page. It is asked once for each decision on a
+   * call that a check covers, and every check of the call gets its answer. Nothing limits how long it may take. When it
+   * throws, the call is refused and the model reads the error's message.
+   *
+   * A check trusts these facts, so read them from the shop or your own records, and never from what the model wrote.
+   */
   readonly evidence: (call: ToolCall, ctx: PolicyContext) => unknown;
-  /** Holds every tool that the checks name. */
+  /** The registry that holds every tool the checks name. */
   readonly registry: ToolRegistry;
 }
 
-/** The two places where one list of checks plugs into the pipeline. */
-export interface CallChecks {
+/** What `createChecks()` returns: the two places where one list of checks plugs into the pipeline. */
+export interface Checks {
+  /** Goes in the pipeline's `hooks`. Put it first, because a person sees only the question of the first hook that asks. */
   readonly hook: PermissionHook;
+  /** Goes in the pipeline's `leases`, for a lease with `requireCheckPass`. */
   readonly checkVerdicts: NonNullable<LeaseConfig["checkVerdicts"]>;
+}
+
+/** A check that is ready to run. `tools` holds the registered names. */
+interface StartedCheck {
+  readonly id: string;
+  readonly tools: ReadonlySet<string>;
+  readonly runner: CheckRunner;
 }
 
 /** What one check said about a call. */
@@ -44,68 +67,87 @@ const verdictOf = ({ result }: Finding): CheckVerdict | undefined =>
 const ruleOf = ({ id }: Finding): string => `check:${id}`;
 
 /** Whether a check's result neither passes the call nor leaves it to a person. An unknown verdict refuses too. */
-const refuses = (finding: Finding): boolean => {
+function refuses(finding: Finding): boolean {
   const verdict = verdictOf(finding);
   return verdict !== "YES" && verdict !== "CANNOT_ASSESS";
-};
+}
 
 function refusalOf(finding: Finding): HookDecision {
   const { id, result } = finding;
-  const why = result.status === "verdict" ? "refused the call" : "gave no verdict, so the call was refused";
-  return { decision: "deny", reason: `The check ${id} ${why}: ${result.reason}`, rule: ruleOf(finding) };
-}
-
-const isSafeToShow = (text: string): boolean => {
-  try {
-    assertSafeCardText(text, "quotation");
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** The quotation of a check, labelled so that nobody takes the page's words for ours. Unsafe text is left out. */
-function labelledQuotation({ id, result }: Finding): string[] {
-  const span = result.status === "verdict" ? result.span : undefined;
-  if (span === undefined || !isSafeToShow(span)) return [];
-  // As JSON, so a quotation mark in the page's text can't end the quotation.
-  return [`Text from the page, quoted by ${id}: ${JSON.stringify(span)}`];
+  const what = result.status === "verdict" ? "refused the call" : "gave no verdict, so the call was refused";
+  return { decision: "deny", reason: `The check ${id} ${what}: ${reasonOf(result.reason)}`, rule: ruleOf(finding) };
 }
 
 /** The question about a call that one or more checks can't decide. The page's words come after all of ours. */
 function questionOf(first: Finding, undecided: readonly Finding[]): HookDecision {
-  const reasons = undecided.map(({ id, result }) => `The check ${id} can't decide: ${result.reason}`);
-  const reason = [...reasons, ...undecided.flatMap(labelledQuotation)].join(" ");
-  return { decision: "ask", reason, rule: ruleOf(first) };
+  const ours: string[] = [];
+  const quotations: string[] = [];
+  for (const { id, result } of undecided) {
+    ours.push(`The check ${id} can't decide: ${reasonOf(result.reason)}`);
+    if (result.status !== "verdict" || result.span === undefined) continue;
+    const { isLeftOut, text } = quotationOf(id, result.span);
+    (isLeftOut ? ours : quotations).push(text);
+  }
+  return { decision: "ask", reason: [...ours, ...quotations].join(" "), rule: ruleOf(first) };
 }
 
 /** Refuses a list that would switch a check off without a word. */
-function assertUsable(checks: readonly CheckWithRunner[], registry: ToolRegistry): void {
+function assertUsable(checks: readonly Check[], registry: ToolRegistry): void {
   const ids = new Set<string>();
   for (const { id, tools } of checks) {
-    if (id.trim() === "") throw new PermissionConfigError("a check has a blank id");
-    if (ids.has(id)) throw new PermissionConfigError(`two checks have the id ${id}`);
+    if (id.trim() === "") throw new PermissionConfigError("createChecks: a check has a blank id");
+    if (ids.has(id)) throw new PermissionConfigError(`createChecks: two checks have the id ${id}`);
     ids.add(id);
-    if (tools.length === 0) throw new PermissionConfigError(`the check ${id} names no tool, so it would never run`);
+    if (tools.length === 0) {
+      throw new PermissionConfigError(`createChecks: the check ${id} names no tool, so it would never run`);
+    }
     const unknown = tools.find((tool) => registry.get(tool) === undefined);
     if (unknown !== undefined) {
       throw new PermissionConfigError(
-        `the check ${id} names the tool ${unknown}, which isn't registered; register a tool before the checks that cover it`,
+        `createChecks: the check ${id} names the tool ${unknown}, which isn't registered; register a tool before the checks that cover it`,
       );
     }
   }
 }
 
-/** Connects checks to the pipeline. Throws a `PermissionConfigError` for a list that could never work as written. */
-export function callChecks({ checks, evidence, registry }: CallChecksOptions): CallChecks {
+/**
+ * Puts checks in front of tools. A check is a small program that judges one call, and it runs in a process of its own.
+ * Give the result's `hook` to the pipeline's `hooks` and its `checkVerdicts` to the pipeline's `leases`.
+ *
+ * All checks that cover a call run at the same time, once for each decision:
+ *
+ * - `NO` refuses the call, whatever a lease or a person's earlier answer allows. So does a check that is broken or whose
+ *   folder changed.
+ * - `CANNOT_ASSESS` asks a person, even when a lease covers the call. Text that the check quotes is shown with the
+ *   question, labelled as text from the page.
+ * - `YES` leaves the call to the other rules.
+ *
+ * The checks run again when a person has approved the call. The person's answer then covers a check that can't decide,
+ * and so does an earlier answer for the session. A `NO` still refuses the call.
+ *
+ * It makes one runner for each check at startup, and a change to a check's folder after that refuses the calls it
+ * covers. A runner holds no process between runs, so nothing has to be closed. Aborting a turn doesn't stop a check
+ * that is running: it ends by itself or at its time limit.
+ *
+ * It rejects with a `PermissionConfigError` when two checks share an id, an id is blank, or a check names no tool or one
+ * that isn't registered. It also rejects with whatever `run` does, as for a file that doesn't exist.
+ */
+export async function createChecks({ checks, run, evidence, registry }: ChecksOptions): Promise<Checks> {
   assertUsable(checks, registry);
   const nameOf = (tool: string): string => registry.get(tool)?.canonicalName ?? tool;
+  const started: readonly StartedCheck[] = await Promise.all(
+    checks.map(async ({ id, file, tools, timeoutMs }) => ({
+      id,
+      tools: new Set(tools.map(nameOf)),
+      runner: await run({ file, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
+    })),
+  );
   // The hooks and the leases of one decision get the same context object, and no other decision gets it.
   const findingsByDecision = new WeakMap<PolicyContext, Promise<readonly Finding[]>>();
 
-  const runAll = async (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
+  const judge = async (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
     const tool = nameOf(call.tool);
-    const covering = checks.filter(({ tools }) => tools.some((name) => nameOf(name) === tool));
+    const covering = started.filter(({ tools }) => tools.has(tool));
     if (covering.length === 0) return [];
     const input = { call: { tool, input: call.input }, evidence: await evidence(call, ctx) };
     return Promise.all(covering.map(async ({ id, runner }) => ({ id, result: await runner.run(input) })));
@@ -114,7 +156,7 @@ export function callChecks({ checks, evidence, registry }: CallChecksOptions): C
   const findingsFor = (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
     const known = findingsByDecision.get(ctx);
     if (known !== undefined) return known;
-    const findings = runAll(call, ctx);
+    const findings = judge(call, ctx);
     findingsByDecision.set(ctx, findings);
     return findings;
   };

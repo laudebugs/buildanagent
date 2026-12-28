@@ -3,14 +3,13 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import type { SignedCapabilityLease } from "@buildanagent/agent-safety";
 import { createModel, type Model } from "@buildanagent/gateway";
-import { createPermissionPipeline } from "@buildanagent/harness/permissions";
-import { type CheckRunner, createCheckRunner } from "@buildanagent/harness/permissions/node";
+import { createChecks, createPermissionPipeline } from "@buildanagent/harness/permissions";
+import { createCheckRunner } from "@buildanagent/harness/permissions/node";
 import { createHarness } from "@buildanagent/harness/server";
 import { createApprovals, openSession, type ResolveOptions, runTurn } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
-import { beforeAll, test, vi } from "vitest";
-import { callChecks } from "../../src/permissions/checks.js";
+import { test, vi } from "vitest";
 import { base, tool } from "../permissions/helpers.js";
 import { leaseOf, leasing, signer, webOf, ZARA } from "../permissions/web-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
@@ -19,11 +18,6 @@ import { KEY, memoryBackend, say } from "./session-helpers.js";
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const CHECK_FILE = fileURLToPath(new URL("../permissions/fixtures/checks/no-fake-sale-30d/check.mjs", import.meta.url));
-let runner: CheckRunner;
-beforeAll(async () => {
-  // Long enough that a busy computer never turns a verdict into a timeout.
-  runner = await createCheckRunner({ file: CHECK_FILE, timeoutMs: 30_000 });
-});
 
 /** What the check judges by. The banner is what it quotes when it says `NO`. */
 type Prices = { salePrice: number; lowestIn30Days?: number; banner: string };
@@ -54,8 +48,10 @@ async function openShop(steps: ConstructorParameters<typeof ScriptedModel>[0], s
   });
   registry.register({ name: "add_to_cart", source: "builtin", definition: cart });
   registry.register({ name: "read", source: "builtin", definition: tool("read", onRead) });
-  const { hook, checkVerdicts } = callChecks({
-    checks: [{ id: "sale-price", tools: ["add_to_cart"], runner }],
+  const { hook, checkVerdicts } = await createChecks({
+    // Long enough that a busy computer never turns a verdict into a timeout.
+    checks: [{ id: "sale-price", file: CHECK_FILE, tools: ["add_to_cart"], timeoutMs: 30_000 }],
+    run: createCheckRunner,
     evidence: () => shop.prices,
     registry,
   });
@@ -141,6 +137,17 @@ test("a person decides what the check can't, and the check still can't when the 
   await shop.allowAll();
   assert.equal(shop.runs, 1);
   assert.deepEqual(await shop.rulesFor("c1"), ["check:sale-price", "check:sale-price"]);
+  await shop.session.close();
+});
+
+test("a person's yes to a question of another rule also covers a check that can't decide on the resume", async () => {
+  const shop = await openShop([buys("c1"), say("Added.")], REAL_SALE);
+  assert.equal(await shop.turn(), "awaiting_approval");
+  assert.deepEqual(await shop.rulesFor("c1"), ["no_match"], "the check said YES, so another rule asked");
+  shop.prices = NO_HISTORY;
+  await shop.allowAll();
+  assert.equal(shop.runs, 1);
+  assert.deepEqual(await shop.rulesFor("c1"), ["no_match", "check:sale-price"]);
   await shop.session.close();
 });
 

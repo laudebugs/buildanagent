@@ -167,6 +167,7 @@
 - The lease store's folder belongs to another user, root excepted, or other users can write to it. Every call to the store then rejects. The pipeline doesn't throw: it tells `leases.onError`, ignores every validly signed lease, its `denyTools` included, and lets the remaining rules and the mode decide. A changed lease still refuses.
 - A record in that folder is damaged, so a lease's count is unknown. The calls to the store that need the count reject, and the lease then approves nothing; its `denyTools` still refuses.
 - A quorum's number of approvers is not a whole number of at least 1.
+- `createChecks()` got a list with one id twice, a blank id, or a check that names no tool or one that isn't registered. Register your tools before you call it, and look for a misspelled name.
 - `createCheckRunner()` got a `file` that isn't the absolute path of a file, or a `timeoutMs` that isn't a whole number from 1 to 60,000. Or the check's folder can't be read, or holds a symbolic link or another entry that is neither a file nor a folder. Or its path or the harness's own has a `*` in it. Give a check a readable folder of its own, with only files and folders in it.
 - `createCheckRunner()` can't find the harness's own files, as in an app that is bundled into one file. Keep the harness out of the bundle.
 - `createCheckRunner()` found that this runtime doesn't restrict a check, as with Bun. Or the restricted process couldn't start or finish its self-test, as with Node 20. Checks need Node 22.19 or later, and a check's folder can't lie in an Electron archive.
