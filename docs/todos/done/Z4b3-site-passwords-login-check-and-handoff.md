@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4b3` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b2 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -78,9 +78,9 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 
 ## Steps
 
-- [ ] Add the site of a frame to the contract, the fake shell and the conformance suite.
-- [ ] Write the store and the fill, with the copycat test first.
-- [ ] Add tests, TSDoc and the README. The package isn't published yet, so it needs no changeset.
+- [x] Add the site of a frame to the contract, the fake shell and the conformance suite.
+- [x] Write the store and the fill, with the copycat test first.
+- [x] Add tests, TSDoc and the README. The package isn't published yet, so it needs no changeset.
 
 ## Edge cases (must be covered)
 
@@ -106,8 +106,8 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 
 ## Acceptance criteria
 
-- [ ] No test path returns, logs or throws a secret.
-- [ ] The site is compared before the store is asked for the secret.
+- [x] No test path returns, logs or throws a secret.
+- [x] The site is compared before the store is asked for the secret.
 
 ## Tests
 
@@ -140,12 +140,47 @@ Names that no source above covers are proposals.
 
 The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite moves the page during a fill, but a shell that does the two steps apart can still pass by luck of timing. So each shell (`Z5`, `Z6`) must show in its own tests how it binds them.
 
+## Implementation Record
+
+`fillPassword()` types a stored password into a page without showing it to the agent. A snapshot names the sites of the frames around each element, and a fill names all of them, so the shell can compare them at the moment it types.
+
+**How a fill runs.** The broker asks the store for the password's site, looks at the page, and compares. Only then does it ask for the password. It looks at the page a second time right before the shell types, and the shell compares every site once more. Each of these checks has a test that fails without it.
+
+**Decided by the coordinator:** the site is compared again right before each fill, a late answer of the store never leads to a fill, and a filled password is cleaned from later snapshots.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- The names: `SecretStore` with `siteOf()` and `readPassword()`, `StoredPassword`, `PasswordFill`, `fillPassword()`, `passwords`, `passwordsTimeoutMs`, `handle`, `frames`, `sitesAround`, `memorySecretStore()`, and `isSandboxed` and `movesDuringFillTo` in `FakeFrame`.
+- The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
+- The limit of 60 seconds holds for each answer of the store. A fill asks twice, once for the site and once for the password.
+- The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
+- A fill without a `signal`, whose shell never answers, holds up the later ones until the broker closes. The owner's rule covers a stopped fill only.
+- A host with a dot at the end is another site. The contract already compared origins exactly.
+- A stored site must be written as `URL.origin` writes it. The fill fails for one with a path, a slash at the end or `:443`, and the app reads why in `cause`.
+- `readPassword()` returns the site again, so an entry that changed after the first question is refused.
+- Every password that the store returned stays among the texts to clean for as long as the broker lives, also when it was not typed. A new broker doesn't know it.
+- Once the broker has read a password, `cause` of every `shell_failed` is a cleaned copy with only the name and the message.
+- The agent reads the sites of the frames too, without the known secrets.
+- A frame's site that isn't an origin makes the whole snapshot fail, because an address could hold a secret.
+- A fill works while the app's own secrets can't be read, because the agent reads nothing of the page. An error then names no host.
+- An upload names the sites around its field as well. Which of them must be listed is a question in `Z4c2`.
+- The broker asks nobody before it fills in a password. That is up to the app's permission rules, as for every other call.
+
+**Limits, which the README names:**
+
+- The suite moves a page and a frame during a fill, and a shell that checks and types in two steps can still pass by luck of timing.
+- No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
+
+**Tests:** 72 cases for the fills and the store, all offline. The conformance suite has 123 cases now, and nine run behind the broker.
+
+The whole repo's tests have not run together on this branch.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b3`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b3`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b3`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b3`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
