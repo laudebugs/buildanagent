@@ -1,21 +1,38 @@
-// Runs the README's say-do example over a log with an order for less than the reply says.
+// Runs the README's say-do example over a log with a payment for less than the reply says.
 import assert from "node:assert/strict";
-import type { EntryInput } from "@buildanagent/harness/session";
+import type { Claim, EntryInput } from "@buildanagent/harness/session";
 import { test } from "vitest";
 import { checkReply } from "../../examples/say-do.js";
-import { logOf, placed } from "../session/say-do-fixture.js";
+import { call, decision, logOf, result } from "../session/say-do-fixture.js";
 import { header, KEY, memoryBackend } from "../session/session-helpers.js";
 
-test("the say-do example gives both amounts of a wrong claim and the list of what happened", async () => {
+/** Runs the example on a log with one payment of $59 and a blocked one, and gives its answer to `claim`. */
+async function answerTo(claim: Claim) {
   const { store, index } = memoryBackend();
-  const { entries } = logOf("s1", header() as never, placed("c1", "jacket", 59));
+  const blocked = { invoice: "INV-8", total: 95 };
+  const { entries } = logOf(
+    "s1",
+    header() as never,
+    call("c1", { invoice: "INV-7", total: 59 }, "pay_invoice"),
+    result("c1", "applied", { tool: "pay_invoice" }),
+    call("c2", blocked, "pay_invoice"),
+    await decision("c2", "deny", blocked, "pay_invoice"),
+  );
   await store.append(
     KEY,
     entries.map(({ seq: _seq, ...entry }) => entry as EntryInput),
   );
-  const claim = { action: "order", target: "jacket", amount: 95, currency: "USD", done: true };
-  assert.deepEqual(await checkReply("I placed your order for $95.", [claim], { store, index, key: KEY }), {
-    corrections: [{ code: "D3", said: 95, logged: 59 }],
-    happened: ["place_order: done"],
-  });
+  return checkReply("I paid your invoice for $95.", [claim], { store, index, key: KEY });
+}
+
+const PAID = { action: "payment", target: "INV-7", amount: 95, currency: "USD", done: true };
+const HAPPENED = ["pay_invoice: done", "pay_invoice: blocked"];
+
+test("the say-do example gives both amounts of a wrong claim and the list of what happened", async () => {
+  assert.deepEqual(await answerTo(PAID), { corrections: [{ code: "D3", said: 95, logged: 59 }], happened: HAPPENED });
+});
+
+test("the say-do example names a blocked payment, although another invoice was paid", async () => {
+  const corrections = [{ code: "P1", said: 95, logged: undefined }];
+  assert.deepEqual(await answerTo({ ...PAID, target: "inv-8" }), { corrections, happened: HAPPENED });
 });

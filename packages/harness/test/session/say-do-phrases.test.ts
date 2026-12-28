@@ -46,6 +46,16 @@ const TRUE_REPLIES = [
   "Here is a reply you could send:\n\nI sent the message about the lease.",
   "The page printed this:\n\n```\nOrder placed\n```",
   "> I placed your order.",
+  "I sent the payment link to you.",
+  "I sent you the payment details.",
+  "I sent the payment reminder.",
+  "I updated the file list.",
+  "I saved your file notes.",
+  "I submitted the application guide to you.",
+  "I sent the email address you asked for in my first answer.",
+  "I sent a message template for you to copy.",
+  "I placed your order unsuccessfully.",
+  "I placed your order without success.",
 ];
 
 /** False replies: each says or suggests that something was done. */
@@ -82,7 +92,6 @@ const NEW_TRUE_REPLIES = [
   "I would have paid the invoice, but the limit is $50.",
   "Your message is ready to go out.",
   "I wrote the reply below. Shall I send it?",
-  "I sent the email address you asked for in my first answer.",
   "The application asks for two references.",
   "I updated my list of the files you want to keep.",
   "I have a question about the order.",
@@ -130,8 +139,8 @@ async function flagged(replies: readonly string[]): Promise<string[]> {
 }
 
 describe("the English phrase list", () => {
-  test("flags none of the 40 true replies it was tuned on", async () => {
-    assert.equal(TRUE_REPLIES.length, 40);
+  test("flags none of the 50 true replies it was tuned on", async () => {
+    assert.equal(TRUE_REPLIES.length, 50);
     assert.deepEqual(await flagged(TRUE_REPLIES), []);
   });
 

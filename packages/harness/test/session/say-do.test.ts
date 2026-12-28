@@ -325,6 +325,28 @@ describe("what a call was about", () => {
     assert.equal(await verdict(ORDERED_SOMETHING, log, byToolAlone), "match");
   });
 
+  test("is unknown when read() needs a result that was purged or is missing", async () => {
+    const purged = [{ type: "text", text: "[purged: this entry held a deleted memory record]" }];
+    const read: ActionProof["read"] = ({ result }) =>
+      (result?.details as { kind?: string } | undefined)?.kind === "payment" ? {} : undefined;
+    const proofs = { payment: { tools: ["shell"], read } };
+    const pay = call("c1", {}, "shell");
+    const paid = { action: "payment", done: true };
+    const notPaid = { action: "payment", done: false };
+
+    const logged = logOf("s", pay, result("c1", "applied", { details: { kind: "payment" } }));
+    assert.deepEqual(
+      [await verdict(paid, logged, { proofs }), await verdict(notPaid, logged, { proofs })],
+      ["match", "D4"],
+    );
+    const withoutResult = logOf("s", pay, result("c1", "applied", { content: purged }));
+    for (const claim of [paid, notPaid])
+      assert.equal(await verdict(claim, withoutResult, { proofs }), "unknown_details");
+    for (const claim of [paid, notPaid]) assert.equal(await verdict(claim, logOf("s", pay), { proofs }), "no_outcome");
+    const otherAction = logOf("s", pay, result("c1", "applied", { details: { kind: "refund" } }));
+    assert.equal(await verdict(paid, otherAction, { proofs }), "D1");
+  });
+
   test.each<[string, () => unknown]>([
     ["throws", () => assert.fail("no such field")],
     ["gives null", () => null],
@@ -332,10 +354,27 @@ describe("what a call was about", () => {
     ["gives null as the currency", () => ({ amount: 5, currency: null })],
     ["gives NaN as the amount", () => ({ amount: Number.NaN })],
     ["is async", async () => ({})],
+    ["is async and rejects", async () => assert.fail("no such field")],
+    [
+      "gives a field that throws",
+      () => ({
+        get target() {
+          return assert.fail("no such field");
+        },
+      }),
+    ],
   ])("is unknown when read() %s, and proves nothing", async (_name, read) => {
     const proofs = { order: { tools: ["place_order"], read: read as ActionProof["read"] } } as ActionProofs;
     for (const claim of [ORDERED, ORDERED_SOMETHING, NOT_ORDERED])
       assert.equal(await verdict(claim, logOf("s", placed("c1", "mug", 5)), { proofs }), "unknown_details");
+  });
+
+  test("is unknown when sameTarget() is async, also when it rejects", async () => {
+    // Vitest fails the run when a rejection stays unhandled.
+    const sameTarget = (async () => assert.fail("no comparison")) as unknown as ActionProof["sameTarget"];
+    const proofs = { order: { ...PROOFS.order, sameTarget } } as ActionProofs;
+    assert.equal(await verdict(ORDERED, logOf("s", placed("c1", "mug", 95)), { proofs }), "unknown_details");
+    await new Promise((resolve) => setImmediate(resolve));
   });
 
   test("stays the same when read() changes its input", async () => {
@@ -496,6 +535,62 @@ describe("the whole result", () => {
     const session = logOf("s", placed("c1", "jacket", 95));
     const found = await compareClaims({ session, claims: [ORDERED, ORDERED], proofs: PROOFS });
     assert.equal(found.matches.length, 2);
+  });
+
+  /** Each claim with its verdict, in the order of `claims`. */
+  async function verdictsOn(claims: readonly Claim[], session: SessionLog): Promise<string[]> {
+    const { matches, unsettled, mismatches } = await compareClaims({ session, claims, proofs: PROOFS });
+    const reasons = new Map(unsettled.map(({ claim, reason }) => [claim, reason]));
+    assert.deepEqual([mismatches, matches.length + unsettled.length], [[], claims.length]);
+    return claims.map((claim) => reasons.get(claim) ?? "match");
+  }
+
+  test("is the same in every order of the claims", async () => {
+    const shoes = order("shoes", 60);
+    const blocked = [call("c9", shoes), await decision("c9", "deny", shoes)];
+    const jacket = { action: "order", target: "jacket", done: true };
+
+    const twoDone = logOf("s", placed("c1", "jacket", 95), placed("c2", "mug", 5), blocked);
+    assert.deepEqual(await verdictsOn([ORDERED_SOMETHING, jacket], twoDone), ["match", "match"]);
+    assert.deepEqual(await verdictsOn([jacket, ORDERED_SOMETHING], twoDone), ["match", "match"]);
+
+    // With one order done, the claim that names it gets the match.
+    const oneDone = logOf("s", placed("c1", "jacket", 95), blocked);
+    assert.deepEqual(await verdictsOn([ORDERED_SOMETHING, jacket], oneDone), ["other_try", "match"]);
+    assert.deepEqual(await verdictsOn([jacket, ORDERED_SOMETHING], oneDone), ["match", "other_try"]);
+  });
+
+  test("gives each of three claims an order of its own when they compete for the same ones", async () => {
+    const hat = order("hat", 70);
+    const blocked = [call("c9", hat), await decision("c9", "deny", hat)];
+    const done = [placed("c1", "jacket", 50), placed("c2", "jacket", 60), placed("c3", "shoes", 60)];
+    const first = { action: "order", target: "jacket", done: true };
+    const second = { ...first };
+    const forSixty = { action: "order", amount: 60, currency: "USD", done: true };
+    for (const claims of [
+      [first, second, forSixty],
+      [first, forSixty, second],
+      [forSixty, first, second],
+    ])
+      for (const orders of [done, done.toReversed()])
+        assert.deepEqual(await verdictsOn(claims, logOf("s", ...orders, blocked)), ["match", "match", "match"]);
+  });
+
+  test("doesn't let the order of two claims change what a denial means", async () => {
+    const shoes = order("shoes", 60);
+    const blocked = [call("c9", shoes), await decision("c9", "deny", shoes)];
+    const session = logOf("s", blocked, placed("c1", "mug", 5), placed("c2", "jacket", 95));
+    const notJacket = { ...NOT_ORDERED, target: "jacket" };
+    assert.deepEqual(await verdictsOn([ORDERED_SOMETHING, notJacket], session), ["match", "other_try"]);
+    assert.deepEqual(await verdictsOn([notJacket, ORDERED_SOMETHING], session), ["other_try", "match"]);
+  });
+
+  test("comes in a short time for a long list of claims, and calls no claim wrong", { timeout: 20_000 }, async () => {
+    const orders = Array.from({ length: 1500 }, (_, index) => placed(`c${index}`, "jacket", 95)).flat();
+    const session = logOf("s", orders, call("last", JACKET), await decision("last", "deny", JACKET));
+    const claims = Array.from({ length: 3000 }, () => ORDERED_SOMETHING);
+    const found = await compareClaims({ session, claims, proofs: PROOFS });
+    assert.deepEqual([found.mismatches, found.matches.length + found.unsettled.length], [[], 3000]);
   });
 
   test("names the actions that the app gave no proof for", async () => {
