@@ -743,7 +743,7 @@ Put `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. The 
 
 **Evidence.** Your `evidence` function supplies the facts, and every check of the call gets the same ones. Read them from the shop or your own records, never from what the model wrote. When the function throws, the call is refused, its `rule` is that of the hook, such as `hook[0]`, and the model reads the error's message. Nothing limits how long it may take, so set a time limit of your own.
 
-**What the person reads.** Text from a page may try to mislead, so a quotation (`span`) comes last in the question, labelled as text from the page. Double quotation marks in it, and marks that look like them, become `'`, so only ours are real ones.
+**What the person reads.** Text from a page may try to mislead, so a quotation (`span`) comes last in the question, labelled as text from the page. Double quotation marks in it, and marks that look like them, become `'`, so only ours are real ones. Two single quotes in a row can still look like one.
 
 A reason and a quotation are both cut at 200 characters and marked as cut, and line breaks and repeated spaces become single spaces. One that holds hidden characters, or others that can reorder text, is left out, and a sentence says so. A reason isn't labelled as page text, so a check must quote a page only in `span`.
 

@@ -136,7 +136,7 @@ Give the result to the pipeline in two places, as the shopping agent above does:
 - **`CANNOT_ASSESS`** asks a person, even when a lease covers the call. A check that runs out of time counts as one that can't decide.
 - **`YES`** leaves the call to your other rules. A lease can demand it with `requireCheckPass`, a list of check ids.
 
-The question to the person names the check and gives its reason. If the check quotes the page in `span`, the quotation comes last, labelled as text from the page. Double quotation marks in it become `'`, so the page can't seem to end the quotation.
+The question to the person names the check and gives its reason. If the check quotes the page in `span`, the quotation comes last, labelled as text from the page. Double quotation marks in it become `'`. Two single quotes in a row can still look like one.
 
 A reason and a quotation are both cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so. Quote a page only in `span`, because a reason isn't labelled as page text.
 

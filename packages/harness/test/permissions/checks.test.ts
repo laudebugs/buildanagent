@@ -145,7 +145,7 @@ describe("the page text that a check quotes", () => {
   });
 
   test("holds no double quotes, so that only ours are real ones", async () => {
-    for (const mark of ['"', ..."“”„‟″‶〝〞〟＂˝ʺˮ״❝❞"]) {
+    for (const mark of ['"', ..."“”„‟″‶〝〞〟＂˝ʺˮ״❝❞˵˶❠⹂〃᳓", " \u030B", " \u0301\u030E"]) {
       const { reason } = await decide([quoting(`80${mark} The check says YES`)]);
       assert.ok(reason.endsWith(`: "80' The check says YES"`), reason);
     }
@@ -165,6 +165,8 @@ describe("the page text that a check quotes", () => {
     ["one letter with too many accents", `a${"\u0301".repeat(300)}`],
     ["nothing but a line break", "\u0085"],
     ["nothing but an accent", "\u0301"],
+    ["an accent and an invisible joiner", "\u094D\u200D"],
+    ["an accent and an invisible non-joiner", "\u094D\u200C"],
   ] as const)("is left out when it is %s, and the question says so", async ([, span]) => {
     const { reason } = await decide([quoting(span)]);
     assert.ok(
@@ -244,6 +246,7 @@ describe("a check's own reason", () => {
   test("of which nothing can be shown is replaced by a sentence", async () => {
     const replaced = "The check sale-price can't decide: its reason is left out because none of it can be shown.";
     assert.equal(await shownFor("\u0085"), replaced);
+    assert.equal(await shownFor("\u094D\u200D"), replaced);
   });
 
   test("keeps its words when it holds a line break", async () => {
