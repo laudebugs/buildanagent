@@ -73,7 +73,11 @@ async function settleAndReport(context: CommandContext, live: Live, first: TurnR
   return !(WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0);
 }
 
-/** Why a stored session waits, as its turn said: an approval comes first, then a handoff, then a question. */
+/**
+ * The stop reason of a stored session's last turn, worked out from the requests that still wait, because opening a
+ * session doesn't return it. A turn that waits for several kinds stops for an approval first, then a handoff, then a
+ * question.
+ */
 function waitingReason({ asked }: SessionWatch): "awaiting_approval" | "awaiting_handoff" | "clarification_requested" {
   const methods = new Set([...asked.values()].map(({ method }) => method));
   if (methods.has("approval/request")) return "awaiting_approval";

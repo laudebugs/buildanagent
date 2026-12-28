@@ -111,7 +111,10 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
    * them.
    */
   readonly group?: boolean | "named";
-  /** Who asked. An approver equal to it is refused: nobody approves their own request. They may finish a handoff. */
+  /**
+   * Who asked the agent. An answer whose `by` is this id is refused with `approver_is_requester`, because nobody
+   * approves their own request. A handoff is the exception: whoever asked may report it as finished or cancelled.
+   */
   readonly requesterId?: string;
 }
 
@@ -143,10 +146,11 @@ export interface Approvals<H = unknown> {
    * Answers waiting requests and resumes the turn. Each answer is written as an `approval_resolved` entry first. The
    * quorum policy then decides each request: `met` goes to the SDK, which verifies the request's signature, call and
    * input, so a tampered request runs nothing and is asked again; `rejected` and `expired` become denials; `pending`
-   * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the permission
-   * pipeline again, and a deny now turns the approval into a denial. Calling it with no answers evaluates the policy
-   * for every request of a paused turn, which is how such a request expires. It leaves a code call's request waiting:
-   * the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
+   * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the
+   * permission pipeline again, and a deny now turns the approval into a denial. Calling it with no answers evaluates
+   * the policy for every request of a paused turn, which is how such a request expires. It leaves a code call's request
+   * waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back
+   * `denied`.
    *
    * An answer to a code call's request resolves that call alone and returns a `CodeCallResult`. The request is checked
    * against its signature, the host context it binds, the call's recorded input and its card before anything is
@@ -157,9 +161,9 @@ export interface Approvals<H = unknown> {
    * crash, no longer waits, so its tool runs at most once.
    *
    * A handoff takes `{ requestId, report }`, with the report `finished` or `cancelled`, and its tool doesn't run again.
-   * After `finished`, the harness's `checkHandoff` says what really happened. An answer that doesn't fit a handoff, or
-   * whose request fails its check, throws `approval_refused` before anything is written, and the handoff keeps waiting.
-   * One report is enough: the quorum policy is never asked, so it can't expire a handoff either. The denial lockout, a
+   * After `finished`, the harness's `checkHandoff` says what really happened. A handoff's signature, host context and
+   * input are checked before anything is written, and one that fails throws `approval_refused` and keeps waiting. One
+   * report is enough: the quorum policy is never asked, so it can't expire a handoff either. The denial lockout, a
    * sticky allowance and a grouped answer never cover one.
    *
    * Once `ApprovalsOptions.lockoutOwners` names someone, a person who denies one tool three times in a row locks it
@@ -169,6 +173,9 @@ export interface Approvals<H = unknown> {
    * same call are applied. The locked requests keep waiting, whatever the quorum policy says, until
    * `unlockDenialLockout()`, and a session whose turn waits on one takes no new turn. The model may still ask, and
    * calls that need no approval still run.
+   *
+   * An approval takes a `decision`, a question an `answer` and a handoff a `report`. Any other answer, and one that
+   * gives two of them, throws `approval_refused` before anything is written.
    *
    * Throws `approval_not_pending` for a request that does not wait, `approval_unavailable` without a signer,
    * `approver_is_requester` when an approver is the requester, `approver_name_reserved` for a `by` of `policy`, the
@@ -219,7 +226,9 @@ export function answersByRequest(path: readonly SessionEntry[]): Map<string, Res
   return answers;
 }
 
-/** The kinds of answer a resolution gives. The types allow one, but a host's data may hold more, or an undefined one. */
+/**
+ * The kinds of answer a resolution gives. Its type allows one, but a host's data may hold more, or an undefined one.
+ */
 function answerKindsOf(resolution: Resolution): string[] {
   const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
   return Object.entries({ decision, answer, report }).flatMap(([kind, value]) => (value === undefined ? [] : [kind]));
@@ -273,22 +282,25 @@ export function checkAnswers<H>(
 }
 
 /**
- * Whether an answer is of the kind its request takes: a decision for an approval, a text for a question, a report for a
- * handoff. A quorum policy sees no other, because `quorumOf()` counts every answer that isn't a denial.
+ * Whether an answer is of the one kind that an approval or a question takes: a decision or a text. A handoff's answer
+ * gets the full check of `refuseUnusableAnswers()` instead. A quorum policy sees no answer that fails this, because
+ * `quorumOf()` counts every answer that isn't a denial. `fitsKind()` in agent-safety holds the same rule, but it is
+ * private to `verifyResolution()`, so a change to one needs a change to the other.
  */
 function fitsRequest({ kind }: SignedPendingRequest, resolution: Resolution): boolean {
   if (answerKindsOf(resolution).length !== 1) return false;
-  const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
-  if (kind === "approval") return decision === "allow" || decision === "deny";
-  if (kind === "handoff") return report === "finished" || report === "cancelled";
-  return typeof answer === "string";
+  // The value comes from a host or an older log, so its type is no proof of what it holds.
+  const { decision, answer } = resolution as Partial<Record<"decision" | "answer", unknown>>;
+  return kind === "approval" ? decision === "allow" || decision === "deny" : typeof answer === "string";
 }
 
 /**
- * Refuses an answer that would not count, before the log holds it: one of a kind its request doesn't take, and one to a
- * handoff whose signature, host context or input fails its check. Throws `approval_refused` with the cause.
+ * Throws `approval_refused`, with the cause, for the first answer that could not count, so that the log never holds it:
+ * one of a kind its request doesn't take, or any answer to a handoff whose signature, host context or input fails its
+ * check. An approval's signature is checked later, when the turn resumes, because a tampered one is asked again. Call
+ * `checkAnswers()` first: it makes sure that there is a signer and that every answer names a waiting request.
  */
-async function checkFit<H>(
+async function refuseUnusableAnswers<H>(
   harness: Harness<H>,
   waiting: readonly PendingApproval[],
   resolutions: readonly Resolution[],
@@ -296,12 +308,14 @@ async function checkFit<H>(
 ): Promise<void> {
   const pendingById = new Map(waiting.map((pending) => [pending.request.id, pending]));
   for (const resolution of resolutions) {
+    // `checkAnswers()` refused every answer to a request that doesn't wait.
     const { request, input } = pendingById.get(resolution.requestId) as PendingApproval;
     if (request.kind !== "handoff") {
       if (fitsRequest(request, resolution)) continue;
       throw refusedAnswer(request.id, "resolution_mismatch");
     }
     const check = await verifyResolution(request, resolution, {
+      // `checkAnswers()` refused a harness without a signer.
       signer: harness.signer as NonNullable<Harness<H>["signer"]>,
       call: { callId: request.callId, tool: request.tool, input },
       ...(hostContext === undefined ? {} : { app: hostContext }),
@@ -346,11 +360,11 @@ function outcomeOf(
 }
 
 /**
- * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets its
- * report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial
- * for `rejected` and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash
- * of this resume never counts them as given. The records returned are the entries to write, denials by the policy
- * included, so the log tells an expiry from any other refusal.
+ * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets
+ * its report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial for `rejected`
+ * and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash of this resume never
+ * counts them as given. The records returned are the entries to write, denials by the policy included, so the log tells
+ * an expiry from any other refusal.
  */
 export async function settled(
   policy: QuorumPolicy,
@@ -433,7 +447,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
         resolutions,
         options.requesterId,
       );
-      await checkFit(harness, waiting, resolutions, options.hostContext);
+      await refuseUnusableAnswers(harness, waiting, resolutions, options.hostContext);
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
       const caseByLockedRequest = lockout.lockedRequests(path, waiting);
       const locked = lockedAnswers(

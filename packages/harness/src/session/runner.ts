@@ -263,8 +263,8 @@ function wrapperOf<H>(
 }
 
 /**
- * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of its
- * own notes its latest run only.
+ * `wrap` with each tool's `execute` noting in `outcomes` what the call did. A call that runs again after a question of
+ * its own notes its latest run only.
  */
 function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutcomes): ToolWrapper<H> {
   return (tool, hostContext) => {

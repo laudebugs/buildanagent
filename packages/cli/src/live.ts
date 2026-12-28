@@ -101,10 +101,10 @@ export async function withLive<T>(live: Live, body: () => Promise<T>): Promise<T
 }
 
 /**
- * Says on standard error which sites wait for the person, because nobody is asked about them any more. With `--json` the
- * `approval_requested` entry has already gone out as an event.
+ * Says on standard error which sites wait for the person, because nobody is asked about them any more. With `--json`
+ * the `approval_requested` entry has already gone out as an event.
  */
-function reportWaitingHandoffs({ out, watch }: Live): void {
+function noteWaitingHandoffs({ out, watch }: Live): void {
   if (out.json) return;
   for (const { method, params } of watch.asked.values()) {
     if (method !== "handoff/request") continue;
@@ -114,7 +114,7 @@ function reportWaitingHandoffs({ out, watch }: Live): void {
 
 /** Reports how a turn settled, with the meter's totals and any site that still waits for the person. */
 export function reportSettled(live: Live, result: TurnResultSummary): void {
-  reportWaitingHandoffs(live);
+  noteWaitingHandoffs(live);
   const reading = live.meter.reading();
   const why = result.error === undefined ? "" : `: ${visible(result.error.message)}`;
   const waiting = WAITING_REASONS.has(result.stopReason)

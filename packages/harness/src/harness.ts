@@ -125,9 +125,10 @@ export interface HarnessOptions<H = unknown> {
    */
   readonly approvalCard?: ApprovalCardFunction<H>;
   /**
-   * Finds out what happened after a person says that they finished a handoff, such as a login that a tool asked them to
-   * do. Every turn and every resume gets it, and its `app` is the host context. Without it, the model reads that nobody
-   * confirmed the step. It never runs for a cancelled handoff.
+   * Finds out what really happened after a person reports a handoff as finished, for example whether the login that a
+   * tool asked for succeeded. It runs when the turn resumes, gets the signed request, the call's input and the host
+   * context as `app`, and never runs for a cancelled handoff. The model reads its answer. Without this function, the
+   * model reads that nobody confirmed the step.
    */
   readonly checkHandoff?: HandoffCheck;
 }

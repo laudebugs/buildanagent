@@ -11,7 +11,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const optionalText = (value: unknown): boolean => value === undefined || typeof value === "string";
 
-/** The fields of a report. Any other, such as a reason, makes the answer malformed, as the signed request's check does. */
+/**
+ * The fields of a report. Any other, such as a reason, makes the answer malformed, as the signed request's check does.
+ */
 const REPORT_KEYS: readonly string[] = ["requestId", "report", "by"];
 
 const isReport = (given: Record<string, unknown>): given is { report: "finished" | "cancelled" } =>
@@ -50,9 +52,9 @@ function isOneAnswer(resolutions: readonly Resolution[]): boolean {
 
 /**
  * The resolutions an answer to `approval/request`, `clarification/request` or `handoff/request` gives, or `undefined`
- * when the answer is malformed or leaves out `request`. An approval takes `allow` or `deny` with an optional `reason`, and may name more
- * requests that get the same answer; a clarification takes one `answer`, and a handoff one `report`. Each may carry `by`. Whether the other
- * requests may share the answer is for the caller to check.
+ * when the answer is malformed or leaves out `request`. An approval takes `allow` or `deny` with an optional `reason`,
+ * and may name more requests that get the same answer; a clarification takes one `answer`, and a handoff one `report`.
+ * Each may carry `by`. Whether the other requests may share the answer is for the caller to check.
  */
 export function resolutionsOf(result: unknown, request: SignedPendingRequest): Resolution[] | undefined {
   if (!isObject(result) || !Array.isArray(result.resolutions) || result.resolutions.length === 0) return undefined;

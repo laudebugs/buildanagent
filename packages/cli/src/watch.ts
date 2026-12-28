@@ -178,8 +178,8 @@ export class SessionWatch {
   }
 
   /**
-   * Gives one answer to `requests`: a clarification, a handoff, or approvals for calls that are the same. It goes out as one
-   * response, so the server counts it as one answer.
+   * Gives one answer to `requests`: a clarification, a handoff, or approvals for calls that are the same. It goes out
+   * as one response, so the server counts it as one answer.
    */
   answer(requests: readonly PersonRequest[], answer: PersonAnswer): void {
     const [first] = requests;

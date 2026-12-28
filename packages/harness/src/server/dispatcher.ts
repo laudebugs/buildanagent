@@ -127,8 +127,9 @@ export interface ConnectOptions {
    *
    * - When `userId` differs from the dispatcher's `userId`, every command, `initialize` included, is answered with
    *   `IdentityMismatch` before it runs, and changes nothing.
-   * - An answer to an approval, a clarification or a handoff whose `by` names another user is not taken: nothing is written,
-   *   the connection alone gets an `answer_refused` event that carries `IdentityMismatch`, and it is asked again.
+   * - An answer to an approval, a clarification or a handoff whose `by` names another user is not taken: nothing is
+   *   written, the connection alone gets an `answer_refused` event that carries `IdentityMismatch`, and it is asked
+   *   again.
    * - An answer without `by` is written with `by` set to `userId`.
    * - A session id that belongs to another user is answered as a missing session, with `InvalidParams`, as on any
    *   connection, so the answer never reveals that the session exists.
@@ -312,7 +313,7 @@ function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIden
 }
 
 /** The server request that asks a client about `waiting`. Its method tells the kinds apart. */
-function questionFor(id: string, session: string, { request, card }: PendingApproval): ServerRequest {
+function serverRequestFor(id: string, session: string, { request, card }: PendingApproval): ServerRequest {
   if (request.kind === "approval") {
     const params = { session, request, ...(card === undefined ? {} : { card }) };
     return { jsonrpc: "2.0", id, method: "approval/request", params };
@@ -851,7 +852,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     if (!connection.watching(session) || opened === undefined) return;
     if (opened.answers.has(request.id) || connection.asking(request.id)) return;
     const id = this.#requestId();
-    connection.ask(questionFor(id, session, waiting), {
+    connection.ask(serverRequestFor(id, session, waiting), {
       session,
       signedRequest: request,
       answer: (answer) => this.#answer(connection, session, waiting, answer),
@@ -902,10 +903,10 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   }
 
   /**
-   * Takes a client's answer to an approval, a clarification or a handoff. The first well-formed answer to a signed request wins
-   * and the others are withdrawn; a malformed one is asked again on the same connection; an error leaves the request
-   * waiting in the log for the next time the session is opened. An answer may cover more requests that this connection
-   * is asked about, when their calls are the same.
+   * Takes a client's answer to an approval, a clarification or a handoff. The first well-formed answer to a signed
+   * request wins and the others are withdrawn; a malformed one is asked again on the same connection; an error leaves
+   * the request waiting in the log for the next time the session is opened. An answer may cover more requests that this
+   * connection is asked about, when their calls are the same.
    */
   #answer(connection: ServerConnection, session: string, waiting: PendingApproval, answer: ServerAnswer): void {
     if ("error" in answer) return;

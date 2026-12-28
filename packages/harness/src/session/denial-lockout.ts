@@ -89,7 +89,10 @@ export function lockedAnswers(
 
 /** The lockout of one `createApprovals()`, with its settings checked. */
 export interface DenialLockout {
-  /** The requests among `waiting` whose case is locked, by request id, each with its case. Never a handoff. None without an owner. */
+  /**
+   * The requests among `waiting` whose case is locked, by request id, each with its case. Never a handoff. None without
+   * an owner.
+   */
   lockedRequests(path: readonly SessionEntry[], waiting: readonly PendingApproval[]): Map<string, string>;
   /** Throws `unlock_refused` unless `unlock` names a case and one of the owners. */
   checkUnlock(unlock: DenialUnlock): void;
