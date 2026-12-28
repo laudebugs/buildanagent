@@ -10,6 +10,7 @@ import {
   type LeaseStore,
   memoryLeaseStore,
   type PermissionConfig,
+  type Rule,
 } from "@buildanagent/harness/permissions";
 import { type ApprovalCardFunction, createHarness } from "@buildanagent/harness/server";
 import {
@@ -643,6 +644,104 @@ describe("a lease is checked again right before the call it covers", () => {
       events.flatMap((event) => (event.type === "tool_call_end" ? [event.callId] : [])),
       ["c1", "c2", "c3"],
     );
+    await session.close();
+  });
+});
+
+describe("a call that a person allowed under blockingApprovals() is decided again right before it runs", () => {
+  const CLOSED = { decision: "deny", reason: "The shop is closed." } as const;
+
+  /** Answers every question with `decision`, after `whileThinking` has run. `asked` lists the calls, in order. */
+  const person = (whileThinking: () => void = () => {}, decision: "allow" | "deny" = "allow") => {
+    const asked: string[] = [];
+    const interceptors = blockingApprovals(async (request) => {
+      asked.push(request.callId);
+      whileThinking();
+      return { requestId: request.id, decision, by };
+    });
+    return { asked, interceptors };
+  };
+
+  test("a deny rule that arrives while the person thinks refuses the call", async () => {
+    const deny: Rule[] = [];
+    const { asked, interceptors } = person(() => {
+      deny.push({ tool: "add_to_cart", reason: "The owner forbids this." });
+    });
+    const { turn, runs, resultOf, rulesFor, session } = await shop([buys(1, ZARA), say("No.")], {
+      interceptors,
+      permissions: { deny },
+    });
+    assert.equal(await turn(), "done");
+    assert.deepEqual(asked, ["c1"]);
+    assert.equal(runs(), 0);
+    assert.match(await resultOf("c1"), /The owner forbids this\./);
+    assert.deepEqual(await rulesFor("c1"), ["no_match", "deny[0]"]);
+    await session.close();
+  });
+
+  test("another rule that asks then is covered by the answer, and the person isn't asked twice", async () => {
+    const ask: Rule[] = [];
+    const { asked, interceptors } = person(() => {
+      ask.push({ tool: "add_to_cart" });
+    });
+    const { turn, runs, rulesFor, session } = await shop([buys(1, ZARA), say("Added.")], {
+      interceptors,
+      permissions: { ask },
+    });
+    assert.equal(await turn(), "done");
+    assert.deepEqual(asked, ["c1"]);
+    assert.equal(runs(), 1);
+    assert.deepEqual(await rulesFor("c1"), ["no_match", "ask[0]"]);
+    await session.close();
+  });
+
+  test("it sees what an earlier call of the step changed after the person answered", async () => {
+    let isClosed = false;
+    const { asked, interceptors } = person();
+    const { turn, runs, resultOf, session } = await shop([readsThenBuys(1, ZARA), say("No.")], {
+      interceptors,
+      onRead: () => {
+        isClosed = true;
+      },
+      permissions: { hooks: [async ({ tool: name }) => (isClosed && name === "add_to_cart" ? CLOSED : undefined)] },
+    });
+    assert.equal(await turn(), "done");
+    assert.deepEqual(asked, ["c2"]);
+    assert.equal(runs(), 0);
+    assert.match(await resultOf("c2"), /The shop is closed\./);
+    await session.close();
+  });
+
+  test("it also follows a question that a lease's second check asked", async () => {
+    let price = 10;
+    let isClosed = false;
+    const { asked, interceptors } = person(() => {
+      isClosed = true;
+    });
+    const { leases, turn, runs, resultOf, counted, session } = await shop([readsThenBuys(1, ZARA), say("No.")], {
+      interceptors,
+      onRead: () => {
+        price = 60;
+      },
+      leaseConfig: { unitPrice: () => ({ amount: price, currency: "USD" }) },
+      permissions: { hooks: [async ({ tool: name }) => (isClosed && name === "add_to_cart" ? CLOSED : undefined)] },
+    });
+    leases.push(await leaseOf({ scope: { maxUnitPriceUsd: 50, maxDailyOps: 1 } }));
+    assert.equal(await turn(), "done");
+    assert.deepEqual(asked, ["c2"]);
+    assert.equal(runs(), 0);
+    assert.match(await resultOf("c2"), /The shop is closed\./);
+    assert.equal(counted(), 0);
+    await session.close();
+  });
+
+  test("a call that the person denied isn't decided again", async () => {
+    const { asked, interceptors } = person(undefined, "deny");
+    const { turn, runs, rulesFor, session } = await shop([buys(1, ZARA), say("No.")], { interceptors });
+    assert.equal(await turn(), "done");
+    assert.deepEqual(asked, ["c1"]);
+    assert.equal(runs(), 0);
+    assert.deepEqual(await rulesFor("c1"), ["no_match"]);
     await session.close();
   });
 });
