@@ -10,15 +10,15 @@ The exit status tells a script how a command ended. `run` reports how its turn e
 
 - **0:** the turn ended `done`.
 - **1:** the turn ended with any other stop reason.
-- **3:** the turn waits for a person, either because a tool call (a request the model makes to run one of your tools) needs approval or because the agent asks a question. `run` never asks, so answer with `resume`.
+- **3:** the turn waits for a person. A tool call (a request the model makes to run one of your tools) needs approval, the agent asks a question, or a person must take over a step, such as signing in to a site. `run` never asks, so answer with `resume`.
 
 Every command uses status 2 for a command that could not run as given: a wrong command line, a missing key, model or session, or a session another process is writing.
 
-`chat` and `resume` exit 0 when input ends, whatever their last turn did. A script that needs a turn's outcome reads it from the session with `sessions show`.
+`chat` and `resume` exit 0 when input ends, whatever their last turn did. Without `--json`, they first name each step that still waits for you. They also say when your last answer was not used, because its step waits again or its call was cancelled before it ran. A script that needs a turn's outcome reads it from the session with `sessions show`.
 
 ## Run, chat and resume
 
-`buildanagent run <prompt>` starts a session, runs one turn and exits. `buildanagent chat` runs one turn for each line you type, until input ends or you type `/exit` or `/quit`. `buildanagent resume <session>` chats in a stored session and first asks about any call it was left waiting on. When a call needs your approval, the chat pauses and asks before it goes on.
+`buildanagent run <prompt>` starts a session, runs one turn and exits. `buildanagent chat` runs one turn for each line you type, until input ends or you type `/exit` or `/quit`. `buildanagent resume <session>` chats in a stored session and first asks about any call it was left waiting on. When a call needs your approval, the agent asks a question or you must take over a step, the chat pauses and asks before it goes on.
 
 ## Read stored sessions
 

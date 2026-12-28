@@ -32,7 +32,7 @@ Without `--json`, the answer streams to standard output, and the session line, t
 | 0 | The turn ended `done`. |
 | 1 | The turn ended any other way, such as an error or the budget. |
 | 2 | The command could not run as given: a wrong command line, a missing key, model or session, a session another process is writing, or a collector that refused the spans. Every `CliError` exits 2. |
-| 3 | A call waits for a person. `run` never asks, so answer it with `resume`. |
+| 3 | A call waits for a person, for example at a login. `run` never asks, so answer it with `resume`. |
 
 `--model <provider>:<model id>` picks the model. `anthropic:` reads its key from `ANTHROPIC_API_KEY` and `openai:` from `OPENAI_API_KEY`. A command that calls a model refuses to start without `--model`.
 
@@ -55,6 +55,18 @@ The chat shows a chained command one command per line, with the operator that jo
 If the call's approval card has warnings from the seller, each stands on a line of its own directly above the question, such as `Warning: Final Sale`. The CLI shows nothing else from the card.
 
 Waiting calls of one tool with the same input are shown as one group, take one answer, and say how many calls the answer covers. That answer counts once, so one `n` to three identical calls is one denial. A tool whose `approvalReuse` is `none` or `sticky` is asked about call by call. A clarification, a question the agent asks you, takes a line of text as its answer.
+
+A tool can also ask you to take over in the browser, for example to sign in. The chat shows the site, what is in the way and, if there is one, the address to open:
+
+```text
+checkout needs you to take over at https://bank.example: login
+    Open: https://id.example/sign-in
+Finished or cancelled? [finished/cancelled, or f/c] f
+```
+
+The CLI opens no browser itself. It also can't check your word, so after `finished` the agent reads that nobody confirmed the step. An app that runs the CLI from its own program can pass [`checkHandoff`](#run-the-cli-from-your-own-program) to find out. When nobody answers, and without `--json`, `run`, `chat` and `resume` print which site waits, such as `checkout waits for you at https://bank.example: login`, and `buildanagent resume <session>` asks again.
+
+When input ends while a turn waits, `chat` and `resume` stop the turn. Without `--json`, they then name every step that still waits, approvals and questions included. The stop can also cut off the last answer you gave. If its step waits again, the step's line ends with `Your answer was not used.` If you allowed a call and it was cancelled before it ran, you read `refund was not run. Your answer was not used.`, and nobody asks you about it again.
 
 If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:
 
@@ -131,13 +143,15 @@ The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packag
 ← {"jsonrpc":"2.0","method":"turn/settled","params":{"session":"…","turn":"…","result":{"stopReason":"done",…}}}
 ```
 
-Standard output carries protocol lines and nothing else. The transport's own diagnostics, such as a line it could not read, go to standard error. A call that needs approval reaches the client as an `approval/request`, which the client answers with its decision. The paused turn settles as `awaiting_approval`, and the run the answer resumes settles again on its own.
+Standard output carries protocol lines and nothing else. The transport's own diagnostics, such as a line it could not read, go to standard error. A call that needs approval reaches the client as an `approval/request`, which the client answers with its decision. A handoff reaches it as a `handoff/request`, which it answers with `finished` or `cancelled`. The paused turn settles as `awaiting_approval` or `awaiting_handoff`, and the run the answer resumes settles again on its own.
 
 Keep standard input open until the turn's `turn/settled` arrives: the command exits 0 when input closes, and it answers every command it has read but doesn't wait for a running turn. It also ends if the server closes the connection.
 
 ## Run the CLI from your own program
 
-`runCli()` runs one command line and resolves with its exit status. A `CliIo` gives it the terminal: standard output and error, a line reader, the environment and the working folder. `CliOptions` can also pass a model you built, extra tools, and `HostRules` that add deny, ask and allow rules. The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
+`runCli()` runs one command line and resolves with its exit status. A `CliIo` gives it the terminal: standard output and error, a line reader, the environment and the working folder. `CliOptions` can also pass a model you built, extra tools, and `HostRules` that add deny, ask and allow rules.
+
+Its `checkHandoff` finds out what happened after you report a handoff as finished, [as the harness does](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened). The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
 
 ```ts
 // Runs one turn with `buildanagent run --json` from a program and reads its events, one JSON object per line.

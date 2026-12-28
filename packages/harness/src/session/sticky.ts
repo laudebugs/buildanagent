@@ -5,7 +5,8 @@
  * script through. It never covers anything that holds a secret, or a tool whose `approvalReuse` says each call needs a
  * person. A prefix covers only a simple command, with no operator that starts a second one. It covers a call only while
  * the call's approval card is the one the person saw. A group is the requests of one step that share a tool, an input
- * and a card, answered once.
+ * and a card, answered once. Questions of a group share their wording too, and a group never holds an approval and a
+ * question.
  */
 
 import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protocol";
@@ -192,12 +193,13 @@ export function checkSticky(
 }
 
 /**
- * The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised.
+ * The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised. A
+ * question's id also covers its text, so it never equals an approval's, and one answer covers only the same question.
  */
 export async function groupIdOf(
   tool: string,
   input: unknown,
-  { inputHash, cardHash }: Pick<SignedPendingRequest, "inputHash" | "cardHash">,
+  { kind, question, inputHash, cardHash }: Pick<SignedPendingRequest, "kind" | "question" | "inputHash" | "cardHash">,
 ): Promise<string> {
   const command = commandOf(input);
   const key =
@@ -205,7 +207,8 @@ export async function groupIdOf(
       ? inputHash
       : await canonicalInputHash({ ...(input as object), command: normalisedCommand(command) });
   const card = cardHash === undefined ? {} : { cardHash };
-  return `grp-${(await canonicalInputHash({ tool, key, ...card })).slice(0, 16)}`;
+  const asked = kind === "clarification" ? { question: question ?? null } : {};
+  return `grp-${(await canonicalInputHash({ tool, key, ...card, ...asked })).slice(0, 16)}`;
 }
 
 /**
@@ -286,7 +289,7 @@ function ranBy(entry: SessionEntry, requestId: string, callId: string): boolean 
       // A second answer to the same request means that the first one was refused with the request left waiting.
       return entry.resolution.requestId === requestId ? false : undefined;
     case "approval_requested":
-      return entry.request.callId === callId ? entry.request.kind === "clarification" : undefined;
+      return entry.request.callId === callId ? entry.request.kind !== "approval" : undefined;
     case "permission_decision":
       // Current policy may deny a call that a person approved, or fail to decide it, which denies it too.
       return entry.callId === callId && entry.decision === "deny" ? false : undefined;

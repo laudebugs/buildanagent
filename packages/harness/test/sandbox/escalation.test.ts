@@ -787,6 +787,29 @@ describe("an answer fails closed", () => {
   const recordOf = async (backend: Backend) =>
     (await entriesOf(backend)).find((entry) => entry.type === "approval_requested")?.input as Record<string, unknown>;
 
+  test("a report on a handoff doesn't answer an escalation", async () => {
+    const backend = memoryBackend();
+    const fixture = await paused(backend);
+    const requestId = fixture.asked.pending.id;
+    const error = await refused(backend, fixture, { requestId, report: "finished", by: "ada" });
+    assert.match(error.message, /resolution_mismatch/);
+    await fixture.session.close();
+  });
+
+  test("an allow with a report is refused, and never lets the requester approve their own escalation", async () => {
+    const backend = memoryBackend();
+    const fixture = await paused(backend);
+    const requestId = fixture.asked.pending.id;
+    const both = { requestId, decision: "allow", report: "finished", by: "ada" } as Resolution;
+    const error = await refused(backend, fixture, both);
+    assert.match(error.message, /resolution_mismatch/);
+    const asRequester = { requesterId: "ada" };
+    await refused(backend, fixture, both, asRequester, "approver_is_requester");
+    const undefinedReport = { requestId, decision: "allow", report: undefined, by: "ada" } as unknown as Resolution;
+    await refused(backend, fixture, undefinedReport, asRequester, "approver_is_requester");
+    await fixture.session.close();
+  });
+
   test("a forged signature is refused, and the error holds neither the signature nor the key", async () => {
     const backend = memoryBackend();
     const fixture = await paused(backend);

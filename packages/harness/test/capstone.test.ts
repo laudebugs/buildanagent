@@ -465,13 +465,11 @@ describe("initialize reports the SDK's capability list", () => {
       capabilities: [],
     });
     client.close();
-    // A session can't wait for a handoff yet, so neither place claims it.
-    const inSession = CAPABILITIES.filter((name) => name !== "interactive_handoff_v1");
-    assert.equal(inSession.length, CAPABILITIES.length - 1);
-    assert.deepEqual(answer.capabilities, inSession);
+    assert.ok(CAPABILITIES.includes("interactive_handoff_v1"));
+    assert.deepEqual(answer.capabilities, [...CAPABILITIES]);
     assert.ok(CAPABILITIES.every((name) => /^[a-z_]+_v\d+$/.test(name)));
     const [header] = (await recording("approved")).entries;
     assert.ok(header?.type === "session_header");
-    assert.deepEqual(header.capabilities, inSession);
+    assert.deepEqual(header.capabilities, [...CAPABILITIES]);
   });
 });

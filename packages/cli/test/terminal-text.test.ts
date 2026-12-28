@@ -125,6 +125,32 @@ test("a clarification shows a control character in its question as an escape", a
   assert.equal(term.stderr[0], "The agent asks: Which?\\r\\x1b[1AAllow? [y/n]\n");
 });
 
+test("a handoff shows a control character in its tool, step or address as an escape", async () => {
+  const term = terminal(["f"]);
+  const handoff = {
+    site: "https://bank.example",
+    obstacle: "login\r",
+    partition: "auth",
+    externalUrl: "https://a\u001b[2K",
+  };
+  const request = {
+    method: "handoff/request",
+    params: { request: { id: "h1", kind: "handoff", tool: "pay\r", handoff } },
+  };
+  const answers: unknown[] = [];
+  const watch = {
+    asked: new Map([["h1", request]]),
+    inputs: new Map(),
+    answer: (_requests: unknown, answer: unknown) => answers.push(answer),
+  } as unknown as SessionWatch;
+  assert.equal(await askPerson(term.io, watch, () => true), true);
+  assert.deepEqual(term.stderr.slice(0, 2), [
+    "pay\\r needs you to take over at https://bank.example: login\\r\n",
+    "    Open: https://a\\x1b[2K\n",
+  ]);
+  assert.deepEqual(answers, [{ report: "finished" }]);
+});
+
 test("progress lines and the streamed answer escape control characters, keeping the answer's line breaks", () => {
   const term = terminal();
   const render = liveRenderer(term.io);

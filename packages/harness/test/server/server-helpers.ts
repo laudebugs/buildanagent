@@ -158,7 +158,7 @@ export const requestsOf = (seen: readonly ServerMessage[], method?: ServerReques
       "id" in message &&
       "method" in message &&
       (method === undefined
-        ? ["approval/request", "clarification/request", "tool/call"].includes(message.method)
+        ? ["approval/request", "clarification/request", "handoff/request", "tool/call"].includes(message.method)
         : message.method === method),
   );
 

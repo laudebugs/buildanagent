@@ -115,15 +115,34 @@ describe("approval and clarification requests", () => {
     assert.equal(asked?.method, "clarification/request");
     assert.ok(asked?.method === "clarification/request");
     assert.equal(asked.params.request.kind, "clarification");
-    client.respond(asked, {
-      resolutions: [{ requestId: asked.params.request.id, answer: "Order o7." }],
-    });
+    const requestId = asked.params.request.id;
+    client.respond(asked, { resolutions: [{ requestId, answer: "Order o1.", report: "finished" }] } as never);
+    await until(() => requestsOf(seen).length === 2, "the question to be asked again after a text with a report");
+    const again = requestsOf(seen)[1];
+    assert.ok(again?.method === "clarification/request");
+    client.respond(again, { resolutions: [{ requestId, answer: "Order o7." }] });
     await until(() => settledCount(seen) === 2, "the resume");
     const results: SessionEntry[] = [];
     for await (const entry of backend.store.load({ userId: "ada", sessionId: session })) results.push(entry);
     const result = results.find((entry) => entry.type === "tool_result" && entry.callId === "q1");
     assert.ok(result?.type === "tool_result");
     assert.deepEqual(result.content, [{ type: "text", text: "Order o7." }]);
+  });
+
+  test("an approval's answer that also carries a report is refused, and the client is asked again", async () => {
+    const setup = approvalSetup(REFUND);
+    const { client, seen } = recorded(setup.dispatcher);
+    await init(client);
+    const { session } = await client.request("session/create", { cwd: "/work" });
+    await client.request("turn/start", { session, input: text("Refund o1") });
+    await until(() => settledCount(seen) === 1, "the turn to settle");
+    const [asked] = requestsOf(seen, "approval/request");
+    assert.ok(asked?.method === "approval/request");
+    const requestId = asked.params.request.id;
+    client.respond(asked, { resolutions: [{ requestId, decision: "allow", report: "finished" }] } as never);
+    await until(() => requestsOf(seen, "approval/request").length === 2, "the approval to be asked again");
+    assert.deepEqual(setup.resolved, [], "the answer never reached the approvals");
+    assert.deepEqual(setup.refunds, []);
   });
 
   test("a client that answers a locked request by itself is asked again three times and no more", async () => {
