@@ -111,7 +111,8 @@ export function scrubCutString(text: string, secrets: readonly string[]): string
   return scrubbed.slice(0, keep);
 }
 
-function scrubValue(value: unknown, patterns: readonly string[]): unknown {
+/** A copy of `value` with every one of `patterns`, from `secretForms()`, replaced in each string and key. */
+export function scrubValue(value: unknown, patterns: readonly string[]): unknown {
   if (typeof value === "string") return scrubText(value, patterns);
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, patterns));
   if (value !== null && typeof value === "object") {
