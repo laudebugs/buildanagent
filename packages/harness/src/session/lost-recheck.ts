@@ -85,7 +85,7 @@ function lostRecheck(tool: string): SdkError {
   const error = new SdkError(
     "invalid_hook_result",
     `a gate gave a recheck for the call to "${tool}", and the turn would end to wait for a person, which loses that ` +
-      "function. Set it once with createHarness({ recheck }). The call didn't run, and nobody was asked about it",
+      "function. Set it once with createHarness({ recheck }). This turn did not start the call, and asked nobody about it",
   );
   lostRechecks.add(error);
   return error;

@@ -33,12 +33,27 @@ interface ShopOptions extends Pick<HarnessOptions, "interceptors" | "recheck" | 
   /** The model's answers. Without them, it buys once and then says two things. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
   readonly permissions?: Partial<PermissionConfig>;
+  /** Makes the tool ask the person a question each time it runs. */
+  readonly asksQuestion?: boolean;
 }
 
-async function shop({ permissions, steps, ...options }: ShopOptions) {
+const QUESTION = {
+  content: [{ type: "text" as const, text: "Which size?" }],
+  pause: { kind: "clarification" as const, question: "Which size?" },
+};
+
+async function shop({ permissions, steps, asksQuestion = false, ...options }: ShopOptions) {
   const bought: unknown[] = [];
   const registry = createToolRegistry();
-  const definition = { ...tool("buy", () => void bought.push("one")), effect: { kind: "write" as const } };
+  const plain = tool("buy", () => void bought.push("one"));
+  const definition: typeof plain = {
+    ...plain,
+    effect: { kind: "write" },
+    async execute(input, ctx) {
+      const result = await plain.execute(input, ctx);
+      return asksQuestion ? QUESTION : result;
+    },
+  };
   registry.register({ name: "buy", source: "builtin", definition });
   const pipeline = createPermissionPipeline({ ...base, ...(permissions ?? { allow: [{ tool: "buy" }] }) }, registry);
   const adapter = new ScriptedModel(steps ?? [buy("c1"), say("Fine."), say("Hello.")]);
@@ -145,6 +160,7 @@ describe("a gate's recheck that would be lost", () => {
         assert.ok(isSdkError(error) && error.code === "invalid_hook_result");
         assert.match(error.message, /createHarness\(\{ recheck \}\)/);
         assert.match(error.message, /"buy"/);
+        assert.match(error.message, /This turn did not start the call/);
         return true;
       });
       assert.deepEqual(bought, []);
@@ -191,6 +207,57 @@ describe("a gate's recheck that would be lost", () => {
         ["c2", "not_applied"],
       ],
     );
+    await session.close();
+  });
+
+  test("a call that the same turn had asked about gets one too, and the next turn goes on", async () => {
+    const confirmAsks = { decision: "allow" as const, confirm: () => ({ decision: "ask" as const, recheck }) };
+    const { turn, harness, results, approvals, session } = await shop({
+      steps: [buy("c1", "c2"), say("Hello.")],
+      interceptors: { beforeToolCall: ({ callId }) => (callId === "c1" ? { decision: "ask" } : confirmAsks) },
+    });
+    await assert.rejects(turn(), /createHarness/);
+    const settled = await results();
+    assert.deepEqual(new Map(settled.map(([callId, outcome]) => [callId, outcome])).size, 2);
+    assert.ok(settled.every(([, outcome]) => outcome === "not_applied"));
+    assert.deepEqual(await approvals.pending(session), []);
+    const next = await runTurn(session, createHarness({ ...harness, recheck }), { input: "hello" });
+    assert.equal(next.stopReason, "done");
+    assert.equal((await results()).length, 2);
+    await session.close();
+  });
+
+  test("questions whose tools ran keep waiting when asking them again stops the turn, however often", async () => {
+    const opened = await shop({ steps: [buy("c1", "c2")], asksQuestion: true });
+    const { turn, harness, bought, results, approvals, session } = opened;
+    assert.equal((await turn()).stopReason, "clarification_requested");
+    assert.equal(bought.length, 2);
+    // No request passes this signer's check, so each resume asks again.
+    const signer = { ...harness.signer, verify: async () => false } as NonNullable<typeof harness.signer>;
+    const waiting = async () => (await approvals.pending(session)).map(({ request }) => [request.callId, request.kind]);
+    const resume = async (interceptors: Interceptors) => {
+      const again = createApprovals(createHarness({ ...harness, signer, interceptors }));
+      const answers = (await again.pending(session)).map(({ request }) =>
+        request.kind === "approval"
+          ? { requestId: request.id, decision: "allow" as const, by: "ada" }
+          : { requestId: request.id, answer: "M" },
+      );
+      return again.resolve(session, answers);
+    };
+    const stopsAtSecond: Interceptors = {
+      beforeToolCall: ({ callId }) => ({ decision: "allow", ...(callId === "c2" ? { recheck } : {}) }),
+    };
+    const kinds = ["clarification", "approval"];
+    for (const kind of kinds) {
+      await assert.rejects(resume(stopsAtSecond), /createHarness/);
+      assert.deepEqual(await results(), [], "nothing says that a call that ran did not run");
+      assert.deepEqual(await waiting(), [
+        ["c1", kind],
+        ["c2", kind],
+      ]);
+      assert.equal(asTurn(await resume({})).stopReason, "awaiting_approval");
+    }
+    assert.equal(bought.length, 2);
     await session.close();
   });
 

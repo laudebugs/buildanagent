@@ -42,7 +42,7 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers } from "../permissions/sdk-links.js";
+import { waitsForAnswers, withCallsThatRan } from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -53,9 +53,10 @@ import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
   type CallRuns,
-  callsNeverRun,
+  callsThatRan,
   mayHaveWritten,
   outcomeOfRuns,
+  settleFailedRun,
   settleOpenCalls,
   unansweredCalls,
 } from "./resume.js";
@@ -882,26 +883,6 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
   };
 }
 
-/**
- * Gives a result to each call that a lost `recheck` kept from running, so that the next turn doesn't take it for one
- * that a crash may have cut off. The run has ended, so none of them can still start.
- */
-async function settleCallsNotRun(writer: EntryWriter, session: Session, outcomes: CallOutcomes): Promise<void> {
-  await writer.settled();
-  for (const { callId, name } of callsNeverRun(await session.path())) {
-    if (outcomes.get(callId)?.ranInThisTurn) continue;
-    await writer.write("harness", {
-      type: "tool_result",
-      callId,
-      tool: name,
-      content: [{ type: "text", text: "The call did not run." }],
-      isError: true,
-      outcome: "not_applied",
-      trust: "trusted",
-    });
-  }
-}
-
 /** Waits for the run and for every queued write, and returns the result with where the log ends. */
 async function settleTurn(
   handle: Run<unknown>,
@@ -910,12 +891,17 @@ async function settleTurn(
 ): Promise<TurnResult> {
   let result: RunResult<unknown> | undefined;
   let runError: unknown;
+  const settleLostRecheck = async () => {
+    await writer.settled();
+    const ranInRun = (callId: string) => outcomes.get(callId)?.ranInThisTurn === true;
+    await settleFailedRun(await session.path(), (origin, body) => writer.write(origin, body as Body), ranInRun);
+  };
   try {
     result = (await handle.result) as RunResult<unknown>;
   } catch (error) {
     runError = error;
     // A write that fails is the writer's failure, which is thrown below.
-    if (isLostRecheck(error)) await settleCallsNotRun(writer, session, outcomes).catch(() => undefined);
+    if (isLostRecheck(error)) await settleLostRecheck().catch(() => undefined);
   }
   await writer.close();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
@@ -1213,6 +1199,9 @@ export async function resumeTurn<H = unknown>(
     spillOf: turnContext?.spillOf,
   });
   turnContext?.attach(attachment(writer, recorder));
+  const interceptors = interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, {
+    isResume: true,
+  });
   const handle = continueRun(context, {
     model,
     tools,
@@ -1220,9 +1209,7 @@ export async function resumeTurn<H = unknown>(
     recheck: recheckThrough(session, harness, writer, recorder, options.hostContext),
     signer: harness.signer,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, {
-      isResume: true,
-    }),
+    interceptors: withCallsThatRan(interceptors, callsThatRan(path)),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),

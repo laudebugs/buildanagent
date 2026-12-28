@@ -145,7 +145,7 @@ An `ask` or an `allow` may carry `recheck`, and the run calls it right before a 
 - **Counts:** when a person is asked about a call that a gate allowed, the SDK tells that gate, and the lease gives its count back. Each count has an id of its own, so giving it back twice changes nothing.
 - **`createHarness({ recheck })`:** `recheckThrough()` asks it on a resume, after the pipeline. `lost-recheck.ts` watches the app's gates and stops a turn that would lose their `recheck`.
 - **`interactive: false`:** the mark also turns the refusal for want of a person into a question, which the yes covers.
-- **Four internal links:** `gate-links.ts` in the SDK and `sdk-links.ts` in the harness hold them. One tells a gate that a person is asked. Another tells a `recheck` who answered. The third tells the harness whether `blockingApprovals()` is among the app's hooks. The fourth tells it that a joined gate made a `recheck` from a `confirm`, so that no gate gave one. All travel under registered symbols and are no public API, because the owner approved none for them.
+- **Five internal links:** `gate-links.ts` in the SDK and `sdk-links.ts` in the harness hold them. One tells a gate that a person is asked. Another tells a `recheck` who answered. The third tells the harness whether `blockingApprovals()` is among the app's hooks. The fourth tells it that a joined gate made a `recheck` from a `confirm`, so that no gate gave one. The fifth tells a resumed run which waiting calls ran in an earlier turn. All travel under registered symbols and are no public API, because the owner approved none for them.
 - **Faults found in review:** a late second look no longer writes into the log after its turn has ended. An input that a gate put in place goes through the tool's schema once, so the call runs with what the person approved.
 
 **Choices by the builder that a user could notice:**
@@ -163,8 +163,8 @@ An `ask` or an `allow` may carry `recheck`, and the run calls it right before a 
 11. An answer whose `by` starts with `classifier:` is no person's yes. The second look runs for it, a lease that covers the call counts it, and `interactive: false` still refuses a call that no rule covers. When the lease has no room left, the other rules decide, as for any call. The README says so.
 12. An answer with no `by` counts as a person's, as before. Only a sandbox rerun refuses one, which it did already. A request that lost the answer, because an app's gate rebuilt it, counts as no person's.
 13. When a quorum takes several answers, one yes of a person makes it a call that a person approved. The order of the answers doesn't matter.
-14. The turn that would lose a `recheck` rejects with an `SdkError`, code `invalid_hook_result`, because that code ends a run whatever `onFailure` says. Each call of the step that surely didn't run gets a result with the outcome `not_applied`. A call that still waits for a person keeps waiting.
-15. With `blockingApprovals()`, both the gate's own `recheck` and that of `createHarness()` are asked, and either can stop the call.
+14. The turn that would lose a `recheck` rejects with an `SdkError`, code `invalid_hook_result`, because that code ends a run whatever `onFailure` says. Each call of the step that surely didn't run gets a result with the outcome `not_applied`. A call that still waits for a person from an earlier turn keeps waiting, and so does a question whose tool ran. The turn gets its end in the log at once.
+15. With `blockingApprovals()`, the gate's own `recheck` is asked first and that of `createHarness()` after it, unless the first has denied the call.
 16. A code call and a sandbox rerun don't use the app's gates, so `createHarness({ recheck })` isn't asked about them.
 
 **Limits:**
@@ -173,10 +173,11 @@ An `ask` or an `allow` may carry `recheck`, and the run calls it right before a 
 - A count also stays when a gate of the app wraps the pipeline's gate and turns its allow into an ask by itself. `composeInterceptors()` is what tells the lease.
 - The `recheck` of `createHarness()` gets the request and the input, as every `Recheck` does, but not the host context.
 - A `confirm` that asks right before its call may come after earlier calls of the step ran. If its `recheck` would be lost, those calls keep their effects, and the turn rejects.
+- `continueRun()` without the harness can't tell that a call ran once its question was asked again, because the new request is an approval. If a gate then ends the run with an error, that call reads as not run. The harness reads it from its log.
 - After a crash under `blockingApprovals()`, a resume asks only the `recheck` of `createHarness()`. Without one, the gate's own is lost without an error. The README says to set both.
 - A gate, an allow's `confirm` or another hook that never answers still holds a run, even after an abort. That was so before, and `Z15` fixes it.
 
-**Tests:** 25 in `gate-recheck.test.ts` and `resume-recheck.test.ts`, and 68 in `leases-and-approvals.test.ts` and `late-second-look.test.ts`, of which 2 are in the latter. `app-recheck.test.ts` holds 20 for the app's own `recheck`. Two cases with the real check runner are in `checks-session.test.ts`, two for sandbox reruns in `escalation.test.ts`, and three with killed or concurrent processes in `file-lease-store.test.ts`. One test runs calls in every order and shows that no order passes `maxDailyOps`.
+**Tests:** 26 in `gate-recheck.test.ts` and `resume-recheck.test.ts`, and 68 in `leases-and-approvals.test.ts` and `late-second-look.test.ts`, of which 2 are in the latter. `app-recheck.test.ts` holds 22 for the app's own `recheck`. Two cases with the real check runner are in `checks-session.test.ts`, two for sandbox reruns in `escalation.test.ts`, and three with killed or concurrent processes in `file-lease-store.test.ts`. One test runs calls in every order and shows that no order passes `maxDailyOps`.
 
 ## Definition of done
 

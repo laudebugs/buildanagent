@@ -236,7 +236,7 @@ After a person says yes, the whole pipeline decides the call once more right bef
 
 The pipeline also looks again when it had allowed the call and a gate of your own asked. If a classifier of yours answers approvals, start its `by` with `classifier:`. Its yes doesn't count as a person's: a lease that covers the call counts it, and `interactive: false` still refuses a call that no rule covers.
 
-A gate of your own can look again too, with the `recheck` of its answer. That function is gone when a turn ends to wait for you and continues later. So set it once as `createHarness({ recheck })`. Without it, such a turn stops with an error before anyone is asked. With `blockingApprovals()`, the gate's own `recheck` is enough. When both exist, both are asked, and either can stop the call.
+A gate of your own can look again too, with the `recheck` of its answer. That function is gone when a turn ends to wait for you and continues later. So set it once as `createHarness({ recheck })`. Without it, such a turn stops with an error before anyone is asked. With `blockingApprovals()`, the gate's own `recheck` is enough. When both exist, the gate's is asked first, and either can stop the call.
 
 Register your tools before you call `createChecks()`. It throws `invalid_permission_config` for a tool name it doesn't find, because a misspelled name would switch the check off without a word.
 

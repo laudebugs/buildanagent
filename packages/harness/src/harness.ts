@@ -95,8 +95,8 @@ export interface HarnessOptions<H = unknown> {
    * The pipeline's own `recheck` never causes this.
    *
    * It is asked after the pipeline, and only when the pipeline doesn't deny the call. With `blockingApprovals()` in
-   * `interceptors`, the turn waits for the answer, so a gate's own `recheck` still works. Both are asked, the gate's
-   * first, and either can stop the call. A function that throws stops it as well. Aborting the turn ends the wait for it.
+   * `interceptors`, the turn waits for the answer, so a gate's own `recheck` still works. The gate's is asked first, and
+   * either can stop the call. When the gate's denies the call, this one isn't asked. A function that throws stops it as well. Aborting the turn ends the wait for it.
    * Set it beside `blockingApprovals()` too if your app answers the requests that a crash left waiting.
    *
    * A code call and a sandbox rerun run no `interceptors`, so this function isn't asked about them. A rule for those
