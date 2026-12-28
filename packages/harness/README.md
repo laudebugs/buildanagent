@@ -936,7 +936,7 @@ An open call is a tool call whose result is not in the log. Before a turn writes
 - A call to any other tool gets an error that says it was interrupted, which the model may retry.
 - A turn with no `turn_end` gets one with stop reason `aborted`, unless a checkout moved HEAD there, since a turn left behind by a re-run was not interrupted.
 
-A turn that ended `awaiting_approval` or `clarification_requested` leaves its calls open on purpose, for the approval that resolves them (below). A later turn that passes no `history` refuses to start with `invalid_turn_options` while any call is open, because the gateway would answer it with a made-up "missing result" error and the approval would then have nothing to resume.
+A turn that ended `awaiting_approval`, `awaiting_handoff` or `clarification_requested` leaves its calls open on purpose, for the answer that resolves them (below). A later turn that passes no `history` refuses to start with `invalid_turn_options` while any call is open, because the gateway would answer it with a made-up "missing result" error and the approval would then have nothing to resume.
 
 When a tool has a business key, a model that proposes the same write again reaches the same effect key, so the write goes out once. `effectScope(session, harness, toolCallId)` builds the scope that key takes: the harness's `tenant` (default `local`), the session id, the branch and the call id. The branch is the log's file plus its latest checkout.
 
@@ -1055,7 +1055,7 @@ await projectSpans(loggedEntries, {
 
 The harness imports nothing from OpenTelemetry, so you pass `childContext` to build each child's context.
 
-**The tree has four levels.** `invoke_agent` covers the session. Under it, a `turn` span covers each run or resume, with the run id, the mode (`run` or `continue`), the stop reason and the step count. Under a turn, a `chat` span covers each model call, from the entry before the answer's first block to its `message_end`, and an `execute_tool` span covers each tool call, from the `message_end` that asked for it to its `tool_result`. A call that waited for a person has an `approval_wait` span beneath it, from the `approval_requested` entry to the `approval_resolved` entry, with the request id and the decision. A tool span is a sibling of the model call that asked for it, as in the SDK's live observer. A call that waited ends in the turn that resumed it, so its span can outlive the turn that started it.
+**The tree has four levels.** `invoke_agent` covers the session. Under it, a `turn` span covers each run or resume, with the run id, the mode (`run` or `continue`), the stop reason and the step count. Under a turn, a `chat` span covers each model call, from the entry before the answer's first block to its `message_end`, and an `execute_tool` span covers each tool call, from the `message_end` that asked for it to its `tool_result`. A call that waited for a person has an `approval_wait` span beneath it, from the `approval_requested` entry to the `approval_resolved` entry. It holds the request id and how the wait ended: `allow`, `deny`, `answer` for a question, or a handoff's `finished` or `cancelled`. A tool span is a sibling of the model call that asked for it, as in the SDK's live observer. A call that waited ends in the turn that resumed it, so its span can outlive the turn that started it.
 
 **Special calls and damaged logs get their own spans.** A summary or judge call writes a `chat` span with `buildanagent.usage.source` set to `summary` or `judge`. A host's code call (a `code_call` entry) writes an `execute_tool` span with `buildanagent.tool.code_call` set to `true`. The spans carry the entries' own timestamps, so a duration is what the log recorded. Only an entry right after a message's end prices that message's call; any other model-call `usage` entry belongs to a superseded call and gets its own `chat` span. A span whose closing entry is missing closes at the log's last timestamp and carries `buildanagent.span.unfinished`. Three cases leave a span unfinished: a call still waiting when the log ends, a turn that no `turn_end` closed, and a model call that streamed blocks and never reached its `message_end`, as after a crash.
 
@@ -1489,6 +1489,21 @@ const harness = createHarness({ registry, model, system: "You run refunds.", pip
 - **Requests from before.** Once you pass the function, an approval of a request signed without a card is refused if the function now returns one, and a turn asks again.
 
 Without `approvalCard`, requests carry no card and sign the same bytes as before. A sandbox escalation never has a card.
+
+### A tool can hand a step to a person, and `checkHandoff` says what really happened
+
+A tool can ask a person to take over the browser, such as for a login, [as in an SDK run](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person). The turn then ends `awaiting_handoff`, and `pending(session)` lists the request with its `handoff` details. Answer it with a report:
+
+```ts
+const approvals = createApprovals(harness);
+const [handoff] = await approvals.pending(session);
+if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, report: "finished", by: "ada" }]);
+```
+
+- **The report.** It is `finished` or `cancelled`. Any other answer throws `approval_refused`, and so does a request that fails its check. The log then holds no entry for the answer, and the handoff keeps waiting.
+- **What the model reads.** After `finished`, the harness calls the `checkHandoff` function you pass to `createHarness()`. It gets the request, the call's input and the host context as `app`, and returns `confirmed`, `not_done` or `unknown`. Without the function, the model reads that nobody confirmed the step. The function never runs after `cancelled`.
+- **What never covers a handoff.** The denial lockout neither counts nor blocks one, and `sticky` and `group` leave it alone.
+- **Code calls.** A call from `invokeTool()` has no turn that could wait, so its result is an error. The result keeps the outcome that the tool reported.
 
 ### One answer can cover more than its call, and a quorum can ask for several
 

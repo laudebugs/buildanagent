@@ -37,7 +37,7 @@ The first entry of every file, and the only one that may be first. It says what 
 | `harnessVersion` | string | The harness version that wrote the file. |
 | `sdkVersion` | string | The SDK version that ran the loop. |
 | `defaultsHash` | string | The SDK's `DEFAULTS_HASH` for the run. |
-| `capabilities` | string[] | The SDK's capability strings that a session has too. `interactive_handoff_v1` is left out, because a session can't wait for a handoff yet. |
+| `capabilities` | string[] | The SDK's capability strings, such as `interactive_handoff_v1` for a session that can wait for a handoff. |
 | `ablationHash` | string | A hash of the ablation switches the session ran with. |
 | `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. |
 | `spawn` | object, optional | `{ spawningCallId }` or `{ stepId }`, never both: the tool call or workflow step that started a subagent's log. A spawned log does not continue its parent's. |
@@ -153,7 +153,7 @@ A run ended.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `runId` | string | The run that ended. |
-| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`. No turn ends `awaiting_handoff` yet. |
+| `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`. |
 | `steps` | integer | How many model steps the run took. |
 
 ### `checkout`
@@ -249,7 +249,7 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. No turn writes one yet. |
+| `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. |
 | `input` | any | The input the call would run with once approved, which the approver is shown. |
 | `outcome` | string, optional | What the call had done when it asked: the kind of the outcome its tool returned with a question to the person, with the values of [`tool_result`](#tool_result)'s `outcome`. A call that waits for an approval before its first run has none. |
 | `card` | object, optional | The approval card whose hash `request.cardHash` signs: `{ action, merchantOrTarget, amount?, currency?, targetUrl?, codedTargetUrl?, artifactSha256?, stateFingerprint?, warnings? }`. Present when the harness has an `approvalCard` function. |

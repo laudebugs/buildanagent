@@ -66,6 +66,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Long-term memory is an extension of sourced records that expire, and a delete reaches the log](README.md#long-term-memory-is-an-extension-of-sourced-records-that-expire-and-a-delete-reaches-the-log)
 - [A call that needs a person is a signed pause that any process with the key file can resume](README.md#a-call-that-needs-a-person-is-a-signed-pause-that-any-process-with-the-key-file-can-resume)
   - [`approvalCard` gives each request a card, and a changed card runs nothing](README.md#approvalcard-gives-each-request-a-card-and-a-changed-card-runs-nothing)
+  - [A tool can hand a step to a person, and `checkHandoff` says what really happened](README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened)
   - [One answer can cover more than its call, and a quorum can ask for several](README.md#one-answer-can-cover-more-than-its-call-and-a-quorum-can-ask-for-several)
   - [Once an app names its owners, three denials in a row lock a tool](README.md#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool)
   - [Code runs a side effect through the same pipeline and pause as the model, with no model call](README.md#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call)
