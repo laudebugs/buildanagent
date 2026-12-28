@@ -4,7 +4,8 @@
  * requests that make an approval fail closed; the approval card, a closed set of checked facts that a request can sign;
  * the signed plan approval, which lets a person approve a whole plan once and expires when the state it was computed
  * from changes; the signed capability lease, which lets an owner pre-approve some calls within limits, and
- * the Ed25519 keys whose public half checks a lease and can't sign one; `guardedWrite()` and the effect records that
+ * the Ed25519 keys whose public half checks a lease and can't sign one; the signed receipt of what an agent did, which
+ * anyone with the public key can check; `guardedWrite()` and the effect records that
  * keep a crash or a regenerated turn from repeating a write; and the egress guard and route check that keep every model
  * call on the user's own key. This entry imports no third-party SDK; the adapters for `ai` and Cloudflare `agents` live
  * in the `./ai`, `./byok` and `./agents` subpaths.
@@ -125,6 +126,28 @@ export {
   renderPlanOutcome,
   runPlan,
 } from "./plan-run.js";
+export {
+  type ReceiptCheck,
+  type ReceiptRejectionCause,
+  receiptHash,
+  type SignReceiptOptions,
+  signReceipt,
+  type VerifyReceiptOptions,
+  verifyReceipt,
+} from "./receipt.js";
+export type {
+  ReceiptContent,
+  ReceiptFields,
+  ReceiptStep,
+  ReceiptStepFields,
+  SignedReceipt,
+} from "./receipt-format.js";
+export {
+  type ReceiptSeriesCheck,
+  type ReceiptSeriesProblem,
+  type VerifyReceiptSeriesOptions,
+  verifyReceiptSeries,
+} from "./receipt-series.js";
 export { type OutcomePayload, type RenderedOutcome, renderOutcome } from "./render.js";
 export {
   type ApprovalSigner,

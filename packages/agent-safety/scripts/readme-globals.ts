@@ -24,6 +24,7 @@ declare global {
   };
   type PlanFields = safety.PlanFields;
   type Recheck = safety.Recheck;
+  type ReceiptStepFields = safety.ReceiptStepFields;
   type RefundInput = { orderId: string; amountCents: number };
   type UIMessage = ai.UIMessage;
   type WriteOutcome = safety.WriteOutcome;
@@ -48,6 +49,7 @@ declare global {
   const parseKeyRing: typeof safety.parseKeyRing;
   const planCard: typeof safety.planCard;
   const planWriteOutcome: typeof safety.planWriteOutcome;
+  const receiptHash: typeof safety.receiptHash;
   const repairInterruptedWrite: typeof aiEntry.repairInterruptedWrite;
   const runPlan: typeof safety.runPlan;
   const settleDeniedApprovals: typeof aiEntry.settleDeniedApprovals;
@@ -55,9 +57,12 @@ declare global {
   const signPending: typeof safety.signPending;
   const signPlan: typeof safety.signPlan;
   const signedToolApproval: typeof aiEntry.signedToolApproval;
+  const signReceipt: typeof safety.signReceipt;
   const tool: typeof ai.tool;
   const verifyLease: typeof safety.verifyLease;
   const verifyPlanBeforeStep: typeof safety.verifyPlanBeforeStep;
+  const verifyReceipt: typeof safety.verifyReceipt;
+  const verifyReceiptSeries: typeof safety.verifyReceiptSeries;
   const writeOutcome: typeof safety.writeOutcome;
 
   const APPROVAL_TTL_MS: number;
@@ -83,8 +88,12 @@ declare global {
   const plan: safety.PlanFields;
   const prompt: string;
   const provider: cost.GuardableProvider;
+  const purchaseSteps: safety.ReceiptStepFields[];
   const readState: Parameters<typeof safety.runPlan>[0]["readState"];
   const readValues: Parameters<typeof safety.runPlan>[0]["readState"];
+  const receipt: safety.SignedReceipt;
+  const receiptSigner: safety.ApprovalSigner;
+  const receiptVerifier: safety.SignatureVerifier;
   const recheck: Recheck;
   const refund: ai.Tool;
   const runRefund: (input: unknown) => Promise<void>;
