@@ -38,6 +38,11 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - An earlier answer such as "allow for this session" also covers a check's question about the same call. A check's `NO` refuses the call in any case.
 - One function, `createChecks()`, takes one list and covers both normal calls and calls that a lease allows.
 - A check that names an unknown tool is an error at startup, so tools are registered before the checks.
+- `createChecks()` starts the checks: `await createChecks({ checks, run: createCheckRunner, evidence, registry })` makes one runner per file at startup, and a list entry may set `timeoutMs`.
+- A quotation is cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so and why.
+- Line breaks and repeated spaces in a quotation become single spaces before the check for hidden characters. Everything else that `assertSafeCardText()` refuses still leaves the quotation out. The cut comes after the tidying and never falls inside a character.
+- A check's own reason that holds hidden characters is replaced by a sentence that says so. The check's name stays.
+- When a person has approved a call and a check can't decide on the resume, their answer counts and the call runs. A check's `NO` still refuses it.
 
 ## Scope
 
@@ -60,18 +65,21 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 | File | Change |
 | --- | --- |
 | `packages/harness/src/permissions/checks.ts` | (new) Portable hook and `checkVerdicts` from one list of checks |
+| `packages/harness/src/permissions/check-text.ts` | (new) A check's reason and quotation, made fit to show |
 | `packages/harness/src/permissions/index.ts` | Export it |
 | `packages/harness/test/permissions/checks.test.ts` | (new) Decisions with a fake runner |
 | `packages/harness/test/session/checks-session.test.ts` | (new) Whole turns with the real runner, a lease and an approval |
 | `packages/harness/examples/shopping-lease.ts` | Extend the shopping example with one check |
+| `packages/harness/examples/shopping-checks.ts` | (new) The shop's listing and its list of checks, apart because an example file holds at most 100 lines |
+| `packages/harness/examples/checks/real-sale/check.ts` | (new) That check |
 
 ## Steps
 
 - [x] Get the owner's answers to the questions marked **before the start**.
-- [ ] Build the function against a fake runner, keyed on the decision's context object so that the hook and the lease share a run.
+- [x] Build the function against a fake runner, keyed on the decision's context object so that the hook and the lease share a run.
 - [x] Connect the real runner in a session test.
 - [x] Cover the second decision that `Z13` adds and the one after an approval.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -92,10 +100,10 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 
 ## Acceptance criteria
 
-- [ ] No verdict but `YES` lets a call go on without a refusal or a question, except under a person's earlier sticky answer.
-- [ ] A lease with `requireCheckPass` approves only when every named check said `YES` in the same decision.
-- [ ] A test counts the runs: one for each check and decision, with a lease or without one.
-- [ ] The new file imports no Node module.
+- [x] No verdict but `YES` lets a call go on without a refusal or a question, except under a person's earlier sticky answer.
+- [x] A lease with `requireCheckPass` approves only when every named check said `YES` in the same decision.
+- [x] A test counts the runs: one for each check and decision, with a lease or without one.
+- [x] The new file imports no Node module.
 
 ## Tests
 
@@ -121,19 +129,49 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. The judging of calls is built and tested in `checks.ts`, and `createChecks()` waits for the answers.
-
-- **How does `createChecks()` start the checks?** The list names files, and a check's folder is fingerprinted when its runner is made, so the runners must exist at startup. A: `await createChecks({ checks, run: createCheckRunner, evidence, registry })` makes one runner for each file, and a list entry may set its own `timeoutMs`. B: `createChecks()` returns at once, and `run(file, input)` is a function that the app writes around runners it made itself. An app that makes a runner inside `run` would then never notice a changed folder. Recommendation: A.
-- **What does the person see when a quotation is long or left out?** A check may quote up to 64 KiB. A: over 200 characters, the limit of a card's fields, the quotation is left out, and a sentence says that a quotation was left out and why. B: a long quotation is cut at 200 characters and marked as cut, and an unsafe one is named as left out. C: any length is shown, and an unsafe one disappears without a word, as the code does now. Recommendation: B.
-- **What happens to a check's own reason when it holds hidden characters?** The person reads it as the check's words, and a careless check may copy page text into it. A: such a reason is replaced by a sentence that says so. B: it is shown as it is, as every hook's reason is today, and the docs tell authors to quote page text only in `span`. The CLI shows hidden characters as codes either way. Recommendation: A.
+No question that this todo depends on is open. The record lists one question for later.
 
 Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` runs the checks of a lease-covered call twice.
 
+## Implementation Record
+
+`createChecks()` in `@buildanagent/harness/permissions` starts an app's checks and returns `{ hook, checkVerdicts }`. The owner's decisions are those in Context.
+
+**What was built:**
+
+- `checks.ts` judges a call once for each decision, keyed on the decision's context object, so the hook and the leases share the results. It imports only types from the runner's file, so it needs no Node module.
+- `check-text.ts` prepares a check's words. The quotation comes last in the request's existing `reason`, so no data format changed. It stands in quotation marks that the page's text can't end.
+- The shopping example has a check, `real-sale`, that its lease requires.
+
+**Choices by the builder that a user could notice:**
+
+1. A blank id and a check with no tools are errors at startup too.
+2. A question names every check that can't decide, and its `rule` names the first. When several checks refuse, the first on the list is named.
+3. When the evidence function throws, the rule is the hook's, such as `hook[0]`, and the model reads the error's message, as with any hook that fails.
+4. The model reads the reason of a refusal, and never the quotation.
+5. A check receives the tool's registered name, even when the call used an alias.
+6. A check's reason gets the same single spaces as a quotation, so a line break alone doesn't replace it.
+7. A tab is a control character and no line break or space, so a quotation or a reason that holds one is left out.
+8. Hidden characters are looked for in the whole quotation, also in the part that the cut would drop.
+9. The types are named `Check`, `Checks` and `ChecksOptions`. Two entries that name one file get a runner each.
+
+**Limits, all documented except the last:**
+
+- When another hook asks first, the person sees that hook's question. The docs say to put the checks' hook first.
+- Aborting a turn doesn't stop a check that is running, because a hook gets no signal. The check ends by itself or at its time limit.
+- Nothing limits the time of the evidence function.
+- A runner holds no process between runs, and `check-watcher.ts` ends a running check when the app is gone. So nothing needs closing, and there is no function for it.
+- A check's reason isn't cut, and may be as long as the 64 KiB of its answer.
+
+**Question for later:** should a check's reason be cut at 200 characters too, as the quotation is?
+
+**Tests:** 38 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3b`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z3b`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z3b`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
