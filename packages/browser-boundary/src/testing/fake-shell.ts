@@ -55,8 +55,8 @@ export interface FakePage {
   /** The address of another scripted page that this one moves to by itself, as a script on it could. */
   readonly movesTo?: string;
   /**
-   * When the page moves. Left out, it moves as soon as it is open. When true, it stays until a fill or an upload into it
-   * has begun, so that the move falls between the shell's check and its typing.
+   * When the page moves. Left out, it moves as soon as it is open. When true, it stays until a fill or an upload into
+   * it has begun, so that the move falls between the shell's check and its typing.
    */
   readonly movesDuringFill?: boolean;
   /** True for a page that never finishes loading. */
@@ -86,7 +86,9 @@ export interface FakeShellOptions {
 export interface FakeShell extends BrowserShellAdapter {
   /** Adds a page, or replaces the one with the same address. */
   servePage(page: FakePage): void;
-  /** Each text that was typed, with the accessible name of its field. The next snapshot holds it as the field's value. */
+  /**
+   * Each text that was typed, with the accessible name of its field. The next snapshot holds it as the field's value.
+   */
   readonly typed: readonly { readonly field: string; readonly text: string }[];
   /** Each file that was uploaded, with the accessible name of its field. */
   readonly uploaded: readonly { readonly field: string; readonly artifactPath: string }[];

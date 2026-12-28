@@ -68,8 +68,8 @@ export interface VerifiedOrigin {
 export interface SnapshotOptions {
   readonly partition: BrowserPartition;
   /**
-   * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it returns
-   * none. The snapshot names the page's address and its obstacle whatever the limit is.
+   * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it
+   * returns none. The snapshot names the page's address and its obstacle whatever the limit is.
    */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
@@ -128,8 +128,8 @@ export interface BlindTextFill {
   /** The `ref` of a password field, from a snapshot of the page. */
   readonly targetRef: string;
   /**
-   * The site the text belongs to, as an `https` origin such as `https://shop.example`. For a field in a frame, it is the
-   * site of the field's own frame.
+   * The site the text belongs to, as an `https` origin such as `https://shop.example`. For a field in a frame, it is
+   * the site of the field's own frame.
    */
   readonly site: string;
   /**
@@ -220,8 +220,8 @@ export interface BrowserShellAdapter {
    * - `site` and each of `sitesAround` are `https` origins;
    * - `targetRef` names a password field that the page still holds;
    * - the page and the frames that the field is in have exactly the sites that `sitesAround` and then `site` name, in
-   *   that order. The site of each is the origin that the browser itself uses for the document, and never the one in its
-   *   address. A page or a frame without a site, or with one that the shell can't tell, matches nothing.
+   *   that order. The site of each is the origin that the browser itself uses for the document, and never the one in
+   *   its address. A page or a frame without a site, or with one that the shell can't tell, matches nothing.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 
