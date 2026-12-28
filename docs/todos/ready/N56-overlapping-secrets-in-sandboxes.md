@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | `N56` |
 | Status | `ready` |
-| Plan | [Harness plan §4.8](../../plans/build-harness.md#48-stage-8-makes-the-harness-portable-to-cloudflare-aws-and-vercel) |
+| Plan | [Harness plan §4.8](../../plans/build-harness.md#48-stage-8-makes-the-harness-portable-to-cloudflare-aws-and-vercel-added-2026-11-18) |
 | Depends on | None |
 | ADRs | None |
 | Branch | `todo/N56-overlapping-secrets-in-sandboxes` |
