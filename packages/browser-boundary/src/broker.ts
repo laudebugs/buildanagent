@@ -25,6 +25,7 @@ import {
   explainHiddenPage,
   explainRefusal,
   isListed,
+  isOnOwnComputer,
   judgeAddress,
   type ParsedSites,
   parseAddress,
@@ -85,7 +86,8 @@ export interface BrowserBroker {
   readonly readSessionReadySignal: (host: string, options?: CallOptions) => Promise<SessionReadySignal>;
   /**
    * Opens an address in the person's own browser: an `https` page of a site on either list, or the exact `https`
-   * address of an obstacle that the page shows now. Each result, snapshot and report of an address replaces it.
+   * address of an obstacle that the page shows now. Each result, snapshot and report of an address replaces it. A
+   * listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too.
    */
   readonly openExternal: (url: string, options?: CallOptions) => Promise<void>;
   /**
@@ -326,11 +328,15 @@ class ListedSitesBroker implements BrowserBroker {
 
   #requireAllowedOutside(address: string): URL {
     const url = parseAddress(address);
-    if (url?.protocol !== "https:") throw refused("Only https addresses open in the person's own browser.");
+    const isHttps = url?.protocol === "https:";
+    if (url === undefined || !(isHttps || isOnOwnComputer(url))) {
+      throw refused("Only https addresses, and http ones on this computer, open in the person's own browser.");
+    }
     const { public: publicProfile, auth } = this.#profiles;
     const isObstacleUrl = address === publicProfile.obstacleUrl || address === auth.obstacleUrl;
     const isOnEitherList = isListed(url, this.#sites.public) || isListed(url, this.#sites.auth);
-    if (!isObstacleUrl && !isOnEitherList) throw refused(`${url.host} is on neither list of sites.`);
+    // An obstacle's address opens over https only, because a page chose it.
+    if (!isOnEitherList && !(isObstacleUrl && isHttps)) throw refused(`${url.host} is on neither list of sites.`);
     return url;
   }
 

@@ -100,6 +100,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
 - `interface HostPattern`: A host that a rule or a lease names, such as `*.example.com:8443`, in the form the matchers compare.
+- `isLoopbackHost`: Whether a host is this computer itself: `localhost`, an address in `127.0.0.0/8` or `[::1]`.
 - `isSafetyError()`: True for a `SafetyError`, including one from another copy of the package.
 - `interface KeyRing`: A key ring: every key a signer may verify with, by id, and the id of the key that signs.
 - `interface KeyStore`: A host's key ring store.

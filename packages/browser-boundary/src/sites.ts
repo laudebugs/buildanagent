@@ -1,5 +1,5 @@
 /** The lists of sites that the two browser profiles may open, and how an address is compared with them. */
-import { canonicalHost, type HostPattern, parseHostPattern } from "@buildanagent/agent-safety";
+import { canonicalHost, type HostPattern, isLoopbackHost, parseHostPattern } from "@buildanagent/agent-safety";
 import { scrubString } from "@buildanagent/agent-safety/secrets";
 import type { BrowserPartition } from "./adapter.js";
 import { BrowserBoundaryError } from "./errors.js";
@@ -66,6 +66,10 @@ function coversUrl({ host, withSubdomains, port }: HostPattern, url: URL): boole
 /** Whether a site on `list` covers the address. It says nothing about the scheme. */
 export const isListed = (url: URL, list: readonly HostPattern[]): boolean =>
   list.some((pattern) => coversUrl(pattern, url));
+
+/** Whether an address is a page on the person's own computer, so a request for it never crosses a network. */
+export const isOnOwnComputer = (url: URL): boolean =>
+  url.protocol in DEFAULT_PORTS && isLoopbackHost(canonicalHost(url.hostname) ?? "");
 
 /** Why a profile may not show an address, and the address's host when it is a web address. */
 export interface BlockedAddress {

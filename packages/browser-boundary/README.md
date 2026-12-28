@@ -41,7 +41,7 @@ The `auth` profile opens `https` only, and `public` opens `http` as well. Neithe
 
 Two more calls have rules of their own:
 
-- **`openExternal`** opens an `https` page of a site on either list. It also opens the exact `https` address of an obstacle that the page shows now. Each new page, snapshot or reported address replaces the earlier one. If the call is refused, take a snapshot and try the address it names.
+- **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It also opens the exact `https` address of an obstacle that the page shows now. Each new page, snapshot or reported address replaces the earlier one. If the call is refused, take a snapshot and try the address it names.
 - **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
 
 ### The broker cleans each snapshot

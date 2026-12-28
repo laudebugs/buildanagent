@@ -659,6 +659,35 @@ describe("openExternal()", () => {
     },
   );
 
+  test("opens a listed address on the person's own computer over http too", async () => {
+    const sites = { public: ["localhost:3000", "127.0.0.1:8080", "[::1]:5173"], auth: ["localhost"] };
+    const { broker, shell } = setUp({ options: { sites } });
+    const own = ["http://localhost:3000/a", "http://127.0.0.1:8080/", "http://[::1]:5173/", "http://localhost/"];
+    for (const url of own) await broker.openExternal(url);
+    assert.deepEqual(shell.openedExternally, own);
+  });
+
+  test.each<[string, string, string]>([
+    ["that isn't listed", "localhost:3000", "http://localhost:4000/"],
+    ["whose name only starts like it", "localhost.shop.example", "http://localhost.shop.example/"],
+    ["whose name starts like an address", "127.0.0.1.shop.example", "http://127.0.0.1.shop.example/"],
+    ["in the home network", "192.168.0.10", "http://192.168.0.10/"],
+    ["that listens on every address", "0.0.0.0:3000", "http://0.0.0.0:3000/"],
+    ["over another scheme", "localhost:3000", "ftp://localhost:3000/"],
+  ])("opens no http address %s", async (_what, site, url) => {
+    const { broker, calls } = setUp({ options: { sites: { public: [site], auth: [site] } } });
+    await rejects(broker.openExternal(url), "egress_host_blocked");
+    assert.deepEqual(calls, []);
+  });
+
+  test("opens no http address of an obstacle, not even on the person's own computer", async () => {
+    const externalUrl = "http://localhost:3000/sign-in";
+    const page: FakePage = { url: CART.url, obstacle: { kind: "oauth", externalUrl } };
+    const { broker } = setUp({ pages: [page] });
+    await openAuth(broker, CART.url);
+    await rejects(broker.openExternal(externalUrl), "egress_host_blocked");
+  });
+
   test("opens the exact address of an obstacle, and no other one of that site", async () => {
     const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
     await openAuth(broker, LOGIN_PAGE.url);
