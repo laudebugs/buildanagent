@@ -1496,7 +1496,7 @@ A tool can ask a person to take over the browser, such as for a login, [as in an
 
 ```ts
 const approvals = createApprovals(harness);
-const [handoff] = await approvals.pending(session);
+const handoff = (await approvals.pending(session)).find(({ request }) => request.kind === "handoff");
 if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, report: "finished", by: "ada" }]);
 ```
 

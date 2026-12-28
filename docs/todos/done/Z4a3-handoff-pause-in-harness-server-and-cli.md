@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4a3` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4a2 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -62,10 +62,10 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 
 ## Steps
 
-- [ ] Pass the app's function to turns and resumes.
-- [ ] Resume a handoff in a session, with a test in a second process.
-- [ ] Add the server's message and the CLI's question.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Pass the app's function to turns and resumes.
+- [x] Resume a handoff in a session, with a test in a second process.
+- [x] Add the server's message and the CLI's question.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -83,10 +83,10 @@ Let a session wait for a handoff, survive a restart and go on when the person is
 
 ## Acceptance criteria
 
-- [ ] A handoff survives a restart and resumes in another process.
-- [ ] The harness no longer turns a handoff into an error result.
-- [ ] `initialize` and the session header list `interactive_handoff_v1`.
-- [ ] A client can tell a handoff from a question without reading its text.
+- [x] A handoff survives a restart and resumes in another process.
+- [x] The harness no longer turns a handoff into an error result.
+- [x] `initialize` and the session header list `interactive_handoff_v1`.
+- [x] A client can tell a handoff from a question without reading its text.
 
 ## Tests
 
@@ -117,12 +117,61 @@ Names that neither a question nor a source above covers are proposals.
 
 The owner chose the names, the message's included, as `Z4a1` records.
 
+## Implementation Record
+
+A session can now wait while a person takes over the browser. Any process can take the person's report and go on, and a remote client and the terminal each ask for it in their own way.
+
+**Owner decisions**, all from 2026-12-28:
+
+1. Telemetry records the report itself, `finished` or `cancelled`, on the span of the wait.
+2. The server's message has the shape that clarifications use. The request is `handoff/request` with `{ session, request }`. The answer is `{ resolutions: [{ requestId, report, by? }] }` with exactly one entry, and `$/cancelRequest` withdraws the request.
+3. The CLI asks `Finished or cancelled?`. It takes `finished`, `cancelled`, `f` and `c`, shows the short forms, and asks again after anything else.
+4. When nobody is at the terminal, the CLI prints which site waits before it stops. `run` does so, and so do `chat` and `resume` when input ends.
+5. The person who asked the agent may finish the handoff. The rule against approving one's own request doesn't cover a report.
+6. One report is enough, and the quorum policy is never asked about a handoff.
+7. A handoff from the host's own code calls gives an error. It says that nobody was asked, and to check first what the call already did.
+8. `runCli()` takes a `checkHandoff`.
+
+**What was built:**
+
+- `createHarness()` takes `checkHandoff`, and every turn and resume gets it. A session resumes `awaiting_handoff` as it does the other pauses, in any process.
+- `Approvals.resolve()` checks an answer to a handoff in full before it writes anything: the kind, the signature, the host context and the input. A failure throws `approval_refused`.
+- A policy that expires requests never sees a handoff. The handoff keeps waiting, and the log holds no denial for it.
+- The denial lockout neither counts nor blocks a handoff. A grouped answer never covers one.
+- `initialize` and the session header list `interactive_handoff_v1`. `session/handoffs.ts` is gone.
+- The CLI shows the site, what is in the way and the address to open.
+
+**Older bugs fixed on the way**, each in a commit of its own:
+
+- With `quorumOf(2)`, an answer that didn't fit its request, such as a text for an approval, counted as one of the two approvers. One `allow` then ran the call. `resolve()` now refuses every unfit answer before it writes, and ignores one that an older log holds. Code calls and sandbox escalations already refused such answers.
+- `resume` reported a stored question as `[awaiting_approval]` when nobody answered it. It now says `[clarification_requested]`.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- `checkHandoff` has the SDK's type, so the host context arrives as `app`.
+- The refusal uses the existing code `approval_refused`.
+- An "allow for this session" still counts after its call handed off, because the handoff shows that the call ran.
+- The CLI doesn't show the browser partition. Its session view says `waited for a person at <site>: <step>`.
+- With `--json`, `run` prints no extra line for the site, because the `approval_requested` event already holds it.
+- The server doesn't check whether a client lists the capability. A client that doesn't know the message answers with an error, and the handoff keeps waiting.
+- `by` is the word of whoever answers, as for clarifications. The server checks it only on a connection bound to a user.
+
+**Changed from the target files:** `session/sticky.ts` and `session/denial-lockout.ts` changed too. `sandbox/escalation.ts` needed no change, because it already refuses a report, and a test now holds that. In the CLI, `host.ts`, `options.ts`, `cli.ts` and `live.ts` changed too.
+
+**Tests:** 22 session cases, 14 server cases and 12 CLI cases, one of the session cases with a real second process. One more covers telemetry, one an escalation, one the CLI's escaping and one the resumed question. Seven in `quorum.test.ts` cover the quorum bug, each on both stores. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail.
+
+**Limits:**
+
+- A handoff never expires, so an app must drop old ones itself.
+- When a process dies while it applies a report, the handoff waits again, and the person is asked once more.
+- The `buildanagent` command has no `checkHandoff`, so after `finished` the agent always reads that nobody confirmed the step.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4a3`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4a3`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a3`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a3`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

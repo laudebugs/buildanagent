@@ -141,7 +141,7 @@ The [protocol README](https://github.com/laudebugs/buildanagent/blob/main/packag
 ← {"jsonrpc":"2.0","method":"turn/settled","params":{"session":"…","turn":"…","result":{"stopReason":"done",…}}}
 ```
 
-Standard output carries protocol lines and nothing else. The transport's own diagnostics, such as a line it could not read, go to standard error. A call that needs approval reaches the client as an `approval/request`, which the client answers with its decision. A handoff reaches it as a `handoff/request`, which it answers with `finished` or `cancelled`. The paused turn settles as `awaiting_approval`, and the run the answer resumes settles again on its own.
+Standard output carries protocol lines and nothing else. The transport's own diagnostics, such as a line it could not read, go to standard error. A call that needs approval reaches the client as an `approval/request`, which the client answers with its decision. A handoff reaches it as a `handoff/request`, which it answers with `finished` or `cancelled`. The paused turn settles as `awaiting_approval` or `awaiting_handoff`, and the run the answer resumes settles again on its own.
 
 Keep standard input open until the turn's `turn/settled` arrives: the command exits 0 when input closes, and it answers every command it has read but doesn't wait for a running turn. It also ends if the server closes the connection.
 

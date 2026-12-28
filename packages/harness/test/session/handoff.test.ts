@@ -360,3 +360,37 @@ test("a report on a waiting code call is refused with nothing written, and the c
   assert.deepEqual(ran, []);
   await session.close();
 });
+
+test("a handoff whose resume died with its process waits again, and a new report settles it", async () => {
+  const { session, approvals, ran, requestFor } = await pausedTurn([calls("checkout"), say("Paid.")]);
+  const requestId = await requestFor("c1");
+  const base = { timestamp: "2026-11-22T00:00:00.000Z" };
+  // What a process that died right after it wrote the report and began the resume leaves behind.
+  await session.append([
+    {
+      ...base,
+      id: "died-1",
+      parentId: session.head(),
+      origin: "user",
+      type: "approval_resolved",
+      resolution: { requestId, report: "finished", by: "ada" },
+    },
+  ]);
+  await session.append([
+    {
+      ...base,
+      id: "died-2",
+      parentId: "died-1",
+      origin: "harness",
+      type: "turn_start",
+      runId: "r",
+      mode: "continue",
+      system: "s",
+    },
+  ]);
+  assert.equal(await requestFor("c1"), requestId);
+  await approvals.resolve(session, [{ requestId, report: "finished", by: "ada" }]);
+  assert.equal(ofType(await pathOf(session), "turn_end").at(-1)?.stopReason, "done");
+  assert.deepEqual(ran, ["checkout"]);
+  await session.close();
+});
