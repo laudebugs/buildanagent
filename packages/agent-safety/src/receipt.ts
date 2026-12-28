@@ -7,7 +7,7 @@
  * A receipt proves that the holder of the private key wrote it, and never that its text was true.
  */
 import { SafetyError } from "./errors.js";
-import { canonicalJson, canonicalTextHash, isPlainObject } from "./hash.js";
+import { canonicalTextHash } from "./hash.js";
 import {
   orderProblem,
   type ReceiptFields,
@@ -17,7 +17,8 @@ import {
   STEP_NAMES,
   type StepName,
 } from "./receipt-format.js";
-import { attempt, isRecord, isText, snapshot, unknownKey } from "./record-checks.js";
+import { plainCopy, receiptJson, repairedCopy, unlessNotJson } from "./receipt-json.js";
+import { isRecord, isText, unknownKey } from "./record-checks.js";
 import { type ApprovalSigner, isEd25519, type SignatureVerifier } from "./signer.js";
 
 /** Where `signReceipt()` takes its receipt id and time from. Tests pass fixed ones. */
@@ -35,8 +36,8 @@ export interface VerifyReceiptOptions {
 }
 
 /**
- * Why `verifyReceipt()` refused. `malformed`: the record isn't a well-formed receipt. `unsupported_version`: a later
- * version of this package wrote it. `wrong_step`: one of the seven steps is missing, out of place or changed.
+ * Why `verifyReceipt()` refused. `malformed`: the record isn't a well-formed receipt. `unsupported_version`: the
+ * receipt names a later version than this package knows. Nothing else was checked, so update the package and check again. `wrong_step`: one of the seven steps is missing, out of place or changed.
  * `unknown_key`: the signature did not verify, and the verifier doesn't hold the key it names, or can't say whether it
  * does. `invalid_signature`: the verifier holds the key, and the signature doesn't match, so the reply or one of the
  * receipt's own fields was changed, or the signature is forged. `signer_failed`: the verifier threw.
@@ -71,17 +72,16 @@ const STEP_TAG = "buildanagent.receipt-step.v1";
 const RECEIPT_HASH_TAG = "buildanagent.receipt-hash.v1";
 const ENCODER = new TextEncoder();
 const FIELD_NAMES = ["sessionId", "turnId", "userId", "parent", "previousReceiptHash", "steps"];
-const REPLACEMENT_CHARACTER = "\ufffd";
 
 const taggedHash = (tag: string, value: unknown): Promise<string> =>
-  canonicalTextHash(JSON.stringify([tag, canonicalJson(value)]));
+  canonicalTextHash(JSON.stringify([tag, receiptJson(value)]));
 
 const stepHash = (step: unknown): Promise<string> => taggedHash(STEP_TAG, step);
 
 /** The bytes a receipt's signature covers: its own fields, the key id included, and the last step's hash. */
 function receiptPayload(receipt: Record<string, unknown>, lastStepHash: string): Uint8Array {
   const { steps: _steps, signature: _signature, ...ownFields } = receipt;
-  return ENCODER.encode(JSON.stringify([RECEIPT_TAG, canonicalJson(ownFields), lastStepHash]));
+  return ENCODER.encode(JSON.stringify([RECEIPT_TAG, receiptJson(ownFields), lastStepHash]));
 }
 
 /**
@@ -91,27 +91,6 @@ function receiptPayload(receipt: Record<string, unknown>, lastStepHash: string):
  */
 export async function receiptHash(receipt: SignedReceipt): Promise<string> {
   return taggedHash(RECEIPT_HASH_TAG, receipt);
-}
-
-/**
- * A copy in which every broken character, one half of a surrogate pair, is the character U+FFFD. Canonical JSON refuses
- * such text, and one broken character on a web page must not cost a purchase its receipt. Anything that isn't JSON is
- * left for `snapshot()` to refuse.
- */
-function withWholeCharacters(value: unknown, parents: readonly unknown[] = []): unknown {
-  if (typeof value === "string") return value.toWellFormed();
-  if (typeof value !== "object" || value === null || parents.includes(value)) return value;
-  const copyOf = (item: unknown) => withWholeCharacters(item, [...parents, value]);
-  if (Array.isArray(value)) return value.map(copyOf);
-  if (!isPlainObject(value)) return value;
-  const copy = new Map<string, unknown>();
-  for (const [key, item] of Object.entries(value)) {
-    let wholeKey = key.toWellFormed();
-    // Two broken names can become one, and neither value may be lost.
-    while (copy.has(wholeKey)) wholeKey += REPLACEMENT_CHARACTER;
-    copy.set(wholeKey, copyOf(item));
-  }
-  return Object.fromEntries(copy);
 }
 
 const invalid = (problem: string) => new SafetyError("invalid_receipt", `a receipt can't be signed: ${problem}`);
@@ -141,11 +120,17 @@ async function chained(steps: readonly Record<string, unknown>[]) {
 
 /**
  * Builds and signs the receipt of one turn, or of one call that the app's own code made. Blank out secrets first: the
- * receipt keeps every text as you pass it, except that half of a character pair becomes the character U+FFFD.
+ * receipt keeps every text as you pass it, except that half of a character pair becomes the character U+FFFD. A property
+ * name with such a half also gets a number, such as `#1` at its end, so that it can't replace another name.
  *
- * Throws a `SafetyError`, code `invalid_receipt`, for a missing, unknown or malformed field, for steps out of order or
- * about different calls, and for a signer that isn't marked `"Ed25519"`, because a receipt signed with a secret key
- * could be checked only by those who can forge it. It throws code `invalid_input` for a value with no JSON form.
+ * A receipt has no size limit. But `JSON.stringify()` runs out of stack for data nested several thousand levels deep, so
+ * store such a receipt with another writer.
+ *
+ * Throws a `SafetyError`, code `invalid_receipt`, for a missing, unknown or malformed field, for an empty list where the
+ * step should say `none`, and for steps out of order or about different calls. It throws the same code for a `now()` that
+ * returns no valid time, and for a signer with a blank key id or signature or without the mark `"Ed25519"`: a receipt
+ * signed with a secret key could be checked only by those who can forge it. It throws code `invalid_input` for a value
+ * with no JSON form.
  */
 export async function signReceipt(
   fields: ReceiptFields,
@@ -153,7 +138,10 @@ export async function signReceipt(
   options: SignReceiptOptions = {},
 ): Promise<SignedReceipt> {
   if (!isEd25519(signer)) throw invalid('the signer must be marked with the algorithm "Ed25519"');
-  const copy = snapshot(withWholeCharacters(fields));
+  // Read once, so that the id in the receipt is the one that was checked.
+  const { keyId } = signer;
+  if (!isText(keyId)) throw invalid("the signer must have a key id that isn't blank");
+  const copy = repairedCopy(fields);
   if (!isRecord(copy)) throw invalid("its fields must be an object");
   const extra = unknownKey(copy, FIELD_NAMES);
   if (extra !== undefined) throw invalid(`it has an unknown field, ${JSON.stringify(extra)}`);
@@ -161,17 +149,20 @@ export async function signReceipt(
   const linkedBefore = steps.find((step) => Object.hasOwn(step, "previousHash"));
   if (linkedBefore !== undefined) throw invalid(`${linkedBefore.step} has an unknown field, "previousHash"`);
   const { linked, lastStepHash } = await chained(steps);
+  const createdAt = (options.now ?? (() => new Date()))();
+  if (Number.isNaN(createdAt.getTime())) throw invalid("now() must return a valid time");
   const receipt = {
     ...copy,
     version: VERSION,
     receiptId: (options.generateId ?? (() => crypto.randomUUID()))(),
-    createdAt: (options.now ?? (() => new Date()))().toISOString(),
+    createdAt: createdAt.toISOString(),
     steps: linked,
   };
   const problem = receiptProblem(receipt);
   if (problem !== undefined) throw invalid(problem);
-  const keyed = { ...receipt, keyId: signer.keyId };
+  const keyed = { ...receipt, keyId };
   const signature = await signer.sign(receiptPayload(keyed, lastStepHash));
+  if (!isText(signature)) throw invalid("the signer returned no signature");
   // Every field has just been checked.
   return { ...keyed, signature } as unknown as SignedReceipt;
 }
@@ -202,13 +193,18 @@ function layoutRefusal(record: Record<string, unknown>): ReceiptCheck | undefine
 /**
  * Checks a stored receipt with a public key and nothing else. Every value counts: a changed text, id or time makes it
  * fail. Spaces and the order of an object's fields don't count, because the hashes cover the values. It returns
- * `ok: false` with the first cause it found, and never throws for a bad record or a verifier that fails.
+ * `ok: false` with the first cause it found, and never throws for a bad record or a verifier that fails. It throws a
+ * `RangeError` only when the program runs out of stack or memory, which says nothing about the receipt.
+ *
+ * Show `check.receipt`, never the stored text. A JSON text can hold one name twice, and programs differ on which of the
+ * two they show. JavaScript also reads a long number as the nearest one it can hold, so store a long id as text.
  *
  * A passing check says who signed the receipt and that nobody changed it since. The times in it come from the signing
- * app's clock, and only their form is checked.
+ * app's clock, and only their form is checked. Nobody checks whether the steps agree with each other: a receipt can say
+ * that a call was refused and also that it was done.
  */
 export async function verifyReceipt(record: unknown, options: VerifyReceiptOptions): Promise<ReceiptCheck> {
-  const copy = attempt(() => snapshot(record));
+  const copy = unlessNotJson(() => plainCopy(record));
   if (!isRecord(copy)) return refused("malformed");
   const refusal = layoutRefusal(copy);
   if (refusal !== undefined) return refusal;

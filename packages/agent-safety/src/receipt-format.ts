@@ -37,6 +37,14 @@ type PersonsAnswer = {
       readonly reason?: string;
       readonly card?: CanonicalApprovalCard;
     }
+  | {
+      /** The person was not asked again: an earlier "allow" of theirs covered the call. `at` is when they gave it. */
+      readonly kind: "earlier_approval";
+      /** How long the earlier answer holds: for its run, or for the whole session. */
+      readonly heldFor: "run" | "session";
+      /** The card that the person saw then. */
+      readonly card?: CanonicalApprovalCard;
+    }
   | { readonly kind: "clarification"; readonly question?: string; readonly answer: string }
   | { readonly kind: "handoff"; readonly handoff: HandoffDetails; readonly report: "finished" | "cancelled" }
 );
@@ -56,6 +64,11 @@ type JudgedCheck = {
 
 /** The call each item of a middle step is about. Every middle step lists the same calls in the same order. */
 interface OfCall {
+  /**
+   * Unique within the receipt, and whoever writes the receipt makes it so. A provider may use one id twice in a turn, or
+   * send none, so give a repeat a number, such as `call_0#2`, and give a blank id one. The new id must not be another
+   * call's.
+   */
   readonly callId: string;
 }
 
@@ -108,7 +121,9 @@ export type ReceiptStepFields =
       readonly calls: readonly (OfCall &
         (
           | (({ readonly outcome: OutcomeKind } | { readonly status: "not_reported" }) & {
-              /** What the tool returned, if anything came back. */
+              /** Set when the tool returned an error, as the session log's `isError` says. `result` holds its text. */
+              readonly isError?: true;
+              /** What the tool returned, if anything came back. An empty list says that it returned nothing. */
               readonly result?: readonly ReceiptContent[];
               /** When the effect was recorded, as a UTC timestamp. */
               readonly at: string;
@@ -190,6 +205,14 @@ const listOf =
 
 type Rules = Readonly<Record<string, Rule>>;
 
+/** A list that says something. An empty one could mean that nothing happened or that the writer forgot it. */
+const filledListOf =
+  (item: Rule): Rule =>
+  (value, path) =>
+    Array.isArray(value) && value.length === 0
+      ? `${path} must not be empty; write { status: "none" } for a step that did not happen`
+      : listOf(item)(value, path);
+
 /** An object with every field of `required`, any of `optional` and no other. */
 const objectOf =
   (required: Rules, optional: Rules = {}): Rule =>
@@ -228,6 +251,7 @@ const name = that(isText, "be a text that isn't blank");
 const text = that((value) => typeof value === "string", "be text");
 const time = that(isTimestamp, "be a UTC timestamp such as 2026-12-31T00:00:00.000Z");
 const sha256 = that((value) => typeof value === "string" && SHA256.test(value), "be 64 lowercase hex digits");
+const nothingBefore = that((value) => value === null, "be null in the first step");
 const hashOrNull = that(
   (value) => value === null || (typeof value === "string" && SHA256.test(value)),
   "be 64 lowercase hex digits or null",
@@ -260,6 +284,7 @@ const ANSWER = byWord("kind", {
     { kind: text, decision: oneOf(["allow", "deny"]), at: time },
     { by: text, reason: text, card: CARD },
   ),
+  earlier_approval: objectOf({ kind: text, heldFor: oneOf(["run", "session"]), at: time }, { by: text, card: CARD }),
   clarification: objectOf({ kind: text, answer: text, at: time }, { by: text, question: text }),
   handoff: objectOf({ kind: text, handoff: HANDOFF, report: oneOf(["finished", "cancelled"]), at: time }, { by: text }),
 });
@@ -275,23 +300,25 @@ const contentOrMark = (common: Rules, content: Rule): Rule =>
 
 const POLICY_CALL = { callId: name, tool: name, input: json };
 const EFFECT_RECORD = { callId: name, at: time };
+const EFFECT_DETAILS = { isError: that((value) => value === true, "be true or left out"), result: listOf(CONTENT) };
 const EFFECT = byField(
   {
     status: byWord("status", {
       none: objectOf({ callId: name, status: text }),
-      not_reported: objectOf({ ...EFFECT_RECORD, status: text }, { result: listOf(CONTENT) }),
+      not_reported: objectOf({ ...EFFECT_RECORD, status: text }, EFFECT_DETAILS),
     }),
   },
-  objectOf({ ...EFFECT_RECORD, outcome: oneOf(OUTCOME_KINDS) }, { result: listOf(CONTENT) }),
+  objectOf({ ...EFFECT_RECORD, outcome: oneOf(OUTCOME_KINDS) }, EFFECT_DETAILS),
 );
 
-const step = (content: Rules): Rule => objectOf({ step: text, previousHash: hashOrNull, ...content });
-const stepOrMark = (content: Rules): Rule => contentOrMark({ step: text, previousHash: hashOrNull }, step(content));
-const stepOfCalls = (item: Rule): Rule => step({ calls: listOf(item) });
+const FIRST_STEP = { step: text, previousHash: nothingBefore };
+const LATER_STEP = { step: text, previousHash: sha256 };
+const stepOrMark = (common: Rules, content: Rules): Rule => contentOrMark(common, objectOf({ ...common, ...content }));
+const stepOfCalls = (item: Rule): Rule => objectOf({ ...LATER_STEP, calls: listOf(item) });
 const callOrMark = (content: Rules): Rule => contentOrMark({ callId: name }, objectOf({ callId: name, ...content }));
 
 const STEP_RULES: Readonly<Record<StepName, Rule>> = {
-  goal: stepOrMark({ messages: listOf(listOf(CONTENT)) }),
+  goal: stepOrMark(FIRST_STEP, { messages: filledListOf(filledListOf(CONTENT)) }),
   policy: stepOfCalls(
     contentOrMark(
       POLICY_CALL,
@@ -302,12 +329,12 @@ const STEP_RULES: Readonly<Record<StepName, Rule>> = {
     ),
   ),
   evidence: stepOfCalls(callOrMark({ evidence: json })),
-  check: stepOfCalls(callOrMark({ checks: listOf(JUDGED_CHECK) })),
+  check: stepOfCalls(callOrMark({ checks: filledListOf(JUDGED_CHECK) })),
   approval: stepOfCalls(
-    byField({ leaseId: objectOf({ callId: name, leaseId: name }) }, callOrMark({ answers: listOf(ANSWER) })),
+    byField({ leaseId: objectOf({ callId: name, leaseId: name }) }, callOrMark({ answers: filledListOf(ANSWER) })),
   ),
   effect: stepOfCalls(EFFECT),
-  reply: stepOrMark({ text }),
+  reply: stepOrMark(LATER_STEP, { text }),
 };
 
 const OWN_FIELDS = objectOf(

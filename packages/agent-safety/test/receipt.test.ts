@@ -296,19 +296,33 @@ test("a record that is no receipt is malformed, and the check never throws", asy
   }
 });
 
-test("a receipt that was signed with a field this version doesn't know is malformed", async () => {
-  const receipt = await sign();
-  const { signature: _signature, ...unsigned } = { ...receipt, note: "later" };
-  const { steps, ...ownFields } = unsigned;
+/** What the key's holder could sign with other code: `fields` as they are, with `firstHash` before the first step. */
+async function signedElsewhere(fields: Record<string, unknown>, firstHash: string | null): Promise<unknown> {
   const digest = async (parts: unknown[]) => {
     const bytes = new TextEncoder().encode(JSON.stringify(parts));
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
-  const lastHash = await digest(["buildanagent.receipt-step.v1", canonical(steps[6])]);
-  const payload = JSON.stringify(["buildanagent.receipt.v1", canonical(ownFields), lastHash]);
-  const signature = await signer.sign(new TextEncoder().encode(payload));
-  assert.equal(await verdictOn({ ...unsigned, signature }), "malformed");
+  const { steps, signature: _signature, ...ownFields } = fields as Json;
+  const linked: unknown[] = [];
+  let previousHash = firstHash;
+  for (const step of steps) {
+    const linkedStep = { ...step, previousHash };
+    linked.push(linkedStep);
+    previousHash = await digest(["buildanagent.receipt-step.v1", canonical(linkedStep)]);
+  }
+  const payload = JSON.stringify(["buildanagent.receipt.v1", canonical(ownFields), previousHash]);
+  return { ...ownFields, steps: linked, signature: await signer.sign(new TextEncoder().encode(payload)) };
+}
+
+test("a receipt that was signed with a field this version doesn't know is malformed", async () => {
+  const fields = copyOf(await sign());
+  assert.equal(await verdictOn(await signedElsewhere(fields, null)), "ok");
+  assert.equal(await verdictOn(await signedElsewhere({ ...fields, note: "later" }, null)), "malformed");
+});
+
+test("a receipt whose first step names a step before it is malformed", async () => {
+  assert.equal(await verdictOn(await signedElsewhere(copyOf(await sign()), HASH)), "malformed");
 });
 
 /** Canonical JSON for the plain records of this file: sorted keys and no spaces. */
@@ -384,6 +398,61 @@ test("signing refuses a step's content that has another shape", async () => {
   await refuses({ steps: withStep({ step: "check", calls: judged }) }, /verdict must/);
 });
 
+test("an empty list is refused, and the error says to write none", async () => {
+  const both = (item: object) => [
+    { callId: "c1", ...item },
+    { callId: "c2", ...NONE },
+  ];
+  const says = (path: string) => new RegExp(`${path} must not be empty; write { status: "none" }`);
+  await refuses({ steps: withStep({ step: "goal", messages: [] }) }, says("goal.messages"));
+  await refuses({ steps: withStep({ step: "goal", messages: [[]] }) }, says("goal.messages\\[0\\]"));
+  await refuses({ steps: withStep({ step: "check", calls: both({ checks: [] }) }) }, says("checks"));
+  await refuses({ steps: withStep({ step: "approval", calls: both({ answers: [] }) }) }, says("answers"));
+});
+
+test("an approval step can say that an earlier answer covered the call", async () => {
+  const card = { action: "purchase", merchantOrTarget: "Shop" };
+  const handoff = { site: "https://bank.example", obstacle: "login", partition: "auth" };
+  const stepOf = (earlier: object) =>
+    withStep({
+      step: "approval",
+      calls: [
+        {
+          callId: "c1",
+          answers: [
+            { kind: "earlier_approval", ...earlier },
+            { kind: "handoff", handoff, report: "finished", at: AT },
+          ],
+        },
+        { callId: "c2", ...NONE },
+      ],
+    });
+  for (const earlier of [
+    { heldFor: "session", by: "ada", card, at: AT },
+    { heldFor: "run", at: AT },
+  ]) {
+    const receipt = await sign({ steps: stepOf(earlier) });
+    assert.equal(await verdictOn(JSON.parse(JSON.stringify(receipt))), "ok");
+  }
+  await refuses({ steps: stepOf({ heldFor: "ever", at: AT }) }, /heldFor must be one of "run", "session"/);
+  await refuses({ steps: stepOf({ heldFor: "run" }) }, /at must be a UTC timestamp/);
+});
+
+test("an effect can say that the tool returned an error", async () => {
+  const stepOf = (effect: object) =>
+    withStep({
+      step: "effect",
+      calls: [
+        { callId: "c1", at: AT, ...effect },
+        { callId: "c2", ...NONE },
+      ],
+    });
+  for (const effect of [{ outcome: "not_applied" }, { status: "not_reported" }]) {
+    assert.equal(await verdictOn(await sign({ steps: stepOf({ ...effect, isError: true }) })), "ok");
+    await refuses({ steps: stepOf({ ...effect, isError: false }) }, /isError must be true/);
+  }
+});
+
 test("every middle step must be about the same calls, in the same order", async () => {
   const none = (callId: string) => ({ callId, ...NONE });
   await refuses({ steps: withStep({ step: "effect", calls: [none("c2"), none("c1")] }) }, /effect.calls must name/);
@@ -411,31 +480,109 @@ test("only a signer marked Ed25519 may sign", async () => {
   assert.equal(await verdictOn(await sign({}, ownSigner)), "ok");
 });
 
+test("a signer without a key id or a signature gives no receipt", async () => {
+  const signerWith = (changes: Partial<ApprovalSigner>): ApprovalSigner => ({
+    keyId: signer.keyId,
+    algorithm: "Ed25519",
+    sign: (payload) => signer.sign(payload),
+    verify: (...args) => signer.verify(...args),
+    ...changes,
+  });
+  const refusedWith = (message: RegExp) => (error: unknown) =>
+    isSafetyError(error) && error.code === "invalid_receipt" && message.test(error.message);
+  for (const keyId of ["", " ", undefined as unknown as string]) {
+    await assert.rejects(sign({}, signerWith({ keyId })), refusedWith(/key id/));
+  }
+  for (const signature of ["", " ", undefined as unknown as string]) {
+    await assert.rejects(sign({}, signerWith({ sign: async () => signature })), refusedWith(/signature/));
+  }
+});
+
+test("signing reads the key id once", async () => {
+  let reads = 0;
+  const shifting: ApprovalSigner = {
+    get keyId() {
+      reads += 1;
+      return reads === 1 ? signer.keyId : "another";
+    },
+    algorithm: "Ed25519",
+    sign: (payload) => signer.sign(payload),
+    verify: (...args) => signer.verify(...args),
+  };
+  assert.equal(await verdictOn(await sign({}, shifting)), "ok");
+  assert.equal(reads, 1);
+});
+
+test("a clock that gives no valid time is refused", async () => {
+  await assert.rejects(
+    signReceipt(FIELDS, signer, { now: () => new Date("no date") }),
+    (error: unknown) =>
+      isSafetyError(error) &&
+      error.code === "invalid_receipt" &&
+      error.message.includes("now() must return a valid time"),
+  );
+});
+
+/** The sample's steps with `evidence` as what the checks of the first call saw. */
+const withEvidence = (evidence: unknown) =>
+  withStep({
+    step: "evidence",
+    calls: [
+      { callId: "c1", evidence },
+      { callId: "c2", ...NONE },
+    ],
+  });
+const evidenceIn = (receipt: SignedReceipt) =>
+  (receipt.steps[2] as unknown as { calls: { evidence: unknown }[] }).calls[0]?.evidence;
+
 test("half of a character pair becomes a replacement character, and nothing is lost", async () => {
   const evidence = { "\ud83d": 1, "\ude00": 2, page: ["Hat \ud83d", "Hat 😀"] };
-  const calls = [
-    { callId: "c1", evidence },
-    { callId: "c2", ...NONE },
-  ];
-  const receipt = await sign({ steps: withStep({ step: "evidence", calls }) });
+  const receipt = await sign({ steps: withEvidence(evidence) });
   assert.equal(await verdictOn(JSON.parse(JSON.stringify(receipt))), "ok");
-  assert.deepEqual((receipt.steps[2] as unknown as { calls: { evidence: unknown }[] }).calls[0]?.evidence, {
-    "\ufffd": 1,
-    "\ufffd\ufffd": 2,
+  assert.deepEqual(evidenceIn(receipt), {
+    "\ufffd#1": 1,
+    "\ufffd#2": 2,
     page: ["Hat \ufffd", "Hat 😀"],
   });
+});
+
+test("an intact property name stays, also when a broken one would become the same", async () => {
+  const evidence = { "\ud800": "broken", "\ufffd": "intact", "\ufffd#1": "intact too" };
+  const receipt = await sign({ steps: withEvidence(evidence) });
+  assert.deepEqual(evidenceIn(receipt), { "\ufffd": "intact", "\ufffd#1": "intact too", "\ufffd#2": "broken" });
+});
+
+test("two thousand broken property names are signed in a moment", async () => {
+  const names = Array.from({ length: 2000 }, (_, index) => String.fromCharCode(0xd800 + index));
+  const started = Date.now();
+  const receipt = await sign({ steps: withEvidence(Object.fromEntries(names.map((name, index) => [name, index]))) });
+  assert.ok(Date.now() - started < 1000, `it took ${Date.now() - started} ms`);
+  assert.equal(new Set(Object.values(evidenceIn(receipt) as object)).size, 2000);
+});
+
+test("evidence of any depth is signed and verified", async () => {
+  let evidence: unknown = "deep";
+  for (let level = 0; level < 20_000; level++) evidence = level % 2 === 0 ? [evidence] : { inner: evidence };
+  const receipt = await sign({ steps: withEvidence(evidence) });
+  assert.equal(await verdictOn(receipt), "ok");
+  assert.deepEqual(await checkSeries([receipt]), []);
+});
+
+test("a check that runs out of stack never calls a genuine receipt malformed", async () => {
+  const receipt = await sign();
+  // Reading the version overflows the stack for real, as any step of the check would do deep in a program's own calls.
+  const overflow = (): never => overflow();
+  const unreadable = Object.defineProperty({ ...receipt }, "version", { get: overflow, enumerable: true });
+  await assert.rejects(verify(unreadable), RangeError);
+  await assert.rejects(checkSeries([receipt, unreadable]), RangeError);
 });
 
 test("a value with no JSON form is refused, a cycle included", async () => {
   const circular: Record<string, unknown> = {};
   circular.self = circular;
   for (const evidence of [new Date(0), 1n, Number.NaN, circular, [undefined]]) {
-    const calls = [
-      { callId: "c1", evidence },
-      { callId: "c2", ...NONE },
-    ];
     await assert.rejects(
-      sign({ steps: withStep({ step: "evidence", calls }) }),
+      sign({ steps: withEvidence(evidence) }),
       (error: unknown) => isSafetyError(error) && error.code === "invalid_input",
     );
   }
@@ -480,6 +627,22 @@ test("a whole series passes, in any order", async () => {
   assert.deepEqual(await checkSeries(receipts, lastHash), []);
   assert.deepEqual(await checkSeries(receipts.toReversed(), lastHash), []);
   assert.deepEqual(await checkSeries([]), []);
+});
+
+test("a series is checked one receipt at a time", async () => {
+  let running = 0;
+  let most = 0;
+  const watching: SignatureVerifier = {
+    verify: async (...args) => {
+      running += 1;
+      most = Math.max(most, running);
+      const valid = await verifier.verify(...args);
+      running -= 1;
+      return valid;
+    },
+  };
+  assert.deepEqual(await verifyReceiptSeries(await seriesOf(3), { verifier: watching }), { ok: true });
+  assert.equal(most, 1);
 });
 
 test("every gap is reported, at the receipt after it", async () => {

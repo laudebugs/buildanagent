@@ -106,8 +106,8 @@ function verifierOver(keys: ReadonlyMap<string, CryptoKey>): SignatureVerifier {
 }
 
 /**
- * A verifier over public keys alone, for a program that checks leases and must not be able to sign one. Pass it as the
- * `signer` of `verifyLease()` or of the harness's `leases` setting. `publicKeys` holds each key's 32 raw bytes under
+ * A verifier over public keys alone, for a program that checks leases or receipts and must not be able to sign one. Pass
+ * it as the `signer` of `verifyLease()` or of the harness's `leases` setting, or as the `verifier` of `verifyReceipt()`. `publicKeys` holds each key's 32 raw bytes under
  * its key id. Approvals refuse it.
  *
  * The keys are copied and read at once. Rejects with a `SafetyError`, code `invalid_key_ring`, for an empty set, a
@@ -122,9 +122,10 @@ export async function ed25519Verifier(publicKeys: Readonly<Record<string, Uint8A
 }
 
 /**
- * A signer over an Ed25519 key ring, for leases: it signs with `privateKey` and verifies with any key in `publicKeys`.
- * To rotate, add the new public key, make it `current` with its private key, and keep the old public key until every
- * lease that names it has ended. Programs that only check leases need `ed25519Verifier()` and no private key.
+ * A signer over an Ed25519 key ring, for leases and receipts: it signs with `privateKey` and verifies with any key in
+ * `publicKeys`. To rotate, add the new public key and make it `current` with its private key. Keep the old public key
+ * until every lease that names it has ended, and for as long as you keep a receipt that it signed, because receipts never
+ * expire. Programs that only check leases or receipts need `ed25519Verifier()` and no private key.
  *
  * Never use it for approvals. `run()`, `continueRun()`, `createHarness()`, `runPlan()`, `signedToolApproval()`,
  * `signPending()` and `signPlan()` throw for it, and `verifyResolution()` and `verifyPlanBeforeStep()` refuse what they

@@ -34,13 +34,22 @@ export type ReceiptSeriesCheck =
   | { readonly ok: true }
   | { readonly ok: false; readonly problems: readonly ReceiptSeriesProblem[] };
 
-/** The record's hash, or `undefined` when it has no JSON form. */
-async function hashOf(record: unknown): Promise<string | undefined> {
+/** The hash of a record that fails its check, or `undefined` when it has no JSON form. */
+async function hashOfFailed(record: unknown): Promise<string | undefined> {
   try {
+    // receiptHash() takes any JSON value, whatever its type says.
     return await receiptHash(record as SignedReceipt);
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError) throw error;
     return undefined;
   }
+}
+
+/** What the walk needs of a receipt. The receipts themselves can be large, so they are not kept. */
+interface Link {
+  readonly hash: string;
+  readonly sessionId: string;
+  readonly previousReceiptHash: string | null;
 }
 
 /** Finds the problem of each valid receipt of one session in turn, and remembers what it has seen. */
@@ -51,14 +60,14 @@ class SeriesWalk {
   readonly #positionByPredecessor = new Map<string | null, number>();
   #sessionId: string | undefined;
 
-  constructor(hashes: readonly (string | undefined)[]) {
-    this.#hashes = new Set(hashes);
+  constructor(hashes: ReadonlySet<string | undefined>) {
+    this.#hashes = hashes;
   }
 
-  next(position: number, hash: string, receipt: SignedReceipt): ReceiptSeriesProblem | undefined {
-    const { previousReceiptHash: previous } = receipt;
-    this.#sessionId ??= receipt.sessionId;
-    if (receipt.sessionId !== this.#sessionId) return { problem: "other_session", position };
+  next(position: number, link: Link): ReceiptSeriesProblem | undefined {
+    const { hash, sessionId, previousReceiptHash: previous } = link;
+    this.#sessionId ??= sessionId;
+    if (sessionId !== this.#sessionId) return { problem: "other_session", position };
     const twin = this.#positionByHash.get(hash);
     if (twin !== undefined) return { problem: "repeated", position, otherPosition: twin };
     this.#positionByHash.set(hash, position);
@@ -71,25 +80,38 @@ class SeriesWalk {
 
 /**
  * Checks each receipt of one session with `verifyReceipt()`, and that none is missing between them. The list may be in
- * any order. It returns every problem it found, and never throws for a bad record.
+ * any order. It returns every problem it found, and never throws for a bad record, except as `verifyReceipt()` does.
  *
  * It can't count the receipts that a gap hides. It sees that the newest receipts are missing only when you pass
- * `lastHash`, and without it an empty list passes.
+ * `lastHash`, and without it an empty list passes. It doesn't report two receipts with one `receiptId`, which only the
+ * key's holder can sign, so tell receipts apart by their hash.
  */
 export async function verifyReceiptSeries(
   records: readonly unknown[],
   options: VerifyReceiptSeriesOptions,
 ): Promise<ReceiptSeriesCheck> {
   const { verifier, lastHash } = options;
-  const checks = await Promise.all(records.map((record) => verifyReceipt(record, { verifier })));
-  const hashes = await Promise.all(records.map(hashOf));
+  const failures = new Map<number, ReceiptSeriesProblem>();
+  const links = new Map<number, Link>();
+  const hashes = new Set<string | undefined>();
+  // One at a time, so that only one receipt's copy is in memory.
+  for (const [position, record] of records.entries()) {
+    const check = await verifyReceipt(record, { verifier });
+    if (check.ok) {
+      const { sessionId, previousReceiptHash } = check.receipt;
+      links.set(position, { hash: check.hash, sessionId, previousReceiptHash });
+      hashes.add(check.hash);
+    } else {
+      failures.set(position, { problem: "invalid", position, check });
+      hashes.add(await hashOfFailed(record));
+    }
+  }
   const walk = new SeriesWalk(hashes);
-  const problems = checks.flatMap((check, position): ReceiptSeriesProblem[] => {
-    const problem = check.ok
-      ? walk.next(position, check.hash, check.receipt)
-      : ({ problem: "invalid", position, check } as const);
+  const problems = records.flatMap((_record, position): ReceiptSeriesProblem[] => {
+    const link = links.get(position);
+    const problem = link === undefined ? failures.get(position) : walk.next(position, link);
     return problem === undefined ? [] : [problem];
   });
-  if (lastHash !== undefined && !hashes.includes(lastHash)) problems.push({ problem: "last_missing" });
+  if (lastHash !== undefined && !hashes.has(lastHash)) problems.push({ problem: "last_missing" });
   return problems.length === 0 ? { ok: true } : { ok: false, problems };
 }
