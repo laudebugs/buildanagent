@@ -192,12 +192,13 @@ export function checkSticky(
 }
 
 /**
- * The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised.
+ * The id a request's group shares: the tool, the card and the whole input, with a shell command's spaces normalised. A
+ * question's id also covers its text, so it never equals an approval's, and one answer covers only the same question.
  */
 export async function groupIdOf(
   tool: string,
   input: unknown,
-  { inputHash, cardHash }: Pick<SignedPendingRequest, "inputHash" | "cardHash">,
+  { kind, question, inputHash, cardHash }: Pick<SignedPendingRequest, "kind" | "question" | "inputHash" | "cardHash">,
 ): Promise<string> {
   const command = commandOf(input);
   const key =
@@ -205,7 +206,8 @@ export async function groupIdOf(
       ? inputHash
       : await canonicalInputHash({ ...(input as object), command: normalisedCommand(command) });
   const card = cardHash === undefined ? {} : { cardHash };
-  return `grp-${(await canonicalInputHash({ tool, key, ...card })).slice(0, 16)}`;
+  const asked = kind === "clarification" ? { question: question ?? null } : {};
+  return `grp-${(await canonicalInputHash({ tool, key, ...card, ...asked })).slice(0, 16)}`;
 }
 
 /**
