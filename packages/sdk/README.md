@@ -277,7 +277,7 @@ It returns `true` or `{ stop: "hook", reason }` to end the run `stopped`, with t
 
 By default a hook that throws stops the unsafe thing, and the run emits a `hook_error` event:
 
-- A failed `beforeToolCall` denies the call. A failed `confirm` does too, even under `onFailure: "continue"`.
+- A failed `beforeToolCall` denies the call. A failed `confirm` or `recheck` does too, even under `onFailure: "continue"`.
 - A failed `afterToolCall` withholds the result, so a redaction that crashed can't leak the original. The stand-in tells the model the tool ran and keeps a write's outcome, so the model does not retry a write that was applied.
 - A failed `transformContext`, `beforeModelCall`, `afterModelCall` or `shouldStop` ends the run with `stopReason: "error"` and `error.kind: "hook"`. If the run was aborted, it ends `aborted` instead. When `afterModelCall` fails, the transcript and `model_call_end` hold an empty stand-in with `stopReason: "error"` and the call's usage and cost, so the response is withheld but the billed call is still on record.
 
@@ -419,6 +419,22 @@ const interceptors = composeInterceptors({ beforeToolCall: gate }, approvals);
 ```
 
 When a gate asks, the run signs the request and emits `approval_request` before it calls the handler, so a crash while it waits still leaves a signed record to resume from. The handler returns a `Resolution` for that request, which the run checks against the request like a resumed one. An `allow` runs the call, and a `deny` gives the model an error result. An answer that names another request, an answer of the wrong kind, a handler that throws and an abort while the run waits each deny the call, and all but the abort emit a `hook_error` with `hook: "blockingApprovals"`. A call whose [card](#approvalcard-binds-what-the-person-saw-to-the-request) changed while the person decided is blocked too, and the model reads that it can call again to ask for a new approval. `composeInterceptors()` joins at most one `blockingApprovals()` object.
+
+Things can change while the person decides, and while earlier calls of the step run. So an `ask` may carry `recheck`, which looks at the call again right before it runs:
+
+```ts
+declare function isShopOpen(): Promise<boolean>; // your shop
+const recheck = async () => ((await isShopOpen()) ? ("allow" as const) : { deny: "The shop is closed." });
+const gate = async () => ({ decision: "ask" as const, reason: "Over 50 euros.", recheck });
+```
+
+- **Its answer.** `"allow"` runs the call. `{ deny: reason }` blocks it, and the model reads the reason. A `recheck` that throws or returns anything else blocks the call too, even under `onFailure: "continue"`. It can't ask, because the person has already said yes.
+- **What it gets.** Copies of the signed request and of the input that the person approved, also when another gate replaced the model's.
+- **One function for both ways of waiting.** `continueRun()` takes a `recheck` of the same type. When the run ends to wait for the answer, that one is asked and the one on the `ask` isn't.
+- **Joined gates.** After the yes, each gate of `composeInterceptors()` looks again: one that asked through its `recheck`, and one that allowed through its `confirm`. A deny from any of them blocks the call.
+- **Without a `recheck`**, a call that the person allowed runs, unless its card changed.
+
+A `recheck` has no time limit, so set one of your own. Aborting the run ends the wait. A step with such a call runs its calls one at a time.
 
 ### Pass `hmacSigner()` wherever a pause may resume in another process
 

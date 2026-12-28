@@ -112,6 +112,7 @@ export function checkDecision(value: unknown): GateDecision {
   if (decision === "deny") checkDenyReason(reason);
   if (decision === "ask") checkAsk(value);
   checkConfirm(decision, value.confirm);
+  checkRecheck(decision, value.recheck);
   return value as unknown as GateDecision;
 }
 
@@ -120,6 +121,13 @@ function checkConfirm(decision: GateDecision["decision"], confirm: unknown): voi
   if (confirm === undefined) return;
   if (decision !== "allow") invalid("beforeToolCall", `returned ${decision} with a confirm; only an allow takes one`);
   if (typeof confirm !== "function") invalid("beforeToolCall", "returned a confirm that is not a function");
+}
+
+/** Only an ask is answered by a person, after whom a `recheck` looks at the call. */
+function checkRecheck(decision: GateDecision["decision"], recheck: unknown): void {
+  if (recheck === undefined) return;
+  if (decision !== "ask") invalid("beforeToolCall", `returned ${decision} with a recheck; only an ask takes one`);
+  if (typeof recheck !== "function") invalid("beforeToolCall", "returned a recheck that is not a function");
 }
 
 /** Checks what an allow's `confirm` returned. */
@@ -134,6 +142,7 @@ export function checkConfirmDecision(value: unknown): ConfirmDecision | undefine
     if (value.input !== undefined) invalid("beforeToolCall", "returned a confirm whose ask replaces the input");
     checkAsk(value);
   }
+  checkRecheck(value.decision, value.recheck);
   return value as unknown as ConfirmDecision;
 }
 

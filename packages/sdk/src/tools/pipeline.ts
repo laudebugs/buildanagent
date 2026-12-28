@@ -262,7 +262,8 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
 
 type NotRunReason = Extract<ToolFailure, { kind: "not_run" }>["reason"];
 
-function notRun(call: ToolCall, tool: AnyTool | undefined, reason: NotRunReason): ToolResult {
+/** The result of a call that never ran, for a reason that isn't its own. */
+export function notRun(call: ToolCall, tool: AnyTool | undefined, reason: NotRunReason): ToolResult {
   return failed({ kind: "not_run", reason, tool: call.name, callId: call.callId, input: call.input }, tool);
 }
 

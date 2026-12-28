@@ -26,6 +26,7 @@ import type {
   ToolResultPatch,
 } from "./hooks.js";
 import { blockingHandlerOf, withBlockingHandler } from "./pauses.js";
+import type { Recheck } from "./vendor/agent-safety/pending.js";
 
 type Hook<K extends keyof Interceptors> = NonNullable<Interceptors[K]>;
 
@@ -98,41 +99,74 @@ const gate =
   (hooks: readonly Hook<"beforeToolCall">[]): Hook<"beforeToolCall"> =>
   async (e) => {
     let input = e.input;
-    let asked: GateDecision | undefined;
-    const confirms: Confirm[] = [];
+    const decisions: (Allow | Ask)[] = [];
     for (const hook of hooks) {
       const decision = checkDecision(await hook({ ...e, input }));
       if (decision.decision === "deny") return decision;
-      if (decision.decision === "ask") asked ??= decision;
-      else confirms.push(...confirmsOf(decision));
+      decisions.push(decision);
       if (decision.input !== undefined) input = decision.input;
     }
     const replaced = input === e.input ? {} : { input };
+    const asked = decisions.find((decision) => decision.decision === "ask");
     // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
-    if (asked !== undefined) return { ...asked, ...replaced };
+    if (asked !== undefined) return { ...asked, ...replaced, ...recheckAll(decisions.flatMap(recheckOf)) };
+    const confirms = decisions.flatMap((decision) => ("confirm" in decision ? (decision.confirm ?? []) : []));
     return { decision: "allow", ...replaced, ...confirmAll(confirms) };
   };
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
+type Ask = Extract<GateDecision, { decision: "ask" }>;
 type Confirm = NonNullable<Allow["confirm"]>;
-
-const confirmsOf = ({ confirm }: Allow): readonly Confirm[] => (confirm === undefined ? [] : [confirm]);
 
 /**
  * One `confirm` that asks each of `confirms` in turn, by the rule the gates follow: the first deny ends the check, and
  * an ask is held until the rest have answered, so that a person is never asked about a call that a later one refuses.
+ * After that person's yes, every gate looks again.
  */
 function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
   if (confirms.length === 0) return {};
   return {
     async confirm() {
       let asked: ConfirmAsk | undefined;
+      const rechecks: Recheck[] = [];
       for (const confirm of confirms) {
         const decision = checkConfirmDecision(await confirm());
         if (decision?.decision === "deny") return decision;
         asked ??= decision;
+        // A gate that asks without a `recheck` has nothing to look at after the answer.
+        const recheck = decision === undefined ? recheckWith(confirm) : decision.recheck;
+        if (recheck !== undefined) rechecks.push(recheck);
       }
-      return asked;
+      return asked === undefined ? undefined : { ...asked, ...recheckAll(rechecks) };
+    },
+  };
+}
+
+/** How one gate looks again after a person's yes, if it does: an ask's `recheck`, or an allow's `confirm`. */
+function recheckOf(decision: Allow | Ask): Recheck | [] {
+  if (decision.decision === "ask") return decision.recheck ?? [];
+  return decision.confirm === undefined ? [] : recheckWith(decision.confirm);
+}
+
+/** The `recheck` of a gate that allowed the call: its `confirm`, whose ask the person's yes has already answered. */
+const recheckWith =
+  (confirm: Confirm): Recheck =>
+  async () => {
+    const decision = checkConfirmDecision(await confirm());
+    return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
+  };
+
+/** One `recheck` that asks each of `rechecks` in turn, until one doesn't allow the call. */
+function recheckAll(rechecks: readonly Recheck[]): Pick<Ask, "recheck"> {
+  if (rechecks.length === 0) return {};
+  return {
+    async recheck(request, input) {
+      for (const recheck of rechecks) {
+        // Each gets copies of its own, so that one can't change what the next one sees.
+        const answer = await recheck(structuredClone(request), structuredClone(input));
+        if (answer !== "allow") return answer;
+      }
+      return "allow";
     },
   };
 }
@@ -181,7 +215,9 @@ const stop =
  *   input one gate replaces is the input the next gate sees. When a gate asks, the `ask` carries the last
  *   replacement, so the pending request is signed over the input the call would run with. When every gate allows, each
  *   one's `confirm` is called in order right before the call runs, even when an earlier one has asked. The first `deny`
- *   ends that check too, a `confirm` that throws denies the call, and of several asks the first is shown.
+ *   ends that check too, a `confirm` that throws denies the call, and of several asks the first is shown. After a
+ *   person's yes under `blockingApprovals()`, every gate looks again in order, one that asked through its `recheck` and
+ *   one that allowed through its `confirm`, and a deny from any of them blocks the call.
  * - `afterToolCall`: the patches are applied in order, each hook seeing the result so far.
  * - `shouldStop`: the first `stop` wins; failing that, the first `continue`.
  *

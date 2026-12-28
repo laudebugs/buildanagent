@@ -14,6 +14,7 @@ import type {
 } from "@buildanagent/gateway";
 import type { AgentEvent } from "./events.js";
 import type { ToolResult } from "./tools/types.js";
+import type { Recheck } from "./vendor/agent-safety/pending.js";
 
 /** A value or a promise of one: a hook may be a plain function or an `async` one. */
 export type MaybePromise<T> = T | Promise<T>;
@@ -139,12 +140,20 @@ export interface ModelCallStop {
  * `allow`'s: the request is then signed over it, because it is the input the call would run with once approved.
  * `composeInterceptors()` passes an earlier gate's replacement on this way when a later gate asks.
  *
+ * An `ask` may also carry `recheck`, because things can change while a person decides. Under `blockingApprovals()`, the
+ * run calls it right before a call that the person allowed, after the step's earlier calls. It gets copies of the
+ * request and of the approved input. Resolve to `"allow"` to run the call, or to `{ deny: reason }` to block it, and the
+ * model reads the reason. A `recheck` that throws or returns anything else blocks the call too, whatever `onFailure`
+ * says. The person isn't asked again. When the run ends to wait for the answer, the `recheck` of `continueRun()` takes
+ * its place, and one function can serve both. An `ask` without a `recheck` runs once the person allows it.
+ *
  * An `allow` may carry `confirm`, for a gate that vouches for something an earlier call of the same step can change, such
  * as a price. The run calls it right before the call runs, after the step's earlier calls. Returning nothing lets the
  * call run. Returning an `ask` pauses it as an `ask` of the gate would, over the input it was about to run with, and no
  * gate is asked again. Returning a `deny` blocks it, and the model reads the `reason`. A `confirm` that throws denies
- * the call, whatever `onFailure` says. A step in which a call has a `confirm` runs one call at a time. In a gate that
- * `composeInterceptors()` joined, a `confirm` runs even when an earlier gate's has asked, and a `deny` beats an `ask`.
+ * the call, whatever `onFailure` says. A step in which a call has a `confirm`, or a `recheck` to come, runs one call at
+ * a time. In a gate that `composeInterceptors()` joined, a `confirm` runs even when an earlier gate's has asked, and a
+ * `deny` beats an `ask`. After a person's yes, every joined gate looks again, through its `recheck` or its `confirm`.
  */
 export type GateDecision =
   | {
@@ -155,7 +164,14 @@ export type GateDecision =
       readonly confirm?: () => MaybePromise<OrNothing<ConfirmDecision>>;
     }
   | { readonly decision: "deny"; readonly reason: string }
-  | { readonly decision: "ask"; readonly input?: unknown; readonly reason?: string; readonly policyVersion?: string };
+  | {
+      readonly decision: "ask";
+      readonly input?: unknown;
+      readonly reason?: string;
+      readonly policyVersion?: string;
+      /** Asked right before the call runs, once a person has allowed it under `blockingApprovals()`. */
+      readonly recheck?: Recheck;
+    };
 
 /** What an allow's `confirm` returns to stop the call: an `ask`, or a `deny` whose `reason` the model reads. */
 export type ConfirmDecision = ConfirmAsk | { readonly decision: "deny"; readonly reason: string };
@@ -167,6 +183,8 @@ export interface ConfirmAsk {
   readonly reason?: string;
   /** Signed with the request. */
   readonly policyVersion?: string;
+  /** Asked right before the call runs, once a person has allowed it under `blockingApprovals()`. */
+  readonly recheck?: Recheck;
 }
 
 /**

@@ -7,11 +7,11 @@
 import type { AssistantMessage, Message } from "@buildanagent/gateway";
 import { isHashable } from "./app-data.js";
 import { type ApprovalCheck, needsCardCheck, rebuiltCardRejection, rejectionCause } from "./approval-cards.js";
-import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { messageOf, SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
 import { type HandoffContext, handoffResult, isOrWasHandoff } from "./handoffs.js";
-import { denied, textOf } from "./hook-runner.js";
+import { denied, deniedByPolicy, textOf } from "./hook-runner.js";
+import { policyBlock } from "./recheck.js";
 import type { Context, RunError } from "./result.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
@@ -354,41 +354,13 @@ async function verdictOf(
   if (decision.decision === "deny") {
     return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request.id, by) };
   }
-  const blocked = recheck === undefined ? undefined : await policyBlock(recheck, request, input, ctx);
-  if (blocked !== undefined) {
-    const text = fillTemplate(SDK_DEFAULTS.approvals.policyDenied, { tool: call.name, reason: blocked });
-    const result: ToolResult = {
-      content: [{ type: "text", text }],
-      isError: true,
-      details: { decision: "deny", requestId: request.id, policy: true },
-    };
-    return { kind: "result", call, result };
-  }
+  const onError = (error: unknown) => ctx.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
+  const blocked = recheck === undefined ? undefined : await policyBlock(recheck, request, input, onError);
+  if (blocked !== undefined) return { kind: "result", call, result: deniedByPolicy(call.name, blocked, request.id) };
   // The approved call runs with the input its request signs, never the transcript's arguments.
   const approved = { kind: "run", call: { ...call, input }, requestId: request.id } as const;
   if (!needsCardCheck(request, ctx)) return approved;
   const pendingCall: PendingCall = { callId: call.callId, tool: call.name, input };
   const cardCause = async () => (await rebuiltCardRejection(request, resolution, pendingCall, ctx))?.cause;
   return { ...approved, cardCause };
-}
-
-/** Why current policy blocks an approved call, or `undefined` when `recheck` allows it. Fails closed. */
-async function policyBlock(
-  recheck: Recheck,
-  request: SignedPendingRequest,
-  input: unknown,
-  ctx: ApprovalCheck,
-): Promise<string | undefined> {
-  let answer: unknown;
-  try {
-    // Copies, so a callback that edits what it is handed can't change the input the run executes after the check. A
-    // request or input that can't be copied fails the check closed.
-    answer = await recheck(structuredClone(request), structuredClone(input));
-  } catch (error) {
-    ctx.send({ type: "hook_error", hook: "recheck", error: messageOf(error) });
-    return "the policy check failed";
-  }
-  if (answer === "allow") return undefined;
-  if (isObject(answer) && typeof answer.deny === "string" && answer.deny !== "") return answer.deny;
-  return "the policy check did not allow it";
 }
