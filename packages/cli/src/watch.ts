@@ -193,6 +193,11 @@ export class SessionWatch {
     this.#client.respond(first, { resolutions: ids.map((requestId) => ({ requestId, ...answer })) });
   }
 
+  /** Whether this client has answered the request `requestId`, whatever became of the answer. */
+  hasAnswered(requestId: string): boolean {
+    return this.#answered.has(requestId);
+  }
+
   /**
    * Forgets an answer the server did not apply, because its tool is locked. The server asks about the request again, so
    * no turn will settle for that answer.

@@ -91,11 +91,18 @@ function describe(group: Group): string {
   return `${who}${reason}\n${lines.map((line) => `    ${line}\n`).join("")}`;
 }
 
+/** Reads one line after a prompt. When input ends instead, it ends the prompt's line, so what follows starts its own. */
+async function readAnswer(io: CliIo): Promise<string | undefined> {
+  const line = await io.readLine();
+  if (line === undefined) io.error("\n");
+  return line;
+}
+
 /** Asks `question` until the person answers `y` or `n`, or returns `undefined` once input ends. */
 async function readYesOrNo(io: CliIo, question: string): Promise<"yes" | "no" | undefined> {
   for (;;) {
     io.error(`${question} [y/n] `);
-    const line = await io.readLine();
+    const line = await readAnswer(io);
     if (line === undefined) return undefined;
     const word = line.trim().toLowerCase();
     if (word === "y" || word === "yes") return "yes";
@@ -136,7 +143,7 @@ async function askReport(io: CliIo, watch: SessionWatch, request: PersonRequest)
   if (address !== undefined) io.error(`    Open: ${visible(address)}\n`);
   for (;;) {
     io.error("Finished or cancelled? [finished/cancelled, or f/c] ");
-    const line = await io.readLine();
+    const line = await readAnswer(io);
     if (line === undefined) return false;
     const word = line.trim().toLowerCase();
     const report = Object.hasOwn(REPORTS, word) ? REPORTS[word] : undefined;
@@ -151,7 +158,7 @@ async function askClarification(io: CliIo, watch: SessionWatch, request: PersonR
   io.error(`The agent asks: ${question === undefined ? "(no question)" : visible(question)}\n`);
   for (;;) {
     io.error("answer> ");
-    const line = await io.readLine();
+    const line = await readAnswer(io);
     if (line === undefined) return false;
     if (line.trim() === "") continue;
     watch.answer([request], { answer: line });

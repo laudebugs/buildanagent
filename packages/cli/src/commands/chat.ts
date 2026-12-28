@@ -9,7 +9,7 @@ import { askPerson, askToUnlock } from "../ask.js";
 import { CliError } from "../errors.js";
 import type { Host } from "../host.js";
 import type { CliIo } from "../io.js";
-import { type Live, reportSettled, startLive, withLive } from "../live.js";
+import { type Live, reportSettled, startLive, stopAndNoteWaiting, withLive } from "../live.js";
 import type { Unlocker } from "../lockout.js";
 import type { CommandContext } from "../options.js";
 import { runTurn, type SessionWatch, WAITING_REASONS } from "../watch.js";
@@ -65,12 +65,15 @@ export async function settle(
 }
 
 /**
- * Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer, so no turn can follow.
+ * Settles a turn and reports how it ended. Resolves `false` when it still waits for an answer: the host is then stopped,
+ * so no turn can follow.
  */
 async function settleAndReport(context: CommandContext, live: Live, first: TurnResultSummary): Promise<boolean> {
   const result = await settle(context.io, live.watch, first, live.host);
+  const stillWaits = WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0;
+  if (stillWaits) await stopAndNoteWaiting(live);
   reportSettled(live, result);
-  return !(WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0);
+  return !stillWaits;
 }
 
 /**

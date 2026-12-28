@@ -15,7 +15,7 @@ The exit status tells a script how a command ended. `run` reports how its turn e
 
 Every command uses status 2 for a command that could not run as given: a wrong command line, a missing key, model or session, or a session another process is writing.
 
-`chat` and `resume` exit 0 when input ends, whatever their last turn did. A script that needs a turn's outcome reads it from the session with `sessions show`.
+`chat` and `resume` exit 0 when input ends, whatever their last turn did. They first name each step that still waits for you, and say so when your last answer was not used. A script that needs a turn's outcome reads it from the session with `sessions show`.
 
 ## Run, chat and resume
 

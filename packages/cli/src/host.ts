@@ -15,6 +15,7 @@ import {
   type InProcessClient,
   inProcessTransport,
 } from "@buildanagent/harness/server";
+import { openSession, type PendingApproval } from "@buildanagent/harness/session";
 import { fileIndex, fileKeyStore, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
 import { type HandoffCheck, hmacSigner, type Observer } from "@buildanagent/sdk";
@@ -79,6 +80,11 @@ export interface Host {
   /** Whether one answer may cover several calls of `tool`, as its `approvalReuse` says. */
   allowsSharedAnswer(tool: string): boolean;
   readonly paths: StatePaths;
+  /**
+   * Ends every turn, and resolves with the requests that still wait in `session`, oldest first. An answer that no resume
+   * has written by then is lost, so its request is among them. No turn can run on this host afterwards.
+   */
+  stop(session: string): Promise<PendingApproval[]>;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
 }
@@ -187,6 +193,11 @@ export async function openHost(options: HostOptions): Promise<Host> {
       return reuse === "both" || reuse === "group";
     },
     paths,
+    async stop(session) {
+      await dispatcher.close();
+      const { store, index, userId } = files;
+      return lockout.approvals.pending(await openSession({ store, index, key: { userId, sessionId: session } }));
+    },
     async close() {
       await dispatcher.close();
       client.close();
