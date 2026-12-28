@@ -126,7 +126,7 @@ An `ask` may carry `recheck`, and the run calls it right before a call that a pe
 
 - **SDK:** `GateDecision`'s ask and `ConfirmAsk` take a `recheck` of the type `Recheck`. `recheck.ts` holds the part that `continueRun()` and the hook runner share. A joined ask carries one `recheck` that asks every gate.
 - **Harness gate:** each ask of `pipeline.gate()` carries a `recheck`, which decides the approved input with the whole pipeline and logs that decision.
-- **Leases:** an internal mark, in `decided-by-person.ts`, tells the pipeline that the call runs only with a person's yes. A lease then asks the store whether it has room and writes nothing. So no count can be given back twice, and a crash leaves none behind.
+- **Leases:** an internal mark, in `needs-persons-yes.ts`, tells the pipeline that the call runs only with a person's yes. A lease then asks the store whether it has room and writes nothing. So no count can be given back twice, and a crash leaves none behind.
 - **`interactive: false`:** the mark also turns the refusal for want of a person into a question, which the yes covers.
 
 **Choices by the builder that a user could notice:**

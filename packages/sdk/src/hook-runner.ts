@@ -507,12 +507,13 @@ export class HookRunner {
     // An unchanged input is the checked one the gate saw, which the pipeline runs as it is; a replacement is passed on.
     if ("decision" in resolution && resolution.decision === "allow") {
       const allowed = unchanged ? {} : { input };
-      const hasCard = needsCardCheck(request, this.#setup);
-      if (recheck === undefined && !hasCard) return allowed;
+      const mustCheckCard = needsCardCheck(request, this.#setup);
+      if (recheck === undefined && !mustCheckCard) return allowed;
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
       const beforeRun = async () => {
         const refused = recheck === undefined ? undefined : await this.#recheck(recheck, request, { ...call, input });
-        if (refused !== undefined || !hasCard) return refused;
+        if (refused !== undefined) return refused;
+        if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
         if (rejection === undefined) return undefined;
         const error = `the approval was refused (${rejection.cause})`;

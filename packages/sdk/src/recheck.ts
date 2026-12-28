@@ -2,8 +2,8 @@
 import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /**
- * Why current policy blocks an approved call, or `undefined` when `recheck` allows it. It fails closed: `onError` hears
- * of a `recheck` that throws, and the call is blocked.
+ * Why current policy blocks an approved call, or `undefined` when `recheck` allows it. It fails closed: a `recheck` that
+ * throws blocks the call. `onError` hears the error first, and may throw it on to fail the run instead.
  */
 export async function policyBlock(
   recheck: Recheck,
@@ -21,8 +21,6 @@ export async function policyBlock(
     return "the policy check failed";
   }
   if (answer === "allow") return undefined;
-  if (typeof answer === "object" && answer !== null && "deny" in answer) {
-    if (typeof answer.deny === "string" && answer.deny !== "") return answer.deny;
-  }
-  return "the policy check did not allow it";
+  const deny = typeof answer === "object" && answer !== null && "deny" in answer ? answer.deny : undefined;
+  return typeof deny === "string" && deny !== "" ? deny : "the policy check did not allow it";
 }

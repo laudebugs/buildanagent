@@ -7,18 +7,18 @@
 import type { PolicyInput, ToolCall } from "./types.js";
 
 /** The id of the marked call. A symbol, so that an app's pipeline that copies the input keeps it. */
-const DECIDED_BY_PERSON = Symbol("buildanagent.harness.decidedByPerson");
+const NEEDS_PERSONS_YES = Symbol("buildanagent.harness.needsPersonsYes");
 
-type MarkedInput = PolicyInput & { readonly [DECIDED_BY_PERSON]?: string };
+type MarkedInput = PolicyInput & { readonly [NEEDS_PERSONS_YES]?: string };
 type CallWithId = Pick<ToolCall, "callId">;
 
 /** `input` with the mark for `call`. */
-export function markDecidedByPerson({ callId }: CallWithId, input: PolicyInput): PolicyInput {
-  const marked: MarkedInput = { ...input, [DECIDED_BY_PERSON]: callId };
+export function markNeedsPersonsYes({ callId }: CallWithId, input: PolicyInput): PolicyInput {
+  const marked: MarkedInput = { ...input, [NEEDS_PERSONS_YES]: callId };
   return marked;
 }
 
 /** Whether `input` marks this call. The mark names its call, so a hook that reuses the input can't pass it to another. */
-export function isDecidedByPerson({ callId }: CallWithId, input: PolicyInput): boolean {
-  return (input as MarkedInput)[DECIDED_BY_PERSON] === callId;
+export function needsPersonsYes({ callId }: CallWithId, input: PolicyInput): boolean {
+  return (input as MarkedInput)[NEEDS_PERSONS_YES] === callId;
 }

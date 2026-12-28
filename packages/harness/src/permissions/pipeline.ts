@@ -5,9 +5,9 @@
  */
 import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
-import { isDecidedByPerson, markDecidedByPerson } from "./decided-by-person.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
+import { markNeedsPersonsYes, needsPersonsYes } from "./needs-persons-yes.js";
 import { isUnconditional, permits, restricts, type Target, targetOf, toolMatches } from "./rules.js";
 import { shadowWrapper } from "./shadow.js";
 import type {
@@ -48,6 +48,9 @@ interface LeaseContext {
   readonly earlier: LeasedCall | undefined;
   readonly runReportingFailure: RunReportingFailure;
 }
+
+/** What `gate()` is given: a function that says what a decision on a call may read. */
+type GateContext = Parameters<PermissionPipeline["gate"]>[0];
 
 /** A gate's answer before a `confirm` is added to it. An ask or a deny is also what a `confirm` may return. */
 type GateAnswer = ConfirmDecision | { readonly decision: "allow"; readonly reason: string };
@@ -167,20 +170,21 @@ class Pipeline implements PermissionPipeline {
     return shadowWrapper(session, this.#config.mode);
   }
 
-  gate(context: Parameters<PermissionPipeline["gate"]>[0]): ReturnType<PermissionPipeline["gate"]> {
+  gate(context: GateContext): ReturnType<PermissionPipeline["gate"]> {
     return {
       beforeToolCall: async (event) => {
         const { answer, leased } = await this.#decideForGate(event, context);
         if (answer.decision !== "allow") return this.#withRecheck(answer, event, context);
         if (leased === undefined) return answer;
-        let counted: LeasedCall | undefined = leased;
+        let lastLeased: LeasedCall | undefined = leased;
         return {
           ...answer,
-          // An earlier call of the step may have changed what the lease rests on, such as a price. A joined gate may ask
-          // this again after a person's yes, so each decision takes the place of the one before.
+          // An earlier call of the step may have changed what the lease rests on, such as a price. A joined gate may call
+          // `confirm` again after a person's yes. Each call gives back the counts of the decision before it, so it needs
+          // the latest one.
           confirm: async () => {
-            const second = await this.#decideForGate(event, context, counted);
-            counted = second.leased;
+            const second = await this.#decideForGate(event, context, lastLeased);
+            lastLeased = second.leased;
             return second.answer.decision === "allow" ? undefined : this.#withRecheck(second.answer, event, context);
           },
         };
@@ -189,15 +193,11 @@ class Pipeline implements PermissionPipeline {
   }
 
   /** Lets an ask decide the call again after a person's yes, over the input they approved. Only a deny then stops it. */
-  #withRecheck(
-    answer: ConfirmDecision,
-    event: ToolCallEvent,
-    context: Parameters<PermissionPipeline["gate"]>[0],
-  ): ConfirmDecision {
+  #withRecheck(answer: ConfirmDecision, event: ToolCallEvent, context: GateContext): ConfirmDecision {
     if (answer.decision === "deny") return answer;
     const recheck: Recheck = async (_request, input) => {
-      const { answer: second } = await this.#decideForGate({ ...event, input }, async (approved) =>
-        markDecidedByPerson(approved, await context(approved)),
+      const { answer: second } = await this.#decideForGate({ ...event, input }, async (approvedEvent) =>
+        markNeedsPersonsYes(approvedEvent, await context(approvedEvent)),
       );
       return second.decision === "deny" ? { deny: second.reason } : "allow";
     };
@@ -207,7 +207,7 @@ class Pipeline implements PermissionPipeline {
   /** Decides a call for `gate()`. A decision that throws has given back its counts, and refuses the call. */
   async #decideForGate(
     event: ToolCallEvent,
-    context: Parameters<PermissionPipeline["gate"]>[0],
+    context: GateContext,
     earlier?: LeasedCall,
   ): Promise<{ readonly answer: GateAnswer; readonly leased?: LeasedCall | undefined }> {
     const call: ToolCall = { callId: event.callId, tool: event.tool, input: event.input, initiator: "model" };
@@ -375,7 +375,7 @@ class Pipeline implements PermissionPipeline {
 
   /** Asks when a person can answer, and also when one has: the yes they gave then covers the question. */
   #noMatch(call: ToolCall, ctx: PolicyContext): Decision {
-    return this.#config.interactive || isDecidedByPerson(call, ctx)
+    return this.#config.interactive || needsPersonsYes(call, ctx)
       ? { decision: "ask", reason: "No rule covers this call, so a person decides.", rule: "no_match" }
       : deny("No rule covers this call and nobody can be asked, so it is refused.", "no_match");
   }

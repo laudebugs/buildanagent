@@ -40,7 +40,7 @@ import type { ContextFill, TurnContext } from "../context/types.js";
 import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
-import { markDecidedByPerson } from "../permissions/decided-by-person.js";
+import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
 import type { PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -667,10 +667,10 @@ function interceptorsOf<H>(
   hostContext: H | undefined,
   turnModel: Model,
   turnContext: TurnContext | undefined,
-  isResume = false,
+  { isResume = false }: { readonly isResume?: boolean } = {},
 ): Interceptors {
-  // Before its first model call, a resumed run asks the gate only about calls that it then asks a person about again.
-  let isAskingAgain = isResume;
+  // Until a resumed run first calls the model, it asks the gate only about calls that it then asks a person about again.
+  let isBeforeFirstModelCall = isResume;
   const policySession: PolicySession = { append: (entry) => writer.write("harness", entry) };
   const pipelineGate = harness.pipeline?.gate(async (event) => {
     // The model's message and the earlier results are queued first, so the gate's entries follow them in the log.
@@ -682,7 +682,7 @@ function interceptorsOf<H>(
       entries: await session.path(),
       sessionScope: sessionScope(session, harness),
     };
-    return isAskingAgain ? markDecidedByPerson(event, input) : input;
+    return isBeforeFirstModelCall ? markNeedsPersonsYes(event, input) : input;
   });
   const gate =
     pipelineGate === undefined
@@ -698,7 +698,7 @@ function interceptorsOf<H>(
       ? {}
       : { afterToolCall: async (event) => patchWithoutHandoff(event, (await afterToolCall(event)) ?? undefined) }),
     async beforeModelCall(event) {
-      isAskingAgain = false;
+      isBeforeFirstModelCall = false;
       const patch = await inner?.(event);
       if (
         patch !== undefined &&
@@ -1098,7 +1098,7 @@ function recheckThrough<H>(
     await writer.settled();
     const decision = await harness.pipeline?.decide(
       { callId: pending.callId, tool: pending.tool, input, initiator: "model" },
-      markDecidedByPerson(pending, {
+      markNeedsPersonsYes(pending, {
         session: { append: (entry) => writer.write("harness", entry) },
         hostContext,
         entries: await session.path(),
@@ -1166,7 +1166,9 @@ export async function resumeTurn<H = unknown>(
     recheck: recheckThrough(session, harness, writer, recorder, options.hostContext),
     signer: harness.signer,
     signal,
-    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, true),
+    interceptors: interceptorsOf(harness, session, writer, recorder, options.hostContext, model, turnContext, {
+      isResume: true,
+    }),
     observers: [
       (event: AgentEvent) => recorder.handle(event),
       ...afterWrites(harness.observers, writer),

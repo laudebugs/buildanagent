@@ -14,7 +14,7 @@ import {
   verifyLease,
 } from "@buildanagent/agent-safety";
 import { callKeyOf } from "./call-key.js";
-import { isDecidedByPerson } from "./decided-by-person.js";
+import { needsPersonsYes } from "./needs-persons-yes.js";
 import type { Target } from "./rules.js";
 import type {
   Decision,
@@ -61,7 +61,7 @@ export interface OpenLeases {
   /**
    * The approval of every active lease that covers the call. If one of them doesn't approve, there is none. It counts
    * the call once against each, under the key that `earlier` counted it under when the call was approved before.
-   * It doesn't count a call that a person decides, and a lease that is used up doesn't cover that call.
+   * It takes no count for a call that runs only with a person's yes, though each limit must still have room.
    */
   approval(earlier: LeasedCall | undefined): Promise<LeaseApproval | undefined>;
 }
@@ -237,8 +237,8 @@ class LeaseJudge {
       }
       // Last, because a count is given back only when a lease then doesn't approve the call.
       const callKey = earlier?.callKey ?? (await callKeyOf(call, ctx));
-      const approvers = isDecidedByPerson(call, ctx)
-        ? await this.#recheckWithoutCount(leases, callKey, ctx)
+      const approvers = needsPersonsYes(call, ctx)
+        ? await this.#approversWithoutCount(leases, callKey, ctx)
         : await this.#countAndRecheck(leases, callKey, ctx);
       if (approvers === undefined) return undefined;
       const [approving, ...others] = approvers.leases;
@@ -321,7 +321,7 @@ class LeaseJudge {
    * The leases that would approve the call, as `#countAndRecheck()` finds them, with nothing written to the store. So
    * there is no count to give back, and none that a process that dies could leave behind.
    */
-  async #recheckWithoutCount(
+  async #approversWithoutCount(
     leases: readonly CapabilityLease[],
     callKey: string,
     ctx: PolicyContext,

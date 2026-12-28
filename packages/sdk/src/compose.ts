@@ -109,7 +109,8 @@ const gate =
     const replaced = input === e.input ? {} : { input };
     const asked = decisions.find((decision) => decision.decision === "ask");
     // An ask carries the input the later gates saw, so the pause is signed over the input the call would run with.
-    if (asked !== undefined) return { ...asked, ...replaced, ...recheckAll(decisions.flatMap(recheckOf)) };
+    if (asked !== undefined)
+      return { ...asked, ...replaced, ...recheckAll(decisions.flatMap((decision) => recheckOf(decision) ?? [])) };
     const confirms = decisions.flatMap((decision) => ("confirm" in decision ? (decision.confirm ?? []) : []));
     return { decision: "allow", ...replaced, ...confirmAll(confirms) };
   };
@@ -134,7 +135,7 @@ function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
         if (decision?.decision === "deny") return decision;
         asked ??= decision;
         // A gate that asks without a `recheck` has nothing to look at after the answer.
-        const recheck = decision === undefined ? recheckWith(confirm) : decision.recheck;
+        const recheck = decision === undefined ? recheckFromConfirm(confirm) : decision.recheck;
         if (recheck !== undefined) rechecks.push(recheck);
       }
       return asked === undefined ? undefined : { ...asked, ...recheckAll(rechecks) };
@@ -143,13 +144,13 @@ function confirmAll(confirms: readonly Confirm[]): Pick<Allow, "confirm"> {
 }
 
 /** How one gate looks again after a person's yes, if it does: an ask's `recheck`, or an allow's `confirm`. */
-function recheckOf(decision: Allow | Ask): Recheck | [] {
-  if (decision.decision === "ask") return decision.recheck ?? [];
-  return decision.confirm === undefined ? [] : recheckWith(decision.confirm);
+function recheckOf(decision: Allow | Ask): Recheck | undefined {
+  if (decision.decision === "ask") return decision.recheck;
+  return decision.confirm === undefined ? undefined : recheckFromConfirm(decision.confirm);
 }
 
 /** The `recheck` of a gate that allowed the call: its `confirm`, whose ask the person's yes has already answered. */
-const recheckWith =
+const recheckFromConfirm =
   (confirm: Confirm): Recheck =>
   async () => {
     const decision = checkConfirmDecision(await confirm());
