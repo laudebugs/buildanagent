@@ -39,6 +39,13 @@ describe("the built site", () => {
     }
   });
 
+  test("names each page's own address as its one canonical address", () => {
+    for (const route of ROUTES) {
+      const canonical = [...htmlOf(route).matchAll(/<link rel="canonical" href="([^"]*)"/g)].map((match) => match[1]);
+      assert.deepEqual(canonical, [`https://buildanagent.fyi/${route === "" ? "" : `${route}/`}`], route);
+    }
+  });
+
   test("links every page to the docs and the repository", () => {
     for (const route of ROUTES) {
       const html = htmlOf(route);
