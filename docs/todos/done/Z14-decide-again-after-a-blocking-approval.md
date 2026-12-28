@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z14` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z13, Z3b |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -27,6 +27,10 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 - When a check can't decide at that point, the person's answer counts and the call runs. A check's `NO` still refuses it.
 - When another rule asks at that point, the person's answer counts too, and they aren't asked twice. A deny still stops the call.
 - The ask carries the way to decide again. The harness's own rules add it by themselves. An app's own gate that doesn't add it keeps today's behaviour.
+- The ask carries it as `recheck`. It gets the approved input and can only allow or forbid, like the `recheck` of `continueRun()`.
+- When `composeInterceptors()` joins two gates, both look again after the person's yes, and a deny from either one stops the call.
+- A call that a person approved doesn't use up a lease's daily limit. A resumed turn is corrected too.
+- With `interactive: false`, the person's yes counts when nothing forbids the call at the second look. A resumed turn is corrected too.
 
 **Where the code is today:**
 
@@ -47,7 +51,7 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 **Out of scope:**
 
 - A second look at a call that a rule allowed without a question. The owner chose in `Z3b` to document that limit.
-- The resume of a paused turn, which decides again already.
+- The resume of a paused turn, which decides again already. Two of its decisions changed after all, by the owner's choice: see the last two points of Context.
 
 ## Target files
 
@@ -60,10 +64,10 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 
 ## Steps
 
-- [ ] Get the owner's approval of the name and shape of what an ask carries, because it is public API.
-- [ ] Write the failing tests: a check's `NO` and a deny rule that arrive while the person thinks.
-- [ ] Build the second decision in the SDK, then use it in the pipeline's gate.
-- [ ] Update the docs and TSDoc, and add a changeset (`pnpm changeset`).
+- [x] Get the owner's approval of the name and shape of what an ask carries, because it is public API.
+- [x] Write the failing tests: a check's `NO` and a deny rule that arrive while the person thinks.
+- [x] Build the second decision in the SDK, then use it in the pipeline's gate.
+- [x] Update the docs and TSDoc, and add a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -81,9 +85,9 @@ With `blockingApprovals()`, a run waits while a person thinks. After their answe
 
 ## Acceptance criteria
 
-- [ ] No call runs after a blocking approval when the second decision denies it.
-- [ ] An approved call never asks the same question twice.
-- [ ] A run without `blockingApprovals()` behaves as before.
+- [x] No call runs after a blocking approval when the second decision denies it.
+- [x] An approved call never asks the same question twice.
+- [x] A run without `blockingApprovals()` behaves as before.
 
 ## Tests
 
@@ -114,12 +118,45 @@ The owner has answered the questions about behaviour; the answers are in Context
 
 A second decision runs the checks again, and each starts a process, which took 0.13 to 0.28 seconds in our test.
 
+## Implementation Record
+
+An `ask` may carry `recheck`, and the run calls it right before a call that a person allowed under `blockingApprovals()`. The owner's decisions are those in Context.
+
+**What was built:**
+
+- **SDK:** `GateDecision`'s ask and `ConfirmAsk` take a `recheck` of the type `Recheck`. `recheck.ts` holds the part that `continueRun()` and the hook runner share. A joined ask carries one `recheck` that asks every gate.
+- **Harness gate:** each ask of `pipeline.gate()` carries a `recheck`, which decides the approved input with the whole pipeline and logs that decision.
+- **Leases:** an internal mark, in `decided-by-person.ts`, tells the pipeline that the call runs only with a person's yes. A lease then asks the store whether it has room and writes nothing. So no count can be given back twice, and a crash leaves none behind.
+- **`interactive: false`:** the mark also turns the refusal for want of a person into a question, which the yes covers.
+
+**Choices by the builder that a user could notice:**
+
+1. A lease that expired or ran out while the person thought no longer approves the call, and the other rules decide. A changed or forbidding lease refuses it.
+2. All questions of a step come first. Then each call is decided right before it runs, so a step with an approved call runs its calls one at a time.
+3. With two approvers, the second look comes once, after the handler's final answer.
+4. A second look that throws refuses the call, even with `onFailure: "continue"`, and emits a `hook_error` with `hook: "recheck"`.
+5. An abort ends the wait for a second look, and the call doesn't run. Without an abort there is no time limit, and the README says to set one.
+6. The second look comes before the check of the approval card, as on a resume.
+7. A `recheck` on an allow or a deny is an `invalid_hook_result`, so a misplaced one is noticed.
+8. The model reads the same text as on a resume: the call was approved, but current policy now denies it.
+9. When a resumed turn has to ask about a call again, for example because its card changed, a lease takes no count for it either, and `interactive: false` doesn't refuse it. The call can't run without a new yes.
+10. A resumed call of the app's own code is corrected in the same way as a resumed turn.
+
+**Limits:**
+
+- A lease may approve and count a call at the first look while an app's own gate asks about it. That count stays, as it did before, because the lease approved the call by itself.
+- The harness takes every allow for a person's, also one that an app gave through a classifier.
+- A sandbox rerun that a person approved is decided as before. This todo didn't change it.
+- An allow's `confirm` that never answers still holds a run, even after an abort. That was so before, and it needs a fix of its own.
+
+**Tests:** 13 cases in `gate-recheck.test.ts`; 17 more in `leases-and-approvals.test.ts`; 2 with the real check runner in `checks-session.test.ts`; and 2 with killed and concurrent processes in `file-lease-store.test.ts`. For each of the last two decisions, the cases for `blockingApprovals()`, a resumed turn and a resumed code call failed before the fix.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z14`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z14`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z14`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z14`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

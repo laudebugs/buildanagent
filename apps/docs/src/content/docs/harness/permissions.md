@@ -140,14 +140,13 @@ The question to the person names the check and gives its reason. If the check qu
 
 A reason and a quotation are both cut at 200 characters and marked as cut. One with hidden characters is left out, and a sentence says so. Quote a page only in `span`, because a reason isn't labelled as page text.
 
-When an approval resumes a paused turn or a paused call of your own code, the checks run once more. If one then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
+After a person says yes, the whole pipeline decides the call once more right before it runs, and the checks run again. This holds when you resume a paused turn or call, and with the SDK's `blockingApprovals()`, where the run waits for the answer. If a check then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
 
 Register your tools before you call `createChecks()`. It throws `invalid_permission_config` for a tool name it doesn't find, because a misspelled name would switch the check off without a word.
 
 Know these limits:
 
-- **Several calls in one step.** The checks judge all of them before the first one runs, and only a call that a lease allowed is judged again right before it runs. So when an earlier call changes a price, the checks of a later one don't notice.
-- **Approvals inside a run.** With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer.
+- **Several calls in one step.** The checks judge all of them before the first one runs, and only a call that a lease allowed, or that a person approved, is judged again right before it runs. So when an earlier call changes a price, the checks of any other call don't notice.
 - **Another hook's question.** When another hook asks first, the person sees that question and not the check's.
 - **An aborted turn.** Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
 - **Your `evidence` function.** Nothing limits how long it may take, so set a time limit of your own.

@@ -585,6 +585,7 @@ Each tool's contract:
 
 `@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, leases, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
 
+- **A second look after a person's yes.** Things can change while a person decides, so the pipeline decides an approved call again right before it runs, with every hook, rule and lease. A deny stops the call, and the model reads the reason. A question then doesn't: the person's answer covers it. This holds when a paused turn or code call is resumed, and with the SDK's `blockingApprovals()`, where the run waits for the answer. The log keeps both decisions. If your own gate wraps `pipeline.gate()`, return the `recheck` of its `ask`. Without it, a call approved inside the run isn't decided again.
 - **No match.** With no host callback, a call that no rule settles asks when `interactive` is `true` and is denied when it is `false`. A hook or an ask rule may still ask about a call then. Once a person has approved that call, it isn't denied for lack of a rule.
 - **Hooks.** A hook returns a deny, an ask or nothing, and its type has no allow. A hook that returns an allow, or anything else, denies the call. A hook's ask stands unless a deny rule matches later, and a hook that throws denies. A classifier belongs in a hook, which can only restrict, or in the host callback, whose allows carry `by: "classifier:<id>"` in the log.
 - **Rules.** A `Rule` names a tool by name, alias, a `*` pattern or a regular expression. It may add `paths`, globs matched against the input's path fields (`path`, `file_path`, `paths` and a few more, normalised so `./` and `..` do not slip past), and `commandPrefix`, the leading words of a shell command. A deny or ask rule matches when any path or any part of a chained command matches. A relative glob in such a rule matches below any directory, because the pipeline doesn't know the working directory. An allow rule needs every path inside its globs, counted from the workspace root, and every part of the chain covered by some allow rule. A rule for `git status` therefore does not allow `git status && rm -rf /`.
@@ -738,7 +739,7 @@ Put `checks.hook` first in `hooks`, and `checks.checkVerdicts` in `leases`. The 
 - **`CANNOT_ASSESS` asks a person**, even when a lease covers the call. The question names each check that can't decide and gives its reason. A check that runs out of time counts as one that can't decide.
 - **`YES` leaves the call to your other rules.** A lease with `requireCheckPass` approves only when every check it names said `YES`.
 - **One run for each decision.** All checks that cover a call run at the same time, and the hook and the leases share the results. A call that a lease allowed is decided again right before it runs, so its checks run again too.
-- **A person's answer counts.** When an approval resumes a paused turn or code call, the checks run once more. A check that then can't decide doesn't stop the call, whichever rule asked the question. An earlier answer that covers the call, such as one for the session, works the same way. A `NO` still refuses.
+- **A person's answer counts.** After a person's yes, the checks run once more right before the call, on a resume and with `blockingApprovals()` alike. A check that then can't decide doesn't stop the call, whichever rule asked the question. An earlier answer that covers the call, such as one for the session, works the same way. A `NO` still refuses.
 - **The log.** The decision's `rule` is `check:<id>`, with the id of the first check on your list that refused the call or, when none did, the first that couldn't decide.
 
 **Evidence.** Your `evidence` function supplies the facts, and every check of the call gets the same ones. Read them from the shop or your own records, never from what the model wrote. When the function throws, the call is refused, its `rule` is that of the hook, such as `hook[0]`, and the model reads the error's message. Nothing limits how long it may take, so set a time limit of your own.
@@ -749,10 +750,9 @@ A reason and a quotation are both cut at 200 characters and marked as cut, and l
 
 **Startup.** `createChecks()` rejects with a `PermissionConfigError` when two checks share an id, an id is blank, or a check names no tool or one that isn't registered. A misspelled tool name would otherwise switch the check off without a word. It also rejects when a runner can't be made. Each check takes an optional `timeoutMs`.
 
-**Five limits:**
+**Four limits:**
 
-- The checks judge every call of a step before the first one runs. Only a call that a lease allowed is judged again right before it runs. So when an earlier call of the step changes a price, the checks of a later one don't notice.
-- With the SDK's `blockingApprovals()`, the run waits for the person, and the checks don't run again after the answer. What changed in the meantime goes unnoticed.
+- The checks judge every call of a step before the first one runs. Only a call that a lease allowed, or that a person approved, is judged again right before it runs. So when an earlier call of the step changes a price, the checks of any other call don't notice.
 - When another hook asks first, the person sees that hook's question and not the check's. That is why the checks' hook goes first.
 - Aborting a turn doesn't stop a check that is running. It ends by itself or at its time limit.
 - Each run starts a process, which takes a fraction of a second.

@@ -330,7 +330,12 @@ export interface PermissionPipeline {
    * `confirm` of a gate joined before this one has asked, and its deny then wins. A step with such a call runs its
    * calls one at a time.
    *
-   * If your own gate wraps this one, return its `confirm` with the allow. Without it, the call isn't checked again.
+   * An ask carries a `recheck`. Under `blockingApprovals()`, it decides the approved input again in the same way, right
+   * before the call runs. A deny stops the call, and the person's answer covers a question. A lease that covers the call
+   * by then takes no count.
+   *
+   * If your own gate wraps this one, return its `confirm` with the allow and its `recheck` with the ask. Without them,
+   * the call isn't checked again.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;
   /**
