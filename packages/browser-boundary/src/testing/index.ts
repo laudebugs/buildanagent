@@ -8,3 +8,4 @@ export {
   shellConformanceCases,
 } from "./conformance.js";
 export { type FakeFrame, type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
+export { memorySecretStore } from "./memory-secret-store.js";

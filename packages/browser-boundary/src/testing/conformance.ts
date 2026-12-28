@@ -16,6 +16,7 @@ import {
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
 import type { FakeFrame, FakePage } from "./fake-shell.js";
+import { memorySecretStore } from "./memory-secret-store.js";
 
 /**
  * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
@@ -1085,6 +1086,32 @@ async function brokerReadsLogin(underTest: ShellUnderTest): Promise<void> {
   check([...cookieNames].sort().join() === "sid,theme", "the broker did not pass on the names of the site's cookies");
 }
 
+/** Opens a page behind a broker that knows the shop's password, and asks for it in the page's form. */
+async function fillBehindBroker(underTest: ShellUnderTest, page: FakePage) {
+  const broker = createBrowserBroker({
+    shell: underTest.shell,
+    sites: { public: [], auth: ["shop.example", "mall.example"] },
+    secrets: () => [],
+    passwords: memorySecretStore({ shop: { site: SHOP, password: SECRET_TEXT } }),
+  });
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const targetRef = refOf(await readBehind(broker), TYPING.field);
+  await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
+}
+
+async function brokerFillsFrame(underTest: ShellUnderTest): Promise<void> {
+  await fillBehindBroker(underTest, mallPageWith(signInFrameOf(SHOP)));
+  await checkReceivedOnce(underTest, TYPING);
+}
+
+async function brokerRefusesForeignFrame(underTest: ShellUnderTest): Promise<void> {
+  const page: FakePage = { url: `${SHOP}/checkout`, frames: [signInFrameOf(COPYCAT)] };
+  const reason = (await rejectionOf(fillBehindBroker(underTest, page)))?.reason;
+  const isRefused = isBrowserBoundaryError(reason) && reason.code === "secret_host_mismatch";
+  check(isRefused, `the broker did not notice that a form in a frame belongs to ${COPYCAT}`);
+}
+
 const BROKER_CHECKS: readonly NamedCheck[] = [
   ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
   ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
@@ -1094,6 +1121,8 @@ const BROKER_CHECKS: readonly NamedCheck[] = [
     brokerFollowsMoves,
   ],
   ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
+  ["blindInsertText() behind the broker fills a password into a frame of its site", brokerFillsFrame],
+  ["blindInsertText() behind the broker fills nothing into a frame of another site", brokerRefusesForeignFrame],
   ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
   ["openExternal() behind the broker opens a page's step while the page shows", brokerOpensStep],
 ];

@@ -1,0 +1,26 @@
+/** A password store in memory, for tests. */
+import { isHttpsOrigin, type SecretStore, type StoredPassword } from "../secret-store.js";
+
+/**
+ * Makes a `SecretStore` that holds `entries` by their handles, such as
+ * `{ shop: { site: "https://shop.example", password: "made-up" } }`. It throws a `TypeError` for a site that isn't an
+ * `https` origin. Use made-up passwords, because anything in the process can read them.
+ */
+export function memorySecretStore(entries: Readonly<Record<string, StoredPassword>>): SecretStore {
+  for (const [handle, { site }] of Object.entries(entries)) {
+    if (!isHttpsOrigin(site)) {
+      throw new TypeError(`the site of "${handle}" is not an https origin such as https://shop.example`);
+    }
+  }
+  const byHandle = new Map(Object.entries(entries));
+  return {
+    siteOf: async (handle, { signal } = {}) => {
+      signal?.throwIfAborted();
+      return byHandle.get(handle)?.site;
+    },
+    readPassword: async (handle, { signal } = {}) => {
+      signal?.throwIfAborted();
+      return byHandle.get(handle);
+    },
+  };
+}

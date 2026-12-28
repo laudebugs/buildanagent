@@ -524,6 +524,24 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
     failsCase: "snapshotAccessibility() behind the broker holds no known secret and no password",
   },
   {
+    mistake: "names no frame in a snapshot",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ frames: _ignored, ...node }) => node),
+    })),
+    failsCase: "blindInsertText() behind the broker fills a password into a frame of its site",
+  },
+  {
+    mistake: "names the page's site for every frame",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ frames, ...node }) =>
+        frames === undefined ? node : { ...node, frames: frames.map(() => new URL(snapshot.url).origin) },
+      ),
+    })),
+    failsCase: "blindInsertText() behind the broker fills nothing into a frame of another site",
+  },
+  {
     mistake: "returns a cookie's value beside its name",
     breakShell: () => ({ readSessionReadySignal: async () => ({ cookieNames: ["sid=opaque-session-value"] }) }),
     failsCase: "readSessionReadySignal() behind the broker returns cookie names",

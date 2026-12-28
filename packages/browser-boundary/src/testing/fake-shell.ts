@@ -17,6 +17,7 @@ import type {
   SnapshotOptions,
   VerifiedOrigin,
 } from "../adapter.js";
+import { isHttpsOrigin } from "../secret-store.js";
 
 /**
  * One page, by its address, as a test scripts it. `fakeShell()` serves it as written. If you write `servePage()` for a
@@ -131,12 +132,6 @@ function abortOf(signal: AbortSignal | undefined): Promise<never> {
   return new Promise((_resolve, reject) => {
     signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
   });
-}
-
-function isHttpsOrigin(site: string): boolean {
-  if (!URL.canParse(site)) return false;
-  const { protocol, origin } = new URL(site);
-  return protocol === "https:" && origin === site;
 }
 
 class ScriptedShell implements FakeShell {

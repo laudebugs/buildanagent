@@ -41,7 +41,7 @@ export function redactNavigateResult(result: NavigateResult, secrets: readonly s
 }
 
 function textsOf({ url, nodes, obstacle }: PageSnapshot): readonly string[] {
-  const nodeTexts = nodes.flatMap(({ ref, role, name, value }) => [ref, role, name, value]);
+  const nodeTexts = nodes.flatMap(({ ref, role, name, value, frames = [] }) => [ref, role, name, value, ...frames]);
   return [url, obstacle?.externalUrl, ...nodeTexts].filter((text) => text !== undefined);
 }
 
@@ -55,7 +55,7 @@ function cleanedTexts(snapshot: PageSnapshot, secrets: readonly string[]): Reado
 
 /**
  * A copy of a snapshot with every known secret replaced by `[REDACTED]`, in the address, in every text of every element
- * and in the obstacle's address. The value of a password field is left out whole, known or not. A `ref` that held a
+ * and in the obstacle's address. The sites of the frames around an element count as its texts. The value of a password field is left out whole, known or not. A `ref` that held a
  * secret names no element afterwards.
  */
 export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[]): PageSnapshot {
@@ -65,12 +65,13 @@ export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[
     if (cleanText === undefined) throw new Error("a text of the snapshot was not cleaned");
     return cleanText;
   };
-  const cleanNode = ({ ref, role, name, value, isPassword }: SnapshotNode): SnapshotNode => ({
+  const cleanNode = ({ ref, role, name, value, isPassword, frames }: SnapshotNode): SnapshotNode => ({
     ref: clean(ref),
     role: clean(role),
     name: clean(name),
     ...(value === undefined || isPassword === true ? {} : { value: clean(value) }),
     ...(isPassword === undefined ? {} : { isPassword }),
+    ...(frames === undefined ? {} : { frames: frames.map(clean) }),
   });
   const { url, nodes, isTruncated, obstacle } = snapshot;
   return {
