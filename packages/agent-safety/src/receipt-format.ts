@@ -25,25 +25,34 @@ export type ReceiptContent =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "image"; readonly mediaType: string; readonly sha256: string };
 
+/**
+ * What an approval decided and what else it covers. An "allow" can cover later calls too. Any other approval covers its
+ * own call only.
+ */
+type ApprovalDecision =
+  | {
+      readonly decision: "allow";
+      /** How long the answer holds: for its run, or for the whole session. */
+      readonly heldFor: "run" | "session";
+      /**
+       * The words that a command begins with, when the person allowed every command with this beginning. Without it, the
+       * answer covers only later calls with the same input.
+       */
+      readonly commandPrefix?: readonly string[];
+    }
+  | { readonly decision: "allow" | "deny"; readonly heldFor?: never; readonly commandPrefix?: never };
+
 /** What a person answered, with the question, card or site they saw. `by` names the person, so it is personal data. */
 type PersonsAnswer = {
   readonly by?: string;
   /** When the person answered, as a UTC timestamp. */
   readonly at: string;
 } & (
-  | {
+  | ({
       readonly kind: "approval";
-      readonly decision: "allow" | "deny";
-      /** Set when an "allow" also covers later calls: how long it holds, for its run or for the whole session. */
-      readonly heldFor?: "run" | "session";
-      /**
-       * Set beside `heldFor` when the person allowed every command with one beginning: the words of that beginning.
-       * Without it, the "allow" covers only later calls with the same input.
-       */
-      readonly commandPrefix?: readonly string[];
       readonly reason?: string;
       readonly card?: CanonicalApprovalCard;
-    }
+    } & ApprovalDecision)
   | {
       /** The person was not asked again: an earlier "allow" of theirs covered the call. `at` is when they gave it. */
       readonly kind: "earlier_approval";

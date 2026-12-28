@@ -162,6 +162,10 @@ const FIELDS: ReceiptFields = {
   steps: STEPS,
 };
 
+type ApprovalItem = Extract<ReceiptStepFields, { step: "approval" }>["calls"][number];
+/** One answer of a person, which the package has no name for. */
+type Answer = Extract<ApprovalItem, { answers: unknown }>["answers"][number];
+
 const sign = (fields: Partial<ReceiptFields> = {}, by: ApprovalSigner = signer, receiptId = "r1") =>
   signReceipt({ ...FIELDS, ...fields }, by, { generateId: () => receiptId, now: () => new Date(NOW) });
 const verify = (record: unknown, by: SignatureVerifier = verifier) => verifyReceipt(record, { verifier: by });
@@ -584,6 +588,25 @@ test("an approval can say how long it holds, and for which commands", async () =
   await refuses({ steps: stepOf({ decision: "allow", heldFor: "run", commandPrefix: [] }) }, /leave it out/);
   await refuses({ steps: stepOf({ decision: "deny", heldFor: "run" }) }, /unknown field, "heldFor"/);
   await refuses({ steps: stepOf({ decision: "maybe" }) }, /decision must be one of "allow", "deny"/);
+});
+
+test("the types refuse the approvals that signing refuses", () => {
+  const stepOf = (answer: Answer): ReceiptStepFields => ({
+    step: "approval",
+    calls: [{ callId: "c1", answers: [answer] }],
+  });
+  const approval = { kind: "approval", at: AT } as const;
+  const commandPrefix = ["git", "status"];
+  stepOf({ ...approval, decision: "allow" });
+  stepOf({ ...approval, decision: "deny" });
+  stepOf({ ...approval, decision: "allow", heldFor: "run" });
+  stepOf({ ...approval, decision: "allow", heldFor: "session", commandPrefix });
+  // @ts-expect-error: a prefix says what a held answer covers
+  stepOf({ ...approval, decision: "allow", commandPrefix });
+  // @ts-expect-error: a refusal covers no later call
+  stepOf({ ...approval, decision: "deny", heldFor: "run" });
+  // @ts-expect-error: a refusal covers no later call
+  stepOf({ ...approval, decision: "deny", heldFor: "run", commandPrefix });
 });
 
 test("an earlier approval names the beginning of the commands that it allowed", async () => {
