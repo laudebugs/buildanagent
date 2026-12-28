@@ -460,7 +460,81 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
 ];
 
-describe.each(BROKEN_SHELLS)("a shell that $mistake", ({ breakShell, failsCase }) => {
+/** Reports no address, and names in each snapshot the address it was last asked to open. */
+const trustsRequests = (shell: FakeShell): Partial<BrowserShellAdapter> => {
+  let requestedUrl = "";
+  return {
+    onVerifiedOriginChanged: () => () => {},
+    navigate: (target) => {
+      requestedUrl = target.url;
+      return shell.navigate(target);
+    },
+    setDrawerState: (state) => {
+      requestedUrl = state.url ?? requestedUrl;
+      return shell.setDrawerState(state);
+    },
+    snapshotAccessibility: async (options) => ({
+      ...(await shell.snapshotAccessibility(options)),
+      url: requestedUrl,
+    }),
+  };
+};
+
+/** Mistakes that reach the agent through the broker. Each case behind the broker must catch one. */
+const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
+  {
+    mistake: "returns the address it was asked for after a redirect",
+    breakShell: (shell) => ({
+      navigate: async (target: NavigateTarget) => ({ ...(await shell.navigate(target)), finalUrl: target.url }),
+    }),
+    failsCase: "navigate() behind the broker stops at a redirect to a site off the list",
+  },
+  {
+    mistake: "reports every status as 200",
+    breakShell: changedResult((result) => ({ ...result, status: 200 })),
+    failsCase: "navigate() behind the broker fails for a 403, and the page can still be read",
+  },
+  {
+    mistake: "takes the drawer's address for the page's own",
+    breakShell: trustsRequests,
+    failsCase: "setDrawerState() behind the broker shows the agent no page off the list",
+  },
+  {
+    mistake: "misses that a page moved by itself",
+    breakShell: trustsRequests,
+    failsCase: "onVerifiedOriginChanged() behind the broker stops the agent until a listed site is back",
+  },
+  {
+    mistake: "doesn't mark a password field",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ isPassword: _ignored, ...node }) => node),
+    })),
+    failsCase: "snapshotAccessibility() behind the broker holds no known secret and no password",
+  },
+  {
+    mistake: "returns a cookie's value beside its name",
+    breakShell: () => ({ readSessionReadySignal: async () => ({ cookieNames: ["sid=opaque-session-value"] }) }),
+    failsCase: "readSessionReadySignal() behind the broker returns cookie names",
+  },
+  {
+    mistake: "loses the address to open outside",
+    breakShell: changedResult(({ obstacle, ...result }) =>
+      obstacle === undefined ? result : { ...result, obstacle: { kind: obstacle.kind } },
+    ),
+    failsCase: "openExternal() behind the broker opens an obstacle's address while its page shows",
+  },
+];
+
+test("every case behind the broker has a broken shell that fails it", () => {
+  const cases = shellConformanceCases(factoryOf()).map(({ name }) => name);
+  assert.deepEqual(
+    cases.filter((name) => name.includes("behind the broker")).sort(),
+    BROKEN_BEHIND_BROKER.map(({ failsCase }) => failsCase).sort(),
+  );
+});
+
+describe.each([...BROKEN_SHELLS, ...BROKEN_BEHIND_BROKER])("a shell that $mistake", ({ breakShell, failsCase }) => {
   test(`fails "${failsCase}"`, async () => {
     const { failed } = await runOnFakeClock(factoryOf(breakShell));
     const names = failed.map(({ name }) => name);

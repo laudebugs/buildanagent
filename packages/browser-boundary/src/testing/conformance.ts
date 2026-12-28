@@ -1,7 +1,7 @@
 /**
  * The browser shell conformance suite: what every `BrowserShellAdapter` must do so that the code above it can trust it
- * with a user's sign-ins, passwords and files. Each case's name starts with a method, or with `kind`. The cases import no test
- * runner and no Node module, so any runner can call them.
+ * with a user's sign-ins, passwords and files. Some cases run the shell behind the broker, and say so. Each name starts
+ * with a method, or with `kind`. The cases import no test runner and no Node module, so any runner can call them.
  */
 import {
   type BrowserPartition,
@@ -13,6 +13,8 @@ import {
   type SnapshotNode,
   type VerifiedOrigin,
 } from "../adapter.js";
+import { type BrowserBroker, createBrowserBroker } from "../broker.js";
+import { isBrowserBoundaryError } from "../errors.js";
 import type { FakePage } from "./fake-shell.js";
 
 /**
@@ -757,6 +759,12 @@ async function stopsReadingCookies({ shell }: ShellUnderTest): Promise<void> {
   await checkStopsMidway(read, "readSessionReadySignal()");
 }
 
+/** An obstacle that a person clears on another company's site. */
+const OUTSIDE_SIGN_IN = {
+  kind: "oauth",
+  externalUrl: "https://accounts.example/authorize",
+} as const satisfies Obstacle;
+
 const OUTSIDE_URL = `${SHOP}/continue`;
 
 async function opensOutside(underTest: ShellUnderTest): Promise<void> {
@@ -783,6 +791,117 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
 
 type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
 type NamedCheck = readonly [name: string, check: CaseCheck];
+
+/** The shell behind a broker that lists the shop for both profiles, as an app would use it. */
+function brokerFor({ shell }: ShellUnderTest): BrowserBroker {
+  const sites = { public: ["shop.example"], auth: ["shop.example"] };
+  return createBrowserBroker({ shell, sites, secrets: () => [SECRET_TEXT] });
+}
+
+/** Whether a call behind the broker was refused because of a site that isn't listed. */
+async function isBlocked(call: Promise<unknown>): Promise<boolean> {
+  const reason = (await rejectionOf(call))?.reason;
+  return isBrowserBoundaryError(reason) && reason.code === "egress_host_blocked";
+}
+
+const readBehind = (broker: BrowserBroker) => broker.snapshotAccessibility({ partition: "auth" });
+
+async function brokerStopsRedirect(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage({ url: `${SHOP}/go`, redirectsTo: COPYCAT_PAGE.url });
+  const call = broker.navigate({ partition: "auth", url: `${SHOP}/go` });
+  check(await isBlocked(call), `the agent was not stopped by a redirect to ${COPYCAT}`);
+  check(await isBlocked(readBehind(broker)), `the agent could read a page of ${COPYCAT}`);
+}
+
+async function brokerStopsDrawer(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage({ url: `${SHOP}/go`, redirectsTo: COPYCAT_PAGE.url });
+  await broker.setDrawerState({ visible: true, url: `${SHOP}/go` });
+  check(await isBlocked(readBehind(broker)), `the agent could read a page of ${COPYCAT} in the drawer`);
+}
+
+/** The page leaves the list by itself, and the agent reads again once a listed page is open. */
+async function brokerFollowsMoves(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage(SIGN_IN_PAGE);
+  const leavingPage: FakePage = { url: `${SHOP}/leaves`, movesTo: COPYCAT_PAGE.url };
+  await underTest.servePage(leavingPage);
+  await broker.navigate({ partition: "auth", url: leavingPage.url });
+  const wasStopped = await readUntil(
+    () => isBlocked(readBehind(broker)),
+    (isStopped) => isStopped,
+  );
+  check(wasStopped, `the agent could read a page that had moved to ${COPYCAT}`);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  const { url } = await readBehind(broker);
+  check(url === SIGN_IN_PAGE.url, `back on a listed site, the agent read ${url}`);
+}
+
+async function brokerHidesSecrets(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const unknownPassword = "unknown-to-the-app";
+  const page: FakePage = {
+    url: `${SHOP}/profile`,
+    nodes: [
+      { role: "heading", name: `Your key is ${SECRET_TEXT}` },
+      { role: "textbox", name: "Password", value: unknownPassword, isPassword: true },
+    ],
+  };
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const snapshot = await readBehind(broker);
+  const text = textIn(snapshot);
+  check(!text.includes(SECRET_TEXT), "a snapshot holds a secret that the app knows");
+  check(!text.includes(unknownPassword), "a snapshot holds the content of a password field");
+  refOf(snapshot, { role: "heading", name: "Your key is [REDACTED]" });
+}
+
+async function brokerReadsRefusedPage(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const page: FakePage = { url: `${SHOP}/refused`, status: 403, nodes: [HEADING] };
+  await underTest.servePage(page);
+  const reason = (await rejectionOf(broker.navigate({ partition: "auth", url: page.url })))?.reason;
+  check(isBrowserBoundaryError(reason) && reason.code === "page_refused", "a plain 403 did not stop navigate()");
+  refOf(await readBehind(broker), HEADING);
+}
+
+async function brokerOpensObstacle(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const { externalUrl: outsideUrl } = OUTSIDE_SIGN_IN;
+  await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
+  await underTest.servePage(SIGN_IN_PAGE);
+  await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
+  await broker.openExternal(outsideUrl);
+  const opened = await readUntil(
+    () => underTest.openedExternally(),
+    (urls) => urls.length > 0,
+  );
+  check(opened.join() === outsideUrl, `openExternal() opened ${opened.join(", ") || "nothing"} outside`);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  check(await isBlocked(broker.openExternal(outsideUrl)), "the obstacle's address still opened from the next page");
+}
+
+async function brokerReadsLogin(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(SIGN_IN_PAGE);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  const { cookieNames } = await broker.readSessionReadySignal("shop.example");
+  check([...cookieNames].sort().join() === "sid,theme", "the broker did not pass on the names of the site's cookies");
+}
+
+const BROKER_CHECKS: readonly NamedCheck[] = [
+  ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
+  ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
+  ["setDrawerState() behind the broker shows the agent no page off the list", brokerStopsDrawer],
+  ["onVerifiedOriginChanged() behind the broker stops the agent until a listed site is back", brokerFollowsMoves],
+  ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
+  ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
+  ["openExternal() behind the broker opens an obstacle's address while its page shows", brokerOpensObstacle],
+];
 
 /** The cases that both blind methods share, each as what the method refuses and a check that it does. */
 const BLIND_REFUSALS: readonly (readonly [when: string, (u: ShellUnderTest, a: BlindAction) => Promise<void>])[] = [
@@ -827,8 +946,6 @@ const obstacleCheck = (kind: ObstacleKind): NamedCheck => [
   `navigate() names the obstacle ${kind}`,
   (underTest) => namesObstacle(underTest, { kind }, "auth"),
 ];
-
-const OUTSIDE_SIGN_IN: Obstacle = { kind: "oauth", externalUrl: "https://accounts.example/authorize" };
 
 const CHECKS: readonly NamedCheck[] = [
   ["kind is a short name", hasShortKind],
@@ -881,6 +998,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["openExternal() opens the address in the person's own browser", opensOutside],
   ["openExternal() opens nothing once its signal has aborted", opensNothingOutsideOnceAborted],
   ["openExternal() stops when its signal aborts", stopsOpeningOutside],
+  ...BROKER_CHECKS,
 ];
 
 /** Rejects when `work` takes longer than a case may, so a method that never settles can't hold up the suite. */

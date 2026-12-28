@@ -1,6 +1,6 @@
 # @buildanagent/browser-boundary
 
-This package holds the contract between a buildanagent agent and a browser window. Build a shell on it, such as an Electron app or a Chrome extension, when your agent must read pages where the user is signed in and must never see a password.
+This package stands between a buildanagent agent and a browser window. Its broker opens only the sites you list and removes known secrets from each page before the agent reads it. Its contract tells you how to build a shell, such as an Electron app or a Chrome extension. Use both when your agent must read pages where the user is signed in and must never see a password.
 
 > **Not on npm yet, and still changing.** Don't install this package: npm has no release of it. No real shell exists so far, so the contract will change until one does. Expect a shell you write today to need changes with later versions.
 
@@ -14,6 +14,63 @@ const { obstacle } = await shell.navigate({ partition: "auth", url: "https://sho
 ```
 
 The result names the obstacle `login`, so your app knows that a person must sign in before the agent goes on.
+
+## The broker opens only the sites you list
+
+Give your agent the broker, and never the shell itself:
+
+```ts
+import { createBrowserBroker } from "@buildanagent/browser-boundary";
+
+const sites = { public: ["news.example", "*.wiki.example"], auth: ["shop.example"] };
+const broker = createBrowserBroker({ shell, sites, secrets: () => vault.knownSecrets() });
+```
+
+Each profile has a list of its own. A site is a host, and `*.wiki.example` covers `wiki.example` with every host below it. A port counts only when you write it, as in `shop.example:8443`. A misspelled site throws `invalid_sites` at startup, and an empty list opens nothing. Your permission rules must allow each call as well, because the broker checks only sites.
+
+### A page off the list never reaches the agent
+
+The broker checks an address before it opens, after its redirects and whenever the shell reports a new one. It checks the address of each snapshot too. While a profile shows a page off its list, a snapshot fails with `egress_host_blocked`. Once a listed site is back, the agent can go on. A person can therefore sign in through another company's page and return.
+
+The `auth` profile opens `https` only, and `public` opens `http` as well. Neither opens `file:`, `data:` or any other kind of address.
+
+Two more calls have rules of their own:
+
+- **`openExternal`** opens an `https` page of a site on either list. It also opens the exact address that an obstacle named, while the page with that obstacle is showing.
+- **`readSessionReadySignal`** answers only for sites on the `auth` list. When the shell returns more than cookie names, the call fails with `invalid_login_signal`.
+
+### The broker cleans each snapshot
+
+Before every snapshot, the broker calls your `secrets` function, so a new password counts at once. It then replaces each secret with `[REDACTED]` in every text, whether the page holds it as written, percent-encoded, escaped inside JSON or in base64. It also drops what a password field holds, known or not. If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page.
+
+The broker can't remove these:
+
+- **A secret you didn't name.** Only password fields are cleaned without your help.
+- **A secret in another form**, such as one that a page splits over two elements.
+- **A secret in the result of `navigate`.** Its addresses come back as the shell gave them. Clean them with `@buildanagent/agent-safety/secrets` before the agent reads them.
+- **Text in a frame from another site.** The broker checks the address of the whole page only.
+
+### Treat the text of every page as untrusted
+
+A page can hold sentences meant to steer your agent, on a listed site too. A 403 page is no exception. `navigate` fails with `page_refused` when a page answers 403 and names no obstacle, and it doesn't try again. The agent may still read that page, and its text is as untrusted as any other. The drawer reports no status, so a 403 there goes unnoticed.
+
+### Errors tell the agent little and your app everything
+
+The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. Its `message` is safe for the agent: it names a blocked host, and never a full address or text from a page. When the shell or your `secrets` function fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
+
+| Code | What happened |
+| --- | --- |
+| `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
+| `page_refused` | The page answered 403 and named no obstacle |
+| `snapshot_not_cleaned` | The secrets couldn't be removed |
+| `invalid_login_signal` | The shell returned more than cookie names |
+| `shell_failed` | The shell failed, or `navigate` got a broken answer |
+| `invalid_sites` | A list of sites is missing or misspelled |
+| `broker_closed` | The call came after `BrowserBroker.close` |
+
+When you stop a call with a `signal`, it rejects with the signal's own reason.
+
+The broker has no method yet to fill in a password or upload a file.
 
 ## A shell implements one interface
 
@@ -46,7 +103,7 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 ### A snapshot still holds the page's secrets
 
-`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. Remove secrets from the snapshot before a model reads it.
+`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
 
 ### A password goes only to the site it belongs to
 
@@ -77,7 +134,7 @@ If you stop a fill or an upload while it runs, nobody knows whether the text or 
 
 ## Test your shell with the conformance suite
 
-`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken:
+`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken. Seven cases run your shell behind the broker, and their names say so:
 
 ```ts
 import { runShellConformance } from "@buildanagent/browser-boundary/testing";

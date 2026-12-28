@@ -1,0 +1,95 @@
+/**
+ * Reads what a shell returned. A shell can sit in another process or be written in plain JavaScript, so its types prove
+ * nothing. Each function copies the fields of the contract and drops every other one, and throws a `TypeError` for an
+ * answer that breaks the contract. The error never repeats the answer.
+ */
+import {
+  type NavigateResult,
+  OBSTACLE_KINDS,
+  type Obstacle,
+  type PageSnapshot,
+  type SessionReadySignal,
+  type SnapshotNode,
+} from "./adapter.js";
+
+type Fields = Readonly<Record<string, unknown>>;
+
+function fieldsOf(value: unknown, what: string): Fields {
+  if (typeof value !== "object" || value === null) throw new TypeError(`${what} is not an object`);
+  return value as Fields;
+}
+
+function listOf(value: unknown, what: string): readonly unknown[] {
+  if (!Array.isArray(value)) throw new TypeError(`${what} is not a list`);
+  return value;
+}
+
+function textOf(value: unknown, what: string): string {
+  if (typeof value !== "string") throw new TypeError(`${what} is not a text`);
+  return value;
+}
+
+function booleanOf(value: unknown, what: string): boolean {
+  if (typeof value !== "boolean") throw new TypeError(`${what} is neither true nor false`);
+  return value;
+}
+
+function readObstacle(value: unknown): Obstacle {
+  const { kind, externalUrl } = fieldsOf(value, "an obstacle");
+  const knownKind = OBSTACLE_KINDS.find((known) => known === kind);
+  if (knownKind === undefined) throw new TypeError("an obstacle has a kind that is not on the list");
+  return externalUrl === undefined
+    ? { kind: knownKind }
+    : { kind: knownKind, externalUrl: textOf(externalUrl, "an obstacle's address") };
+}
+
+/** The answer of `navigate()`. */
+export function readNavigateResult(value: unknown): NavigateResult {
+  const { finalUrl, status, obstacle } = fieldsOf(value, "the result of navigate()");
+  if (typeof status !== "number") throw new TypeError("the status is not a number");
+  return {
+    finalUrl: textOf(finalUrl, "the final address"),
+    status,
+    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+  };
+}
+
+function readNode(value: unknown): SnapshotNode {
+  const { ref, role, name, value: held, isPassword } = fieldsOf(value, "an element");
+  return {
+    ref: textOf(ref, "an element's ref"),
+    role: textOf(role, "an element's role"),
+    name: textOf(name, "an element's name"),
+    ...(held === undefined ? {} : { value: textOf(held, "an element's value") }),
+    ...(isPassword === undefined ? {} : { isPassword: booleanOf(isPassword, "isPassword") }),
+  };
+}
+
+/** The answer of `snapshotAccessibility()`. */
+export function readSnapshot(value: unknown): PageSnapshot {
+  const { url, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
+  return {
+    url: textOf(url, "the snapshot's address"),
+    nodes: listOf(nodes, "the snapshot's elements").map(readNode),
+    isTruncated: booleanOf(isTruncated, "isTruncated"),
+    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+  };
+}
+
+/** `=` ends a cookie's name and `;` ends its value, so a text with either is more than a name. */
+const MORE_THAN_NAME = /[=;]/;
+
+/**
+ * The answer of `readSessionReadySignal()`. It refuses any other field, and a name with more attached to it, because
+ * either could carry a cookie's value.
+ */
+export function readLoginSignal(value: unknown): SessionReadySignal {
+  const signal = fieldsOf(value, "the login signal");
+  const hasOtherField = Reflect.ownKeys(signal).some((key) => key !== "cookieNames");
+  if (hasOtherField) throw new TypeError("the login signal holds more than cookieNames");
+  const cookieNames = listOf(signal.cookieNames, "cookieNames").map((name) => textOf(name, "a cookie's name"));
+  if (cookieNames.some((name) => MORE_THAN_NAME.test(name))) {
+    throw new TypeError("a cookie's name has more attached to it");
+  }
+  return { cookieNames };
+}

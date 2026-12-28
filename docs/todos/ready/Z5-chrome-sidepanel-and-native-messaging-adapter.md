@@ -61,7 +61,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 | Input | Expected |
 | --- | --- |
 | Frame header claiming `> 1_048_576` bytes or `0` bytes | Rejected immediately before buffer allocation |
-| Extension attempts to navigate to `chrome://settings`, `file:///etc/passwd`, or `javascript:` | Refused with `DISALLOWED_SCHEME` |
+| Extension attempts to navigate to `chrome://settings`, `file:///etc/passwd`, or `javascript:` | Refused with `disallowed_scheme` |
 | Native manifest generator called with empty or non-`chrome-extension://` `allowed_origins` | Throws validation error |
 | Native Messaging peer disconnects mid-`interactive_handoff_v1` | Resolves as aborted/cancelled (never auto-approved) |
 | Extension response includes extra `cookieValues` or raw `Authorization` header | Stripped and logged as redaction violation before reaching planner |

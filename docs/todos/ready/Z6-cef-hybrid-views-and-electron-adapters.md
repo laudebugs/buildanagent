@@ -71,14 +71,14 @@ Implement **`CefHybridViewsAdapter`** (`kind: "cef-hybrid-views"`) in `@buildana
 | Input | Expected |
 | --- | --- |
 | CEF handshake reports `storePaneRuntimeStyle: "chrome"` and `appPaneRuntimeStyle: "alloy"` | Accepted (valid CEF 156 Hybrid Views layout) |
-| CEF handshake reports `storePaneRuntimeStyle: "alloy"` or omits `storePaneRuntimeStyle` | Rejected fail-closed (`UNSUPPORTED_STORE_RUNTIME_STYLE`) |
-| CEF handshake reports `appPaneRuntimeStyle: "unknown"` | Rejected fail-closed (`UNSUPPORTED_APP_RUNTIME_STYLE`) |
+| CEF handshake reports `storePaneRuntimeStyle: "alloy"` or omits `storePaneRuntimeStyle` | Rejected fail-closed (`unsupported_store_runtime_style`) |
+| CEF handshake reports `appPaneRuntimeStyle: "unknown"` | Rejected fail-closed (`unsupported_app_runtime_style`) |
 | CEF handshake declares `global-disk` mode with an empty global cache path | Rejected fail-closed |
-| Local IPC message missing or carrying wrong per-launch bearer token | Rejected with `IPC_UNAUTHORIZED` |
+| Local IPC message missing or carrying wrong per-launch bearer token | Rejected with `ipc_unauthorized` |
 | `onBeforeResourceLoad` decision times out or broker unreachable | Native host contract enforces fail-closed `cancel` |
 | `setDrawerState({ visible: true, url: "https://evil.example" })` for non-allowlisted host | Blocked by broker egress policy before IPC send |
 | Navigation hits `accounts.google.com` inside CEF | The shell names the obstacle `oauth`, and the broker's `interactive_handoff_v1` carries the address to open outside |
-| `blindInsertText` or `blindUploadApprovedFile` requested while active partition is `"public"` | Rejected (`AUTH_PARTITION_REQUIRED`) |
+| `blindInsertText` or `blindUploadApprovedFile` requested while active partition is `"public"` | Rejected (`auth_partition_required`) |
 | Electron delegate reports a plain `403` / Akamai `Access Denied` | The agent stops on that page with an error; no handoff, no retry and no changed header |
 | Electron delegate reports a CAPTCHA | The shell names the obstacle `captcha`, and the broker hands over with `interactive_handoff_v1` |
 

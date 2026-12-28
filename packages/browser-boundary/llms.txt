@@ -1,11 +1,16 @@
 # @buildanagent/browser-boundary
 
-> The contract between a buildanagent agent and a browser window, with a fake shell and a conformance suite for tests.
+> A broker and a contract between a buildanagent agent and a browser window, with a fake shell and a conformance suite for tests.
 
 The sections of README.md and every public export, generated from this package's README and declaration files in the same commit as its code.
 
 ## Docs
 
+- [The broker opens only the sites you list](README.md#the-broker-opens-only-the-sites-you-list)
+  - [A page off the list never reaches the agent](README.md#a-page-off-the-list-never-reaches-the-agent)
+  - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
+  - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
+  - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
 - [A shell implements one interface](README.md#a-shell-implements-one-interface)
   - [An obstacle is something that only a person can do](README.md#an-obstacle-is-something-that-only-a-person-can-do)
   - [A snapshot still holds the page's secrets](README.md#a-snapshot-still-holds-the-pages-secrets)
@@ -20,9 +25,16 @@ The sections of README.md and every public export, generated from this package's
 
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
+- `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell or the app's own `secrets` function fails.
+- `type BrowserBoundaryErrorCode`: Why a `BrowserBoundaryError` was thrown.
+- `interface BrowserBroker`: A browser window as an agent may use it.
+- `interface BrowserBrokerOptions`: What `createBrowserBroker()` needs.
 - `type BrowserPartition`: A browser profile: `public` holds no sign-ins, and `auth` holds the user's.
 - `interface BrowserShellAdapter`: One browser window, as the app drives it.
+- `interface BrowserSites`: The sites that each profile may open, such as `shop.example`, `*.shop.example` or `shop.example:8443`.
+- `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
+- `isBrowserBoundaryError()`: True for a `BrowserBoundaryError`, including one from another copy of the package.
 - `interface NavigateResult`: The page that `navigate()` ended on.
 - `interface NavigateTarget`: The page to open, for `navigate()`.
 - `interface Obstacle`: Something on a page that a person must do.

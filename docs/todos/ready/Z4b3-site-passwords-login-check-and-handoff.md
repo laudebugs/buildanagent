@@ -77,9 +77,9 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 
 | Input | Expected |
 | --- | --- |
-| A fill for `shop.example` while the page is `shop.example.evil.test` | `SECRET_HOST_MISMATCH`, and the secret is never read |
+| A fill for `shop.example` while the page is `shop.example.evil.test` | `secret_host_mismatch`, and the secret is never read |
 | The page changes site between the check and the fill | The fill is refused |
-| A fill in the `public` partition | `AUTH_PARTITION_REQUIRED` |
+| A fill in the `public` partition | `auth_partition_required` |
 | The agent asks for a snapshot during a handoff | Refused until the person answers |
 | The person says finished, but the site shows no login | The model reads that the person is not signed in |
 | The person says finished after a payment page | The model reads that the result is unknown |
