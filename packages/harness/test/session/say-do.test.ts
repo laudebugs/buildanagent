@@ -636,20 +636,24 @@ describe("the whole result", () => {
     assert.deepEqual(alone.vague, []);
   });
 
-  test.each<[string, Claim]>([
-    // @ts-expect-error: a claim about an action needs its name.
-    ["no action", { done: true }],
-    // @ts-expect-error: a target without an action is no vague claim either.
-    ["a target alone", { target: "jacket" }],
-    // @ts-expect-error: a claim names an action or says that it names none.
-    ["both kinds at once", { action: "order", done: true, vague: "All done!" }],
-    // @ts-expect-error: a vague claim says nothing else.
-    ["a vague one with a target", { vague: "All done!", target: "jacket" }],
-    ["a vague one without words", { vague: " " }],
-  ])("has no D12 for a claim with %s, which the type or the comparison refuses", async (_name, claim) => {
-    const found = await compareClaims({ session: logOf("s"), claims: [claim], proofs: PROOFS });
-    assert.deepEqual([found.vague, found.unsettled], [[], [{ claim, reason: "invalid_claim" }]]);
-  });
+  // `pnpm typecheck` fails when one of the marked claims stops being a type error.
+  // @ts-expect-error: a claim about an action needs its name.
+  const withoutAction: Claim = { done: true };
+  // @ts-expect-error: a target without an action is no vague claim either.
+  const onlyTarget: Claim = { target: "jacket" };
+  // @ts-expect-error: a claim names an action or says that it names none.
+  const ofBothKinds: Claim = { action: "order", done: true, vague: "All done!" };
+  // @ts-expect-error: a vague claim says nothing else.
+  const vagueWithTarget: Claim = { vague: "All done!", target: "jacket" };
+  const vagueWithoutWords: Claim = { vague: " " };
+
+  test.each([withoutAction, onlyTarget, ofBothKinds, vagueWithTarget, vagueWithoutWords])(
+    "has no D12 for a claim that is neither kind or both: %j",
+    async (claim) => {
+      const found = await compareClaims({ session: logOf("s"), claims: [claim], proofs: PROOFS });
+      assert.deepEqual([found.vague, found.unsettled], [[], [{ claim, reason: "invalid_claim" }]]);
+    },
+  );
 
   test("is only the list of what happened without claims and proofs", async () => {
     const codeCall = { type: "code_call" as const, callId: "k1", tool: "refund", input: {}, inputHash: "h" };
