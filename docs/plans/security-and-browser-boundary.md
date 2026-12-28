@@ -62,6 +62,7 @@ On 2026-12-28 the owner settled the broker:
 - **A 403.** `navigate()` fails, and the agent may still read the page's text.
 - **Errors.** Codes are lower case. When a shell fails, the agent reads a fixed sentence, and the app gets the original error. The error for a blocked page names its host, cleaned of known secrets, and says that the page chose the name.
 - **Passwords.** The site of a password is `https`, the full host name and the port together, with no wildcard. A form in a frame gets a password only if the form's own site is the password's site, and the page and every frame around it are on the `auth` list. Waiting for the password store has a limit of 60 seconds, which an app can change, and after it nothing is typed. Two fills at once run one after the other, and a stopped one holds up nothing.
+- **Handing over.** A profile is locked from the moment the agent hands its page over until the person answers, and again after a restart. The other profile stays open. Our code reports a cancel by itself. The agent may then open another page or hand over again. A sign-in is confirmed when the page no longer asks and the app's cookie is new. A secret in the address stays out of the signed request, and an `http` page is never handed over. `Z4b7` builds this.
 - **Tools.** Ready-made browser tools for the agent are a todo of their own, `Z4b6`.
 
 ### SB4. Deterministic semantic verification and fail-closed abstention (Accepted, ADR 0065)

@@ -134,7 +134,7 @@ pnpm test
 
 ## Risks and open questions
 
-No question is open. The owner answered the last three on 2026-12-28, and the questions about the handoff are in `Z4b7`.
+No question is open. The owner answered the last three on 2026-12-28. The answers about the handoff are in `Z4b7`.
 
 Names that no source above covers are proposals.
 

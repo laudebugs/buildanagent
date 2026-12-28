@@ -35,11 +35,26 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 
 - The shell returns cookie names only. The app says which name means signed in.
 
+**What the owner decided on 2026-12-28:**
+
+- The lock starts when the agent hands the page over. Until then it may read the page, and have a saved password filled at a sign-in.
+- Only the profile that was handed over is locked. The agent can go on in the other one.
+- The SDK and the harness report a cancel to the app too, in a new function that the broker supplies, so the lock ends by itself. Only for a session that is given up for good does the app tell the broker.
+- After a cancel, the agent may open another page or hand over again. It can't read or act on the page that the person left.
+- A sign-in counts as done when the page no longer asks, and the app's cookie is there and wasn't before. A cookie that was already there gives `unknown`, because an expired sign-in can leave one. A payment stays `unknown`.
+- After a restart the profile is locked again: the app gives the broker the handoffs that still wait.
+- When the address to open outside holds a known secret, the signed request leaves it out, and only the shell gets it to show it to the person.
+- A page over `http` that names an obstacle can't be handed over, and the agent reads why.
+
+The question about proof named a sign-in only. The builder's proposal, which the coordinator passed on as accepted, treats a second code like a sign-in, and a "prove you're human" page as done when the page no longer asks.
+
 ## Scope
 
 **In scope:**
 
-- Turn a named obstacle into the signed handoff pause, and refuse every page read and action until the person answers, with no timeout. `Z4` set that rule.
+- Turn a named obstacle into the signed handoff pause, and refuse every page read and action in that profile until the person answers, with no timeout.
+- Report a cancel from the SDK and the harness to the app, and let the broker supply the function for it.
+- Lock a profile again after a restart, for the handoffs that the app names.
 - After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown.
 - Add to the contract the method that shows a handoff.
 
@@ -56,11 +71,11 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 | `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
 | `packages/browser-boundary/src/broker.ts` | The lock during a handoff, and the login check |
 | `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, and its cases |
+| `packages/sdk/src/handoffs.ts`, `packages/harness/src/session/approvals.ts` | The report of a cancel to the app |
 | `packages/browser-boundary/test/handoff.test.ts` | (new) Tests, one with a harness session |
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions below.
 - [ ] Connect the obstacle to the pause and lock the page while it waits, tests first.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
 - [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
@@ -69,23 +84,29 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 
 | Input | Expected |
 | --- | --- |
-| The agent asks for a snapshot during a handoff | Refused until the person answers |
+| The agent asks for a snapshot of the page during a handoff | Refused until the person answers |
+| The agent works in the other profile during a handoff | It goes on |
 | The agent fills a password during a handoff | Refused until the person answers, also for a fill that waited its turn |
 | The person says finished, but the site shows no login | The model reads that the person is not signed in |
 | The person says finished after a payment page | The model reads that the result is unknown |
-| The person cancels | The model reads that, and the page stays closed to it until it asks again |
+| The person cancels | The model reads that. It can open another page or hand over again, and can't read the page that the person left |
+| The session is given up for good | The app tells the broker, and the profile opens again |
+| The app's cookie was there before the sign-in | `unknown` |
+| The process restarts during a handoff | The profile is locked again once the app names the handoff |
+| The address to open outside holds a known secret | The signed request holds no address, and the shell gets the real one |
+| A page over `http` names an obstacle | No handoff, and the agent reads why |
 | The shell disconnects during a handoff | Never counted as finished |
 | A handoff that is answered twice | The second answer changes nothing, also when a new handoff waits by then |
 | The site asks for a second code right after the sign-in | The person counts as not signed in, and the agent can hand over again |
 
 ## Acceptance criteria
 
-- [ ] No page read or action reaches the shell while a handoff waits, within what the owner locks below.
+- [ ] No page read or action reaches the shell of the locked profile while a handoff waits.
 - [ ] A payment is never reported as done by this package.
 
 ## Tests
 
-At least 10 cases, one of them a session that restarts during a handoff.
+At least 14 cases, one of them a session that restarts during a handoff.
 
 ## Verification
 
@@ -108,16 +129,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below. The rule "refuse every page read and action until the person answers" gets in the way in three places, which questions 1 to 4 cover. A sign-in page is itself an obstacle, so a lock that starts there would forbid the password fill. The broker never hears of a "cancelled". And an agent that works in the other profile would stand still for no reason.
-
-1. **Before the start: when does the lock start?** A: when the agent hands the page over. Until then it may read the page, and have a saved password filled at a sign-in. B: as soon as the shell names an obstacle, which rules out the fill. C: as B, except for a sign-in. Recommendation: A.
-2. **Before the start: what is locked?** A: the profile that was handed over. The agent can go on in the other one, and can still open listed sites in the person's own browser. B: both profiles and every call. Recommendation: A.
-3. **Before the start: how does the broker learn that the person cancelled, or that nobody will answer?** `checkHandoff` runs only after "finished". A: the SDK and the harness report a cancel to the app too, in a new function that the broker supplies. For a handoff that nobody will answer, the app calls the broker. B: the app calls the broker in both cases. C: the lock ends when the agent opens another page, so a second agent could take the page away from the person. Recommendation: A, because an app that forgets B leaves the profile locked.
-4. **Before the start: what may the agent do after a cancel?** A: open another page or hand over again. It can't read or act on the page that the person left. B: only hand over again. C: everything. Recommendation: A, because B leaves the agent stuck and C lets it go on where the person said no.
-5. **Before the start: what proves that a sign-in, a second code or a "prove you're human" page is done?** A: for a sign-in or a second code, the page no longer asks, and the app's cookie is there and wasn't before. A cookie that was already there gives `unknown`, because an expired sign-in can leave one. For "prove you're human", the page no longer asks. B: the cookie alone, which can confirm an expired sign-in. Recommendation: A.
-6. **Before the start: is the profile locked again after a restart?** A new broker knows of no handoff. A: the app gives it the handoffs that still wait. B: it starts unlocked. The waiting session can't act anyway, but another agent could take the page away. Recommendation: A.
-7. **Before the start: what if the address to open outside holds a known secret?** The signed request is stored in the log and sent to clients. A: the request leaves the address out, and only the shell gets it to show it to the person. B: the request holds it. Recommendation: A.
-8. **Before the start: what if a page over `http` in the `public` profile names an obstacle?** A signed handoff takes only `https` sites. A: the handoff fails, and the agent reads why. B: the signed format accepts `http` too. Recommendation: A, because a person should type nothing into such a page.
+No question is open. The owner answered all eight on 2026-12-28.
 
 Names that no source above covers are proposals.
 
