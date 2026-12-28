@@ -56,8 +56,8 @@ export interface BrowserBrokerOptions {
 export interface AgentObstacle extends Obstacle {
   /**
    * The number to give `openStep()`, which opens `externalUrl` in the person's own browser. The step keeps it while the
-   * page stays. It is left out when there is nothing to open: no address, one that isn't `https`, or a page that has
-   * moved on.
+   * page stays. It is left out when there is nothing to open: no address, one that isn't `https`, one with a user name or
+   * a password in it, or a page that has moved on.
    */
   readonly stepNumber?: number;
 }
@@ -112,7 +112,8 @@ export interface BrowserBroker {
   readonly readSessionReadySignal: (host: string, options?: CallOptions) => Promise<SessionReadySignal>;
   /**
    * Opens an `https` page of a site on either list in the person's own browser. A listed address on the person's own
-   * computer, such as `http://localhost:3000`, opens over `http` too.
+   * computer, such as `http://localhost:3000`, opens over `http` too. An address with a user name or a password in it
+   * never opens. The broker checks only this address, and can't see where the person's browser goes from there.
    */
   readonly openExternal: (url: string, options?: CallOptions) => Promise<void>;
   /**
@@ -120,6 +121,9 @@ export interface BrowserBroker {
    * `stepNumber` stands in the `obstacle` of a result or a snapshot. The real address opens, also when the agent read
    * it without a secret. It rejects with `step_gone` once the page has moved on, loaded again or no longer asks for the
    * step, and for any number that never belonged to a step.
+   *
+   * The broker reads the page once more right before it opens the address. If the page can't be read, or the app's
+   * secrets can't, nothing opens. The page can still change in the moment between that look and the opening.
    */
   readonly openStep: (stepNumber: number, options?: CallOptions) => Promise<void>;
   /**
@@ -141,8 +145,15 @@ interface Step {
   readonly number: number;
   /** The real address, which can hold a secret. */
   readonly url: string;
-  /** The app's secrets at the newest look, to keep them out of an error. */
-  readonly secrets: readonly string[];
+}
+
+/** What one look at a page found. Nothing in it is cleaned. */
+interface Look {
+  readonly snapshot: PageSnapshot;
+  /** Set when the profile showed an address during the look that it may not show. */
+  readonly blocked: BlockedAddress | undefined;
+  /** The number of the step that the page asks for. */
+  readonly stepNumber: number | undefined;
 }
 
 /** What the broker knows about one profile. */
@@ -180,6 +191,14 @@ function checkSecretsTimeout(timeoutMs: number): void {
   if (Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS) return;
   const problem = `secretsTimeoutMs must be a whole number from 1 to ${MAX_TIMEOUT_MS}`;
   throw new BrowserBoundaryError("invalid_timeout", problem);
+}
+
+const hasUserInfo = ({ username, password }: URL): boolean => username !== "" || password !== "";
+
+/** Whether an address may open as a step. A page chose it, so only `https` without a user name or a password counts. */
+function mayBeStep(address: string): boolean {
+  const url = parseAddress(address);
+  return url !== undefined && url.protocol === "https:" && !hasUserInfo(url);
 }
 
 /** Settles as `work` does. It rejects when `limitMs` have passed, and as soon as `stop` aborts. */
@@ -271,7 +290,7 @@ class ListedSitesBroker implements BrowserBroker {
       const cleaned = redactNavigateResult(result, secrets);
       const isStillShown = profile.showing === shown && shown?.url === result.finalUrl;
       if (!isStillShown) return cleaned;
-      return withStepNumber(cleaned, this.#settleStep(profile, look, result.obstacle, secrets));
+      return withStepNumber(cleaned, this.#settleStep(profile, look, result.obstacle));
     });
 
   readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> =>
@@ -286,8 +305,8 @@ class ListedSitesBroker implements BrowserBroker {
         signal: stop,
       };
       await callShell(stop, () => this.#shell.setDrawerState(state));
-      // The new page has its own obstacles, although the shell may not have reported its address yet. What any look so
-      // far saw can be the old page.
+      // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same, and
+      // what any look so far saw can be the old page.
       const isUnreported = address !== undefined && auth.showing === showingBefore;
       if (isUnreported) this.#clearStep(auth, this.#beginLook());
     });
@@ -301,23 +320,11 @@ class ListedSitesBroker implements BrowserBroker {
     this.#run(signal, async (stop) => {
       const profile = this.#profileOf(partition);
       const secrets = await this.#readSecrets(stop);
-      const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
-      this.#requireReadable(showingBefore?.blocked, partition, secrets);
-      const look = this.#beginLook();
-      const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }), signal: stop };
-      const answer: unknown = await callShell(stop, () => this.#shell.snapshotAccessibility(request));
-      const snapshot = this.#readSnapshot(answer);
-      const wasBlockedMeanwhile = profile.lastBlocked !== lastBlockedBefore;
-      if (wasBlockedMeanwhile) this.#requireReadable(profile.lastBlocked?.blocked, partition, secrets);
-      const { blocked } = judgeAddress(snapshot.url, partition, this.#sites);
-      // After a move, nobody knows which of the pages the obstacle belongs to.
-      const hasMoved = profile.showing !== showingBefore;
-      // The shell never reported this page, so the step of the page before it still counts until now.
-      if (blocked !== undefined && !hasMoved) this.#clearStep(profile, look);
+      this.#requireReadable(profile.showing?.blocked, partition, secrets);
+      const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }) };
+      const { snapshot, blocked, stepNumber } = await this.#look(request, stop);
       this.#requireReadable(blocked, partition, secrets);
-      const cleaned = redactSnapshot(snapshot, secrets);
-      if (hasMoved || stop.aborted) return cleaned;
-      return withStepNumber(cleaned, this.#settleStep(profile, look, snapshot.obstacle, secrets));
+      return withStepNumber(redactSnapshot(snapshot, secrets), stepNumber);
     });
 
   readonly readSessionReadySignal = async (host: string, { signal }: CallOptions = {}): Promise<SessionReadySignal> =>
@@ -344,23 +351,28 @@ class ListedSitesBroker implements BrowserBroker {
         const address = this.#requireAllowedOutside(url);
         await callShell(stop, () => this.#shell.openExternal(address.href, { signal: stop }));
       },
-      CLOSED_WHILE_OPENING,
+      () => CLOSED_WHILE_OPENING,
     );
 
-  readonly openStep = async (stepNumber: number, { signal }: CallOptions = {}): Promise<void> =>
-    this.#run(
+  readonly openStep = async (stepNumber: number, { signal }: CallOptions = {}): Promise<void> => {
+    let isOpening = false;
+    return this.#run(
       signal,
       async (stop) => {
-        const { url, secrets } = this.#stepOf(stepNumber);
-        await callShell(
-          stop,
-          () => this.#shell.openExternal(new URL(url).href, { signal: stop }),
-          // The shell can put the address into its own error.
-          (error) => (scrubString(url, secrets) === url ? error : cleanedError(error, secrets)),
-        );
+        const { partition, url } = this.#stepOf(stepNumber);
+        // The secrets come first, because a store can take long and the look must be as fresh as possible.
+        const secrets = await this.#readSecrets(stop);
+        // The shell can put the address into its own error.
+        const causeOf = (error: unknown) => (scrubString(url, secrets) === url ? error : cleanedError(error, secrets));
+        await this.#look({ partition, maxNodes: 0 }, stop, causeOf);
+        // The look settled whether the page still asks for the step. Nothing may wait from here until the shell opens it.
+        this.#stepOf(stepNumber);
+        isOpening = true;
+        await callShell(stop, () => this.#shell.openExternal(new URL(url).href, { signal: stop }), causeOf);
       },
-      CLOSED_WHILE_OPENING,
+      () => (isOpening ? CLOSED_WHILE_OPENING : CLOSED),
     );
+  };
 
   readonly close = (): void => {
     if (this.#closing.signal.aborted) return;
@@ -375,7 +387,7 @@ class ListedSitesBroker implements BrowserBroker {
   async #run<T>(
     signal: AbortSignal | undefined,
     work: (stop: AbortSignal) => Promise<T>,
-    closedMeanwhile = CLOSED,
+    explainClosing = () => CLOSED,
   ): Promise<T> {
     const closing = this.#closing.signal;
     closing.throwIfAborted();
@@ -383,7 +395,7 @@ class ListedSitesBroker implements BrowserBroker {
     const stop = signal === undefined ? closing : AbortSignal.any([closing, signal]);
     return new Promise<T>((resolve, reject) => {
       const end = () =>
-        reject(closing.aborted ? new BrowserBoundaryError("broker_closed", closedMeanwhile) : stop.reason);
+        reject(closing.aborted ? new BrowserBoundaryError("broker_closed", explainClosing()) : stop.reason);
       stop.addEventListener("abort", end, { once: true });
       work(stop)
         .then(resolve, reject)
@@ -419,6 +431,12 @@ class ListedSitesBroker implements BrowserBroker {
     if (url === undefined || !(isHttps || isOnOwnComputer(url))) {
       throw refused("Only https addresses, and http ones on this computer, open in the person's own browser.");
     }
+    if (hasUserInfo(url)) {
+      // The sentence repeats nothing of the address, because its user name can be a real one.
+      throw refused(
+        "An address with a user name or a password in it never opens in the person's own browser. Leave both out.",
+      );
+    }
     const isOnEitherList = isListed(url, this.#sites.public) || isListed(url, this.#sites.auth);
     if (!isOnEitherList) {
       throw refused(`${url.host} is on neither list of sites. Open a step of a page with openStep() and its number.`);
@@ -427,10 +445,11 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /** The step with this number, if a page asks for it now. A model's own words can reach this call, so any value can. */
-  #stepOf(stepNumber: unknown): Step {
-    const { public: publicProfile, auth } = this.#profiles;
-    const step = [publicProfile.step, auth.step].find((shown) => shown !== undefined && shown.number === stepNumber);
-    if (step !== undefined) return step;
+  #stepOf(stepNumber: unknown): { readonly partition: BrowserPartition; readonly url: string } {
+    for (const partition of ["public", "auth"] as const) {
+      const { step } = this.#profiles[partition];
+      if (step !== undefined && step.number === stepNumber) return { partition, url: step.url };
+    }
     const wasGivenOut =
       Number.isInteger(stepNumber) && Number(stepNumber) >= 1 && Number(stepNumber) <= this.#stepCount;
     throw new BrowserBoundaryError(
@@ -439,6 +458,34 @@ class ListedSitesBroker implements BrowserBroker {
         ? "This step is no longer on the page. Take a snapshot to see what the page asks for now."
         : "No step has this number. Take a snapshot, and pass the stepNumber of its obstacle.",
     );
+  }
+
+  /** Reads the page that a profile shows, and settles its step. */
+  async #look(
+    request: Omit<SnapshotOptions, "signal">,
+    stop: AbortSignal,
+    causeOf?: (error: unknown) => unknown,
+  ): Promise<Look> {
+    const { partition } = request;
+    const profile = this.#profiles[partition];
+    const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
+    const look = this.#beginLook();
+    const answer: unknown = await callShell(
+      stop,
+      () => this.#shell.snapshotAccessibility({ ...request, signal: stop }),
+      causeOf,
+    );
+    const snapshot = this.#readSnapshot(answer);
+    const { blocked } = judgeAddress(snapshot.url, partition, this.#sites);
+    // After a move, nobody knows which of the pages the obstacle belongs to.
+    const hasMoved = profile.showing !== showingBefore;
+    if (hasMoved || stop.aborted) {
+      const blockedMeanwhile = profile.lastBlocked === lastBlockedBefore ? undefined : profile.lastBlocked?.blocked;
+      return { snapshot, blocked: blockedMeanwhile ?? blocked, stepNumber: undefined };
+    }
+    // The shell never reported a page that is blocked here, so the step of the page before it counted until now.
+    const obstacle = blocked === undefined ? snapshot.obstacle : undefined;
+    return { snapshot, blocked, stepNumber: this.#settleStep(profile, look, obstacle) };
   }
 
   #beginLook(): number {
@@ -450,21 +497,15 @@ class ListedSitesBroker implements BrowserBroker {
    * Takes the step that a look found on the shown page, unless a newer look has settled it. It returns the step's
    * number, or `undefined` when the look found nothing that may open. A step that is still there keeps its number.
    */
-  #settleStep(
-    profile: Profile,
-    look: number,
-    obstacle: Obstacle | undefined,
-    secrets: readonly string[],
-  ): number | undefined {
+  #settleStep(profile: Profile, look: number, obstacle: Obstacle | undefined): number | undefined {
     const url = obstacle?.externalUrl;
-    // A page chose the address, so only https opens.
-    if (url === undefined || parseAddress(url)?.protocol !== "https:") {
+    if (url === undefined || !mayBeStep(url)) {
       this.#clearStep(profile, look);
       return undefined;
     }
     if (look >= profile.newestLook) {
       profile.newestLook = look;
-      profile.step = { number: this.#numberFor(url, profile.step), url, secrets };
+      profile.step = { number: this.#numberFor(url, profile.step), url };
     }
     return profile.step?.url === url ? profile.step.number : undefined;
   }
@@ -487,6 +528,8 @@ class ListedSitesBroker implements BrowserBroker {
     profile.showing = { url, blocked };
     if (blocked !== undefined) profile.lastBlocked = profile.showing;
     profile.step = undefined;
+    // A look at the page before this one says nothing about this one's step.
+    profile.newestLook = 0;
   }
 
   /**
@@ -510,7 +553,7 @@ class ListedSitesBroker implements BrowserBroker {
       const answer = (async () => secrets())();
       return readSecrets(await withinLimit(answer, this.#secretsTimeoutMs, stop));
     } catch (cause) {
-      throw notCleaned("The app's secrets can't be read, so no page can be cleaned of them or shown.", cause);
+      throw notCleaned("The app's secrets can't be read, so nothing of a page is shown and no step opens.", cause);
     }
   }
 

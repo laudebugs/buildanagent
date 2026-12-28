@@ -468,7 +468,7 @@ describe("a page off the list that is still on screen", () => {
     assert.ok(!calls.includes("snapshotAccessibility"), "the shell was asked for the page");
   });
 
-  test("is gone once navigate() has returned, although the shell reports late", async () => {
+  test("is gone once navigate() has returned, although the shell never reports the new one", async () => {
     let tell: (origin: VerifiedOrigin) => void = () => assert.fail("the broker doesn't listen");
     const { broker } = setUp({
       change: () => ({
@@ -601,7 +601,7 @@ describe("snapshotAccessibility()", () => {
     const { broker, shell, calls } = setUp({ options: { secrets: secrets as BrowserBrokerOptions["secrets"] } });
     await shell.navigate({ partition: "auth", url: CART.url });
     const error = await rejects(readAuth(broker), "snapshot_not_cleaned");
-    assert.equal(error.message, "The app's secrets can't be read, so no page can be cleaned of them or shown.");
+    assert.equal(error.message, "The app's secrets can't be read, so nothing of a page is shown and no step opens.");
     assert.ok(error.cause instanceof Error, "the app can't find out why");
     assert.deepEqual(calls, []);
   });
@@ -698,6 +698,44 @@ describe("openExternal()", () => {
     const { broker, calls } = setUp({ options: { sites: { public: [site], auth: [site] } } });
     await rejects(broker.openExternal(url), "egress_host_blocked");
     assert.deepEqual(calls, []);
+  });
+});
+
+describe("an address with a user name or a password", () => {
+  const withUserInfo = ["ada:open-sesame@", "ada@", ":open-sesame@"];
+
+  test.each(withUserInfo)("never opens through openExternal(), as in https://%sshop.example", async (userInfo) => {
+    const { broker, calls } = setUp();
+    const { message } = await rejects(broker.openExternal(`https://${userInfo}shop.example/`), "egress_host_blocked");
+    assert.equal(
+      message,
+      "An address with a user name or a password in it never opens in the person's own browser. Leave both out.",
+    );
+    assert.deepEqual(calls, []);
+  });
+
+  test("is refused on the person's own computer and off the list too, and never repeated", async () => {
+    const { broker, calls } = setUp({ options: { sites: { public: ["localhost:3000"], auth: [] } } });
+    for (const host of ["http://ada:open-sesame@localhost:3000/", "https://ada:open-sesame@evil.test/"]) {
+      const error = await rejects(broker.openExternal(host), "egress_host_blocked");
+      assert.doesNotMatch(inspect(error, { depth: 9 }), /ada|open-sesame/);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  test("opens when both are empty, because then it holds neither", async () => {
+    const { broker, shell } = setUp();
+    await broker.openExternal("https://:@shop.example/cart");
+    assert.deepEqual(shell.openedExternally, [CART.url]);
+  });
+
+  test.each(withUserInfo)("gets no step number, as in https://%saccounts.example", async (userInfo) => {
+    const obstacle = { kind: "oauth", externalUrl: `https://${userInfo}accounts.example/` } as const;
+    const { broker, shell } = setUp({ pages: [{ url: CART.url, obstacle }] });
+    assert.deepEqual((await shownPage(openAuth(broker, CART.url))).obstacle, obstacle);
+    assert.deepEqual((await readAuth(broker)).obstacle, obstacle);
+    await opensNoStep(broker);
+    assert.deepEqual(shell.openedExternally, []);
   });
 });
 
@@ -819,6 +857,17 @@ describe("openStep()", () => {
       assert.ok(error.cause instanceof Error, "the app can't find out that the shell failed");
     });
 
+    test("keeps it out of the error when the look before the opening fails", async () => {
+      const { broker } = setUp({
+        pages: [page],
+        options: { secrets },
+        change: () => ({ snapshotAccessibility: () => Promise.reject(new Error(`can't read ${url}`)) }),
+      });
+      await openAuth(broker, page.url);
+      const error = await rejects(broker.openStep(1), "shell_failed");
+      assert.doesNotMatch(inspect(error, { depth: 9, showHidden: true }), new RegExp(PASSWORD));
+    });
+
     test("keeps it out when a later look is the first to know the secret", async () => {
       const known: string[] = [];
       const { broker } = setUp({
@@ -918,7 +967,16 @@ describe("openStep()", () => {
       await vi.waitFor(() => assert.equal(looks.length, index + 1));
       return { answer, resolve: (snapshot: PageSnapshot) => looks[index]?.(snapshot) };
     };
-    return { ...setup, look };
+    /** Opens a step, and answers the look that this takes with `snapshot`. */
+    const openStep = async (stepNumber: number, snapshot: PageSnapshot) => {
+      const index = looks.length;
+      const opening = setup.broker.openStep(stepNumber);
+      opening.catch(() => {});
+      await vi.waitFor(() => assert.equal(looks.length, index + 1));
+      looks[index]?.(snapshot);
+      return opening;
+    };
+    return { ...setup, looks, look, openStep };
   }
 
   test("keeps an older look from bringing back a step that a newer one no longer has", async () => {
@@ -937,7 +995,7 @@ describe("openStep()", () => {
     ["no step", undefined],
     ["another step", "https://other.example/authorize"],
   ])("lets an older look with %s change nothing, and gives it no number", async (_what, olderUrl) => {
-    const { broker, shell, look } = setUpHeldLooks();
+    const { broker, shell, look, openStep } = setUpHeldLooks();
     await openAuth(broker, LOGIN_PAGE.url);
     const older = await look();
     const newer = await look();
@@ -945,12 +1003,12 @@ describe("openStep()", () => {
     const stepNumber = stepNumberOf(await newer.answer);
     older.resolve(lookAt(LOGIN_PAGE.url, olderUrl));
     assert.equal((await older.answer).obstacle?.stepNumber, undefined);
-    await broker.openStep(stepNumber);
+    await openStep(stepNumber, lookAt(LOGIN_PAGE.url, LOGIN_URL));
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
 
   test("takes no step from a look that was stopped, and none away either", async () => {
-    const { broker, shell, look } = setUpHeldLooks();
+    const { broker, shell, look, openStep } = setUpHeldLooks();
     await openAuth(broker, LOGIN_PAGE.url);
     const otherUrl = "https://other.example/authorize";
     const controller = new AbortController();
@@ -959,7 +1017,7 @@ describe("openStep()", () => {
     stopped.resolve(lookAt(LOGIN_PAGE.url, otherUrl));
     await assert.rejects(stopped.answer);
     await rejects(broker.openStep(2), "step_gone");
-    await broker.openStep(1);
+    await openStep(1, lookAt(LOGIN_PAGE.url, LOGIN_URL));
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
 
@@ -990,13 +1048,13 @@ describe("openStep()", () => {
   test.each([true, false])(
     "keeps a new page's step when an old look ends late (shell reports: %s)",
     async (reports) => {
-      const { broker, look } = setUpHeldLooks({ reports });
+      const { broker, look, openStep } = setUpHeldLooks({ reports });
       await openAuth(broker, CART.url);
       const old = await look();
       const stepNumber = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
       old.resolve(lookAt(CART.url));
       await old.answer;
-      await broker.openStep(stepNumber);
+      await openStep(stepNumber, lookAt(LOGIN_PAGE.url, LOGIN_URL));
     },
   );
 
@@ -1065,7 +1123,7 @@ describe("openStep()", () => {
     await opensNoStep(broker);
   });
 
-  test("forgets a step with a shell that reports late", async () => {
+  test("forgets a step once navigate() opened another page, although the shell never reports it", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE, CART],
       change: () => ({ onVerifiedOriginChanged: () => () => {} }),
@@ -1075,7 +1133,7 @@ describe("openStep()", () => {
     await opensNoStep(broker);
   });
 
-  test("forgets a step after the drawer, with a shell that reports late", async () => {
+  test("forgets a step once the drawer opened another page, although the shell never reports it", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE, CART],
       change: () => ({ onVerifiedOriginChanged: () => () => {} }),
@@ -1083,6 +1141,25 @@ describe("openStep()", () => {
     await openAuth(broker, LOGIN_PAGE.url);
     await broker.setDrawerState({ visible: true, url: CART.url });
     await opensNoStep(broker);
+  });
+
+  test("numbers the step of a page that opened after a look at the page before it", async () => {
+    const mayLoad = Promise.withResolvers<void>();
+    const { broker, shell } = setUp({
+      pages: [LOGIN_PAGE, CART],
+      change: (fake) => ({
+        navigate: async (target) => {
+          if (target.url === LOGIN_PAGE.url) await mayLoad.promise;
+          return fake.navigate(target);
+        },
+      }),
+    });
+    await openAuth(broker, CART.url);
+    const opening = shownPage(openAuth(broker, LOGIN_PAGE.url));
+    assert.equal((await readAuth(broker)).url, CART.url);
+    mayLoad.resolve();
+    await broker.openStep(stepNumberOf(await opening));
+    assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
 
   test("ignores a step whose page has gone before navigate() returns", async () => {
@@ -1098,6 +1175,174 @@ describe("openStep()", () => {
     });
     await openAuth(broker, LOGIN_PAGE.url);
     await opensNoStep(broker);
+  });
+
+  describe("looks at the page again before it opens the address", () => {
+    /** A page with a step, whose later snapshots go through `change`. The step has the number 1. */
+    async function setUpSecondLook(
+      change: (snapshot: PageSnapshot, shell: FakeShell) => PageSnapshot | Promise<PageSnapshot>,
+      options: Partial<BrowserBrokerOptions> = {},
+    ) {
+      const setup = setUp({
+        pages: [LOGIN_PAGE, CART, STRANGER_PAGE],
+        options,
+        change: (shell) => ({
+          snapshotAccessibility: async (request) => change(await shell.snapshotAccessibility(request), shell),
+        }),
+      });
+      await openAuth(setup.broker, LOGIN_PAGE.url);
+      setup.calls.length = 0;
+      return setup;
+    }
+
+    const visit = async (shell: FakeShell, url: string, snapshot: PageSnapshot) => {
+      await shell.navigate({ partition: "auth", url });
+      return snapshot;
+    };
+
+    test("asks the profile of the step for no elements, and opens the step that is still there", async () => {
+      const requests: unknown[] = [];
+      const { broker, shell } = setUp({
+        pages: [LOGIN_PAGE],
+        change: (fake) => ({
+          snapshotAccessibility: ({ signal, ...request }) => {
+            requests.push(request);
+            return fake.snapshotAccessibility({ ...request, ...(signal && { signal }) });
+          },
+        }),
+      });
+      await broker.navigate({ partition: "public", url: LOGIN_PAGE.url });
+      await broker.openStep(1);
+      assert.deepEqual(requests, [{ partition: "public", maxNodes: 0 }]);
+      assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
+    });
+
+    test.each<[string, (snapshot: PageSnapshot, shell: FakeShell) => PageSnapshot | Promise<PageSnapshot>]>([
+      ["asks for nothing now", ({ url }) => lookAt(url)],
+      ["asks for another step now", ({ url }) => lookAt(url, `${LOGIN_URL}&code=2`)],
+      ["is one off the list, which the shell never reported", () => lookAt(STRANGER_PAGE.url, LOGIN_URL)],
+      ["moves during the look", (snapshot, shell) => visit(shell, CART.url, snapshot)],
+      ["moves off the list during the look", (snapshot, shell) => visit(shell, STRANGER_PAGE.url, snapshot)],
+      ["loads again during the look", (snapshot, shell) => visit(shell, LOGIN_PAGE.url, snapshot)],
+    ])("opens nothing when the page %s", async (_what, change) => {
+      const { broker, calls } = await setUpSecondLook(change);
+      const { message } = await rejects(broker.openStep(1), "step_gone");
+      assert.equal(message, "This step is no longer on the page. Take a snapshot to see what the page asks for now.");
+      assert.deepEqual(calls, ["snapshotAccessibility"]);
+      await rejects(broker.openStep(1), "step_gone");
+    });
+
+    test("opens nothing when a newer look has seen that the step is gone", async () => {
+      const { broker, shell, looks, look } = setUpHeldLooks();
+      await openAuth(broker, LOGIN_PAGE.url);
+      const opening = broker.openStep(1);
+      opening.catch(() => {});
+      await vi.waitFor(() => assert.equal(looks.length, 1));
+      const newer = await look();
+      newer.resolve(lookAt(LOGIN_PAGE.url));
+      await newer.answer;
+      looks[0]?.(lookAt(LOGIN_PAGE.url, LOGIN_URL));
+      await rejects(opening, "step_gone");
+      assert.deepEqual(shell.openedExternally, []);
+    });
+
+    test("opens nothing when the look fails", async () => {
+      const cause = new Error("the window is gone");
+      const { broker, calls } = await setUpSecondLook(() => Promise.reject(cause));
+      assert.equal((await rejects(broker.openStep(1), "shell_failed")).cause, cause);
+      assert.deepEqual(calls, ["snapshotAccessibility"]);
+    });
+
+    test("opens nothing when the look can't be read", async () => {
+      const { broker, calls } = await setUpSecondLook(() => ({}) as PageSnapshot);
+      await rejects(broker.openStep(1), "snapshot_not_cleaned");
+      assert.deepEqual(calls, ["snapshotAccessibility"]);
+    });
+
+    test("opens nothing when the secrets can't be read, and doesn't ask the shell", async () => {
+      let isLocked = false;
+      const secrets = () => (isLocked ? Promise.reject(new Error("the store is locked")) : []);
+      const { broker, calls } = await setUpSecondLook((snapshot) => snapshot, { secrets });
+      isLocked = true;
+      const { message } = await rejects(broker.openStep(1), "snapshot_not_cleaned");
+      assert.equal(message, "The app's secrets can't be read, so nothing of a page is shown and no step opens.");
+      assert.deepEqual(calls, []);
+    });
+
+    test("opens nothing when the page moved while the app looked up its secrets", async () => {
+      let whileLookingUp = async () => {};
+      const secrets = async () => {
+        await whileLookingUp();
+        return [];
+      };
+      const { broker, shell } = await setUpSecondLook((snapshot) => snapshot, { secrets });
+      whileLookingUp = async () => {
+        await shell.navigate({ partition: "auth", url: LOGIN_PAGE.url });
+      };
+      await rejects(broker.openStep(1), "step_gone");
+      assert.deepEqual(shell.openedExternally, []);
+    });
+
+    test("opens nothing when the broker closes during the look, and says nothing of an opened address", async () => {
+      const isAsked = Promise.withResolvers<void>();
+      const answer = Promise.withResolvers<PageSnapshot>();
+      const { broker, shell } = await setUpSecondLook(() => {
+        isAsked.resolve();
+        return answer.promise;
+      });
+      const opening = broker.openStep(1);
+      opening.catch(() => {});
+      await isAsked.promise;
+      broker.close();
+      assert.doesNotMatch((await rejects(opening, "broker_closed")).message, /Nobody knows/);
+      answer.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(shell.openedExternally, []);
+    });
+  });
+
+  // The contract forbids each of these. The broker then opens too little, and never what the page doesn't ask for.
+  describe("with a shell that breaks the rule about reports", () => {
+    test("opens nothing after a report that comes once navigate() has returned", async () => {
+      const { broker, shell } = setUp({
+        pages: [LOGIN_PAGE],
+        change: (fake) => ({
+          onVerifiedOriginChanged: (listener) =>
+            fake.onVerifiedOriginChanged((origin) => void setTimeout(() => listener(origin), 1)),
+        }),
+      });
+      const stepNumber = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await rejects(broker.openStep(stepNumber), "step_gone");
+      assert.deepEqual(shell.openedExternally, []);
+    });
+
+    test.each<[string, (broker: BrowserBroker) => Promise<unknown>]>([
+      ["navigate()", (broker) => openAuth(broker, CART.url)],
+      ["setDrawerState()", (broker) => broker.setDrawerState({ visible: true, url: CART.url })],
+    ])("opens nothing of the old page after a failed %s that never reported the new one", async (_what, load) => {
+      const { broker, shell } = setUp({
+        pages: [LOGIN_PAGE, CART],
+        change: (fake) => {
+          const failAfter =
+            <Request, Answer>(call: (request: Request) => Promise<Answer>) =>
+            async (request: Request & { url?: string }) => {
+              const answer = await call(request);
+              if (request.url === CART.url) throw new Error("net::ERR_CONNECTION_RESET");
+              return answer;
+            };
+          return {
+            onVerifiedOriginChanged: () => () => {},
+            navigate: failAfter((target) => fake.navigate(target)),
+            setDrawerState: failAfter((state) => fake.setDrawerState(state)),
+          };
+        },
+      });
+      await openAuth(broker, LOGIN_PAGE.url);
+      await rejects(load(broker), "shell_failed");
+      await rejects(broker.openStep(1), "step_gone");
+      assert.deepEqual(shell.openedExternally, []);
+    });
   });
 
   test("keeps a step when the other profile changes its page", async () => {

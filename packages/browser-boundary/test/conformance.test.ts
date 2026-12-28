@@ -316,6 +316,13 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     failsCase: "onVerifiedOriginChanged() stops calling a removed listener",
   },
   {
+    mistake: "names no obstacle when it is asked for no elements",
+    breakShell: changedSnapshot(({ obstacle, ...snapshot }, { maxNodes }) =>
+      maxNodes === 0 || obstacle === undefined ? snapshot : { ...snapshot, obstacle },
+    ),
+    failsCase: "openExternal() behind the broker opens a page's step while the page shows",
+  },
+  {
     mistake: "gives two elements one ref",
     breakShell: changedSnapshot((snapshot) => ({
       ...snapshot,
@@ -588,6 +595,12 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reportsRequestedAddress: ["onVerifiedOriginChanged() reports the address a redirect ends on"],
   dropsPort: ["onVerifiedOriginChanged() reports the address, the host, https and the profile"],
   keepsOneListener: ["onVerifiedOriginChanged() calls every listener, in the order of the changes"],
+  reportsLate: [
+    "navigate() reports its page before it resolves",
+    "setDrawerState() reports its page before it resolves",
+  ],
+  reportsOnlyChanges: ["onVerifiedOriginChanged() reports a page that loads again"],
+  reportsAfterStop: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
   reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
   emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
@@ -620,13 +633,12 @@ describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases)
 
 const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
   "answers at once": {},
-  "takes 200 ms for each step and reports addresses late": { delayMs: 200, reportDelayMs: 5 },
+  "takes 200 ms for each step": { delayMs: 200 },
   "takes 1.7 seconds for each step": { delayMs: 1_700 },
   "lists a label before its field": { hasLabels: true },
   "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
   "sees typed text late": { receiptDelayMs: 40 },
   "returns the address that the page has moved on to": { settlesBeforeReturn: true },
-  "reports addresses 20 ms late": { reportDelayMs: 20 },
 };
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
