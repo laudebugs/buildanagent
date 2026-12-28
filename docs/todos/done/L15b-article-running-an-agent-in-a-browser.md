@@ -73,7 +73,7 @@ The plan's todo table.
 - The measurements describe WebLLM 0.2.89 and one M1 Pro on 2026-11-29. A later WebLLM release may add Qwen3 to the models its `tools` parameter accepts. That would remove the bridge's reason to exist, so the post says "as of November 2026".
 - The post must state each named model's licence as the research report does. The post names only models the research reports measured. The owner dropped three models over licence terms, and the post must not name them.
 - Should the post go out before `check:playground-picker` and `check:playground-panel` pass again? Both fail on `main` since #537 ([T81e](../done/T81e-playground-local-model-for-agents-and-langchain.md)). The owner decides.
-- The owner confirmed the title ("Can a Browser Tab Run an Agent Loop?") and the date (2026-12-04) on 2026-12-04. The owner dropped an earlier subtitle the same day.
+- The owner confirmed the title ("Can a Browser Tab Run an Agent Loop?") and the date (2026-12-04) on 2026-12-04, and dropped an earlier subtitle the same day. On 2026-12-28 the date moved to 2026-12-28, for publication that day.
 
 ## Definition of done
 

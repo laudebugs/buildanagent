@@ -2,7 +2,7 @@
 layout: ../../layouts/Post.astro
 title: "Can a Browser Tab Run an Agent Loop?"
 description: "We put a small model in a browser tab, with no server, and tested whether it can drive an agent loop. Qwen3 1.7B finished 94 of 95 runs, but seven of the nine models we tried fell short."
-date: "2026-12-04"
+date: "2026-12-28"
 ---
 
 A small model can run in a browser tab, with no server behind it, and drive an agent loop. We built that setup for our online textbook on building an AI agent, so readers can run its code examples against a model on their own computer.
