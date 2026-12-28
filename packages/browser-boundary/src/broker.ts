@@ -10,6 +10,7 @@ import type {
   DrawerState,
   NavigateResult,
   NavigateTarget,
+  Obstacle,
   PageSnapshot,
   SessionReadySignal,
   SnapshotOptions,
@@ -102,9 +103,16 @@ interface Profile {
   lastBlocked: ShownAddress | undefined;
   /** The address that the obstacle on the shown page names. */
   obstacleUrl: string | undefined;
+  /** The number of the newest look that settled `obstacleUrl` for the shown page, so an older one can't. */
+  newestLook: number;
 }
 
-const newProfile = (): Profile => ({ showing: undefined, lastBlocked: undefined, obstacleUrl: undefined });
+const newProfile = (): Profile => ({
+  showing: undefined,
+  lastBlocked: undefined,
+  obstacleUrl: undefined,
+  newestLook: 0,
+});
 
 const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocked", reason);
 
@@ -133,6 +141,8 @@ class ListedSitesBroker implements BrowserBroker {
   readonly #stopListening: () => void;
   /** Aborts when the broker is closed. */
   readonly #closing = new AbortController();
+  /** Counts the looks at a page, in the order they began. A result of `navigate()` is a look too. */
+  #lookCount = 0;
 
   constructor({ shell, sites, secrets }: BrowserBrokerOptions) {
     this.#shell = shell;
@@ -149,13 +159,14 @@ class ListedSitesBroker implements BrowserBroker {
       const address = this.#requireListed(url, partition);
       const secrets = await this.#readSecrets();
       const showingBefore = profile.showing;
+      const look = this.#beginLook();
       const result = await callShell(stop, async () =>
         readNavigateResult(await this.#shell.navigate({ partition, url: address.href, signal: stop })),
       );
       // A report that came during the load is newer than the result, because a page can move on by itself.
       if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
       this.#requireReadable(judgeAddress(result.finalUrl, partition, this.#sites).blocked, partition, secrets);
-      if (profile.showing?.url === result.finalUrl) profile.obstacleUrl = result.obstacle?.externalUrl;
+      if (profile.showing?.url === result.finalUrl) this.#noteObstacle(profile, look, result.obstacle, stop);
       if (result.status === 403 && result.obstacle === undefined) {
         const message = "The page answered with status 403, which refuses access. Opening it again won't help.";
         throw new BrowserBoundaryError("page_refused", message);
@@ -166,6 +177,8 @@ class ListedSitesBroker implements BrowserBroker {
   readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> =>
     this.#run(signal, async (stop) => {
       const address = url === undefined ? undefined : this.#requireListed(url, "auth");
+      const { auth } = this.#profiles;
+      const showingBefore = auth.showing;
       const state: DrawerState = {
         visible,
         ...(address === undefined ? {} : { url: address.href }),
@@ -173,8 +186,10 @@ class ListedSitesBroker implements BrowserBroker {
         signal: stop,
       };
       await callShell(stop, () => this.#shell.setDrawerState(state));
-      // The new page has its own obstacles, although the shell may not have reported its address yet.
-      if (address !== undefined) this.#profiles.auth.obstacleUrl = undefined;
+      // The new page has its own obstacles, although the shell may not have reported its address yet. What any look so
+      // far saw can be the old page.
+      const isUnreported = address !== undefined && auth.showing === showingBefore;
+      if (isUnreported) this.#noteObstacle(auth, this.#beginLook(), undefined);
     });
 
   // The agent gets a snapshot only if the profile may show every address it showed from before the read until after it.
@@ -184,6 +199,7 @@ class ListedSitesBroker implements BrowserBroker {
       const secrets = await this.#readSecrets();
       const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
       this.#requireReadable(showingBefore?.blocked, partition, secrets);
+      const look = this.#beginLook();
       const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }), signal: stop };
       const answer: unknown = await callShell(stop, () => this.#shell.snapshotAccessibility(request));
       const snapshot = this.#readSnapshot(answer);
@@ -191,8 +207,7 @@ class ListedSitesBroker implements BrowserBroker {
       if (wasBlockedMeanwhile) this.#requireReadable(profile.lastBlocked?.blocked, partition, secrets);
       this.#requireReadable(judgeAddress(snapshot.url, partition, this.#sites).blocked, partition, secrets);
       // After a move, nobody knows which of the pages the obstacle belongs to.
-      const hasMoved = profile.showing !== showingBefore;
-      profile.obstacleUrl = hasMoved ? undefined : snapshot.obstacle?.externalUrl;
+      if (profile.showing === showingBefore) this.#noteObstacle(profile, look, snapshot.obstacle, stop);
       return redactSnapshot(snapshot, secrets);
     });
 
@@ -278,6 +293,18 @@ class ListedSitesBroker implements BrowserBroker {
     const isOnEitherList = isListed(url, this.#sites.public) || isListed(url, this.#sites.auth);
     if (!isObstacleUrl && !isOnEitherList) throw refused(`${url.host} is on neither list of sites.`);
     return url;
+  }
+
+  #beginLook(): number {
+    this.#lookCount += 1;
+    return this.#lookCount;
+  }
+
+  /** Takes the obstacle that a look found, unless a newer look has settled it or the agent never gets the look. */
+  #noteObstacle(profile: Profile, look: number, obstacle: Obstacle | undefined, stop?: AbortSignal): void {
+    if (stop?.aborted || look < profile.newestLook) return;
+    profile.newestLook = look;
+    profile.obstacleUrl = obstacle?.externalUrl;
   }
 
   #show(partition: BrowserPartition, url: unknown): void {

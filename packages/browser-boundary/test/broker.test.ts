@@ -15,7 +15,7 @@ import {
   type VerifiedOrigin,
 } from "@buildanagent/browser-boundary";
 import { type FakePage, type FakeShell, fakeShell } from "@buildanagent/browser-boundary/testing";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 
 const SHOP = "https://shop.example";
 const NEWS = "http://news.example";
@@ -600,6 +600,150 @@ describe("openExternal()", () => {
     await openAuth(broker, LATE_LOGIN_PAGE.url);
     await readAuth(broker);
     await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+  });
+
+  /** A shell whose snapshots wait until the test answers them, in any order. */
+  function setUpHeldLooks({ reports = true } = {}) {
+    const looks: ((snapshot: PageSnapshot) => void)[] = [];
+    const setup = setUp({
+      pages: [LOGIN_PAGE, CART],
+      change: () => ({
+        snapshotAccessibility: () => new Promise<PageSnapshot>((resolve) => looks.push(resolve)),
+        ...(reports ? {} : { onVerifiedOriginChanged: () => () => {} }),
+      }),
+    });
+    /** Starts a look, and waits until the shell was asked. */
+    const look = async (signal?: AbortSignal) => {
+      const index = looks.length;
+      const answer = setup.broker.snapshotAccessibility({ partition: "auth", ...(signal && { signal }) });
+      answer.catch(() => {});
+      await vi.waitFor(() => assert.equal(looks.length, index + 1));
+      return { answer, resolve: (snapshot: PageSnapshot) => looks[index]?.(snapshot) };
+    };
+    return { ...setup, look };
+  }
+  const lookAt = (url: string, externalUrl?: string): PageSnapshot => ({
+    url,
+    nodes: [],
+    isTruncated: false,
+    ...(externalUrl === undefined ? {} : { obstacle: { kind: "oauth", externalUrl } }),
+  });
+
+  test("keeps an older look from bringing back an address that a newer one no longer has", async () => {
+    const { broker, look } = setUpHeldLooks();
+    await openAuth(broker, LOGIN_PAGE.url);
+    const older = await look();
+    const newer = await look();
+    newer.resolve(lookAt(LOGIN_PAGE.url));
+    await newer.answer;
+    older.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
+    await older.answer;
+    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+  });
+
+  test("takes no address from a look that was stopped, and none away either", async () => {
+    const { broker, look } = setUpHeldLooks();
+    await openAuth(broker, LOGIN_PAGE.url);
+    const otherUrl = "https://other.example/authorize";
+    const controller = new AbortController();
+    const stopped = await look(controller.signal);
+    controller.abort();
+    stopped.resolve(lookAt(LOGIN_PAGE.url, otherUrl));
+    await assert.rejects(stopped.answer);
+    await rejects(broker.openExternal(otherUrl), "egress_host_blocked");
+    await broker.openExternal(LOGIN_URL);
+  });
+
+  test("takes no address from a load that was stopped", async () => {
+    const isAsked = Promise.withResolvers<void>();
+    const loaded = Promise.withResolvers<void>();
+    const { broker } = setUp({
+      pages: [LOGIN_PAGE],
+      change: (shell) => ({
+        navigate: async ({ partition, url }) => {
+          isAsked.resolve();
+          const result = await shell.navigate({ partition, url });
+          await loaded.promise;
+          return result;
+        },
+      }),
+    });
+    const controller = new AbortController();
+    const opening = broker.navigate({ partition: "auth", url: LOGIN_PAGE.url, signal: controller.signal });
+    await isAsked.promise;
+    controller.abort();
+    await assert.rejects(opening);
+    loaded.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+  });
+
+  test.each([true, false])(
+    "keeps a new page's address when an old look ends late (shell reports: %s)",
+    async (reports) => {
+      const { broker, look } = setUpHeldLooks({ reports });
+      await openAuth(broker, CART.url);
+      const old = await look();
+      await openAuth(broker, LOGIN_PAGE.url);
+      old.resolve(lookAt(CART.url));
+      await old.answer;
+      await broker.openExternal(LOGIN_URL);
+    },
+  );
+
+  test("takes no address from a load that ends after a newer look at its page", async () => {
+    const isLoaded = Promise.withResolvers<void>();
+    const mayReturn = Promise.withResolvers<void>();
+    const { broker } = setUp({
+      pages: [LOGIN_PAGE],
+      change: (shell) => ({
+        navigate: async (target) => {
+          const result = await shell.navigate(target);
+          isLoaded.resolve();
+          await mayReturn.promise;
+          return result;
+        },
+        snapshotAccessibility: async () => lookAt(LOGIN_PAGE.url),
+      }),
+    });
+    const opening = openAuth(broker, LOGIN_PAGE.url);
+    await isLoaded.promise;
+    await readAuth(broker);
+    mayReturn.resolve();
+    await opening;
+    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+  });
+
+  test("takes no address from a look that began before the drawer opened a page", async () => {
+    const { broker, look } = setUpHeldLooks({ reports: false });
+    await openAuth(broker, LOGIN_PAGE.url);
+    const old = await look();
+    await broker.setDrawerState({ visible: true, url: CART.url });
+    old.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
+    await old.answer;
+    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+  });
+
+  test("keeps the address of the page that the drawer opened, once a look has named it", async () => {
+    const isLoaded = Promise.withResolvers<void>();
+    const mayReturn = Promise.withResolvers<void>();
+    const { broker } = setUp({
+      pages: [LATE_LOGIN_PAGE],
+      change: (shell) => ({
+        setDrawerState: async (state) => {
+          await shell.setDrawerState(state);
+          isLoaded.resolve();
+          await mayReturn.promise;
+        },
+        snapshotAccessibility: async () => lookAt(LATE_LOGIN_PAGE.url, LOGIN_URL),
+      }),
+    });
+    const opening = broker.setDrawerState({ visible: true, url: LATE_LOGIN_PAGE.url });
+    await isLoaded.promise;
+    await readAuth(broker);
+    mayReturn.resolve();
+    await opening;
+    await broker.openExternal(LOGIN_URL);
   });
 
   test("forgets an obstacle's address with a shell that reports late", async () => {
