@@ -26,6 +26,7 @@ interface SpecSignedPendingRequest {
     readonly partition: "public" | "auth";
     readonly externalUrl?: string;
   };
+  outcome?: "applied" | "not_applied" | "compensated" | "partial" | "unknown";
   question?: string;
   reason?: string;
   keyId: string;

@@ -4,9 +4,10 @@
  * outcomes) and the hooks: six interceptors that can change a run and observers that only watch it. The loop also
  * holds the run's guards: a USD budget checked before each call, progress detection and a depth cap. A caller can
  * steer a running agent or queue a follow-up, both applied at step boundaries. A gate that asks for a person, or a
- * tool that asks the user a question, ends the run with a signed pending request, which `continueRun()` resumes with
- * resolutions, in this process or another; `blockingApprovals()` answers approvals inside the run instead. The
- * signers, the input hash, the pending record and its check are the safety package's, re-exported unchanged.
+ * tool that asks the user a question or to take over the browser, ends the run with a signed pending request, which
+ * `continueRun()` resumes with resolutions, in this process or another; `blockingApprovals()` answers approvals inside
+ * the run instead. The signers, the input hash, the pending record and its check are the safety package's, re-exported
+ * unchanged.
  *
  * @module @buildanagent/sdk
  */
@@ -26,6 +27,7 @@ export {
   type ResolutionRejectionCause,
   type WarningCode,
 } from "./events.js";
+export type { HandoffCheck, HandoffCheckDetails } from "./handoffs.js";
 export type {
   CallOptions,
   ConfirmAsk,
@@ -57,6 +59,7 @@ export {
 export { DEFAULT_PROGRESS, type ProgressPolicy } from "./progress.js";
 export type {
   AwaitingApprovalResult,
+  AwaitingHandoffResult,
   BudgetResult,
   ClarificationRequestedResult,
   Context,

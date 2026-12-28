@@ -110,7 +110,7 @@ export function toolTexts(messages: readonly Message[]): Record<string, string> 
 
 /** The pending requests of a paused result, or a failed assertion. */
 export function pendingOf(result: RunResult): readonly SignedPendingRequest[] {
-  if (result.stopReason !== "awaiting_approval" && result.stopReason !== "clarification_requested") {
+  if (!("pending" in result)) {
     throw new Error(`expected a paused run, got ${result.stopReason}`);
   }
   return result.pending;

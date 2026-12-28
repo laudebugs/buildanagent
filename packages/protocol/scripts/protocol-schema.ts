@@ -214,6 +214,7 @@ const TurnResultSummary = z.strictObject({
     "error",
     "stopped",
     "awaiting_approval",
+    "awaiting_handoff",
     "clarification_requested",
   ]),
   steps: z.number().int().min(0),

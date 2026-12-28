@@ -9,7 +9,7 @@
  * checked and gated one at a time, in model order, and then scheduled together (see `runCalls`).
  */
 import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
-import { SdkError } from "../errors.js";
+import { messageOf, SdkError } from "../errors.js";
 import type { Clock } from "../testing/determinism.js";
 import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "../vendor/agent-safety/pending.js";
@@ -140,10 +140,6 @@ function toolsByName(tools: readonly AnyTool[]): ReadonlyMap<string, AnyTool> {
   return byName;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function isModelContent(block: unknown): block is ModelContent {
   if (typeof block !== "object" || block === null) return false;
   const { type, text, mediaType, data } = block as Record<string, unknown>;
@@ -167,7 +163,7 @@ function formatted(failure: ToolFailure, tool: AnyTool | undefined): Formatted {
   try {
     content = tool.formatError(failure);
   } catch (error) {
-    return { content: fallback, error: errorMessage(error) };
+    return { content: fallback, error: messageOf(error) };
   }
   if (isContentList(content)) return { content };
   return { content: fallback, error: "formatError did not return a list of text and image blocks" };
@@ -203,12 +199,19 @@ async function checkInput(tool: AnyTool, call: ToolCall): Promise<Checked> {
   try {
     repaired = await tool.repair({ input: coerced, issues: first.issues });
   } catch (error) {
-    return { ok: false, result: failed(failure, tool, { repairError: errorMessage(error) }) };
+    return { ok: false, result: failed(failure, tool, { repairError: messageOf(error) }) };
   }
   if (repaired === undefined) return { ok: false, result: failed(failure, tool) };
   const second = await schema.validate(coerceValue(repaired, schema.jsonSchema));
   if (second.ok) return { ok: true, input: second.value };
   return { ok: false, result: failed(failure, tool, { repaired, repairedIssues: second.issues }) };
+}
+
+/** True for no pause and for one of a kind the run knows. A pause of another kind would wait for an answer to nothing. */
+export function isOptionalPause(pause: unknown): boolean {
+  if (pause === undefined) return true;
+  const kind = (pause as { kind?: unknown } | null)?.kind;
+  return kind === "clarification" || kind === "handoff";
 }
 
 function checkResult(tool: string, result: unknown): ToolResult {
@@ -218,6 +221,9 @@ function checkResult(tool: string, result: unknown): ToolResult {
       "invalid_tool_result",
       `tool "${tool}" must return an object whose content is a list of text and image blocks`,
     );
+  }
+  if (!isOptionalPause((result as { pause?: unknown }).pause)) {
+    throw new SdkError("invalid_tool_result", `tool "${tool}" returned a pause of an unknown kind`);
   }
   return result as ToolResult;
 }
@@ -238,7 +244,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     result = await tool.execute(input, context);
   } catch (error) {
     ctx.onExecuted?.(call);
-    const message = errorMessage(error);
+    const message = messageOf(error);
     const redacted = tool.redactErrors === true;
     const failure: ToolFailure = {
       kind: "execution_error",
@@ -311,7 +317,7 @@ function resourceKeyOf(tool: AnyTool, input: unknown): string | undefined {
   try {
     key = tool.resourceKey(input);
   } catch (cause) {
-    throw new SdkError("invalid_tool_definition", `tool "${tool.name}": resourceKey threw: ${errorMessage(cause)}`, {
+    throw new SdkError("invalid_tool_definition", `tool "${tool.name}": resourceKey threw: ${messageOf(cause)}`, {
       cause,
     });
   }

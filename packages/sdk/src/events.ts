@@ -125,15 +125,16 @@ export type AgentEventBody =
    */
   | { readonly type: "steer_applied"; readonly receipt: DeliveryReceipt }
   /**
-   * The run signed a pending request for a call that waits for a person: an approval or a clarification, as
-   * `request.kind` says. A run never signs a `handoff`.
+   * The run signed a pending request for a call that waits for a person: an approval, a clarification or a handoff, as
+   * `request.kind` says.
    * An `approval`: a gate returned `ask`. `input` is the input the request signs and the call would run with once
    * approved: the model's input after coercion, `repair` and any gate's replacement, so show the approver this, not
    * the model's raw arguments. It comes once every call of the step has been gated, after the call's
    * `tool_call_start` and before any call of the step runs; under `blockingApprovals()` it comes before the run waits
    * for the answer. A `clarification`: a tool asked the user `request.question`, and `input` is the input it ran
-   * with; it comes once every call of the step has its result. A waiting call gets no `tool_call_end`, and the run
-   * ends `awaiting_approval` or `clarification_requested` after the step.
+   * with; it comes once every call of the step has its result. A `handoff`: a tool asked a person to take over the
+   * browser, as `request.handoff` says, and it comes as a `clarification` does. A waiting call gets no `tool_call_end`,
+   * and the run ends `awaiting_approval`, `awaiting_handoff` or `clarification_requested` after the step.
    */
   | {
       readonly type: "approval_request";
@@ -143,10 +144,12 @@ export type AgentEventBody =
       readonly card?: CanonicalApprovalCard;
     }
   /**
-   * `continueRun()` refused a resolution, or a stored request it had to check: the call did not run, and unless the
-   * resolution named no request in the context, the call asks again with a new request, which an `approval_request`
-   * event follows. `requestId` is the id the resolution or the stored request gave, and `callId` the waiting call's,
-   * when there is one. It holds no signature and no key.
+   * `continueRun()` refused a resolution, or a stored request it had to check: the call did not run. An approval or a
+   * clarification asks again with a new request, which an `approval_request` event follows, unless the run ends with
+   * `app_mismatch`, `app_unhashable` or `request_unverified`. A handoff never asks again: it keeps waiting after an
+   * answer that doesn't fit, and ends the run after a change to the request. A resolution that named no request in the
+   * context changes nothing. `requestId` is the id the resolution or the stored request gave, and `callId` the waiting
+   * call's, when there is one. It holds no signature and no key.
    */
   | {
       readonly type: "resolution_rejected";
@@ -156,10 +159,10 @@ export type AgentEventBody =
     }
   /**
    * An interceptor or an observer threw, a pause could not be signed, or a `sleep` passed to `run()` rejected. `hook`
-   * names it (`beforeToolCall`, `observer`, `signer`, `sleep` and so on) and `error` is the thrown message; for
-   * `signer` it is a fixed text with the safety package's error code, never the signer's own message. The run goes on
-   * or fails by the interceptors' `onFailure` setting; a failed observer never affects it, a call whose pause could
-   * not be signed is blocked, and a rejected `sleep` ends the wait before a turn retry early.
+   * names it (`beforeToolCall`, `checkHandoff`, `observer`, `signer`, `sleep` and so on) and `error` is the thrown
+   * message; for `signer` it is a fixed text with the safety package's error code, never the signer's own message. The
+   * run goes on or fails by the interceptors' `onFailure` setting; a failed observer never affects it, a call whose
+   * pause could not be signed is blocked, and a rejected `sleep` ends the wait before a turn retry early.
    */
   | { readonly type: "hook_error"; readonly hook: string; readonly error: string }
   | { readonly type: "warning"; readonly code: WarningCode; readonly detail: string }

@@ -43,7 +43,8 @@ export default function draw(): Figure {
   figure.text({ x: 48, y: 204 }, "text answer", { anchor: "start" });
 
   // Anything else that ends the run: a guard or a hook, a failed model call, an abort, or a tool call that waits for
-  // approval or asks the user a question. The arrow's label names none of them, because the page lists all nine reasons.
+  // approval, asks the user a question or hands the browser to a person. The arrow's label names none of them, because
+  // the page lists all ten reasons.
   figure.arrow({ x: 280, y: bottom }, { x: 280, y: stop.y }, { tone: "muted", dashed: true });
   figure.text({ x: 272, y: 204 }, "otherwise", { anchor: "end", tone: "muted" });
   return figure;
