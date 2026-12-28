@@ -154,7 +154,7 @@
       }
     },
     {
-      "includes": ["**/vitest.config.ts"],
+      "includes": ["**/vitest.config.ts", "**/vitest.electron.config.ts"],
       "linter": {
         "rules": {
           "style": {

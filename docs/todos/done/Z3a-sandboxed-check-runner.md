@@ -173,6 +173,7 @@ A check can change between the fingerprint and the start of the process, so the 
 - Without the variable, `process.execPath` starts a second copy of the app. With the `RunAsNode` fuse off, the variable is ignored and the same happens, so the runner asks Electron's inner module `electron_common_features` first. It throws when the fuse is off or the module doesn't say.
 - Electron's `fs` read any app's `.asar` archive despite `--permission`, and `process._linkedBinding` led to the network and to `shell.openExternal`. The guard switches both off, and the self-test tries to read one harness file, which lies in the archive of a packaged app, and expects a refusal.
 - All 93 escape attempts were refused, in an unpacked app and in a packaged one. An endless check ended after its app was killed.
+- Since 2026-12-27 a CI job of its own repeats these measurements on Linux in real apps ([CI plan §3i](../../plans/ci.md#3i-the-check-runner-is-tested-in-a-real-electron-app-added-2026-12-27)), as decision 20 asks. The fixtures gained an attempt that reads a file in another app's archive, so they now hold 94.
 - `utilityProcess` is no substitute when the fuse is off: it ignored `--permission` and `--import` in `execArgv`.
 
 **Found in review and fixed:**

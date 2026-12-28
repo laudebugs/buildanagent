@@ -10,6 +10,8 @@ Branch `deps/zod-minimatch-advisories` changed the "Audit" note in [§3](../ci.m
 
 Branch `deps/earendil-works-1.7.0` added the paragraph "pi-schema 1.7.0 changed nothing here" to gap 3 of [§3h](../ci.md#3h-bun-runtime-compatibility-measured-x6-added-2026-11-26) (rows deps/earendil-works-1.7.0-1 to -4). Those rows were checked 2026-11-29, under Node 24.19.0, with the 1.6.1 and 1.5.2 tarballs fetched by `npm pack` into an empty temporary folder and only their `package.json` read.
 
+Branch `ci/electron-check-runner` added [§3i](../ci.md#3i-the-check-runner-is-tested-in-a-real-electron-app-added-2026-12-27) and a count in the record of [Z3a](../../todos/done/Z3a-sandboxed-check-runner.md) (rows ci/electron-check-runner-1 to -7). Those rows were checked 2026-12-27, at `c286a1e3`.
+
 Legend: ✅ confirmed · ✏️ corrected while drafting · ⚠️ unverified or our own inference.
 
 | # | Claim | Verdict | Source and reason |
@@ -63,5 +65,12 @@ Legend: ✅ confirmed · ✏️ corrected while drafting · ⚠️ unverified or
 | deps/earendil-works-1.7.0-2 | The 1.7.0 and 1.6.1 tarballs still omit `src/`, because `files` lists only `dist`, `README.md`, `CHANGELOG.md` and `THIRD_PARTY_NOTICES` | ✅ | The `files` array of the 1.7.0 `package.json` and of the 1.6.1 and 1.5.2 tarballs' `package.json` is `["dist", "README.md", "CHANGELOG.md", "THIRD_PARTY_NOTICES"]`. `tar -tzf` of the 1.6.1 and 1.5.2 tarballs lists no `package/src` entry, and the installed 1.7.0 folder has no `src/` directory |
 | deps/earendil-works-1.7.0-3 | `npm view @earendil-works/pi-schema@1.7.0 exports` prints the conditions in the order `types`, `import`, `source`, which differs from the order in the file | ✅ | The command prints `types: './dist/index.d.ts'`, `import: './dist/index.js'`, `source: './src/index.ts'` for `"."`, and the same order for `"./formats"`. The tarball's file order (row -1) is `source` first, so the registry's copy is reordered |
 | deps/earendil-works-1.7.0-4 | With `packages/cli/test/source-condition.mjs` emptied, `pnpm --filter @buildanagent/cli exec vitest run` under Node 24.19.0 fails 10 of 93 tests, against 93 of 93 with the file in place | ✅ | Run twice on the PR branch: emptied preload gives `Test Files 3 failed \| 13 passed (16)` and `Tests 10 failed \| 83 passed (93)`; after restoring the file (`git status` clean), `Test Files 16 passed (16)` and `Tests 93 passed (93)` |
+| ci/electron-check-runner-1 | The check runner's fixtures hold 94 escape attempts | ✅ | [`attempts.mjs`](../../../packages/harness/test/permissions/fixtures/checks/escapes/attempts.mjs), imported from a copy that exports its list: 91 attempts, to which the file adds `fetch`, `WebSocket` and `EventSource` |
+| ci/electron-check-runner-2 | The Electron program for Linux is a 124 MB download | ✅ | `curl -sIL` of `electron-v45.8.2-linux-x64.zip` in Electron's GitHub release v45.8.2 returns `content-length: 124257934` |
+| ci/electron-check-runner-3 | Every install gets the `electron` package and seven dependencies, 13 MB unpacked together, and `electron` has no install script | ✅ | `git diff origin/main -- pnpm-lock.yaml` adds eight packages: `electron`, `@electron/get`, `@electron-internal/extract-zip`, `@types/node` 24.19.5, `undici-types`, `sumchecker`, `env-paths` and `progress`. Their `dist.unpackedSize` values in the npm registry add up to 12,549,825 bytes. `npm view electron@45.8.2 scripts` prints nothing |
+| ci/electron-check-runner-4 | Electron 45.8.2 was published on 2026-12-18 | ✅ | `npm view electron time --json` gives `2026-12-18T04:13:53.593Z` |
+| ci/electron-check-runner-5 | `main` requires the `checks`, changeset and lockfile statuses, and not the Electron job | ✅ | `gh api repos/laudebugs/buildanagent/branches/main/protection/required_status_checks --jq .contexts` lists `checks`, `Changeset for package changes` and `Workflow lockfile (gh actions-lock --verify)` |
+| ci/electron-check-runner-6 | Dependabot proposes only security fixes for npm packages | ✅ | [`dependabot.yml`](../../../.github/dependabot.yml) sets `open-pull-requests-limit: 0` for `npm`, which turns off version updates and leaves security updates on |
+| ci/electron-check-runner-7 | The job takes about 40 seconds on GitHub's runner: 9 for the install, and 18 for the download, the build and the tests | ✅ | Job 161371403514 of run 52185080399, at `c286a1e3`: 23:01:51 to 23:02:32 UTC, with `pnpm install` from 23:02:01 to 23:02:10 and `pnpm test:electron` from 23:02:10 to 23:02:28 |
 
-**Totals:** 49 claims: 45 ✅, 3 ✏️, 1 ⚠️.
+**Totals:** 56 claims: 52 ✅, 3 ✏️, 1 ⚠️.
