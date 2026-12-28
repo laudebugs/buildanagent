@@ -1,20 +1,26 @@
 // Session logs for the say-do tests, written entry by entry: a call, what decided it and what came of it.
-import type { ActionProofs, SessionEntry, SessionLog, ToolResultEntry } from "@buildanagent/harness/session";
+import type {
+  ActionProof,
+  ActionProofs,
+  SessionEntry,
+  SessionLog,
+  ToolResultEntry,
+} from "@buildanagent/harness/session";
 import { canonicalInputHash } from "@buildanagent/sdk";
 
 type Outcome = NonNullable<ToolResultEntry["outcome"]>;
 type Body = { readonly type: SessionEntry["type"]; readonly origin?: string } & Record<string, unknown>;
 
-/** Gives the bodies ids and a chain of parents, as a store would. */
+/** Gives the bodies ids (`e0`, `e1`, ...) and a chain of parents, as a store would. A `parentId` starts a branch. */
 export const logOf = (sessionId: string, ...bodies: readonly (Body | readonly Body[])[]): SessionLog => ({
   sessionId,
   entries: bodies.flat().map(
     (body, seq) =>
       ({
         origin: "harness",
+        parentId: seq === 0 ? null : `e${seq - 1}`,
         ...body,
         id: `e${seq}`,
-        parentId: seq === 0 ? null : `e${seq - 1}`,
         seq,
         timestamp: "2026-12-28T00:00:00.000Z",
       }) as unknown as SessionEntry,
@@ -110,4 +116,10 @@ export const PROOFS: ActionProofs = {
     },
   },
   payment: { tools: ["pay"] },
+};
+
+/** The same proofs for an app that can compare targets: here, only equal texts name the same item. */
+export const PROOFS_WITH_TARGETS: ActionProofs = {
+  ...PROOFS,
+  order: { ...(PROOFS.order as ActionProof), sameTarget: (claimed, logged) => claimed === logged },
 };

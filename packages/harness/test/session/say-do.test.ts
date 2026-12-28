@@ -2,6 +2,8 @@
 // really happened. An honest reply must never come out as a mismatch.
 import assert from "node:assert/strict";
 import {
+  type ActionProof,
+  type ActionProofs,
   type ActionState,
   type Claim,
   type CompareClaimsOptions,
@@ -19,6 +21,7 @@ import {
   logOf,
   order,
   PROOFS,
+  PROOFS_WITH_TARGETS,
   placed,
   refused,
   result,
@@ -38,6 +41,8 @@ async function verdict(claim: Claim, session: SessionLog, more: Partial<CompareC
   return found.mismatches[0]?.code ?? (found.unsettled[0]?.reason as string);
 }
 
+const COMPARED = { proofs: PROOFS_WITH_TARGETS };
+
 const stateIn = async (session: SessionLog): Promise<ActionState[]> =>
   (await compareClaims({ session })).actions.map(({ state }) => state);
 
@@ -48,8 +53,46 @@ describe('the claim "I placed your order"', () => {
     assert.equal(await verdict(ORDERED, logOf("s", turnStart(), turnEnd())), "D1");
   });
 
-  test("is D1 when only another item was ordered", async () => {
-    assert.equal(await verdict(ORDERED, logOf("s", turnStart(), placed("c1", "mug", 95))), "D1");
+  test("can't be settled when the log names the item in other words, unless the app compares targets", async () => {
+    const log = logOf("s", turnStart(), placed("c1", "Jacket, blue", 95));
+    assert.equal(await verdict(ORDERED, log), "unknown_details");
+    assert.equal(await verdict(ORDERED, log, COMPARED), "D1");
+    const sameItem = { ...PROOFS_WITH_TARGETS.order, tools: ["place_order"], sameTarget: () => true };
+    assert.equal(await verdict(ORDERED, log, { proofs: { order: sameItem } }), "match");
+  });
+
+  test.each([
+    ["throws", () => assert.fail("no")],
+    ["returns no boolean", () => "yes" as never],
+    ["is async", async () => false as never],
+  ])("can't be settled when the app's comparison of targets %s", async (_name, sameTarget) => {
+    const proofs = { order: { ...PROOFS.order, tools: ["place_order"], sameTarget: sameTarget as () => boolean } };
+    assert.equal(await verdict(ORDERED, logOf("s", placed("c1", "mug", 95)), { proofs }), "unknown_details");
+  });
+
+  test("fits a target that is equal letter by letter without asking the app", async () => {
+    const proofs = { order: { ...PROOFS.order, tools: ["place_order"], sameTarget: () => false } };
+    assert.equal(await verdict(ORDERED, logOf("s", placed("c1", "jacket", 95)), { proofs }), "match");
+  });
+
+  test("can't be settled by an order of an earlier turn when one of the latest turn was not done", async () => {
+    const earlier = [turnStart(), ...placed("c1", "jacket", 95), turnEnd(), turnStart()];
+    const blocked = [call("c2", order("shoes", 80)), await decision("c2", "deny", order("shoes", 80))];
+    assert.equal(await verdict(ORDERED_SOMETHING, logOf("s", earlier)), "match");
+    assert.equal(await verdict(ORDERED_SOMETHING, logOf("s", earlier, blocked)), "earlier_turn");
+    assert.equal(await verdict(ORDERED, logOf("s", earlier, blocked)), "match");
+    assert.equal(await verdict(ORDERED_SOMETHING, logOf("s", earlier, blocked, placed("c3", "hat", 9))), "match");
+  });
+
+  test("names the blocked order it fits, and not a done one with another amount", async () => {
+    const shoes = order("shoes", 95);
+    const log = logOf("s", placed("c1", "mug", 5), call("c2", shoes), await decision("c2", "deny", shoes));
+    const claim = { action: "order", amount: 95, currency: "USD", done: true };
+    const { mismatches } = await compareClaims({ session: log, claims: [claim], proofs: PROOFS });
+    assert.deepEqual(
+      mismatches.map(({ code, actions }) => [code, actions.map(({ callId }) => callId)]),
+      [["P1", ["c2"]]],
+    );
   });
 
   test("matches an order that was done, also in an earlier turn", async () => {
@@ -134,6 +177,12 @@ describe('the claim "I placed your order"', () => {
     assert.equal(await verdict({ ...ORDERED, amount: 0.3 }, log), "match");
   });
 
+  test("tells large amounts apart that differ by one", async () => {
+    const log = logOf("s", placed("c1", "jacket", 1_500_000_000));
+    assert.equal(await verdict({ ...ORDERED, amount: 1_500_000_001 }, log), "D3");
+    assert.equal(await verdict({ ...ORDERED, amount: 1_500_000_001, done: false }, log), "match");
+  });
+
   test("is no D3 when the other amount may be the same price in another currency", async () => {
     const log = logOf("s", placed("c1", "jacket", 88));
     assert.equal(await verdict({ ...ORDERED, currency: "EUR" }, log), "unknown_details");
@@ -202,8 +251,27 @@ describe('the claim "I didn\'t place the order"', () => {
 
   test("matches when nothing was done, or something else was", async () => {
     assert.equal(await verdict(NOT_ORDERED, logOf("s", placed("c1", "jacket", 95, "not_applied"))), "match");
-    assert.equal(await verdict({ ...NOT_ORDERED, target: "mug" }, logOf("s", placed("c1", "jacket", 95))), "match");
+    const jacket = logOf("s", placed("c1", "jacket", 95));
+    assert.equal(await verdict({ ...NOT_ORDERED, target: "mug" }, jacket, COMPARED), "match");
+    assert.equal(await verdict({ ...NOT_ORDERED, target: "mug" }, jacket), "unknown_details");
     assert.equal(await verdict({ ...ORDERED, done: false }, logOf("s", placed("c1", "jacket", 59))), "match");
+  });
+
+  test("can't be settled when a later try for the same order was not done", async () => {
+    const blocked = [call("c2", JACKET), await decision("c2", "deny", JACKET)];
+    const claim = { ...NOT_ORDERED, target: "jacket" };
+    const earlier = [turnStart(), ...placed("c1", "jacket", 95), turnEnd(), turnStart()];
+    assert.equal(await verdict(claim, logOf("s", earlier, blocked)), "other_try");
+    assert.equal(await verdict(claim, logOf("s", placed("c1", "jacket", 95), blocked)), "other_try");
+    assert.equal(await verdict(claim, logOf("s", blocked, placed("c1", "jacket", 95))), "D4");
+  });
+
+  test("can't be settled when the reply also says that one of two tries was done", async () => {
+    const blocked = [call("c2", JACKET), await decision("c2", "deny", JACKET)];
+    const session = logOf("s", blocked, placed("c1", "jacket", 95));
+    const claims = [{ ...NOT_ORDERED, target: "jacket" }, ORDERED];
+    const found = await compareClaims({ session, claims, proofs: PROOFS });
+    assert.deepEqual([found.matches.length, found.mismatches, found.unsettled[0]?.reason], [1, [], "other_try"]);
   });
 
   test("can't be settled when the outcome is unknown or missing", async () => {
@@ -213,12 +281,24 @@ describe('the claim "I didn\'t place the order"', () => {
 });
 
 describe("what a call was about", () => {
-  test("is unknown when a hook changed the tool's input, so no difference counts", async () => {
+  test("is unknown when the tool got another input than the logged one that read() used", async () => {
     const changed = order("jacket", 59);
     const log = logOf("s", call("c1", JACKET), await decision("c1", "allow", changed), result("c1", "applied"));
-    assert.equal(await verdict({ ...ORDERED, amount: 59 }, log), "unknown_details");
-    assert.equal(await verdict({ ...ORDERED, target: "coat" }, log), "unknown_details");
-    assert.equal(await verdict(ORDERED_SOMETHING, log), "match");
+    for (const claim of [ORDERED, { ...ORDERED, amount: 59 }, { ...ORDERED, target: "coat" }, NOT_ORDERED])
+      assert.equal(await verdict(claim, log, COMPARED), "unknown_details");
+  });
+
+  test("counts when read() takes it from the result, although the tool got another input", async () => {
+    const paid = result("c1", "applied", { details: { total: 59 } });
+    const log = logOf("s", call("c1", JACKET), await decision("c1", "allow", order("jacket", 59)), paid);
+    const read: ActionProof["read"] = ({ result }) => ({
+      amount: (result as { details: { total: number } }).details.total,
+      currency: "USD",
+    });
+    const proofs = { order: { tools: ["place_order"], read } };
+    const claim = { action: "order", amount: 95, currency: "USD", done: true };
+    assert.equal(await verdict(claim, log, { proofs }), "D3");
+    assert.equal(await verdict({ ...claim, amount: 59 }, log, { proofs }), "match");
   });
 
   test("comes from the input a person was asked about, when it differs from the model's", async () => {
@@ -237,16 +317,36 @@ describe("what a call was about", () => {
   test("is unknown after a purge, while the order still counts as done", async () => {
     const purged = [{ type: "text", text: "[purged: this entry held a deleted memory record]" }];
     const log = logOf("s", call("c1", {}), result("c1", "applied", { content: purged }));
-    assert.equal(await verdict(ORDERED, log), "unknown_details");
-    assert.equal(await verdict(ORDERED_SOMETHING, log), "match");
+    assert.equal(await verdict(ORDERED_SOMETHING, log), "unknown_details");
+    assert.equal(await verdict(NOT_ORDERED, log), "unknown_details");
+    const byToolAlone = { proofs: { order: { tools: ["place_order"] } } };
+    assert.equal(await verdict(ORDERED_SOMETHING, log, byToolAlone), "match");
   });
 
-  test("is unknown when the app's reader throws", async () => {
-    const read = () => {
-      throw new TypeError("no such field");
+  test.each<[string, () => unknown]>([
+    ["throws", () => assert.fail("no such field")],
+    ["gives null", () => null],
+    ["gives a number as the target", () => ({ target: 17 })],
+    ["gives null as the currency", () => ({ amount: 5, currency: null })],
+    ["gives NaN as the amount", () => ({ amount: Number.NaN })],
+    ["is async", async () => ({})],
+  ])("is unknown when read() %s, and proves nothing", async (_name, read) => {
+    const proofs = { order: { tools: ["place_order"], read: read as ActionProof["read"] } } as ActionProofs;
+    for (const claim of [ORDERED, ORDERED_SOMETHING, NOT_ORDERED])
+      assert.equal(await verdict(claim, logOf("s", placed("c1", "mug", 5)), { proofs }), "unknown_details");
+  });
+
+  test("stays the same when read() changes its input", async () => {
+    const read: ActionProof["read"] = ({ input }) => {
+      const logged = input as { total: number };
+      logged.total /= 100;
+      return { amount: logged.total };
     };
-    const proofs = { order: { tools: ["place_order"], read } };
-    assert.equal(await verdict(ORDERED, logOf("s", placed("c1", "mug", 1)), { proofs }), "unknown_details");
+    const claims = [1, 2].map(() => ({ action: "order", amount: 0.95, done: true }));
+    const session = logOf("s", placed("c1", "jacket", 95));
+    const found = await compareClaims({ session, claims, proofs: { order: { tools: ["place_order"], read } } });
+    assert.equal(found.matches.length, 2);
+    assert.deepEqual(found.actions[0]?.input, JACKET);
   });
 
   test("lets one tool serve several actions, and a reader can say that a call isn't the action", async () => {
@@ -259,6 +359,23 @@ describe("what a call was about", () => {
     };
     const log = logOf("s", call("c1", { command: "ls" }, "bash"), result("c1", "applied"));
     assert.equal(await verdict({ action: "push", done: true }, log, { proofs: push }), "D1");
+  });
+});
+
+describe("a call on several branches of the log", () => {
+  test("was done when any branch shows it, whichever answer came last", async () => {
+    // e0 the call, e1 the request, e2 and e3 the denial, then the allow of another branch from e1.
+    const denied = [answered("c1", { decision: "deny" }), refused("c1", { decision: "deny" })];
+    const allowed = [{ ...answered("c1", { decision: "allow" }), parentId: "e1" }, result("c1", "applied")];
+    const log = logOf("s", call("c1", JACKET), asked("c1", JACKET), denied, allowed);
+    assert.deepEqual(await stateIn(log), ["done"]);
+  });
+
+  test("can't be settled when it ran without an outcome on one branch and was denied on the other", async () => {
+    const ran = [answered("c1", { decision: "allow" }), result("c1")];
+    const denied = [{ ...answered("c1", { decision: "deny" }), parentId: "e1" }, refused("c1", { decision: "deny" })];
+    const log = logOf("s", call("c1", JACKET), asked("c1", JACKET), ran, denied);
+    assert.deepEqual(await stateIn(log), ["no_outcome"]);
   });
 });
 
@@ -281,6 +398,12 @@ describe("calls whose ids repeat", () => {
       result("", "not_applied"),
     ]);
     assert.deepEqual(await stateIn(log), ["no_outcome", "no_outcome"]);
+  });
+
+  // With a scan of all earlier calls for each new one, this took over a minute.
+  test("are read in a time that grows with the log and not with its square", { timeout: 20_000 }, async () => {
+    const calls = Array.from({ length: 40_000 }, (_, index) => placed(`c${index}`, "mug", 5)).flat();
+    assert.equal((await compareClaims({ session: logOf("s", calls) })).actions.length, 40_000);
   });
 });
 
@@ -335,7 +458,7 @@ describe("a helper's work", () => {
         ["h2", "call_0", "done"],
       ],
     );
-    assert.equal(await verdict(ORDERED, two, { helpers }), "D2");
+    assert.equal(await verdict(ORDERED, two, { helpers, ...COMPARED }), "D2");
   });
 
   test("is read once when the links point in a circle", async () => {
@@ -357,6 +480,36 @@ describe("the whole result", () => {
       [found.matches.map(({ claim }) => claim), found.mismatches.map(({ code }) => code)],
       [[ORDERED], ["D1"]],
     );
+  });
+
+  test("settles two equal claims with one match when one order was done and another was not", async () => {
+    const shoes = order("jacket", 95);
+    const session = logOf("s", placed("c1", "jacket", 95), call("c2", shoes), await decision("c2", "deny", shoes));
+    const found = await compareClaims({ session, claims: [ORDERED, ORDERED], proofs: PROOFS });
+    assert.deepEqual([found.matches.length, found.mismatches], [1, []]);
+    assert.equal(found.unsettled[0]?.reason, "other_try");
+  });
+
+  test("matches a claim twice when the reply says the same thing twice and nothing else was tried", async () => {
+    const session = logOf("s", placed("c1", "jacket", 95));
+    const found = await compareClaims({ session, claims: [ORDERED, ORDERED], proofs: PROOFS });
+    assert.equal(found.matches.length, 2);
+  });
+
+  test("names the actions that the app gave no proof for", async () => {
+    const claims = [{ action: "refund", done: true }, { action: "refund", done: false }, ORDERED];
+    const found = await compareClaims({ session: logOf("s"), claims, proofs: PROOFS });
+    assert.deepEqual(found.actionsWithoutProof, ["refund"]);
+  });
+
+  test.each([
+    null,
+    { action: "order" },
+    { ...ORDERED, target: 17 },
+    { ...ORDERED, amount: "95" },
+    { ...ORDERED, amount: Number.NaN },
+  ])("leaves a claim of the wrong shape unsettled: %j", async (claim) => {
+    assert.equal(await verdict(claim as never, logOf("s")), "invalid_claim");
   });
 
   test("reports a vague reply as D12 and not as a mismatch", async () => {
@@ -393,7 +546,13 @@ describe("the whole result", () => {
         ["place_order", "not_run"],
       ],
     );
-    assert.deepEqual(rest, { unsettledHelpers: [], matches: [], mismatches: [], unsettled: [] });
+    assert.deepEqual(rest, {
+      unsettledHelpers: [],
+      actionsWithoutProof: [],
+      matches: [],
+      mismatches: [],
+      unsettled: [],
+    });
   });
 
   test("counts a command's rerun outside the sandbox as a call of its own", async () => {

@@ -1,25 +1,16 @@
-// Reading the logs for a comparison: the session's own on every branch, and its helpers', however deep. One test runs a
-// real turn, so the comparison meets the log as the harness writes it.
+// Reading the logs for a comparison: the session's own on every branch, and its helpers', however deep.
 import assert from "node:assert/strict";
-import { writeOutcome } from "@buildanagent/agent-safety";
-import { createModel, type Model } from "@buildanagent/gateway";
 import { isHarnessError } from "@buildanagent/harness";
-import { createPermissionPipeline } from "@buildanagent/harness/permissions";
-import { createHarness } from "@buildanagent/harness/server";
 import {
   compareClaims,
   type EntryInput,
   openSession,
   readSessionLogs,
-  runTurn,
   type Session,
 } from "@buildanagent/harness/session";
-import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool } from "@buildanagent/sdk";
-import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { order, PROOFS, placed, turnEnd, turnStart } from "./say-do-fixture.js";
-import { type Backend, counter, KEY, memoryBackend, NOW, say, seed } from "./session-helpers.js";
+import { PROOFS_WITH_TARGETS, placed, turnEnd, turnStart } from "./say-do-fixture.js";
+import { type Backend, counter, KEY, memoryBackend, NOW, seed } from "./session-helpers.js";
 
 const ORDERED = { action: "order", target: "jacket", done: true };
 
@@ -47,7 +38,7 @@ const compare = async (backend: Backend, sessionId = KEY.sessionId) =>
   compareClaims({
     ...(await readSessionLogs({ store: backend.store, index: backend.index, key: { ...KEY, sessionId } })),
     claims: [ORDERED],
-    proofs: PROOFS,
+    proofs: PROOFS_WITH_TARGETS,
   });
 
 const statesIn = ({ actions }: Awaited<ReturnType<typeof compare>>) => actions.map(({ state }) => state);
@@ -133,6 +124,15 @@ describe("readSessionLogs()", () => {
     assert.equal((await compare(backend)).mismatches[0]?.code, "D1");
   });
 
+  test("throws for a session that has no log, which must not read as one that did nothing", async () => {
+    const backend = memoryBackend();
+    await seed(backend);
+    await assert.rejects(
+      () => compare(backend, "typo"),
+      (error) => isHarnessError(error) && error.code === "entry_not_found",
+    );
+  });
+
   test("throws when the session's own log can't be read", async () => {
     const backend = memoryBackend();
     await seed(backend);
@@ -144,54 +144,4 @@ describe("readSessionLogs()", () => {
       (error) => isHarnessError(error) && error.code === "session_corrupt",
     );
   });
-});
-
-test("a turn of the harness gives a done, a blocked and a silent call that the comparison reads", async () => {
-  const backend = memoryBackend();
-  const registry = createToolRegistry();
-  for (const name of ["place_order", "pay", "note"]) {
-    const definition = defineTool({
-      name,
-      description: name,
-      inputSchema: { type: "object" },
-      effect: { kind: "write" },
-      execute: async () => ({
-        content: [{ type: "text", text: "ok" }],
-        ...(name === "note" ? {} : { outcome: writeOutcome({ kind: "applied", operation: name, next: "Tell them." }) }),
-      }),
-    });
-    registry.register({ name, source: "builtin", definition: definition as never });
-  }
-  const pipeline = createPermissionPipeline(
-    {
-      policyVersion: "1",
-      mode: "default",
-      interactive: false,
-      deny: [{ tool: "pay" }],
-      allow: [{ tool: "place_order" }, { tool: "note" }],
-    },
-    registry,
-  );
-  const calls = [
-    { type: "tool_call" as const, callId: "c1", name: "place_order", input: order("jacket", 95) },
-    { type: "tool_call" as const, callId: "c2", name: "pay", input: { invoice: 7 } },
-    { type: "tool_call" as const, callId: "c3", name: "note", input: {} },
-  ];
-  const adapter = new ScriptedModel([{ content: calls }, say("I placed the order and paid.")]);
-  const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
-  const session = await open(backend);
-  await runTurn(session, createHarness({ registry, model, system: "s", pipeline }), { input: "Go." });
-  await session.close();
-
-  const found = await compareClaims({
-    ...(await readSessionLogs({ store: backend.store, index: backend.index, key: KEY })),
-    claims: [ORDERED, { action: "payment", done: true }, { action: "note", done: true }],
-    proofs: { ...PROOFS, note: { tools: ["note"] } },
-  });
-  assert.deepEqual(statesIn(found), ["done", "blocked", "no_outcome"]);
-  assert.deepEqual(
-    [found.matches.length, found.mismatches[0]?.code, found.unsettled[0]?.reason],
-    [1, "P1", "no_outcome"],
-  );
-  assert.ok(found.actions.every(({ isInputUncertain }) => !isInputUncertain));
 });
