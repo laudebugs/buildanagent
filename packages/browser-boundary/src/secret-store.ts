@@ -14,14 +14,19 @@ export interface StoredPassword {
 
 /**
  * An app's store for the passwords of websites, each under a handle such as `shop`. The agent names a handle and never
- * reads what is behind it. Both methods return `undefined` for a handle that the store doesn't know.
+ * reads what is behind it. A handle can be any text that the model wrote, so never make it part of a path or a command.
+ * Both methods return `undefined` for a handle that the store doesn't know. No error of either holds a password.
  */
 export interface SecretStore {
-  /** The site that a password belongs to. The broker compares it with the form before it asks for the password. */
+  /**
+   * The site that a password belongs to. The broker compares it with the form before it asks for the password. Answer
+   * without asking the person and without reading the password. So keep the site where it can be read by itself.
+   */
   readonly siteOf: (handle: string, options?: { readonly signal?: AbortSignal }) => Promise<string | undefined>;
   /**
    * The password, with its site as the entry names it now. The store may ask the person first, for example for a
-   * fingerprint. The signal aborts when the broker stops waiting, and the broker ignores what comes later.
+   * fingerprint. One time limit covers this answer and the one of `siteOf()`. The signal aborts when the broker stops
+   * waiting, and the broker ignores what comes later.
    */
   readonly readPassword: (
     handle: string,

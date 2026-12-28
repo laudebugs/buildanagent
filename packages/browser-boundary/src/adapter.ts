@@ -97,7 +97,7 @@ export interface SnapshotNode {
    * The sites of the frames that the element is in, outermost first, so the last is the site of its own frame. Left out
    * for an element of the page itself. Each site is the origin that the browser itself uses for the frame, written as
    * `https://shop.example`, whatever the frame's address says. The text `null` stands for a frame without a site, such
-   * as a sandboxed one, and for a frame whose site the shell can't tell.
+   * as one sandboxed without `allow-same-origin`, and for a frame whose site the shell can't tell.
    */
   readonly frames?: readonly string[];
 }
@@ -109,6 +109,11 @@ export interface SnapshotNode {
 export interface PageSnapshot {
   /** The address the profile shows. */
   readonly url: string;
+  /**
+   * True when the browser gives the page no site of its own, whatever its address says, and when the shell can't tell.
+   * A server can sandbox a whole page, often one that holds a file from a user. Left out for every other page.
+   */
+  readonly isWithoutSite?: boolean;
   /** The elements, in the page's order. */
   readonly nodes: readonly SnapshotNode[];
   /** True when the page has more elements than `nodes` holds. */
@@ -215,7 +220,8 @@ export interface BrowserShellAdapter {
    * - `site` and each of `sitesAround` are `https` origins;
    * - `targetRef` names a password field that the page still holds;
    * - the page and the frames that the field is in have exactly the sites that `sitesAround` and then `site` name, in
-   *   that order. A frame whose site the shell can't tell matches nothing.
+   *   that order. The site of each is the origin that the browser itself uses for the document, and never the one in its
+   *   address. A page or a frame without a site, or with one that the shell can't tell, matches nothing.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 

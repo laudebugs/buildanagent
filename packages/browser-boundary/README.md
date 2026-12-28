@@ -88,7 +88,13 @@ await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
 
 `targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password.
 
-You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. For tests, `memorySecretStore()` holds made-up passwords in memory.
+You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow three rules:
+
+- **`siteOf` asks nobody and reads no password.** Keep the site where it can be read by itself. Otherwise the person is asked for two fingerprints, the first before the broker has compared any site.
+- **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
+- **No error holds a password.** The broker cleans an error only of passwords that it has already read.
+
+Run `secretStoreConformanceCases()` on your store in its tests. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
 
 Each password belongs to one exact site, written as `https://shop.example` or `https://shop.example:8443`. Host and port must match in full, and there is no wildcard. If a shop signs in on a second host, store a second entry. A path, a slash at the end or `:443` makes the entry unusable, and the fill fails with `secret_store_failed`.
 
@@ -101,9 +107,9 @@ A form can sit in a frame from another site. Then these rules apply:
 
 Four more things to know:
 
-- **The store may take 60 seconds for each answer.** That gives a person time for a fingerprint. Change it with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
+- **The store may take 60 seconds for each fill.** The limit covers both of its answers together, and gives a person time for a fingerprint. A wait for an earlier fill doesn't count. Change the limit with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
 - **Fills run one after the other.** If you stop one, the next gets its turn at once.
-- **A password stays hidden after it was read.** The broker removes it from every later snapshot, address and error, also when `secrets` doesn't name it. A new broker doesn't know it, so name your passwords in `secrets` too when they may show up after a restart.
+- **A password stays hidden after it was read.** The broker removes it from every later snapshot, address, cookie name and error, also when `secrets` doesn't name it. A new broker doesn't know it, so name your passwords in `secrets` too when they may show up after a restart.
 - **Your app's rules still decide.** The broker asks nobody before it fills in a password.
 
 ### Treat the text of every page as untrusted
@@ -178,11 +184,13 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 `PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
 
-An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A sandboxed frame has no site, whatever its address says. Write `null` as a text for such a frame, and for one whose site you can't tell.
+An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
+
+A whole page can lack a site too, when its server sends it with `Content-Security-Policy: sandbox`. Sites often do that with files from their users. Set `isWithoutSite` in the snapshot of such a page, and of one whose site you can't tell.
 
 ### A password goes only to the site it belongs to
 
-A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page at the moment it acts. For a field in a frame, `site` is the site of the field's own frame, and `sitesAround` names the page and every frame around it. All of them must match, in that order. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. The scheme and the port must match too.
+A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page at the moment it acts. For a field in a frame, `site` is the site of the field's own frame, and `sitesAround` names the page and every frame around it. All of them must match, in that order. The site is always the origin that the browser itself uses, so a page or a frame without one matches nothing. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. The scheme and the port must match too.
 
 A shell also refuses these by itself:
 
@@ -232,7 +240,10 @@ A shell that passes can still break the contract in these ways:
 
 - **A page that moves during a fill.** Two cases move the page or a frame while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page and the frame you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
-- **Frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
+- **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself.
+- **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
+- **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
+- **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 - **The user.** No case has the user change the address or reload the page.
 - **The history.** No case has a page change its own history without a load.
 - **A field that changes.** No case changes a password field into another field before the fill.

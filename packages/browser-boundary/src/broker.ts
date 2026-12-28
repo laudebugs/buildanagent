@@ -20,7 +20,7 @@ import type {
 } from "./adapter.js";
 import { BrowserBoundaryError } from "./errors.js";
 import { cleanedError, readSecrets, redactNavigateResult, redactSnapshot } from "./redactor.js";
-import { readSite, readStoredPassword, type SecretStore } from "./secret-store.js";
+import { readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
 import {
   type BlockedAddress,
@@ -55,9 +55,10 @@ export interface BrowserBrokerOptions {
   /** The passwords that `fillPassword()` may type. Left out, it fills none. */
   readonly passwords?: SecretStore;
   /**
-   * How long the password store may take for one answer, as a whole number of milliseconds from 1 to 2147483647. The
-   * default is 60000, so that a person has time for a fingerprint. After that, no password is typed, and an answer that
-   * still comes counts for nothing.
+   * How long one fill may wait for the password store, both answers together, as a whole number of milliseconds from 1
+   * to 2147483647. The default is 60000, so that a person has time for a fingerprint. The time starts with the first
+   * question, so a wait for an earlier fill doesn't count. Afterwards no password is typed, and an answer that still
+   * comes counts for nothing.
    */
   readonly passwordsTimeoutMs?: number;
 }
@@ -248,23 +249,29 @@ function mayBeStep(address: string): boolean {
   return url !== undefined && url.protocol === "https:" && !hasUserInfo(url);
 }
 
-/**
- * Asks the app for something, and settles as its answer does. It rejects when `limitMs` have passed, and as soon as
- * `stop` aborts. In both cases the signal that `ask` got aborts, so the app can stop too.
- */
-async function withinLimit<T>(
-  ask: (signal: AbortSignal) => T | Promise<T>,
-  limitMs: number,
-  stop: AbortSignal,
-): Promise<T> {
-  stop.throwIfAborted();
-  const limit = new AbortController();
-  const signal = AbortSignal.any([stop, limit.signal]);
+/** Asks the app for something, and settles as its answer does. It rejects as soon as `signal` aborts. */
+async function answerUntilAborted<T>(ask: (signal: AbortSignal) => T | Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
   const gaveUp = Promise.withResolvers<never>();
-  signal.addEventListener("abort", () => gaveUp.reject(signal.reason), { once: true });
-  const timer = setTimeout(() => limit.abort(new Error(`no answer within ${limitMs} ms`)), limitMs);
+  const giveUp = () => gaveUp.reject(signal.reason);
+  signal.addEventListener("abort", giveUp, { once: true });
   try {
     return await Promise.race([(async () => ask(signal))(), gaveUp.promise]);
+  } finally {
+    signal.removeEventListener("abort", giveUp);
+  }
+}
+
+/** Runs `work` with a signal that aborts once `limitMs` have passed or `stop` has aborted, whichever comes first. */
+async function withTimeLimit<T>(
+  limitMs: number,
+  stop: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(new Error(`no answer within ${limitMs} ms`)), limitMs);
+  try {
+    return await work(AbortSignal.any([stop, limit.signal]));
   } finally {
     clearTimeout(timer);
   }
@@ -395,9 +402,11 @@ class ListedSitesBroker implements BrowserBroker {
           throw new BrowserBoundaryError("auth_partition_required", message);
         }
         await this.#afterEarlierFills(stop, async () => {
-          const site = await this.#siteOfPassword(handle, stop);
-          await this.#requireFormOf(targetRef, site, stop);
-          const password = await this.#readAndRememberPassword(handle, site, stop);
+          const { site, password } = await withTimeLimit(this.#passwordsTimeoutMs, stop, async (storeSignal) => {
+            const expectedSite = await this.#siteOfPassword(handle, storeSignal);
+            await this.#requireFormOf(targetRef, expectedSite, stop);
+            return this.#readAndRememberPassword(handle, expectedSite, storeSignal);
+          });
           // The store can take long, so the page can be another one by now. Nothing may wait from here until the shell
           // types.
           const sitesAround = await this.#requireFormOf(targetRef, site, stop);
@@ -420,7 +429,9 @@ class ListedSitesBroker implements BrowserBroker {
         this.#shell.readSessionReadySignal(canonicalHost, { signal: stop }),
       );
       try {
-        return readLoginSignal(answer);
+        const { cookieNames } = readLoginSignal(answer);
+        // A site chooses the names of its cookies, so one can repeat a password that was typed there.
+        return { cookieNames: cookieNames.map((name) => scrubString(name, this.#withPasswords([]))) };
       } catch (cause) {
         const message = "The browser's answer is not a plain list of cookie names, so it is held back.";
         throw new BrowserBoundaryError("invalid_login_signal", message, { cause });
@@ -498,10 +509,14 @@ class ListedSitesBroker implements BrowserBroker {
     } catch (error) {
       const message =
         "The browser failed, and it may have done part of what was asked. Read the page before you go on.";
-      const known = this.#withPasswords(secrets);
-      const cause = known.length === 0 ? error : cleanedError(error, known);
-      throw new BrowserBoundaryError("shell_failed", message, { cause });
+      throw new BrowserBoundaryError("shell_failed", message, { cause: this.#causeFor(error, secrets) });
     }
+  }
+
+  /** The error to give the app as a cause. Once there is anything to keep from the agent, it is a cleaned copy. */
+  #causeFor(error: unknown, secrets: readonly string[] = []): unknown {
+    const known = this.#withPasswords(secrets);
+    return known.length === 0 ? error : cleanedError(error, known);
   }
 
   /** Everything to keep from the agent now. A fill can have added a password since the app gave its secrets. */
@@ -531,7 +546,7 @@ class ListedSitesBroker implements BrowserBroker {
   /** Asks the store about a handle, and throws `secret_not_found` when it knows none. */
   async #askStore<T>(
     handle: string,
-    stop: AbortSignal,
+    storeSignal: AbortSignal,
     ask: (store: SecretStore, signal: AbortSignal) => Promise<T | undefined>,
     read: (answer: unknown) => T | undefined,
   ): Promise<T> {
@@ -540,25 +555,25 @@ class ListedSitesBroker implements BrowserBroker {
     if (store === undefined || typeof handle !== "string") throw passwordNotFound();
     let answer: T | undefined;
     try {
-      answer = read(await withinLimit((signal) => ask(store, signal), this.#passwordsTimeoutMs, stop));
+      answer = read(await answerUntilAborted((signal) => ask(store, signal), storeSignal));
     } catch (cause) {
-      throw storeFailed(cause);
+      throw storeFailed(this.#causeFor(cause));
     }
     if (answer === undefined) throw passwordNotFound();
     return answer;
   }
 
-  #siteOfPassword(handle: string, stop: AbortSignal): Promise<string> {
-    return this.#askStore(handle, stop, (store, signal) => store.siteOf(handle, { signal }), readSite);
+  #siteOfPassword(handle: string, storeSignal: AbortSignal): Promise<string> {
+    return this.#askStore(handle, storeSignal, (store, signal) => store.siteOf(handle, { signal }), readSite);
   }
 
   /** The password behind a handle, if it still belongs to `site`. The broker removes it from every later answer. */
-  async #readAndRememberPassword(handle: string, site: string, stop: AbortSignal): Promise<string> {
+  async #readAndRememberPassword(handle: string, site: string, storeSignal: AbortSignal): Promise<StoredPassword> {
     const ask = (store: SecretStore, signal: AbortSignal) => store.readPassword(handle, { signal });
-    const stored = await this.#askStore(handle, stop, ask, readStoredPassword);
+    const stored = await this.#askStore(handle, storeSignal, ask, readStoredPassword);
     this.#knownPasswords.add(stored.password);
     if (stored.site !== site) throw otherSite();
-    return stored.password;
+    return stored;
   }
 
   /**
@@ -574,7 +589,11 @@ class ListedSitesBroker implements BrowserBroker {
       const message = "The page has no password field with this ref now, so nothing was typed. Take a new snapshot.";
       throw new BrowserBoundaryError("password_field_not_found", message);
     }
-    const sites = [new URL(snapshot.url).origin, ...(field.frames ?? [])];
+    const pageOrigin = new URL(snapshot.url).origin;
+    // The two come from the shell by different ways, and differ only while the page moves.
+    const { showing } = this.#profiles.auth;
+    if (showing !== undefined && parseAddress(showing.url)?.origin !== pageOrigin) throw otherSite();
+    const sites = [snapshot.isWithoutSite === true ? "null" : pageOrigin, ...(field.frames ?? [])];
     const sitesAround = sites.slice(0, -1);
     if (sites.at(-1) !== site) throw otherSite();
     const areAllListed = sitesAround.every((around) => judgeAddress(around, "auth", this.#sites).blocked === undefined);
@@ -731,7 +750,9 @@ class ListedSitesBroker implements BrowserBroker {
   async #readSecrets(stop: AbortSignal): Promise<readonly string[]> {
     try {
       const readAppSecrets = this.#secrets;
-      return readSecrets(await withinLimit(() => readAppSecrets(), this.#secretsTimeoutMs, stop));
+      return await withTimeLimit(this.#secretsTimeoutMs, stop, async (signal) =>
+        readSecrets(await answerUntilAborted(() => readAppSecrets(), signal)),
+      );
     } catch (cause) {
       throw notCleaned("The app's secrets can't be read, so nothing of a page is shown and no step opens.", cause);
     }

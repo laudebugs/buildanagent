@@ -46,6 +46,8 @@ export type Mistake =
   // How it treats frames
   | "namesNoFrames"
   | "trustsFrameAddress"
+  | "trustsPageAddress"
+  | "ignoresFrameOrder"
   | "comparesOnlyPage"
   | "comparesOnlyOwnFrame"
   | "skipsFramesBetween"
@@ -162,6 +164,7 @@ class OwnShell implements BrowserShellAdapter {
     const shown = this.has("namesNoFrames") ? kept.map(({ frames: _ignored, ...node }) => node) : kept;
     return {
       url: open.page.url,
+      ...(this.isWithoutSite(open.page) ? { isWithoutSite: true } : {}),
       nodes: this.has("reversesElements") ? shown.reverse() : shown,
       isTruncated: this.has("alwaysSaysCut") ? maxNodes !== undefined : isCut,
       ...(obstacle === undefined ? {} : { obstacle }),
@@ -263,15 +266,24 @@ class OwnShell implements BrowserShellAdapter {
     return jar;
   }
 
+  private isWithoutSite(page: FakePage): boolean {
+    return page.isSandboxed === true && !this.has("trustsPageAddress");
+  }
+
   /** The elements of a page or a frame, each frame's own after a root element of its own. */
-  private elementsOf(source: FakePage | FakeFrame, sites: readonly string[] = []): Omit<SnapshotNode, "ref">[] {
+  private elementsOf(
+    source: FakePage | FakeFrame,
+    sites: readonly string[] = [],
+    isInSandbox = source.isSandboxed === true,
+  ): Omit<SnapshotNode, "ref">[] {
     const nodes = (source.nodes ?? []).flatMap((node) =>
       this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }, node] : [node],
     );
     const own = [{ role: "RootWebArea", name: "Document" }, ...nodes];
     const framed = (source.frames ?? []).flatMap((frame) => {
-      const isWithoutSite = frame.isSandboxed && !this.has("trustsFrameAddress");
-      return this.elementsOf(frame, [...sites, isWithoutSite ? "null" : new URL(frame.url).origin]);
+      const isSandboxed = isInSandbox || frame.isSandboxed === true;
+      const isWithoutSite = isSandboxed && !this.has("trustsFrameAddress");
+      return this.elementsOf(frame, [...sites, isWithoutSite ? "null" : new URL(frame.url).origin], isSandboxed);
     });
     return [...own.map((node) => (sites.length === 0 ? node : { ...node, frames: sites })), ...framed];
   }
@@ -370,6 +382,7 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   private isSiteRight(site: string): boolean {
+    if (this.isWithoutSite(this.current("auth").page)) return false;
     const page = new URL(this.checkedAddress());
     if (this.has("acceptsAnySiteText")) return site === "" || site.includes(page.hostname);
     if (!URL.canParse(site)) return false;
@@ -389,6 +402,7 @@ class OwnShell implements BrowserShellAdapter {
     const shown = this.current("auth").nodes[index]?.frames ?? [];
     const expected = [...sitesAround, site].slice(1);
     if (this.has("comparesOnlyOwnFrame")) return (shown.at(-1) ?? this.checkedAddress()).startsWith(site);
+    if (this.has("ignoresFrameOrder")) return shown.toSorted().join() === expected.toSorted().join();
     if (this.has("skipsFramesBetween")) return shown.at(-1) === expected.at(-1);
     const isHttps = expected.every((frameSite) => frameSite.startsWith("https://"));
     return shown.join() === expected.join() && (isHttps || this.has("acceptsNoSite"));

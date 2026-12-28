@@ -73,9 +73,10 @@ export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[
     ...(isPassword === undefined ? {} : { isPassword }),
     ...(frames === undefined ? {} : { frames: frames.map(clean) }),
   });
-  const { url, nodes, isTruncated, obstacle } = snapshot;
+  const { url, isWithoutSite, nodes, isTruncated, obstacle } = snapshot;
   return {
     url: clean(url),
+    ...(isWithoutSite === undefined ? {} : { isWithoutSite }),
     nodes: nodes.map(cleanNode),
     isTruncated,
     ...(obstacle === undefined ? {} : { obstacle: cleanObstacle(obstacle, clean) }),

@@ -65,6 +65,9 @@ The sections of README.md and every public export, generated from this package's
 - `interface FakeShellOptions`: The options of `fakeShell()`.
 - `memorySecretStore()`: Makes a `SecretStore` that holds `entries` by their handles, such as `{ shop: { site: "https://shop.example", password: "made-up" } }`.
 - `runShellConformance()`: Runs every case once and reports which passed and which failed, with the reason.
+- `interface SecretStoreCase`: One password store case.
+- `secretStoreConformanceCases()`: The password store cases, for a test runner of your choice.
+- `type SecretStoreFactory`: Makes a fresh password store that holds `entries` by their handles.
 - `interface ShellCase`: One browser shell case.
 - `shellConformanceCases()`: The cases, for a test runner of your choice.
 - `interface ShellConformanceReport`: What `runShellConformance()` reports.

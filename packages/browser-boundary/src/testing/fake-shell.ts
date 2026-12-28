@@ -35,6 +35,11 @@ export interface FakePage {
    * file field the role `button`, so its role alone doesn't tell. Every other button takes no file.
    */
   readonly fileFields?: readonly string[];
+  /**
+   * True for a page that its server has sandboxed, as `Content-Security-Policy: sandbox` does it. A browser gives it no
+   * site, whatever its address says.
+   */
+  readonly isSandboxed?: boolean;
   /** The frames on the page, in order. The fake lists their elements after the page's own. */
   readonly frames?: readonly FakeFrame[];
   /** What is in the way as soon as the page has loaded. */
@@ -61,8 +66,8 @@ export interface FakePage {
 /** A frame inside a page or inside another frame, with elements of its own. */
 export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields" | "frames"> {
   /**
-   * True for a frame that is sandboxed, as `<iframe sandbox>` does it. A browser gives it no site, whatever its address
-   * says.
+   * True for a frame that is sandboxed without `allow-same-origin`, as `<iframe sandbox>` does it. A browser gives it
+   * no site, whatever its address says, and none to the frames inside it.
    */
   readonly isSandboxed?: boolean;
   /** What the frame moves to by itself once a fill or an upload into the page has begun. Everything around it stays. */
@@ -99,15 +104,14 @@ interface OpenPage {
 
 /** What a page or a frame shows. */
 interface OpenDocument {
+  readonly script: FakePage | FakeFrame;
+  /** The site that a browser gives it, or the text `null`. */
+  readonly site: string;
+  readonly isSandboxed: boolean;
   /** The sites of the frames it is in, as `SnapshotNode.frames` lists them. Empty for the page itself. */
-  readonly sites: readonly string[];
+  readonly frameSites: readonly string[];
   readonly elements: readonly OpenElement[];
-  frames: readonly OpenFrame[];
-}
-
-interface OpenFrame {
-  readonly script: FakeFrame;
-  readonly document: OpenDocument;
+  frames: readonly OpenDocument[];
 }
 
 interface OpenElement {
@@ -119,10 +123,18 @@ interface OpenElement {
 /** The elements of a document and of every frame below it. */
 const elementsOf = ({ elements, frames }: OpenDocument): readonly OpenElement[] => [
   ...elements,
-  ...frames.flatMap(({ document }) => elementsOf(document)),
+  ...frames.flatMap(elementsOf),
 ];
 
-const siteOf = ({ url, isSandboxed }: FakeFrame): string => (isSandboxed ? "null" : new URL(url).origin);
+/** The addresses of frames whose content comes from the page around them, so a browser gives them its site. */
+const ADDRESSES_WITHOUT_SITE: readonly string[] = ["about:blank", "about:srcdoc"];
+
+/** The site that a browser gives a document at `url`, inside a frame of `around` or on its own. */
+function siteOf(url: string, isSandboxed: boolean, around: OpenDocument | undefined): string {
+  if (isSandboxed) return "null";
+  if (around !== undefined && ADDRESSES_WITHOUT_SITE.includes(url)) return around.site;
+  return new URL(url).origin;
+}
 
 /** As many redirects as Chromium follows before it gives up. A page may move by itself as often. */
 const MAX_REDIRECTS = 20;
@@ -195,6 +207,7 @@ class ScriptedShell implements FakeShell {
     const obstacle = page.obstacleAfterLoad ?? page.obstacle;
     return {
       url: page.url,
+      ...(document.site === "null" ? { isWithoutSite: true } : {}),
       nodes: nodes.slice(0, maxNodes),
       isTruncated: maxNodes !== undefined && nodes.length > maxNodes,
       ...(obstacle === undefined ? {} : { obstacle }),
@@ -283,7 +296,7 @@ class ScriptedShell implements FakeShell {
     const page = this.asServed(partition, scripted);
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
     this.cookies[partition].set(hostname, names);
-    const open: OpenPage = { page, document: this.openDocument(page, []) };
+    const open: OpenPage = { page, document: this.openDocument(page) };
     this.openPages.set(partition, open);
     const origin: VerifiedOrigin = { url: page.url, host, isHttps: protocol === "https:", partition };
     for (const listener of [...this.listeners]) listener(origin);
@@ -291,25 +304,27 @@ class ScriptedShell implements FakeShell {
   }
 
   /** Gives a `ref` to each element of a page or a frame, and to those of every frame below it. */
-  private openDocument(script: FakePage | FakeFrame, sites: readonly string[]): OpenDocument {
-    const { nodes = [], fileFields = [], frames = [] } = script;
+  private openDocument(script: FakePage | FakeFrame, around?: OpenDocument): OpenDocument {
+    const { url, nodes = [], fileFields = [], frames = [] } = script;
+    const isSandboxed = script.isSandboxed === true || around?.isSandboxed === true;
+    const site = siteOf(url, isSandboxed, around);
+    const frameSites = around === undefined ? [] : [...around.frameSites, site];
     const elements = nodes.map((node) => ({
       isFileField: node.role === "button" && fileFields.includes(node.name),
-      node: { ref: this.nextRef(), ...node, ...(sites.length === 0 ? {} : { frames: sites }) },
+      node: { ref: this.nextRef(), ...node, ...(around === undefined ? {} : { frames: frameSites }) },
     }));
-    return { sites, elements, frames: frames.map((frame) => this.openFrame(frame, sites)) };
-  }
-
-  private openFrame(script: FakeFrame, sitesAround: readonly string[]): OpenFrame {
-    return { script, document: this.openDocument(script, [...sitesAround, siteOf(script)]) };
+    const document: OpenDocument = { script, site, isSandboxed, frameSites, elements, frames: [] };
+    document.frames = frames.map((frame) => this.openDocument(frame, document));
+    return document;
   }
 
   /** Moves each frame whose script says so. The refs of every other element stay as they are. */
   private moveFrames(document: OpenDocument): void {
     document.frames = document.frames.map((frame) => {
-      const { movesDuringFillTo } = frame.script;
-      if (movesDuringFillTo !== undefined) return this.openFrame(movesDuringFillTo, document.sites);
-      this.moveFrames(frame.document);
+      // Only a page's own document has no frame's script, and it is in no list of frames.
+      const { movesDuringFillTo } = frame.script as FakeFrame;
+      if (movesDuringFillTo !== undefined) return this.openDocument(movesDuringFillTo, document);
+      this.moveFrames(frame);
       return frame;
     });
   }
@@ -337,14 +352,15 @@ class ScriptedShell implements FakeShell {
     if (movesTo !== undefined && movesDuringFill) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
     const { page, document } = this.currentPage(partition);
     this.moveFrames(document);
-    const pageSite = new URL(page.url).origin;
     const expectedSites = [...sitesAround, site];
-    if (!expectedSites.every(isHttpsOrigin) || pageSite !== expectedSites[0]) {
+    if (document.site !== expectedSites[0] || !isHttpsOrigin(document.site)) {
       throw new Error(`the page at ${page.url} is not on ${expectedSites[0]} over https`);
     }
+    const siteWithoutHttps = expectedSites.find((expectedSite) => !isHttpsOrigin(expectedSite));
+    if (siteWithoutHttps !== undefined) throw new Error(`${siteWithoutHttps} is not an https origin`);
     const element = elementsOf(document).find(({ node }) => node.ref === targetRef);
     if (element === undefined) throw new Error(`the page has no element ${targetRef}`);
-    const shown = [pageSite, ...(element.node.frames ?? [])].join(" > ");
+    const shown = [document.site, ...(element.node.frames ?? [])].join(" > ");
     const expected = expectedSites.join(" > ");
     if (shown !== expected) throw new Error(`the element ${targetRef} is in ${shown}, not in ${expected}`);
     return element;

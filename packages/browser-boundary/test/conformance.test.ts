@@ -598,6 +598,15 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindInsertText() types nothing into a frame that has no site",
     "blindUploadApprovedFile() uploads nothing into a frame that has no site",
   ],
+  trustsPageAddress: [
+    "snapshotAccessibility() says that a page has no site",
+    "blindInsertText() types nothing into a page that has no site",
+    "blindUploadApprovedFile() uploads nothing into a page that has no site",
+  ],
+  ignoresFrameOrder: [
+    "blindInsertText() types nothing into the site's frame when the frames around it are in another order",
+    "blindUploadApprovedFile() uploads nothing into the site's frame when the frames around it are in another order",
+  ],
   comparesOnlyPage: [
     "blindInsertText() types nothing into another site's frame on the site's own page",
     "blindUploadApprovedFile() uploads nothing into another site's frame on the site's own page",

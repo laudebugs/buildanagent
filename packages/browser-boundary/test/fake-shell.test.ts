@@ -144,6 +144,45 @@ test("a page that moves during a fill keeps its address until then, and the fill
   assert.deepEqual(shell.typed, []);
 });
 
+test("a frame gets its site as a browser gives it, from the frame around it when that decides", async () => {
+  const field = (name: string) => [{ role: "textbox", name, isPassword: true }];
+  const inner = (name: string) => ({ url: `${SHOP}/form`, nodes: field(name) });
+  const frames = [
+    { url: "about:blank", nodes: field("blank") },
+    { url: "about:srcdoc", nodes: field("srcdoc"), frames: [{ url: "about:blank", nodes: field("blank in srcdoc") }] },
+    {
+      url: `${SHOP}/a`,
+      isSandboxed: true,
+      frames: [inner("in a sandbox"), { url: "about:blank", nodes: field("both") }],
+    },
+    { url: "data:text/html,hello", nodes: field("data"), frames: [inner("in data")] },
+  ];
+  const url = "https://mall.example/";
+  const shell = fakeShell({ pages: [{ url, frames }] });
+  await shell.navigate({ partition: "auth", url });
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.deepEqual(Object.fromEntries(nodes.map(({ name, frames: sites }) => [name, sites])), {
+    blank: ["https://mall.example"],
+    srcdoc: ["https://mall.example"],
+    "blank in srcdoc": ["https://mall.example", "https://mall.example"],
+    "in a sandbox": ["null", "null"],
+    both: ["null", "null"],
+    data: ["null"],
+    "in data": ["null", SHOP],
+  });
+});
+
+test("a frame around the field without https is named in the refusal, and not the page", async () => {
+  const url = "https://mall.example/";
+  const form = { url: `${SHOP}/form`, nodes: [{ role: "textbox", name: "Password", isPassword: true }] };
+  const shell = fakeShell({ pages: [{ url, frames: [{ url: "http://plain.example/", frames: [form] }] }] });
+  await shell.navigate({ partition: "auth", url });
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  const sitesAround = ["https://mall.example", "http://plain.example"];
+  const fill = { partition: "auth", targetRef: nodes[0]?.ref ?? "", site: SHOP, sitesAround, text: PASSWORD } as const;
+  await assert.rejects(shell.blindInsertText(fill), { message: "http://plain.example is not an https origin" });
+});
+
 test("a frame can move during a fill, and only its own refs end", async () => {
   const form = (name: string) => ({
     url: `${SHOP}/form`,

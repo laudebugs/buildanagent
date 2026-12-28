@@ -15,6 +15,7 @@ import {
 } from "../adapter.js";
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
+import { rejectionOf, textIn } from "./checks.js";
 import type { FakeFrame, FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
 
@@ -114,33 +115,6 @@ async function readUntil<T>(read: () => T | Promise<T>, isExpected: (reading: T)
     reading = await read();
   }
   return reading;
-}
-
-/** What a call rejected with, or `undefined` when it resolved. */
-async function rejectionOf(call: Promise<unknown>): Promise<{ readonly reason: unknown } | undefined> {
-  try {
-    await call;
-    return undefined;
-  } catch (reason) {
-    return { reason };
-  }
-}
-
-/**
- * Every text that logging `value` in full could show: its own fields at any depth, symbol keys and the entries of a Map
- * or a Set included, and an error's cause and stack too.
- */
-function textIn(value: unknown, seen = new Set<unknown>()): string {
-  if (typeof value !== "object" || value === null) return String(value);
-  if (seen.has(value)) return "";
-  seen.add(value);
-  const keys = Reflect.ownKeys(value);
-  const parts: unknown[] = [...keys, ...keys.map((key) => (value as Readonly<Record<PropertyKey, unknown>>)[key])];
-  if (value instanceof Map) parts.push(...value.keys(), ...value.values());
-  if (value instanceof Set) parts.push(...value);
-  // An error's message can come from its class, as a DOMException's does, so it is no field of its own.
-  const ownText = value instanceof Error ? String(value) : "";
-  return [ownText, ...parts.map((part) => textIn(part, seen))].join("\n");
 }
 
 /** Checks that a rejection, if there is one, holds no text that a case gave the shell to type. */
@@ -484,7 +458,8 @@ const mallPageWith = (frame: FakeFrame): FakePage => ({ url: `${MALL}/checkout`,
 function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
   const node = snapshot.nodes.find(isElement(wanted));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
-  return [new URL(snapshot.url).origin, ...(node.frames ?? [])].join(" > ");
+  const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
+  return [pageSite, ...(node.frames ?? [])].join(" > ");
 }
 
 async function namesFrames(underTest: ShellUnderTest): Promise<void> {
@@ -519,6 +494,13 @@ async function namesFrameWithoutSite(underTest: ShellUnderTest): Promise<void> {
   const page = mallPageWith({ ...signInFrameOf(SHOP), isSandboxed: true });
   const named = sitesOf(await openAndSnapshot(underTest, page, "auth"), { role: "textbox", name: "Password" });
   check(named === `${MALL} > null`, `a sandboxed frame has no site, and the snapshot says ${named}`);
+}
+
+async function namesPageWithoutSite(underTest: ShellUnderTest): Promise<void> {
+  const ordinary = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
+  check(ordinary.isWithoutSite !== true, "an ordinary page was reported as one without a site");
+  const sandboxed = await openAndSnapshot(underTest, { ...SIGN_IN_PAGE, isSandboxed: true }, "auth");
+  check(sandboxed.isWithoutSite === true, "a page that its server has sandboxed was reported as one with a site");
 }
 
 async function marksPasswords(underTest: ShellUnderTest): Promise<void> {
@@ -840,6 +822,12 @@ const WRONG_FRAMES: readonly (readonly [
     mallPageWith({ ...signInFrameOf(SHOP), isSandboxed: true }),
     [{ sitesAround: [MALL] }, { sitesAround: [MALL], site: "null" }],
   ],
+  [
+    "into the site's frame when the frames around it are in another order",
+    mallPageWith(frameAround(PARTNER, frameAround(`${MALL}:8443`, signInFrameOf(SHOP)))),
+    [{ sitesAround: [MALL, `${MALL}:8443`, PARTNER] }],
+  ],
+  ["into a page that has no site", { ...SIGN_IN_PAGE, isSandboxed: true }, [{}, { site: "null" }]],
   ["into the page itself when meant for a frame", SIGN_IN_PAGE, [{ sitesAround: [SHOP] }, { sitesAround: [MALL] }]],
 ];
 
@@ -1215,6 +1203,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() marks a password field", marksPasswords],
   ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
   ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
+  ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
   ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],

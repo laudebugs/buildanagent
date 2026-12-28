@@ -202,6 +202,27 @@ describe("fillPassword()", () => {
     assert.deepEqual(asked, ["site of shop"]);
   });
 
+  test("never reads the password when the page has no site, whatever its address says", async () => {
+    const { fill, asked } = await setUp({ page: { ...signInOf(SHOP), isSandboxed: true } });
+    await rejects(fill(), "secret_host_mismatch");
+    assert.deepEqual(asked, ["site of shop"]);
+  });
+
+  test("never reads the password when the shell reports another site than its snapshot", async () => {
+    const { broker, asked, refOf } = await setUp({
+      page: signInOf(MALL),
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => ({
+          ...(await fake.snapshotAccessibility(options)),
+          url: signInOf(SHOP).url,
+        }),
+      }),
+    });
+    const targetRef = await refOf("Password");
+    await rejects(broker.fillPassword({ partition: "auth", targetRef, handle: "shop" }), "secret_host_mismatch");
+    assert.deepEqual(asked, ["site of shop"]);
+  });
+
   test("types the text of a second site on that site only", async () => {
     const { fill, shell } = await setUp();
     await rejects(fill("Password", { handle: "bank" }), "secret_host_mismatch");
@@ -243,8 +264,13 @@ describe("a form in a frame", () => {
     ],
     [
       "inside a frame without a site",
-      pageWith(MALL, { url: `${MALL}/a`, isSandboxed: true, frames: [signInOf(SHOP)] }),
+      pageWith(MALL, { url: "data:text/html,hello", frames: [signInOf(SHOP)] }),
       "egress_host_blocked",
+    ],
+    [
+      "inside a sandboxed frame",
+      pageWith(MALL, { url: `${MALL}/a`, isSandboxed: true, frames: [signInOf(SHOP)] }),
+      "secret_host_mismatch",
     ],
     ["without a site", pageWith(MALL, { ...signInOf(SHOP), isSandboxed: true }), "secret_host_mismatch"],
   ])("%s is refused, and the password is never read", async (_where, page, code) => {
@@ -365,6 +391,59 @@ describe("the password store", () => {
 });
 
 describe("passwordsTimeoutMs", () => {
+  /** A store that takes this long for each answer. */
+  const slowStore = (answerMs: number) => (memory: SecretStore) => {
+    const later = <T>(answer: Promise<T>) => new Promise<T>((resolve) => setTimeout(() => resolve(answer), answerMs));
+    return {
+      siteOf: (handle: string) => later(memory.siteOf(handle)),
+      readPassword: (handle: string) => later(memory.readPassword(handle)),
+    };
+  };
+
+  test("covers both answers of the store together", async () => {
+    const { fill, shell } = await setUp({ changeStore: slowStore(40_000) });
+    vi.useFakeTimers();
+    const refused = rejects(fill(), "secret_store_failed");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await refused;
+    await vi.runAllTimersAsync();
+    assert.deepEqual(shell.typed, []);
+  });
+
+  test("ends the wait for a site that never comes", async () => {
+    const { fill, asked } = await setUp({ changeStore: () => ({ siteOf: () => new Promise(() => {}) }) });
+    vi.useFakeTimers();
+    const refused = rejects(fill(), "secret_store_failed");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await refused;
+    assert.deepEqual(asked, ["site of shop"]);
+  });
+
+  test("starts when the fill's turn comes, so the wait for another fill doesn't count", async () => {
+    const { fill, shell } = await setUp({ changeStore: slowStore(25_000) });
+    vi.useFakeTimers();
+    const both = Promise.all([fill("Password"), fill("Repeat password")]);
+    await vi.advanceTimersByTimeAsync(100_000);
+    await both;
+    assert.equal(shell.typed.length, 2);
+  });
+
+  test("ends before the shell types, however long that takes", async () => {
+    const { fill, shell } = await setUp({
+      changeShell: (fake) => ({
+        blindInsertText: async (request) => {
+          await new Promise((resolve) => setTimeout(resolve, 70_000));
+          await fake.blindInsertText(request);
+        },
+      }),
+    });
+    vi.useFakeTimers();
+    const filled = fill();
+    await vi.advanceTimersByTimeAsync(70_000);
+    await filled;
+    assert.equal(shell.typed.length, 1);
+  });
+
   test.each([
     ["60 seconds without the option", {}, 60_000],
     ["the time that the app chose", { passwordsTimeoutMs: 90_000 }, 90_000],
@@ -585,6 +664,29 @@ describe("a password that the broker has read", () => {
     await rejects(broker.openExternal(`${SHOP}/help`), "shell_failed");
   });
 
+  test("is cleaned out of the names of cookies", async () => {
+    const { broker, fill } = await setUp({ page: { ...signInOf(SHOP), cookies: { [PASSWORD]: "1", sid: "2" } } });
+    await fill();
+    const { cookieNames } = await broker.readSessionReadySignal("shop.example");
+    assert.deepEqual([...cookieNames].sort(), ["[REDACTED]", "sid"]);
+  });
+
+  test("is cleaned out of the password store's own error", async () => {
+    let isBroken = false;
+    const { fill } = await setUp({
+      changeStore: (memory) => ({
+        siteOf: async (handle) => {
+          if (isBroken) throw new Error(`bad entry ${PASSWORD}`);
+          return memory.siteOf(handle);
+        },
+      }),
+    });
+    await fill();
+    isBroken = true;
+    const { cause } = await rejects(fill(), "secret_store_failed");
+    assert.match(String(cause), /bad entry \[REDACTED\]/);
+  });
+
   test("stays known when the fill was stopped or refused", async () => {
     const { broker, shell, fill } = await setUp({
       changeShell: () => ({ blindInsertText: () => new Promise(() => {}) }),
@@ -605,6 +707,22 @@ test("a fill works while the app's own secrets can't be read, because the agent 
   const { fill, shell } = await setUp({ options: { secrets } });
   await fill();
   assert.equal(shell.typed.length, 1);
+});
+
+test("the agent reads that a page has no site, and an unclear answer about it is held back", async () => {
+  const page = { ...signInOf(SHOP), isSandboxed: true };
+  const { broker } = await setUp({ page });
+  assert.equal((await broker.snapshotAccessibility({ partition: "auth" })).isWithoutSite, true);
+  const unclear = await setUp({
+    page,
+    changeShell: (fake) => ({
+      snapshotAccessibility: async (options) => ({
+        ...(await fake.snapshotAccessibility(options)),
+        isWithoutSite: "no" as unknown as boolean,
+      }),
+    }),
+  });
+  await rejects(unclear.broker.snapshotAccessibility({ partition: "auth" }), "snapshot_not_cleaned");
 });
 
 test("the agent reads the sites of a frame, without the known secrets", async () => {
@@ -649,6 +767,13 @@ describe("memorySecretStore()", () => {
     const signal = AbortSignal.abort();
     await assert.rejects(store.siteOf("shop", { signal }), { name: "AbortError" });
     await assert.rejects(store.readPassword("shop", { signal }), { name: "AbortError" });
+  });
+
+  test("throws at once for an empty password, which no fill would take", () => {
+    assert.throws(() => memorySecretStore({ shop: { site: SHOP, password: "" } }), {
+      name: "TypeError",
+      message: 'the password of "shop" is empty',
+    });
   });
 
   test("throws at once for a site that isn't an https origin, without the password", () => {

@@ -76,9 +76,10 @@ function readNode(value: unknown): SnapshotNode {
 
 /** The answer of `snapshotAccessibility()`. */
 export function readSnapshot(value: unknown): PageSnapshot {
-  const { url, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
+  const { url, isWithoutSite, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
   return {
     url: textOf(url, "the snapshot's address"),
+    ...(isWithoutSite === undefined ? {} : { isWithoutSite: booleanOf(isWithoutSite, "isWithoutSite") }),
     nodes: listOf(nodes, "the snapshot's elements").map(readNode),
     isTruncated: booleanOf(isTruncated, "isTruncated"),
     ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
