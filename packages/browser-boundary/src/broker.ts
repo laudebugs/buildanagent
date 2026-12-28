@@ -144,9 +144,9 @@ export interface BrowserBroker {
    *
    * The broker compares the sites again right before it types. Calls that come at once run one after the other, and one
    * that is stopped holds up none of the others. A shell that takes longer than `fillStepTimeoutMs` to look at the page
-   * or to type fails the call with `shell_failed`. The message says whether nothing was typed or nobody knows. A page
-   * that changes the password as it is typed gets `shell_failed` too, and its field is empty then. Once the password
-   * was read, the broker removes it from everything the agent reads, for as long as this broker lives.
+   * or to type fails the call with `shell_failed`. The message says whether nothing was typed or nobody knows. When a
+   * page changes the password as it is typed, the call fails with `shell_failed` too, and the field is empty then. Once
+   * the password was read, the broker removes it from everything the agent reads, for as long as this broker lives.
    */
   readonly fillPassword: (fill: PasswordFill) => Promise<void>;
   /**

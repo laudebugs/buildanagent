@@ -74,7 +74,7 @@ The broker can't remove these:
 - **A secret that ends with a line break**, when the page holds it without one. When you read it from a file, cut off the line break at the end.
 - **Text in a frame from another site.** The broker compares only the page's own address with your list. Each element in a frame names its frame's site in `frames`, so your app and the agent can tell where the text comes from.
 
-### The agent can sign in without seeing the password
+### The agent can fill in a password without seeing it
 
 Give the broker a `SecretStore` as `passwords`, and the agent asks for a password by its name in that store, the `handle`:
 
@@ -86,16 +86,16 @@ const broker = createBrowserBroker({ shell, sites, secrets: () => [], passwords 
 await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
 ```
 
-`targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password.
+`targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password. The broker can't type a user name or submit the form yet.
 
 You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow four rules:
 
 - **`siteOf` asks nobody and reads no password.** Keep the site where it can be read by itself. Otherwise the person is asked for two fingerprints, the first before the broker has compared any site.
 - **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
-- **Both stop when their `signal` says so.** A call whose signal has aborted before it starts asks nobody and rejects. When the signal aborts later, the call rejects and closes the prompt that it opened, if it can. This happens when the person cancels, and when the time is up.
+- **Both stop when their `signal` says so.** A call whose signal has aborted before it starts asks nobody and rejects. When the signal aborts later, the call rejects and closes the prompt that it opened, if it can. This happens when the call is stopped, when the broker is closed and when the time is up.
 - **No error holds a password.** The broker cleans an error only of passwords that it has already read.
 
-Run `secretStoreConformanceCases()` on your store in its tests. The cases can't see three things, so check them yourself: whether `siteOf` asks the person or reads the password, what an error holds when the store itself fails, and whether the store closes its prompt. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
+Run `secretStoreConformanceCases()` on your store in its tests. The cases only pass a signal that has already aborted. So they can't see three things: whether `siteOf` asks the person or reads the password, what an error holds when the store itself fails, and whether a running call rejects and closes its prompt when the signal aborts. Check these yourself. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
 
 Each password belongs to one exact site, written as `https://shop.example` or `https://shop.example:8443`. Host and port must match in full, and there is no wildcard. If a shop signs in on a second host, store a second entry. A path, a slash at the end or `:443` makes the entry unusable, and the fill fails with `secret_store_failed`.
 
@@ -119,7 +119,7 @@ Six more things to know:
 
 Let the person type a very short password, such as a PIN of four digits, and keep it out of the store. The broker fills it in, but two things can go wrong afterwards:
 
-- **The page can break for the agent.** The broker replaces the same digits everywhere, also in a `ref`. The next fill or click then finds no field.
+- **The page can break for the agent.** The broker replaces the same digits everywhere, also in a `ref`. The next fill then finds no field.
 - **The agent can guess the password.** It can open addresses such as `?q=4711`, and see which one comes back with `[REDACTED]`.
 
 The same holds for a very short text in `secrets`.
@@ -261,6 +261,7 @@ A shell that passes can still break the contract in these ways:
 - **The user.** No case has the user change the address or reload the page.
 - **The history.** No case has a page change its own history without a load.
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
+- **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** Except for a page load, the suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
