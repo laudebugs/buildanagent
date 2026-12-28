@@ -33,6 +33,7 @@ When two known secrets overlap in a text, leave no part of either. Today two pla
 **Out of scope** (name the todo that covers it):
 
 - More spellings of a secret. Both functions already take theirs from `secretForms()`.
+- A secret in lower case in the host of an address, which `secretForms()` leaves out.
 
 ## Target files
 
@@ -61,7 +62,7 @@ When two known secrets overlap in a text, leave no part of either. Today two pla
 
 ## Acceptance criteria
 
-- [ ] For the same text and secrets, both functions return what `scrubString()` returns.
+- [ ] For the same text and `secretForms()` spellings, both functions remove what `scrubString()` removes.
 - [ ] The stream holds back no more than it needs to decide on a match.
 
 ## Tests

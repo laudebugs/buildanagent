@@ -123,7 +123,7 @@ The broker learns from `onVerifiedOriginChanged` that a page is new. A shell the
 
 A page can also change its own history without a load. Report that when the address changes, a new fragment included. When the address stays the same, report nothing.
 
-If a shell breaks this rule, the broker opens too little and never too much. A late report makes a step's number stop working too soon. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
+If a shell breaks this rule, a step may stop working too soon, but none opens what the page doesn't ask for now. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
 
 ### An obstacle is something that only a person can do
 

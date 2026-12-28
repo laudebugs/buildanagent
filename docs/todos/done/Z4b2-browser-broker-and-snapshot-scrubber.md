@@ -75,9 +75,9 @@ After the last review, the owner also decided, against two of the builder's choi
 
 After the review of the numbered steps, the owner also decided:
 
-25. A shell reports every load, a reload included, before the call that caused it resolves or rejects. The conformance suite tests both. If a shell breaks that rule, the broker must open too little and not too much.
-26. `openStep()` looks at the page once more before it opens the address, and gives `step_gone` when the page no longer asks for the step. If that look fails, or the secrets can't be read, nothing opens.
-27. The agent can't open an address with a user name or a password in it in the person's own browser. The error repeats neither.
+25. A shell reports every load, a reload included, before the call that caused it resolves or rejects. The conformance suite tests both.
+26. `openStep()` looks at the page once more before it opens the address, and gives `step_gone` when the page no longer asks for the step.
+27. The agent can't open an address with a user name or a password in it in the person's own browser.
 
 ## Scope
 
@@ -187,6 +187,9 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - The setting for the limit is `secretsTimeoutMs`, a whole number from 1 to 2147483647. Any other value throws `invalid_timeout` at startup. The limit holds for a snapshot too.
 - Only an address that may open gets a number, so an `http` one gets none. Neither does an obstacle of a page that has moved on, nor one that an older look found and the newest no longer has.
 - The builder applied decision 27 to steps too: a step whose address holds a user name or a password gets no number. The agent still reads that address in the obstacle, without the known secrets. `navigate()` and `setDrawerState()` still take such an address of a listed site, because the decision is about the person's own browser.
+- The error for an address with a user name or a password in it repeats neither.
+- If a shell breaks the rule about reports, the broker opens too little and never what the page doesn't ask for now.
+- If the look before the opening fails, or the secrets can't be read, `openStep()` opens nothing.
 - A page can change its own history without a load. The shell reports that when the address changes, and reports nothing when it stays.
 - When the look before the opening fails, `openStep()` gives the codes of a snapshot: `shell_failed` or `snapshot_not_cleaned`. When the page has moved off the list, it gives `step_gone`.
 - That look asks the shell for no elements, so the contract says that a snapshot with `maxNodes: 0` still names the address and the obstacle.
@@ -203,14 +206,14 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - Our own messages never hold a full address.
 - An address with a scheme that may not open, or a profile that doesn't exist, gives `egress_host_blocked` too.
 - After an aborted `signal`, a call rejects with the signal's own reason and no `BrowserBoundaryError`.
-- The error for an address the agent asked for names its host as the agent wrote it. Only the error for a page on screen cleans the name, also of a secret in lower case, because a URL writes hosts so.
-- The code that removes secrets finds one in lower case in the host of an address, for every user of agent-safety and the harness. The owner's decision 15 on spellings covers it. It also looks in an address that stands inside the query of another. Everywhere else a text in lower case stays, because it can be an ordinary word. The checks that use `secretForms()` don't find this form: the answers that pass into a Cloudflare sandbox, and the files, paths and commands of a Vercel sandbox.
+- The error for an address the agent asked for names the host of that address without cleaning it. Only the error for a page on screen cleans the name, also of a secret in lower case, because a URL writes hosts so.
+- The code that removes secrets finds one in lower case in the host of an address, for every user of agent-safety and the harness. The owner's decision 15 on spellings covers it. It also looks in an address that stands inside the query of another. Everywhere else a text in lower case stays, because it can be an ordinary word. The checks that use `secretForms()` don't find this form: the answers that pass into a Cloudflare sandbox and, for a Vercel sandbox, the paths and commands sent into it and the files written to or read from it.
 - The error for a 403 names no host.
 - A report that can't be read counts as a page off the list. When it doesn't say which profile changed, both are hidden.
 - A path in a URL turns a backslash into a slash, so that spelling of a secret is found as well.
 - Two secrets that overlap in a text are replaced together, by one mark, in the session log too. Two places in the sandboxes still leave the end of the second one, and `N56` covers them.
 - The scrubber also finds what `encodeURI()` writes, and what `URL` writes in the query of an address such as `postgres:`.
-- If the page moves during a snapshot, the step of that snapshot gets no number. So is the obstacle of a call that was stopped, and of one that began before a newer one the agent has read. While the drawer opens a page that the shell hasn't reported, no snapshot that has already begun counts either.
+- If the page moves during a snapshot, the step of that snapshot gets no number. Neither does the obstacle of a call that was stopped, or of one that began before a newer one the agent has read. While the drawer opens a page that the shell hasn't reported, no snapshot that has already begun counts either.
 - One conformance case has the name "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back". It said before that it tests `onVerifiedOriginChanged()`.
 - A site without a port covers only the scheme's own port, as in the harness's permission rules.
 - The broker copies the fields of the contract and drops any other. A broken answer from the shell is an error.
@@ -227,7 +230,7 @@ The permission rules and the broker's list can disagree. Both must allow a page,
 - `openStep()` can't open an address in the same instant in which it looks at the page. The page can change in between.
 - The broker checks only the address it hands to the person's own browser, and not where that goes from there.
 
-**Tests:** The broker and the scrubber have over 200 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 100 cases, and the seven behind the broker each fail for a shell with the matching mistake.
+**Tests:** The broker and the scrubber have over 200 cases, all offline. Removing any one of the broker's checks makes a test fail. The conformance suite has 101 cases, and the seven behind the broker each fail for a shell with the matching mistake.
 
 The whole repo's tests have not run together on this branch. The suites of agent-safety and the browser package pass, and so do the related ones of the docs, the SDK and the gateway. In the harness's credential, tool, sandbox and Cloudflare tests, two fail on macOS: one compares a temporary folder's path, and the other finds a variable that macOS adds.
 
@@ -240,5 +243,5 @@ The whole repo's tests have not run together on this branch. The suites of agent
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b2`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

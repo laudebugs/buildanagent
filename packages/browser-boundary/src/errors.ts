@@ -4,7 +4,7 @@
  * Why a `BrowserBoundaryError` was thrown. `egress_host_blocked`: an address isn't on the list of sites that applies,
  * or its scheme isn't allowed there. `page_refused`: a page answered 403 and named no obstacle. `step_gone`: no page
  * asks for a step with this number now, or no step ever had it. `snapshot_not_cleaned`: the app's secrets can't be read
- * for a snapshot, or the shell's snapshot breaks the contract, so nothing of the page is returned.
+ * for a snapshot or a step, or the shell's snapshot breaks the contract, so nothing of the page is returned.
  * `invalid_login_signal`: the shell's answer about a sign-in is anything but a list of cookie names. `shell_failed`:
  * the shell rejected a call, or its answer to `navigate()` breaks the contract. `invalid_sites`: the lists of sites
  * given to `createBrowserBroker()` can't be read. `invalid_timeout`: `secretsTimeoutMs` is out of its range.

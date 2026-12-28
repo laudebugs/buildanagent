@@ -39,10 +39,10 @@ export interface BrowserBrokerOptions {
   /** The sites that each profile may open. */
   readonly sites: BrowserSites;
   /**
-   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot and
-   * after `navigate()` has opened a page, so a new secret counts at once. An empty text is ignored. When the function
-   * throws, returns anything but a list of texts or takes longer than `secretsTimeoutMs`, the agent reads nothing of
-   * the page: a snapshot fails, and `navigate()` returns a `WithheldPage`.
+   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot,
+   * before it opens a step and after `navigate()` has opened a page, so a new secret counts at once. An empty text is
+   * ignored. When the function throws, returns anything but a list of texts or takes longer than `secretsTimeoutMs`,
+   * the agent reads nothing of the page: a snapshot fails, no step opens, and `navigate()` returns a `WithheldPage`.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**
