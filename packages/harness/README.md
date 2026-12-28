@@ -16,7 +16,7 @@ All six buildanagent packages share one version, and the harness depends on that
 
 The AWS SDK clients are optional peers, so a host off AWS never installs them. Each AWS subpath needs only its own client, at the release its tests run against: `./aws/dynamodb` needs `@aws-sdk/client-dynamodb`, `./aws/scheduler` needs `@aws-sdk/client-scheduler` and `./aws/secrets-manager` needs `@aws-sdk/client-secrets-manager`, each 3.1169.0.
 
-## The session log holds twenty-two entry types
+## The session log holds twenty-four entry types
 
 `@buildanagent/harness/session` re-exports the entry union from `@buildanagent/protocol`, where the [stable fields and the JSON Schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md#a-session-file-is-a-list-of-entries-one-per-line) are documented. Every entry carries `id`, `parentId`, `seq`, `timestamp`, `type` and `origin`. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md) lists every field of every type and says which are stable, and a test checks it against the JSON Schema. The types, in the order of the union:
 
@@ -37,6 +37,7 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer. A request that holds a tool's question also says what the call had done by then, when the tool reported it.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
+- `receipts_switched` and `receipt_written`: receipts were turned on or off, and a receipt was signed, with its id and hash.
 - `product_record`: a record the product owns, under a namespaced name.
 
 ## A sandbox says what it stops, and the host decides what it may touch
@@ -821,7 +822,7 @@ const { archived, purged, kept, skipped, errors } = await pruneSessions({
 });
 ```
 
-The package sets no default period, and `days` must be a positive number or the call throws `invalid_retention`. Pass the memory extension's purge list as `marks`, and the result says which marks a purge removed with their sessions (`purgedMarks`) and which archived sessions still hold marked entries (`markedArchives`) for `purgeSession()`. An archive keeps a marked entry as it is. The [session format page](docs/session-format.md#nothing-expires-unless-you-set-a-retention-period) says where the archive is, and it has the [disk-cost projection](docs/session-format.md#what-a-month-of-sessions-costs-on-disk).
+A run never touches your store of [receipts](#a-receipt-shows-what-a-turn-did-and-outlives-the-log), which keep the text of what it deletes. The package sets no default period, and `days` must be a positive number or the call throws `invalid_retention`. Pass the memory extension's purge list as `marks`, and the result says which marks a purge removed with their sessions (`purgedMarks`) and which archived sessions still hold marked entries (`markedArchives`) for `purgeSession()`. An archive keeps a marked entry as it is. The [session format page](docs/session-format.md#nothing-expires-unless-you-set-a-retention-period) says where the archive is, and it has the [disk-cost projection](docs/session-format.md#what-a-month-of-sessions-costs-on-disk).
 
 ## `runTurn()` writes one SDK run into the log, and the user entry goes first
 
@@ -1489,7 +1490,7 @@ export async function purgeDeleted(
 }
 ```
 
-A purge blanks each marked call's input to `{}` and its result's content to `PURGED_TEXT`, and every entry keeps its base fields, so the session still rebuilds. The result's `spills` lists the spill file of each purged result, for the caller to delete with the spill store that wrote it. Its `residual` lists, by entry id, the compaction summaries and the model's own text after the first marked call, which the purge leaves as they are. A fork that continues a file the purge would rewrite must be purged first, or the purge throws `session_conflict` before it writes anything. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md#a-memory-delete-marks-entries-and-a-targeted-purge-removes-their-content) says how marks match, how the new files are named and replaced, and what a purge leaves behind.
+A purge leaves [receipts](#a-receipt-shows-what-a-turn-did-and-outlives-the-log) as they are, so delete the record's text from your receipt store too. In the log, a purge blanks each marked call's input to `{}` and its result's content to `PURGED_TEXT`, and every entry keeps its base fields, so the session still rebuilds. The result's `spills` lists the spill file of each purged result, for the caller to delete with the spill store that wrote it. Its `residual` lists, by entry id, the compaction summaries and the model's own text after the first marked call, which the purge leaves as they are. A fork that continues a file the purge would rewrite must be purged first, or the purge throws `session_conflict` before it writes anything. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md#a-memory-delete-marks-entries-and-a-targeted-purge-removes-their-content) says how marks match, how the new files are named and replaced, and what a purge leaves behind.
 
 ## A call that needs a person is a signed pause that any process with the key file can resume
 
@@ -1638,6 +1639,68 @@ The owner rotates such a ring with the platform's own tooling: add a new key and
 `keyStoreConformanceCases(factory)` and `runKeyStoreConformance(factory)` in `@buildanagent/harness/testing` check a store with five cases. `load()` returns a usable ring, returns the same ring twice, and gives a ring that signs and verifies through `hmacSigner()`. `rotate()` keeps the old key loadable, and `prune()` keeps the current and in-use keys and returns the ids it removed. The rotate and prune cases skip with a reason when a store leaves the methods out. Run `runKeyStoreConformance(factory)` against any store you write.
 
 
+
+## A receipt shows what a turn did, and outlives the log
+
+A session log can expire or be purged, but someone may still ask next year who allowed a purchase. A receipt answers from one signed record of the turn. Set `receipts`, and the harness signs one with your Ed25519 key and passes it to your store:
+
+```ts
+import type { ApprovalSigner, SignedReceipt } from "@buildanagent/agent-safety";
+import { createHarness, type HarnessOptions } from "@buildanagent/harness/server";
+
+/** Where the app keeps its receipts. A real one is a table with the receipt's id as its key. */
+export const receiptsById = new Map<string, SignedReceipt>();
+
+/** The receipts that `store` refused, for the app to store later. */
+export const unstored: SignedReceipt[] = [];
+
+/** Creates a harness that writes receipts. `signer` comes from `ed25519Signer()`. */
+export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSigner, secrets: readonly string[]) {
+  return createHarness({
+    ...options,
+    receipts: {
+      signer,
+      // Keep the first receipt with an id: after a crash, the harness may pass the same one again.
+      store(receipt) {
+        const held = receiptsById.get(receipt.receiptId) ?? receipt;
+        receiptsById.set(receipt.receiptId, held);
+        return held;
+      },
+      secrets: () => secrets,
+      onError({ error, receipt }) {
+        console.error("A receipt was not stored", error);
+        if (receipt !== undefined) unstored.push(receipt);
+      },
+    },
+  });
+}
+```
+
+[The agent-safety page](https://github.com/laudebugs/buildanagent/blob/main/packages/agent-safety/README.md#a-signed-receipt-shows-what-an-agent-did-and-why) explains the seven steps of a receipt and how anyone with the public key checks them.
+
+### What gets a receipt, and when
+
+- **Turns.** A turn gets one receipt when a call may have changed something outside, or when a call was refused. A turn that only read gets none.
+- **Your own calls and reruns.** Each [code call](#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call) that acted or was refused gets its own, and so does each command that a person was asked to [run again outside the sandbox](#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once). A call that your code makes while a turn runs gets its receipt when the turn ends.
+- **A turn that waits.** The receipt is written when the turn ends. If the agent buys something and then asks a question, the purchase has no receipt until you answer or the session goes on without you. If nobody goes on, it never gets one. The log has the purchase from the start.
+- **Turns from before.** A turn that began before you set `receipts` gets none. The log notes where receipts start and stop.
+- **A copied session.** A fork starts a series of its own. What ran before the copy is only in the original's receipts, and what each copy does afterwards is in its own.
+- **A helper's session.** The receipts of a session made with `Session.child()` name the call that started it, by the id that the parent's receipt gives that call. They are written when the parent's turn ends, and wait as long as that turn does. A helper that goes on after that writes its later receipts itself. Give the helper's harness `receipts` too, or it has none.
+
+### What a receipt says
+
+- **The model's reads.** A read that ran isn't listed. If your [checks](#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide) relied on one, its facts stand in the evidence step, because that step holds what your app gave the checks.
+- **Evidence and checks.** They show the last decision on each call. Only the process that made the decision knows them, so after a crash, or when another process goes on after a pause, both steps say `lost`.
+- **A tool that says it was refused.** When a rule or a person let a call run, the receipt ignores the tool's claim that it was stopped. The effect step then says `not_reported` and holds the tool's text.
+- **A text of your app.** Input with `inputOrigin: "operator"`, such as a scheduled task, stands in the goal with `writtenBy: "app"`.
+- **Long results.** A receipt holds a result as the log does, cut to the same length.
+
+### When a receipt is missing or can't be stored
+
+- **After a crash.** The session's next turn first writes each missing receipt, with today's key and store. An action that the crash cut off has the outcome `unknown`. The new receipt has the id of the lost one, so keep the first receipt with an id and return the one you hold.
+- **When your store fails.** The turn still succeeds, because the action has happened. `onError` gets the error and the finished receipt. The harness doesn't store it again, so store it yourself.
+- **When a secret can't be removed.** `secrets` returns the known secrets to blank out, as [`scrubSecrets()`](#credentials-and-sandboxes-the-sandbox-holds-none-and-an-authenticated-action-runs-on-the-host) does in the log. If it throws, nothing is signed or stored. `onError` gets the error, and the session's next turn tries again.
+- **Data that you delete.** A receipt keeps its text when you purge the log or let a session expire. If you must delete someone's data, delete it from your receipt store too. The rest of the series then shows a gap where the receipt was.
 
 ## Every removable component has one ablation switch and one header hash
 
