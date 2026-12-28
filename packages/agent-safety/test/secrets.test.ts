@@ -195,3 +195,25 @@ test("a secret in a host is found in a plain value and in a cut text", () => {
   );
   assert.equal(scrubCutString("https://a.example/ https://b.secrett", [MIXED]), "https://a.example/ https://b.");
 });
+
+test.each([
+  ["an address", "https://", "/"],
+  ["an address inside another one", "https://a.example/?u=https%3A%2F%2F", "%2F"],
+])("a very long host in %s is searched to its end", (_what, start, end) => {
+  const long = "a".repeat(20_000_000);
+  // `assert.equal()` would print both texts when they differ.
+  assert.ok(
+    scrubString(`${start}${long}secrettok123${end}secrettok123`, [MIXED]) ===
+      `${start}${long}${REDACTED}${end}secrettok123`,
+  );
+  assert.ok(scrubString(`${start}${long}`, [MIXED]) === `${start}${long}`);
+});
+
+test("each of many addresses in a row has a host of its own", () => {
+  const plain = "https://ada:x@secrettok123.example,";
+  const escaped = "https%3a%2f%2fsecrettok123.example%2F";
+  assert.equal(
+    scrubString(`${plain} ${escaped}${escaped}%3A%2F%2F%3A%2F%2Fsecrettok123`, [MIXED]),
+    `${`${plain} ${escaped}${escaped}%3A%2F%2F%3A%2F%2Fsecrettok123`.replaceAll("secrettok123", REDACTED)}`,
+  );
+});

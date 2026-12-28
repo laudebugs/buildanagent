@@ -149,19 +149,34 @@ function patternsOf(secrets: readonly string[]): Patterns {
   };
 }
 
-// Each finds an address and captures its host, with the port. The first skips a user name and a password.
-const HOST_IN_ADDRESS = /:\/\/(?:[^\s/?#\\"<>@]*@)?([^\s/?#\\"'<>`@]*)/g;
-/** The host of an address inside the query of another, where `://` is escaped. */
-const HOST_IN_ESCAPED_ADDRESS = /%3A%2F%2F((?:(?!%(?:2F|3F|23|26))[^\s/?#&\\"'<>`])*)/gi;
+// Each search below goes on from where the last one stopped. One pattern for a whole address would run out of stack on a
+// very long host.
+const ADDRESS_START = /:\/\//g;
+const USER_INFO_END = /[\s/?#\\"<>@]/g;
+const HOST_END = /[\s/?#\\"'<>`@]/g;
+// In an address inside the query of another, `://` and what ends the host are escaped.
+const ESCAPED_ADDRESS_START = /%3A%2F%2F/gi;
+const ESCAPED_HOST_END = /[\s/?#&\\"'<>`]|%(?:2F|3F|23|26)/gi;
 
-/** Where `text` holds the host of an address. */
+/** Where `text` first matches `pattern`, a global one, at `from` or later. Without a match, it is the end of the text. */
+function searchFrom(text: string, pattern: RegExp, from: number): number {
+  pattern.lastIndex = from;
+  return pattern.exec(text)?.index ?? text.length;
+}
+
+/** Where `text` holds the host of an address, with its port and without a user name and a password. */
 function hostSpans(text: string): readonly Span[] {
-  return [HOST_IN_ADDRESS, HOST_IN_ESCAPED_ADDRESS].flatMap((pattern) =>
-    [...text.matchAll(pattern)].map((match) => {
-      const end = match.index + match[0].length;
-      return { start: end - (match[1] ?? "").length, end };
-    }),
-  );
+  const plain = [...text.matchAll(ADDRESS_START)].map((match) => {
+    const afterScheme = match.index + match[0].length;
+    const userInfoEnd = searchFrom(text, USER_INFO_END, afterScheme);
+    const start = text[userInfoEnd] === "@" ? userInfoEnd + 1 : afterScheme;
+    return { start, end: searchFrom(text, HOST_END, start) };
+  });
+  const escaped = [...text.matchAll(ESCAPED_ADDRESS_START)].map((match) => {
+    const start = match.index + match[0].length;
+    return { start, end: searchFrom(text, ESCAPED_HOST_END, start) };
+  });
+  return [...plain, ...escaped];
 }
 
 /** Every place where `text` holds `pattern`, also where two of them overlap. */
