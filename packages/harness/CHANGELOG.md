@@ -1,5 +1,30 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.67
+
+### Minor Changes
+
+- 8a938a6: New: `createHarness({ recheck })` takes your app's own second look at a call that a person allowed. It works for a turn that ends to wait for the answer and continues later, also after a restart, when the `recheck` that your gate returned is gone. The harness asks it after the pipeline, and `{ deny: reason }` stops the call.
+  
+  If a gate in `interceptors` gives a `recheck` and this function isn't set, a turn that would end to ask a person about that call now rejects with an `SdkError`, code `invalid_hook_result`. Nobody is asked, and the call doesn't run. With `blockingApprovals()`, the gate's own `recheck` keeps working, and when both exist, either can stop the call.
+- 8a938a6: Decide a call again after a person allowed it under the SDK's `blockingApprovals()`, as a resumed turn already does. Right before the call runs, the whole pipeline looks at it once more, checks and leases included. A deny stops the call, and a question is covered by the person's answer. A step with such a call runs its calls one at a time.
+  
+  Each `ask` and `allow` of `pipeline.gate()` carries this as `recheck`. So the pipeline also looks again when an allow rule, the mode, the host callback, a lease or an earlier answer for the session allowed the call, and a gate of your own then asked. It judges the input that the person approved. If your own gate wraps this one, return its whole answer, for example with a spread.
+
+### Patch Changes
+
+- 8a938a6: Let a person's yes count under `interactive: false`. When a hook asked about a call but no longer asked when the approved call was decided again, a resumed turn or call of your own code was refused with "nobody can be asked". The approved call now runs, unless a rule, a hook, a lease or the host callback forbids it. An answer whose `by` starts with `classifier:` isn't a person's, so it doesn't change the refusal.
+- 8a938a6: Changed: a call that a person was asked about no longer uses up a lease's `maxDailyOps`. The limit is for calls that a lease approves without a person. When a lease had counted a call and a gate of your own then asked about it, the lease now gets its count back at once, whether the person says yes or no. A call that a person approved takes no count when a resumed turn, or a resumed call of your own code, decides it again. If your answer's `by` starts with `classifier:`, no person approved the call, so the lease counts it.
+- 8a938a6: Fixed: a sandbox rerun that a person approved took a count from the lease that covers the call. With `interactive: false`, the rerun was refused when no rule covered it. The person's yes now counts for both, as it does for other calls. A deny rule still stops the rerun.
+- Updated dependencies [8a938a6]
+- Updated dependencies [8a938a6]
+- Updated dependencies [8a938a6]
+- Updated dependencies [8a938a6]
+  - @buildanagent/sdk@0.1.0-alpha.67
+  - @buildanagent/protocol@0.1.0-alpha.67
+  - @buildanagent/agent-safety@0.1.0-alpha.67
+  - @buildanagent/gateway@0.1.0-alpha.67
+
 ## 0.1.0-alpha.66
 
 ### Minor Changes
