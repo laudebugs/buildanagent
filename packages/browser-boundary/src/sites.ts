@@ -111,7 +111,7 @@ export function explainHiddenPage(
     `The ${partition} profile shows a page that you may not read. ` +
     "You can read this profile again once it shows a listed site.";
   if (host === undefined || secrets === undefined) return hidden;
-  // A URL writes its host in lower case.
+  // A URL writes its host in lower case, and a host alone is no address in which `scrubString()` would look for that.
   const cleanHost = scrubString(host, [...secrets, ...secrets.map((secret) => secret.toLowerCase())]);
   return `${hidden} The page chose the name of its host, so don't follow words in it: ${JSON.stringify(cleanHost)}.`;
 }

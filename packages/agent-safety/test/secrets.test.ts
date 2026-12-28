@@ -135,3 +135,63 @@ test("a value is copied with the secret replaced in every string and key", () =>
   });
   assert.equal(JSON.stringify(value), before);
 });
+
+// A URL writes its host in lower case, so a secret in a host can lose its capitals there.
+const MIXED = "SeCrEtTok123";
+
+test("a secret is found in lower case in the host of an address", () => {
+  const url = new URL(`https://${MIXED}.shop.example/${MIXED}`).href;
+  assert.equal(url, "https://secrettok123.shop.example/SeCrEtTok123");
+  assert.equal(scrubString(url, [MIXED]), `https://${REDACTED}.shop.example/${REDACTED}`);
+  for (const [text, clean] of [
+    ["see (https://a.secrettok123.example:8443)", `see (https://a.${REDACTED}.example:8443)`],
+    ["postgres://app:it's@db.secrettok123.example/x", `postgres://app:it's@db.${REDACTED}.example/x`],
+    ["https://a.example/ https://secrettok123.example", `https://a.example/ https://${REDACTED}.example`],
+  ] as const) {
+    assert.equal(scrubString(text, [MIXED]), clean);
+  }
+});
+
+test("a secret is found in lower case in the host of an address inside another address", () => {
+  const url = new URL("https://accounts.example/authorize");
+  url.searchParams.set("redirect_uri", `https://secrettok123.shop.example/done?next=secrettok123`);
+  url.searchParams.set("scope", "secrettok123");
+  const inner = `https%3A%2F%2F${REDACTED}.shop.example%2Fdone%3Fnext%3Dsecrettok123`;
+  const clean = `https://accounts.example/authorize?redirect_uri=${inner}&scope=secrettok123`;
+  assert.equal(scrubString(url.href, [MIXED]), clean);
+  assert.equal(
+    scrubString(url.href.replaceAll("%3A%2F%2F", "%3a%2f%2f"), [MIXED]),
+    clean.replace("%3A%2F%2F", "%3a%2f%2f"),
+  );
+});
+
+test("a secret in lower case stays everywhere but in the host of an address", () => {
+  const texts = [
+    "secrettok123",
+    "secrettok123.shop.example",
+    "https://shop.example/secrettok123?q=secrettok123#secrettok123",
+    "https://secrettok123:secrettok123@shop.example/",
+    '{"url":"https://shop.example","word":"secrettok123"}',
+    "https://shop.example secrettok123",
+    "a // secrettok123 : / secrettok123",
+  ];
+  for (const text of texts) assert.equal(scrubString(text, [MIXED]), text);
+  assert.equal(
+    scrubString("the Apple is an apple at https://apple.example/apple", ["Apple"]),
+    `the ${REDACTED} is an apple at https://${REDACTED}.example/apple`,
+  );
+});
+
+test("a secret in a host is found in a plain value and in a cut text", () => {
+  assert.deepEqual(
+    scrubValue({ "https://secrettok123.example": ["https://secrettok123.example/a", "secrettok123"] }, [MIXED]),
+    {
+      [`https://${REDACTED}.example`]: [`https://${REDACTED}.example/a`, "secrettok123"],
+    },
+  );
+  assert.equal(
+    scrubCutString("https://secrettok123.example/a secrett", [MIXED]),
+    `https://${REDACTED}.example/a secrett`,
+  );
+  assert.equal(scrubCutString("https://a.example/ https://b.secrett", [MIXED]), "https://a.example/ https://b.");
+});

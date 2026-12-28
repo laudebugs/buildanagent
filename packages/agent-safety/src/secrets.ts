@@ -1,7 +1,8 @@
 /**
  * `@buildanagent/agent-safety/secrets`: removes known secrets from text and from plain values, before a log, a model
- * or a person reads them. It finds a secret as written, inside a URL, escaped inside JSON and in base64. It can't
- * find a secret that nobody named, so it is a net under a boundary that keeps secrets away. It is pure and portable.
+ * or a person reads them. It finds a secret as written, inside a URL, escaped inside JSON and in base64. In the host of
+ * an address, it finds one in lower case too. It can't find a secret that nobody named, so it is a net under a boundary
+ * that keeps secrets away. It is pure and portable.
  *
  * @module @buildanagent/agent-safety/secrets
  */
@@ -93,7 +94,8 @@ function urlForms(secret: string): string[] {
 /**
  * The forms a secret takes when something copies it: as written, as each part of a URL holds it, escaped inside JSON,
  * and base64 (which is how a Basic authorization header carries one). Longest first, so that a reader who takes the
- * first match takes the longest.
+ * first match takes the longest. The lower case of a secret in the host of an address is left out, because it counts only
+ * there. `scrubString()`, `scrubCutString()` and `scrubValue()` find that one too.
  */
 export function secretForms(secrets: readonly string[]): string[] {
   const found = new Set<string>();
@@ -131,14 +133,59 @@ interface Span {
   end: number;
 }
 
-/** Every place where `text` holds one of `patterns`, in order, with overlapping ones joined. */
-function matchedSpans(text: string, patterns: readonly string[]): readonly Span[] {
-  const matches: Span[] = [];
-  for (const pattern of patterns) {
-    for (let start = text.indexOf(pattern); start >= 0; start = text.indexOf(pattern, start + 1)) {
-      matches.push({ start, end: start + pattern.length });
-    }
+/** What to look for in a text. */
+interface Patterns {
+  readonly anywhere: readonly string[];
+  /** What counts only in the host of an address, because elsewhere it can be an ordinary word. */
+  readonly inHosts: readonly string[];
+}
+
+/** Every form of each secret. A URL writes its host in lower case, so a secret there can have lost its capitals. */
+function patternsOf(secrets: readonly string[]): Patterns {
+  const lowerCase = secrets.map((secret) => secret.toLowerCase());
+  return {
+    anywhere: secretForms(secrets),
+    inHosts: [...new Set(lowerCase)].filter((form) => form !== "" && !secrets.includes(form)),
+  };
+}
+
+// Each finds an address and captures its host, with the port. The first skips a user name and a password.
+const HOST_IN_ADDRESS = /:\/\/(?:[^\s/?#\\"<>@]*@)?([^\s/?#\\"'<>`@]*)/g;
+/** The host of an address inside the query of another, where `://` is escaped. */
+const HOST_IN_ESCAPED_ADDRESS = /%3A%2F%2F((?:(?!%(?:2F|3F|23|26))[^\s/?#&\\"'<>`])*)/gi;
+
+/** Where `text` holds the host of an address. */
+function hostSpans(text: string): readonly Span[] {
+  return [HOST_IN_ADDRESS, HOST_IN_ESCAPED_ADDRESS].flatMap((pattern) =>
+    [...text.matchAll(pattern)].map((match) => {
+      const end = match.index + match[0].length;
+      return { start: end - (match[1] ?? "").length, end };
+    }),
+  );
+}
+
+/** Every place where `text` holds `pattern`, also where two of them overlap. */
+function placesOf(text: string, pattern: string): Span[] {
+  const places: Span[] = [];
+  for (let start = text.indexOf(pattern); start >= 0; start = text.indexOf(pattern, start + 1)) {
+    places.push({ start, end: start + pattern.length });
   }
+  return places;
+}
+
+function placesInHosts(text: string, patterns: readonly string[]): Span[] {
+  if (patterns.length === 0) return [];
+  return hostSpans(text).flatMap((host) => {
+    const name = text.slice(host.start, host.end);
+    return patterns
+      .flatMap((pattern) => placesOf(name, pattern))
+      .map(({ start, end }) => ({ start: host.start + start, end: host.start + end }));
+  });
+}
+
+/** Every place where `text` holds one of `patterns`, in order, with overlapping ones joined. */
+function matchedSpans(text: string, { anywhere, inHosts }: Patterns): readonly Span[] {
+  const matches = [...anywhere.flatMap((pattern) => placesOf(text, pattern)), ...placesInHosts(text, inHosts)];
   matches.sort((a, b) => a.start - b.start);
   const joined: Span[] = [];
   for (const match of matches) {
@@ -160,26 +207,29 @@ function replaceSpans(text: string, spans: readonly Span[]): string {
   return result + text.slice(keptUntil);
 }
 
-const scrubText = (text: string, patterns: readonly string[]): string =>
-  replaceSpans(text, matchedSpans(text, patterns));
+const scrubText = (text: string, patterns: Patterns): string => replaceSpans(text, matchedSpans(text, patterns));
 
-/** Where the end of `text` may be the start of one of `patterns`, or the length of `text`. */
-function splitPatternStart(text: string, patterns: readonly string[]): number {
-  let start = text.length;
+/** How many characters at the end of `text` may be the start of one of `patterns`. */
+function splitLength(text: string, patterns: readonly string[]): number {
+  let longest = 0;
   for (const pattern of patterns) {
-    for (let size = Math.min(pattern.length - 1, text.length); size > 0; size -= 1) {
-      if (text.endsWith(pattern.slice(0, size))) {
-        start = Math.min(start, text.length - size);
-        break;
-      }
+    for (let size = Math.min(pattern.length - 1, text.length); size > longest; size -= 1) {
+      if (text.endsWith(pattern.slice(0, size))) longest = size;
     }
   }
-  return start;
+  return longest;
+}
+
+/** Where the end of `text` may be the start of one of `patterns`, or the length of `text`. */
+function splitPatternStart(text: string, { anywhere, inHosts }: Patterns): number {
+  const lastHost = hostSpans(text).find(({ end }) => end === text.length);
+  const splitHost = lastHost === undefined ? "" : text.slice(lastHost.start);
+  return text.length - Math.max(splitLength(text, anywhere), splitLength(splitHost, inHosts));
 }
 
 /** `text` with every form of each secret replaced, for a host-side tool that returns text it fetched. */
 export function scrubString(text: string, secrets: readonly string[]): string {
-  return scrubText(text, secretForms(secrets));
+  return scrubText(text, patternsOf(secrets));
 }
 
 /**
@@ -187,14 +237,14 @@ export function scrubString(text: string, secrets: readonly string[]): string {
  * its end removed, so a secret that the cut split leaks none of its first characters. Overlapping secrets go together.
  */
 export function scrubCutString(text: string, secrets: readonly string[]): string {
-  const patterns = secretForms(secrets);
+  const patterns = patternsOf(secrets);
   // Both searches read the text as it was, because a mark could hide where a split secret starts.
   const splitStart = splitPatternStart(text, patterns);
   const spans = matchedSpans(text, patterns).filter(({ start }) => start < splitStart);
   return replaceSpans(text.slice(0, splitStart), spans);
 }
 
-function scrubWith(value: unknown, patterns: readonly string[]): unknown {
+function scrubWith(value: unknown, patterns: Patterns): unknown {
   if (typeof value === "string") return scrubText(value, patterns);
   if (Array.isArray(value)) return value.map((item) => scrubWith(item, patterns));
   if (value !== null && typeof value === "object") {
@@ -210,5 +260,5 @@ function scrubWith(value: unknown, patterns: readonly string[]): unknown {
  * at any depth. A key that holds a secret changes, so the copy can have another shape. The input is not changed.
  */
 export function scrubValue(value: unknown, secrets: readonly string[]): unknown {
-  return scrubWith(value, secretForms(secrets));
+  return scrubWith(value, patternsOf(secrets));
 }

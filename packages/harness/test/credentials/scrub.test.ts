@@ -50,6 +50,12 @@ test("a copy of the secret is removed too: percent-encoded, JSON-escaped and in 
   for (const form of forms.slice(0, 5)) assert.ok(!scrubbed.includes(form), `${form} was left`);
 });
 
+test("a secret in the host of an address is removed in lower case too, and ordinary words stay", () => {
+  const words = "an apple from https://apple.example/apple";
+  const { content } = scrubSecrets(entry({ content: [words] }), ["Apple"]) as unknown as { content: string[] };
+  assert.deepEqual(content, [`an apple from https://${REDACTED}.example/apple`]);
+});
+
 test("a secret inside an address is removed, however the address spells it", () => {
   const passphrase = "correct horse/battery+1!";
   const asForm = new URL("https://shop.example/");

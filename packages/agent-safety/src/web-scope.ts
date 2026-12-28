@@ -64,6 +64,9 @@ const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
 /**
  * Whether a host is this computer itself: `localhost`, an address in `127.0.0.0/8` or `[::1]`. `host` is spelled as
  * `canonicalHost()` or `URL.hostname` gives it. No name is looked up, so a public name that points here doesn't count.
+ *
+ * A name below `localhost`, such as `app.localhost`, doesn't count either, because some systems look it up on the
+ * network. The function of the same name in `@buildanagent/gateway/testing` is a guard for tests, and counts it.
  */
 export const isLoopbackHost = (host: string): boolean => LOOPBACK.test(host);
 
