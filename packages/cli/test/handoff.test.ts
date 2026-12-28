@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import type { CliOptions } from "@buildanagent/cli";
 import { defineTool, type HandoffCheck, type ToolResult } from "@buildanagent/sdk";
 import { afterEach, test } from "vitest";
+import { groupRequests } from "../src/ask.js";
+import type { PersonRequest } from "../src/watch.js";
 import { callTool, cli, jsonLines, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
 let cleanups: (() => void)[] = [];
@@ -101,6 +103,7 @@ test("run --json prints only JSON lines for a handoff, and an event holds the si
   const term = terminal();
   assert.equal(await cli(term, fresh(), ["run", "--json", "Buy it"], { model: steps().model, ...checkout() }), 3);
   assert.ok(!term.stderr.join("").includes("waits for you"));
+  assert.ok(jsonLines(term).every((line) => typeof line.type === "string"));
   assert.ok(JSON.stringify(jsonLines(term)).includes('"site":"https://bank.example"'));
 });
 
@@ -136,4 +139,17 @@ test("a stored session shows where a person was needed, and the report", async (
     replay.stdout.join(""),
     /\? checkout waited for a person at https:\/\/bank\.example: login\n\[turn ended: awaiting_handoff after 1 step\]\n {2}cancelled/,
   );
+});
+
+test("a waiting approval of the same call never takes a handoff into its group", () => {
+  const params = (id: string, kind: string) => ({ request: { id, kind, tool: "checkout", inputHash: "h" } });
+  const requests = [
+    { method: "approval/request", params: params("a1", "approval") },
+    { method: "handoff/request", params: params("h1", "handoff") },
+  ] as unknown as PersonRequest[];
+  const inputs = new Map([
+    ["a1", {}],
+    ["h1", {}],
+  ]);
+  assert.equal(groupRequests(requests, inputs).length, 2);
 });
