@@ -10,7 +10,7 @@
 | Branch | `todo/Z3b-check-hook-and-lease-verdicts` |
 | PR title | `feat(harness): judge calls with checks before they run` |
 | Size | M (200-400) |
-| PR | — |
+| PR | [#624](https://github.com/laudebugs/buildanagent/pull/624) |
 
 **Dependency note:** `Z3a` runs a check. `Z1` holds the pipeline and the leases, `Z2` holds approvals and the character check for quoted text, and `Z13` changes when a call is decided.
 
@@ -43,6 +43,14 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - Line breaks and repeated spaces in a quotation become single spaces before the check for hidden characters. Everything else that `assertSafeCardText()` refuses still leaves the quotation out. The cut comes after the tidying and never falls inside a character.
 - A check's own reason that holds hidden characters is replaced by a sentence that says so. The check's name stays.
 - When a person has approved a call and a check can't decide on the resume, their answer counts and the call runs. A check's `NO` still refuses it.
+
+**What the owner decided on 2026-12-28, after the first review:**
+
+- A check's own reason is cut at 200 characters too, and marked as cut.
+- The option `run` of `createChecks()` is named `createRunner`. This replaces the name in the decision above.
+- Look-alike double quotes in page text, such as `“`, `”`, `„`, `‟`, `″` and the full-width one, become `'`, so only our own marks are real double quotes.
+- With `blockingApprovals()`, the checks don't run again after the person's answer. That is documented, and `Z14` fixes it.
+- The checks judge every call of a step before the first one runs, and only a call that a lease allowed is judged again right before it runs. That is documented as a limit.
 
 ## Scope
 
@@ -129,7 +137,7 @@ pnpm test
 
 ## Risks and open questions
 
-No question that this todo depends on is open. The record lists one question for later.
+No question for the owner is open.
 
 Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` runs the checks of a lease-covered call twice.
 
@@ -139,8 +147,8 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 
 **What was built:**
 
-- `checks.ts` judges a call once for each decision, keyed on the decision's context object, so the hook and the leases share the results. It imports only types from the runner's file, so it needs no Node module.
-- `check-text.ts` prepares a check's words. The quotation comes last in the request's existing `reason`, so no data format changed. It stands in quotation marks that the page's text can't end.
+- `checks.ts` judges a call once for each decision, keyed on the decision's context and the call, so the hook and the leases share the results. It imports only types from the runner's file, so it needs no Node module.
+- `check-text.ts` prepares a check's words. The quotation comes last in the request's existing `reason`, so no data format changed. The first version claimed that page text couldn't end its quotation marks, but curly marks could seem to. Now every double quotation mark in the page's text, and every known look-alike, becomes `'`. Backslashes appear as they are.
 - The shopping example has a check, `real-sale`, that its lease requires.
 
 **Choices by the builder that a user could notice:**
@@ -154,18 +162,27 @@ Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` run
 7. A tab is a control character and no line break or space, so a quotation or a reason that holds one is left out.
 8. Hidden characters are looked for in the whole quotation, also in the part that the cut would drop.
 9. The types are named `Check`, `Checks` and `ChecksOptions`. Two entries that name one file get a runner each.
+10. A plain `"` in page text becomes `'` too, and so do more look-alikes than the owner named, among them primes and the marks of Chinese, Japanese and Hebrew.
+11. An accent at the start of a quotation or a reason is dropped, because it would draw over our opening mark.
+12. A quotation or a reason of which nothing can be shown, such as one letter with 300 accents, is left out "because none of it can be shown".
+13. A reason that ends without a full stop gets one.
 
 **Limits, all documented except the last:**
 
+- The checks judge every call of a step before the first one runs, and don't run again after an answer to `blockingApprovals()`.
 - When another hook asks first, the person sees that hook's question. The docs say to put the checks' hook first.
 - Aborting a turn doesn't stop a check that is running, because a hook gets no signal. The check ends by itself or at its time limit.
-- Nothing limits the time of the evidence function.
+- The evidence function has no time limit.
 - A runner holds no process between runs, and `check-watcher.ts` ends a running check when the app is gone. So nothing needs closing, and there is no function for it.
-- A check's reason isn't cut, and may be as long as the 64 KiB of its answer.
+- Two single quotes in a row in page text still look much like a double one.
 
-**Question for later:** should a check's reason be cut at 200 characters too, as the quotation is?
+**Found in review and fixed:**
 
-**Tests:** 38 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example. The test that keeps the runner's files out of the portable entry now lets it import their types, which load nothing.
+- The results were kept for each context only. A hook of the app that asked about two calls in one decision got the first call's verdict for both.
+- The docs said that the checks run again after every approval. They do when an approval resumes a paused turn or code call.
+- A quotation or a reason could appear as an empty text.
+
+**Tests:** 47 cases in `checks.test.ts`, 7 whole turns with the real runner in `checks-session.test.ts`, and 2 more for the shopping example. The test that keeps the runner's files out of the portable entry ignores imports of types, which load nothing, and allows `check-text.ts` alone of the `check-*` files.
 
 ## Definition of done
 
