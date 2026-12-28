@@ -57,7 +57,7 @@ function shownPartOf(text: string): Shown {
  * A check's reason as a sentence on one line, cut and marked as cut when it is long. When it can't be shown, a sentence
  * that says so takes its place.
  */
-export function reasonOf(reason: string): string {
+export function shownReason(reason: string): string {
   const shown = shownPartOf(reason);
   if (shown.problem !== undefined) return `its reason is left out because ${shown.problem}.`;
   if (shown.isCut) return `${shown.text}${CUT_MARK}.`;

@@ -50,6 +50,7 @@ export function saleChecks(registry: ToolRegistry): Promise<Checks> {
   return createChecks({
     checks: [{ id: "real-sale", file, tools: ["add_to_cart"] }],
     createRunner: createCheckRunner,
+    // An item the shop doesn't list has no price history either, so the check can't decide and a person is asked.
     evidence: (call) => listingOf(call) ?? {},
     registry,
   });

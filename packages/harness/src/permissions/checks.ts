@@ -7,7 +7,7 @@
  */
 import type { ToolRegistry } from "../tools/types.js";
 import type { CheckResult, CheckRunner, CheckRunnerOptions } from "./check-runner.js";
-import { quotationOf, reasonOf } from "./check-text.js";
+import { quotationOf, shownReason } from "./check-text.js";
 import { PermissionConfigError } from "./errors.js";
 import type { CheckVerdict, HookDecision, LeaseConfig, PermissionHook, PolicyContext, ToolCall } from "./types.js";
 
@@ -19,12 +19,16 @@ export interface Check {
   readonly file: string;
   /** The tools whose calls the check judges, by name or alias. Each must be registered already. */
   readonly tools: readonly string[];
-  /** The longest that one run may take, in milliseconds. Left out, the runner's own limit applies. */
+  /**
+   * The longest that one run may take, in milliseconds. A check that runs out of time counts as one that can't decide.
+   * Left out, the runner's own limit applies.
+   */
   readonly timeoutMs?: number;
 }
 
 /** The options of `createChecks()`. */
 export interface ChecksOptions {
+  /** The checks. Their order changes no verdict: it says which check a `rule` names when several refuse or can't decide. */
   readonly checks: readonly Check[];
   /** Makes the runner of one check: `createCheckRunner` from `@buildanagent/harness/permissions/node`. */
   readonly createRunner: (options: CheckRunnerOptions) => Promise<CheckRunner>;
@@ -75,20 +79,20 @@ function refuses(finding: Finding): boolean {
 function refusalOf(finding: Finding): HookDecision {
   const { id, result } = finding;
   const what = result.status === "verdict" ? "refused the call" : "gave no verdict, so the call was refused";
-  return { decision: "deny", reason: `The check ${id} ${what}: ${reasonOf(result.reason)}`, rule: ruleOf(finding) };
+  return { decision: "deny", reason: `The check ${id} ${what}: ${shownReason(result.reason)}`, rule: ruleOf(finding) };
 }
 
 /** The question about a call that one or more checks can't decide. The page's words come after all of ours. */
-function questionOf(first: Finding, undecided: readonly Finding[]): HookDecision {
+function questionOf(undecided: readonly [Finding, ...Finding[]]): HookDecision {
   const ours: string[] = [];
   const quotations: string[] = [];
   for (const { id, result } of undecided) {
-    ours.push(`The check ${id} can't decide: ${reasonOf(result.reason)}`);
+    ours.push(`The check ${id} can't decide: ${shownReason(result.reason)}`);
     if (result.status !== "verdict" || result.span === undefined) continue;
     const { isLeftOut, text } = quotationOf(id, result.span);
     (isLeftOut ? ours : quotations).push(text);
   }
-  return { decision: "ask", reason: [...ours, ...quotations].join(" "), rule: ruleOf(first) };
+  return { decision: "ask", reason: [...ours, ...quotations].join(" "), rule: ruleOf(undecided[0]) };
 }
 
 /** Refuses a list that would switch a check off without a word. */
@@ -118,8 +122,8 @@ function assertUsable(checks: readonly Check[], registry: ToolRegistry): void {
  *
  * - `NO` refuses the call, whatever a lease or a person's earlier answer allows. So does a check that is broken or whose
  *   folder changed.
- * - `CANNOT_ASSESS` asks a person, even when a lease covers the call. Text that the check quotes is shown with the
- *   question, labelled as text from the page.
+ * - `CANNOT_ASSESS` asks a person, even when a lease covers the call. A check that runs out of time counts as one that
+ *   can't decide. Text that the check quotes is shown with the question, labelled as text from the page.
  * - `YES` leaves the call to the other rules.
  *
  * The checks run again when an approval resumes a paused turn or code call. The person's answer then covers a check that
@@ -138,11 +142,11 @@ function assertUsable(checks: readonly Check[], registry: ToolRegistry): void {
  */
 export async function createChecks({ checks, createRunner, evidence, registry }: ChecksOptions): Promise<Checks> {
   assertUsable(checks, registry);
-  const nameOf = (tool: string): string => registry.get(tool)?.canonicalName ?? tool;
+  const canonicalNameOf = (tool: string): string => registry.get(tool)?.canonicalName ?? tool;
   const started: readonly StartedCheck[] = await Promise.all(
     checks.map(async ({ id, file, tools, timeoutMs }) => ({
       id,
-      tools: new Set(tools.map(nameOf)),
+      tools: new Set(tools.map(canonicalNameOf)),
       runner: await createRunner({ file, ...(timeoutMs === undefined ? {} : { timeoutMs }) }),
     })),
   );
@@ -151,7 +155,7 @@ export async function createChecks({ checks, createRunner, evidence, registry }:
   const findingsByDecision = new WeakMap<PolicyContext, WeakMap<ToolCall, Promise<readonly Finding[]>>>();
 
   const judge = async (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
-    const tool = nameOf(call.tool);
+    const tool = canonicalNameOf(call.tool);
     const covering = started.filter(({ tools }) => tools.has(tool));
     if (covering.length === 0) return [];
     const input = { call: { tool, input: call.input }, evidence: await evidence(call, ctx) };
@@ -171,9 +175,8 @@ export async function createChecks({ checks, createRunner, evidence, registry }:
       const findings = await findingsFor(call, ctx);
       const refusing = findings.find(refuses);
       if (refusing !== undefined) return refusalOf(refusing);
-      const undecided = findings.filter((finding) => verdictOf(finding) === "CANNOT_ASSESS");
-      const [first] = undecided;
-      return first === undefined ? undefined : questionOf(first, undecided);
+      const [first, ...others] = findings.filter((finding) => verdictOf(finding) === "CANNOT_ASSESS");
+      return first === undefined ? undefined : questionOf([first, ...others]);
     },
     async checkVerdicts(call, _required, ctx) {
       const findings = await findingsFor(call, ctx);
