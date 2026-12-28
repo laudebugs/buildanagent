@@ -34,6 +34,8 @@ export interface ResumeSetup {
   readonly resolutions: ReadonlyMap<string, Resolution>;
   /** The request ids that more than one resolution names. */
   readonly replayed: ReadonlySet<string>;
+  /** The request ids that a resolution answers with a person's report, which only a handoff has. */
+  readonly reported: ReadonlySet<string>;
   /** The request ids of resolutions that name no request in the context. */
   readonly unmatched: readonly string[];
   /** The input each stored request signs, by request id. */
@@ -130,19 +132,25 @@ function requestsByCall(pending: readonly unknown[]): Map<string, SignedPendingR
   return byCall;
 }
 
-/** The resolutions by request id, with the ids more than one of them names. */
-function resolutionsOf(resolutions: unknown): { byId: Map<string, Resolution>; replayed: Set<string> } {
+/** The resolutions by request id, with the ids more than one of them names and the ids that a report answers. */
+function resolutionsOf(resolutions: unknown): {
+  byId: Map<string, Resolution>;
+  replayed: Set<string>;
+  reported: Set<string>;
+} {
   if (resolutions !== undefined && !Array.isArray(resolutions)) invalid("needs resolutions to be a list");
   const byId = new Map<string, Resolution>();
   const replayed = new Set<string>();
+  const reported = new Set<string>();
   for (const resolution of (resolutions ?? []) as unknown[]) {
     if (!isObject(resolution) || typeof resolution.requestId !== "string") {
       invalid("needs each resolution to be an object with a string requestId");
     }
     if (byId.has(resolution.requestId)) replayed.add(resolution.requestId);
+    if ("report" in resolution) reported.add(resolution.requestId);
     byId.set(resolution.requestId, resolution as unknown as Resolution);
   }
-  return { byId, replayed };
+  return { byId, replayed, reported };
 }
 
 /**
@@ -187,7 +195,7 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
   checkContext(context);
   if (recheck !== undefined && typeof recheck !== "function") invalid("needs recheck to be a function");
   const byCall = requestsByCall(context.pending ?? []);
-  const { byId, replayed } = resolutionsOf(resolutions);
+  const { byId, replayed, reported } = resolutionsOf(resolutions);
   const found = openCallsOf(context.messages);
   const open = matchOpenCalls(found?.calls ?? [], byCall);
   const known = new Set(open.map((entry) => entry.request.id));
@@ -195,13 +203,14 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
   if (found === undefined || open.length === 0) {
     // Resolutions that name no request are still reported, and nothing runs for them.
     if (unmatched.length === 0) return undefined;
-    return { open: [], resolutions: byId, replayed, unmatched, inputs: {}, cards: {} };
+    return { open: [], resolutions: byId, replayed, reported, unmatched, inputs: {}, cards: {} };
   }
   return {
     message: found.message,
     open,
     resolutions: byId,
     replayed,
+    reported,
     unmatched,
     inputs: (context.pendingInputs ?? {}) as Readonly<Record<string, unknown>>,
     // Untrusted, like the requests: a card counts only once its hash matches the one its request signs.
@@ -306,8 +315,10 @@ async function checkAll(
       reject(request.id, call.callId, cause);
       return refusalFor(cause, call.callId, !hasApp || isHashable(ctx.app));
     }
-    // The answer is checked last, so a `resolution_mismatch` means that the request itself is as it was signed.
-    if (isOrWasHandoff(request) && cause !== undefined && cause !== "resolution_mismatch") {
+    // The answer is checked last, so a `resolution_mismatch` means that the request itself is as it was signed. A
+    // report shows that the app knows the request as a handoff, even when the stored one no longer says so.
+    const wasHandoff = isOrWasHandoff(request) || resume.reported.has(request.id);
+    if (wasHandoff && cause !== undefined && cause !== "resolution_mismatch") {
       reject(request.id, call.callId, cause);
       return unverified(`the handoff request for call ${call.callId} failed its check (${cause}), so nothing ran`);
     }

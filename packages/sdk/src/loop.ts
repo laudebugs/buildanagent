@@ -31,7 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
-import { type HandoffCheck, withReported } from "./handoffs.js";
+import { type HandoffCheck, reportedOutcome } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
@@ -581,7 +581,8 @@ function withOutcomeOf({ call, result }: ToolCallResult, blocked: ToolResult): T
   const { outcome } = result;
   if (outcome === undefined) return blocked;
   const [first, ...rest] = blocked.content;
-  const text = withReported(outcome.kind, call.name, first?.type === "text" ? first.text : "");
+  const reported = reportedOutcome(outcome.kind, call.name, "nobodyAsked");
+  const text = first?.type === "text" ? `${reported} ${first.text}` : reported;
   return { ...blocked, content: [{ type: "text", text }, ...rest], outcome };
 }
 
@@ -942,8 +943,9 @@ async function runApproved(
 /**
  * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
  * input their requests sign; requests that still wait stay pending; and approvals and questions whose checks failed ask
- * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. An approved call's card is built again just before that call runs, and a call whose card
- * has changed asks again too, while the calls that ran keep their results.
+ * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. An approved
+ * call's card is built again just before that call runs, and a call whose card has changed asks again too, while the
+ * calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
   const { signer, app, approvalCard, checkHandoff, signal } = state.setup;

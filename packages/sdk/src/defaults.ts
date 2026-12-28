@@ -95,6 +95,10 @@ export const SDK_DEFAULTS = deepFreeze({
       "to ask for a new approval.",
     abortedWhileWaiting: 'Tool call "{tool}" was not run, because the run was aborted while it waited for approval.',
     unsigned: 'Tool call "{tool}" needs approval, but its approval request could not be signed, so it was not run.',
+    /** For a question, whose tool already ran, so the text must not say that the call was not run. */
+    unsignedQuestion:
+      'Tool "{tool}" asked the user a question, but its request could not be signed, so nobody was asked. Check ' +
+      "what the call already did before you try again.",
     cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
   },
@@ -117,18 +121,22 @@ export const SDK_DEFAULTS = deepFreeze({
       "what the call already did before you try again.",
   },
   /**
-   * What the model reads first about a call that paused after its tool reported an outcome, by the outcome's kind. The
-   * request keeps only the kind, so these texts stand in for the outcome's own.
+   * What the model reads first about a call whose tool reported an outcome and then asked for a person. The request
+   * keeps only the outcome's kind, so these texts stand in for the outcome's own.
    */
   reportedOutcomes: {
-    applied: 'The "{tool}" call reported that it took effect. Do not run it again for the same request.',
-    not_applied: 'The "{tool}" call reported that it did not take effect, and nothing changed.',
-    compensated: 'The "{tool}" call reported that it took effect and was then undone.',
-    partial:
-      'The "{tool}" call reported that it only partly took effect, and the rest could not be undone. Do not present ' +
-      "it as a success.",
-    unknown:
-      'The "{tool}" call reported that nobody knows whether it took effect. Check its current status before any retry.',
+    /** Says that the report is older than what the person did, which may have changed everything. */
+    beforePerson: 'Before the person took over, the "{tool}" call reported that {outcome}',
+    /** For a request that could not be signed, so nobody took over. */
+    nobodyAsked: 'The "{tool}" call reported that {outcome}',
+    /** The `{outcome}` of both texts, by its kind. */
+    kinds: {
+      applied: "it had taken effect. Do not run it again for the same request.",
+      not_applied: "it had not taken effect.",
+      compensated: "it had taken effect and had then been undone.",
+      partial: "it had only partly taken effect, and the rest could not be undone. Do not present it as a success.",
+      unknown: "nobody knew whether it had taken effect. Check its current status before any retry.",
+    },
   },
   /** The built-in tools' descriptions and results. */
   tools: {
@@ -158,7 +166,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "b9b3a5f35dce124207776db4024a47652e5b071df62ab9fbf07216732463d0e5";
+export const DEFAULTS_HASH = "412b7c3b3c2422f876a212abcba69f763dfc3b83a8d81b74063d6cff801cf151";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

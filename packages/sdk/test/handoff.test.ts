@@ -47,18 +47,17 @@ const CANCELLED =
   'The person cancelled the step "login" at https://bank.example. What they did before that is not known. Do not ' +
   "assume that nothing happened.";
 
-/** The sentence the model reads first, for each kind of outcome that the checkout reported before it handed off. */
+/** What the checkout reported before it asked for a person, as the model reads it, for each kind of outcome. */
 const REPORTED: Readonly<Record<OutcomeKind, string>> = {
-  applied: 'The "checkout" call reported that it took effect. Do not run it again for the same request.',
-  not_applied: 'The "checkout" call reported that it did not take effect, and nothing changed.',
-  compensated: 'The "checkout" call reported that it took effect and was then undone.',
-  partial:
-    'The "checkout" call reported that it only partly took effect, and the rest could not be undone. Do not present ' +
-    "it as a success.",
-  unknown:
-    'The "checkout" call reported that nobody knows whether it took effect. Check its current status before any retry.',
+  applied: "it had taken effect. Do not run it again for the same request.",
+  not_applied: "it had not taken effect.",
+  compensated: "it had taken effect and had then been undone.",
+  partial: "it had only partly taken effect, and the rest could not be undone. Do not present it as a success.",
+  unknown: "nobody knew whether it had taken effect. Check its current status before any retry.",
 };
 const KINDS = Object.keys(REPORTED) as OutcomeKind[];
+const BEFORE = 'Before the person took over, the "checkout" call reported that';
+const NOBODY_ASKED = 'The "checkout" call reported that';
 
 /** What a checkout returns besides its pause, such as the outcome of an order it placed first. */
 type Reported = Pick<ToolResult, "outcome" | "isError">;
@@ -398,11 +397,27 @@ describe("what the tool reported before it handed off", () => {
       ...(check === undefined ? {} : { checkHandoff: check }),
     });
     const read = resultFor(next.events);
-    assert.deepEqual(read, { text: `${REPORTED[kind]} ${expected}`, isError: name !== "confirmed" });
+    assert.deepEqual(read, { text: `${BEFORE} ${REPORTED[kind]} ${expected}`, isError: name !== "confirmed" });
     const end = next.events.find((event) => event.type === "tool_call_end");
     assert.ok(end?.type === "tool_call_end");
     assert.ok(!("outcome" in end.result), "the kind alone is no whole outcome, and the handoff proves none");
     assert.equal((end.result.details as { outcome?: unknown }).outcome, kind);
+  });
+
+  test("a handoff still reaches the person when an afterToolCall hook fails, and the result stays withheld", async () => {
+    const interceptors: Interceptors = {
+      afterToolCall: () => {
+        throw new Error("the cleaner broke");
+      },
+    };
+    const paused = await start({ reported: reporting("applied"), interceptors });
+    assert.equal(paused.result.stopReason, "awaiting_handoff");
+    assert.deepEqual(hookErrorsOf(paused.events), ["afterToolCall"]);
+    const [request] = pendingOf(paused.result);
+    assert.equal(request?.outcome, "applied");
+    const next = await resume(paused, [report(request, "finished")], { checkHandoff: async () => "confirmed" });
+    assert.equal(resultFor(next.events).text, `${BEFORE} ${REPORTED.applied} ${CONFIRMED}`);
+    assert.doesNotMatch(JSON.stringify([paused.result.context, next.result.context]), /waiting for the person|SECRET/);
   });
 
   test("a request whose reported outcome changed, went away or appeared stops the run", async () => {
@@ -432,7 +447,7 @@ describe("what the tool reported before it handed off", () => {
     const end = events.find((event) => event.type === "tool_call_end");
     assert.ok(end?.type === "tool_call_end");
     assert.deepEqual(end.result.outcome, reported.outcome);
-    assert.ok(resultFor(events).text?.startsWith(`${REPORTED.applied} Tool "checkout" asked a person`));
+    assert.ok(resultFor(events).text?.startsWith(`${NOBODY_ASKED} ${REPORTED.applied} Tool "checkout" asked a person`));
   });
 });
 
@@ -449,15 +464,18 @@ function runReturning(result: ToolResult, options: Partial<Parameters<typeof run
   return run({ ...setup, ...options });
 }
 
-test("a question that can't be signed keeps the outcome that came with it", async () => {
+test("a question that can't be signed keeps its outcome, and the model reads that the tool ran", async () => {
   const { outcome } = reporting("applied") as Required<Reported>;
   const question = { content: [], outcome, pause: { kind: "clarification", question: "Gift wrap?" } } as const;
   // Without a gate, an app that can't be bound is found only when the question is signed.
   const { events } = await drive(runReturning(question, { app: new Date(0) }));
   const end = events.find((event) => event.type === "tool_call_end");
   assert.ok(end?.type === "tool_call_end");
-  assert.equal(end.result.isError, true);
   assert.deepEqual(end.result.outcome, outcome);
+  const unsigned =
+    'Tool "checkout" asked the user a question, but its request could not be signed, so nobody was asked. Check what ' +
+    "the call already did before you try again.";
+  assert.deepEqual(resultFor(events), { text: `${NOBODY_ASKED} ${REPORTED.applied} ${unsigned}`, isError: true });
 });
 
 test("a question still waits only on a result that isn't an error", async () => {
@@ -593,7 +611,34 @@ describe("a request that changed while it waited stops the run", () => {
     assert.equal(next.result.error.kind, "app_mismatch");
   });
 
-  // The remaining limit, as the README states it: the edited request asks again, and only a person's allow runs it.
+  // The app still knows the request as a handoff, so it answers with a report, which shows what the request was.
+  test.each(["approval", "clarification"] as const)("a report on a handoff rewritten as a whole %s", async (kind) => {
+    const paused = await start({ reported: reporting("applied") });
+    const [request] = pendingOf(paused.result) as [SignedPendingRequest];
+    const { handoff: _handoff, outcome: _outcome, ...rest } = request;
+    const context = { ...paused.result.context, pending: [{ ...rest, kind }] };
+    const finished = report(request, "finished");
+    const allow: Resolution = { requestId: request.id, decision: "allow" };
+    for (const answers of [[finished], [finished, allow], [allow, finished]]) {
+      const next = await resume(paused, answers, { context, checkHandoff: () => assert.fail("nothing is checked") });
+      assert.ok(next.result.stopReason === "error");
+      assert.equal(next.result.error.kind, "request_unverified");
+      assert.deepEqual(causesOf(next.events), ["signature_invalid"]);
+      assert.deepEqual(next.result.context.pending, context.pending);
+    }
+    assert.equal(paused.checkout.inputs.length, 1);
+  });
+
+  test("a report on a real approval is only an answer that doesn't fit, so the approval is asked again", async () => {
+    const interceptors: Interceptors = { beforeToolCall: () => ({ decision: "ask" }) };
+    const paused = await start({ interceptors });
+    const next = await resume(paused, [report(pendingOf(paused.result)[0], "finished")]);
+    assert.equal(next.result.stopReason, "awaiting_approval");
+    assert.deepEqual(causesOf(next.events), ["resolution_mismatch"]);
+    assert.equal(paused.checkout.inputs.length, 0);
+  });
+
+  // The remaining limit, as the README states it: with an answer that isn't a report, the edited request asks again.
   test("a request rewritten as a whole approval is asked again, and doesn't run on the first allow", async () => {
     const paused = await start();
     const [request] = pendingOf(paused.result) as [SignedPendingRequest];

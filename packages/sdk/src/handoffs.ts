@@ -51,10 +51,10 @@ export function isOrWasHandoff(request: SignedPendingRequest): boolean {
   return request.kind === "handoff" || request.handoff !== undefined || request.outcome !== undefined;
 }
 
-/** `text` after the sentence for the outcome that `tool` reported before its call paused, if it reported one. */
-export function withReported(outcome: OutcomeKind | undefined, tool: string, text: string): string {
-  if (outcome === undefined) return text;
-  return `${fillTemplate(SDK_DEFAULTS.reportedOutcomes[outcome], { tool })} ${text}`;
+/** What the model reads about the outcome that `tool` reported before it asked for a person. */
+export function reportedOutcome(kind: OutcomeKind, tool: string, when: "beforePerson" | "nobodyAsked"): string {
+  const { kinds, [when]: template } = SDK_DEFAULTS.reportedOutcomes;
+  return fillTemplate(template, { tool, outcome: kinds[kind] });
 }
 
 /**
@@ -71,9 +71,10 @@ export async function handoffResult(
   const { obstacle, site } = request.handoff as HandoffDetails;
   const text = fillTemplate(SDK_DEFAULTS.handoffs[ending], { obstacle, site, tool: request.tool });
   const { outcome } = request;
+  const reported = outcome === undefined ? "" : `${reportedOutcome(outcome, request.tool, "beforePerson")} `;
   const person = textOf(by);
   return {
-    content: [{ type: "text", text: withReported(outcome, request.tool, text) }],
+    content: [{ type: "text", text: reported + text }],
     ...(ending === "confirmed" ? {} : { isError: true }),
     details: {
       requestId: request.id,

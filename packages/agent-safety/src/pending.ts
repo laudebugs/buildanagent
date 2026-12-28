@@ -3,7 +3,8 @@
  * call runs. The signature covers D5's six fields in D5's order (request id, kind, call id, tool name, input hash and
  * the optional policy version). A request bound to a caller also signs the app MAC, and one bound to an approval card
  * signs the card's hash, so a stored pause whose call, tool, input, caller or card changed no longer verifies. A handoff
- * signs its details and the kind of any outcome its tool reported too. The shapes match build-sdk.md §3.3 field for field, because our SDK re-exports them.
+ * signs its details and the kind of any outcome its tool reported too. The shapes match build-sdk.md §3.3 field for
+ * field, because our SDK re-exports them.
  */
 import { constantTimeEqual } from "./bytes.js";
 import { approvalCardHash, type CanonicalApprovalCard } from "./card-hygiene.js";

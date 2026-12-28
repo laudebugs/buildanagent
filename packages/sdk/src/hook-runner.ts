@@ -542,14 +542,17 @@ export class HookRunner {
 
   /** Blocks a call whose pause could not be signed, and reports why without the signer's own message. */
   #unsigned({ kind, tool }: PendingFields, cause: string): GateOutcome {
-    const isHandoff = kind === "handoff";
+    const texts = {
+      approval: APPROVALS.unsigned,
+      clarification: APPROVALS.unsignedQuestion,
+      handoff: SDK_DEFAULTS.handoffs.unsigned,
+    };
     this.#setup.send({
       type: "hook_error",
       hook: "signer",
-      error: `the ${isHandoff ? "handoff" : "approval"} request could not be signed (${cause})`,
+      error: `the ${kind === "handoff" ? "handoff" : "approval"} request could not be signed (${cause})`,
     });
-    const text = fillTemplate(isHandoff ? SDK_DEFAULTS.handoffs.unsigned : APPROVALS.unsigned, { tool });
-    return { blocked: blocked(text, { decision: "ask", error: cause }) };
+    return { blocked: blocked(fillTemplate(texts[kind], { tool }), { decision: "ask", error: cause }) };
   }
 
   async #afterTool(input: { call: ToolCall; tool: AnyTool; input: unknown; result: ToolResult }): Promise<ToolResult> {
@@ -558,13 +561,14 @@ export class HookRunner {
     if (hook === undefined) return result;
     const event = this.#event({ callId: call.callId, tool: tool.name, input: input.input, result }, call.callId);
     // The tool already ran, so the stand-in says so and keeps the write outcome: a model told only "withheld" would
-    // retry a write that was applied.
+    // retry a write that was applied. A handoff still reaches the person, who sees only its signed details.
     const withheld = (error: unknown): ToolResult => ({
       ...blocked(fillTemplate(APPROVALS.resultWithheld, { tool: tool.name }), {
         hook: "afterToolCall",
         error: messageOf(error),
       }),
       ...(result.outcome === undefined ? {} : { outcome: result.outcome }),
+      ...(result.pause?.kind === "handoff" ? { pause: result.pause } : {}),
     });
     const guarded = await this.#guard("afterToolCall", () => hook(event), withheld);
     if (guarded.status === "skipped") return result;
