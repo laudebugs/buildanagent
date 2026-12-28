@@ -260,7 +260,7 @@ const RAN_BEFORE_FAILURE: Readonly<Record<ToolFailure["kind"], boolean>> = {
 };
 
 /** Whether a result's `details` are ones the SDK gives a call that it stopped before the tool ran. */
-function marksNotRun(details: unknown): boolean {
+export function marksNotRun(details: unknown): boolean {
   if (typeof details !== "object" || details === null) return false;
   const { decision, hook, failure } = details as {
     decision?: unknown;

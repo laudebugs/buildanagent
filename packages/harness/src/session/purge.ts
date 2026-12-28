@@ -293,7 +293,7 @@ function isOwn(previous: string | undefined, id: string, sessionId: string): boo
  * that; a fork's parent files beyond them belong to the session it was forked from, so the purge copies them and never
  * deletes them. A chain whose own files end without reaching a first file, as a migration's does, ends at its root.
  */
-async function chainOf(store: SessionStore, index: SessionIndex, key: SessionKey): Promise<Chain> {
+export async function chainOf(store: SessionStore, index: SessionIndex, key: SessionKey): Promise<Chain> {
   const files: ChainFile[] = [];
   let own = true;
   for (let id: string | undefined = (await index.get(key)) ?? key.sessionId; id !== undefined; ) {

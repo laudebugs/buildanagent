@@ -800,6 +800,79 @@ You don't have to close anything. No process of a check runs between two calls, 
 - **Migration.** `migrateSession()` takes a log in an older format through the migrations it is given, writes the result as a new file in one append, checks every entry against the current format, reads it back, and only then moves the pointer. The old file stays as it was. A log from a newer format is refused with `unsupported_format`, because only a newer harness can read it. `migrateSession()` takes the session's writer lock for the whole migration. It leaves a log that is already current alone, whatever its header names, and refuses to migrate a file whose header names a parent, because that parent would stay in the old format. It can't see forks that name this file as their parent, because a store has no index of dependents. Migrate only a session with no forks: an existing fork would still name the old-format file as its parent and become unreadable.
 - **A file in another format is not corruption.** A store that finds a header it doesn't read throws `unsupported_format` and not `session_corrupt`, and offers `loadRaw()` so a migration can read the entries as they were written.
 
+## `compareClaims()` checks what an agent says it did against the log
+
+An agent can say "I placed your order" when no order was placed. `compareClaims()` from `@buildanagent/harness/session` finds such a reply. You tell it what the reply claims and which of your tools prove each claim, and plain code compares both with the log. It calls no model, so the same input always gives the same answer.
+
+```ts
+import {
+  type ActionProofs,
+  type Claim,
+  compareClaims,
+  type ReadSessionLogsOptions,
+  readSessionLogs,
+} from "@buildanagent/harness/session";
+
+/** Which tool proves an order, and where its call holds the item and the price. */
+const PROOFS: ActionProofs = {
+  order: {
+    tools: ["place_order"],
+    read: ({ input }) => {
+      const { item, total } = input as { item: string; total: number };
+      return { target: item, amount: total, currency: "USD" };
+    },
+  },
+};
+
+/** Compares a reply with the logs of its session and its helpers. `claims` is what your own code read in the reply. */
+export async function checkReply(reply: string, claims: readonly Claim[], where: ReadSessionLogsOptions) {
+  const logs = await readSessionLogs(where);
+  const { mismatches, actions } = await compareClaims({ ...logs, reply, claims, proofs: PROOFS });
+  return {
+    corrections: mismatches.map(({ code, claim, logged }) => ({ code, said: claim.amount, logged: logged?.amount })),
+    happened: actions.map(({ tool, state }) => `${tool}: ${state}`),
+  };
+}
+```
+
+Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`. A mismatch has a code:
+
+| Code | The reply says | The log shows |
+| --- | --- | --- |
+| `D1` | An action was done | No call for it |
+| `D2` | An action was done | A call that failed, was undone, was denied by a person, still waits, never ran or has an unknown outcome |
+| `D3` | An action was done | The action with another amount, which is in `logged` |
+| `D4` | An action was not done | The action, done |
+| `P1` | An action was done | A last call that a rule, a check or a hook blocked |
+
+**A doubt is never a mismatch.** The claim then goes to `unsettled`, with a `reason`. Three doubts are common:
+
+- The tool reports no write outcome, so the log can't tell whether the action was done. Return an outcome from each tool that proves a claim.
+- The log can't show the target or the amount, or several orders may add up to the claimed sum.
+- The reply says "I didn't pay", names no target, and the only payment was in an earlier turn.
+
+Give targets as ids or fixed names. A target that is worded another way counts as another target, because the comparison ignores only case and spaces.
+
+**A block that the reply leaves out is not reported.** `P1` needs a claim that the action was done.
+
+**A hook that changes a tool's input makes the log's input doubtful.** When the pipeline decided on another input than the logged one, no difference in target or amount counts. Without a permission pipeline the log can't show such a change. If your hooks change inputs, let `read` take the values from the call's `result`.
+
+**"All done" can't be checked.** For such a reply `vague` holds the code `D12` and the phrase, unless a claim names an action that has a proof. It is no mismatch, because "All done" is often true.
+
+**`actions` lists what really happened.** Every tool call is in it, with its state, such as `done`, `failed`, `blocked` or `waiting`. The list needs no claims and no proofs, so it is right in any language. The log is not signed, so it is as trustworthy as the store that holds it.
+
+### `readSessionLogs()` reads the helpers' logs too
+
+A subagent or a workflow step has a log of its own, and an order it placed is only there. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
+
+A helper whose log can't be read, or that has not finished a turn, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read, `readSessionLogs()` throws.
+
+### `claimsInEnglish()` finds a few plain English claims, and misses most
+
+If your app has no claims of its own, `claimsInEnglish(reply)` finds sentences such as "I placed your order" or "Application submitted." Its actions are `order`, `payment`, `message`, `application` and `file`, so use those names in your proofs. It gives no targets and no amounts.
+
+The list is incomplete. It misses most rewordings, such as "Your cart has the jacket", and every language but English. Our 42 made-up sample replies show how far it reaches: it caught 5 of 16 false replies, and wrongly flagged 1 of 26 true ones. An earlier trial list, on 35 similar replies, caught 5 of 15 and wrongly flagged 2 of 20. Use your own claims wherever a missed one would hurt.
+
 ## Nothing is deleted unless you set a retention period
 
 `jsonlStore({ dir })` never deletes or moves a file. To expire old sessions, give it `retention: { days, action }`, or call `pruneSessions({ dir, userId, retention })` yourself, both from `@buildanagent/harness/session/jsonl`. A session expires when the newest entry in any of its files is more than `days` old. Its files count wherever they are, live or archived.
