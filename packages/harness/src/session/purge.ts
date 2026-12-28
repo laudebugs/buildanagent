@@ -15,10 +15,11 @@ import type { EntryInput, SessionKey, SessionStore } from "./store.js";
 /**
  * One tool call whose entries must leave the log: the `message_block` that holds the call, its `tool_result`, and, for
  * a call the host's code made, its `code_call` and `approval_requested` entries. The `receipt_data` entries about the
- * call go too, and with them each copy of a receipt that waits for the app's store and may hold it. An entry matches by its call id and
- * tool name, and by `runId` where the log shows which run wrote the call: the run whose `turn_start` came before the
- * call's entries with no `turn_end` between, or the call id of a host code call. A call whose entries no open run
- * covers matches by its call id and tool alone, so where the log can't name the run a purge removes more, never less.
+ * call go too, and with them each copy of a receipt that waits for the app's store and may hold it. An entry matches by
+ * its call id and tool name, and by `runId` where the log shows which run wrote the call: the run whose `turn_start`
+ * came before the call's entries with no `turn_end` between, or the call id of a host code call. A call whose entries
+ * no open run covers matches by its call id and tool alone, so where the log can't name the run a purge removes more,
+ * never less.
  */
 export interface PurgeMark {
   readonly runId: string;
@@ -511,8 +512,9 @@ function missingPurgeEntries(chain: readonly ChainFile[], calls: readonly Sessio
 
 /**
  * Writes the purged copy of each file in `rewritten`, root first, each header naming the copy of the file above it, with
- * `purgeEntries` at the end of the current one, so that no log shows an emptied call without them. It returns the new names, the root's purged entries when the root was among them, how many entries were purged and
- * the spill files of the purged results.
+ * `purgeEntries` at the end of the current one, so that no log shows an emptied call without them. It returns the new
+ * names, the root's purged entries when the root was among them, how many entries were purged and the spill files of the
+ * purged results.
  */
 async function writeCopies(
   options: PurgeSessionOptions,

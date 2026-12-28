@@ -23,8 +23,8 @@ export interface ReceiptFailure {
 }
 
 /**
- * How a harness writes receipts. A receipt is one signed record of a turn that may have changed something outside or had a call
- * refused, or of one such call that the host's own code made. `@buildanagent/agent-safety` documents its content.
+ * How a harness writes receipts. A receipt is one signed record of a turn that may have changed something outside or had a
+ * call refused, or of one such call that the host's own code made. `@buildanagent/agent-safety` documents its content.
  */
 export interface ReceiptSettings {
   /** Signs each receipt. It must use Ed25519, such as `ed25519Signer()`, so a public key is enough to check one. */
