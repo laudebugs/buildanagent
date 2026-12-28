@@ -23,7 +23,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - [`@napi-rs/keyring`](https://raw.githubusercontent.com/Brooooooklyn/keyring-node/main/README.md): version 2.1.3, MIT, published on 2026-12-14. On Linux it tries Secret Service, then falls back without a warning to a kernel store in memory; `{ linux: { store: "secret-service" } }` prevents that.
 - The same README: the Linux files contain `libdbus`, licensed `AFL-2.1 OR GPL-2.0-or-later`. It names no mechanism for Windows, so our docs name none.
 - `packages/harness/package.json`: the AWS SDK as a peer dependency, the pattern to follow.
-- `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer. `siteOf()` must not ask the person or read the password.
+- `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer. `siteOf()` must not ask the person or read the password. The owner decided on 2026-12-28 that a store must stop when it is told to. A call whose signal has already aborted asks nobody and rejects. On a later abort it rejects, and closes the keychain's prompt if the library can.
 
 **What the owner decided on 2026-12-26:**
 
@@ -68,6 +68,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 | No entry for a handle | The same answer as from the in-memory store |
 | An entry whose stored site was removed or can't be read | Refused, and no password is returned |
 | The site's own entry and the password's entry name different sites | As the owner chooses below |
+| The signal has aborted before the call | It rejects, and the keychain isn't asked |
 | The person refuses the keychain's prompt | An error that holds no secret |
 
 ## Acceptance criteria

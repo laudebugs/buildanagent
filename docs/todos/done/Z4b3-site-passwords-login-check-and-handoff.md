@@ -43,6 +43,9 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 - Waiting for the password store has a limit of 60 seconds, which apps can change. After it, no password is typed.
 - Two fills at once run one after the other, and a stopped one holds up nothing.
 - When the shell never answers a fill, the broker stops waiting after 30 seconds, which apps can change. The agent reads that nobody knows whether the password reached the page, and the next fill gets its turn.
+- Each look at the page inside a fill has the same limit. After it, the agent reads that nothing was typed, and the next fill gets its turn.
+- A password store must stop when it is told to. It refuses a call that was already cancelled, and it closes its prompt on a later cancel if it can.
+- After typing, the shell compares the field with the password. If they differ, it empties the field and reports an error.
 - A stored password with a line break is refused with a clear error.
 - A very short password is allowed. The docs name the risk, and advise letting the person type it.
 - All known secrets are removed from the names of cookies that the agent reads. If the secrets can't be read, the agent gets an error instead.
@@ -106,7 +109,8 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 | A site in another spelling: a look-alike name, a dot at the end, or `:443` written out | A look-alike and a dot at the end count as other sites, as they do for a browser. `:443` is the same site, because a browser's address drops it |
 | A fill that is stopped while it runs | The call ends with the signal's reason, and the password stays among the secrets to clean |
 | Two fills at once | The second starts when the first has ended or was stopped, and its site is compared then |
-| The shell never answers | The fill ends after 30 seconds, and the next one starts |
+| The shell never answers a look or the typing | The fill ends after 30 seconds, and the next one starts |
+| A page cuts the password off as it is typed | The shell empties the field and rejects, and later snapshots stay cleaned of the password |
 | The stored password ends in a line break | `secret_store_failed`, and nothing is typed |
 | A cookie's name holds a known secret | The agent reads `[REDACTED]` in its place |
 | The store doesn't answer within the limit, and answers later | Nothing is typed |
@@ -161,7 +165,9 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
 - The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither do the looks at the page or the typing.
 - The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
-- The option for the shell's limit is `typingTimeoutMs`, and the error is `shell_failed`. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
+- The option for the shell's limit is `fillStepTimeoutMs`, and the error is `shell_failed`. Each look and the typing get the whole time. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
+- When a page changes the password, the agent reads the same sentence as for every other call that the shell rejects.
+- `maxLengths` in `FakePage` and `FakeFrame` scripts a page that cuts a text. A shell passes that case too if it gets the whole password into the field.
 - A host with a dot at the end is another site. The contract already compared origins exactly.
 - A stored site must be written as `URL.origin` writes it. The fill fails for one with a path, a slash at the end or `:443`, and the app reads why in `cause`.
 - `readPassword()` returns the site again, so an entry that changed after the first question is refused.
@@ -185,7 +191,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The suite can't see a page that moves the focus after the check, a frame at `about:blank` or inside a sandboxed one, or a broken certificate.
 - No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 
-**Tests:** 90 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
+**Tests:** 94 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 129 cases now, and nine run behind the broker.
 
 The whole repo's tests have not run together on this branch.
 
