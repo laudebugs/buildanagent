@@ -21,7 +21,10 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 ## Context
 
 - `packages/agent-safety/src/key-store.ts`: `KeyStore` holds the keys that sign approvals. It has no way to look up a password or its site, so it can't be used here.
-- `packages/browser-boundary/src/broker.ts` (from `Z4b2`) and the obstacle that a shell reports.
+- `packages/browser-boundary/src/broker.ts` (from `Z4b2`) and the obstacle that a shell reports. The broker already numbers the step of an obstacle, and `openStep()` opens it. When the app's secrets can't be read, it withholds the page.
+- `packages/sdk/src/handoffs.ts` (from `Z4a2`): after "finished", `checkHandoff` returns `confirmed`, `not_done` or `unknown`. The SDK writes the sentence that the model reads. After "cancelled", the function isn't called.
+- `packages/harness/src/session/approvals.ts` (from `Z4a3`): a session stores the handoff and takes the report. It refuses an answer to a handoff that no longer waits.
+- `packages/agent-safety/src/handoff-details.ts` (from `Z4a1`): the four signed details. The site must be `https`, and the address to open must hold no user name or password.
 - `packages/sdk/src/tools/types.ts` (from `Z4a2`): the handoff pause a tool returns.
 
 **What the owner decided on 2026-12-26:**
@@ -56,7 +59,8 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 **In scope:**
 
 - Add the `SecretStore` interface and an in-memory store for tests. One call returns the site a handle belongs to and another the secret, because the broker compares the site before it reads the secret.
-- Fill a password in the `auth` partition: compare the page's site, as the shell reports it, with the secret's site before the secret is read.
+- Fill a password in the `auth` partition: compare the site of the form, as the shell reports it, with the password's site before the password is read.
+- Clean every password that the broker has read out of later snapshots, addresses and errors, also when the app's own list doesn't name it.
 - Turn a named obstacle into the signed handoff pause, and refuse every page read and action until the person answers, with no timeout. `Z4` set that rule.
 - After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown.
 - Add to the contract the method that shows a handoff, and what a form in a frame needs.
@@ -102,6 +106,15 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 | The person cancels | The model reads that, and the page stays closed to it until it asks again |
 | The shell disconnects during a handoff | Never counted as finished |
 | A tool's result or an error after a fill | Holds no part of the secret |
+| A page shows the filled password in an ordinary element, and the app's list doesn't name it | The snapshot holds `[REDACTED]` |
+| A shell that can't tell which site a frame belongs to | It says so, and the fill is refused |
+| A form in a frame inside another frame | As the owner chooses below |
+| A frame that moves to another site between the check and the fill | The shell types nothing |
+| A site in another spelling: a look-alike name, a dot at the end, or `:443` written out | A look-alike never matches. The other two are the same site |
+| A fill that is stopped while it runs | The call ends with the signal's reason, and the password stays among the secrets to clean |
+| Two fills at once | As the owner chooses below |
+| A handoff that is answered twice | The second answer changes nothing, also when a new handoff waits by then |
+| The site asks for a second code right after the sign-in | The person counts as not signed in, and the agent can hand over again |
 
 ## Acceptance criteria
 
@@ -134,7 +147,21 @@ pnpm test
 
 ## Risks and open questions
 
-The owner has answered every question. Names that no source above covers are proposals. `Z4c2` needs the same rule for a file field in a frame.
+The owner decides each question below. The rule "refuse every page read and action until the person answers" gets in the way in three places, which questions 2 to 5 cover. A sign-in page is itself an obstacle, so a lock that starts there would forbid the password fill. The broker never hears of a "cancelled". And an agent that works in the other profile would stand still for no reason.
+
+1. **Before the fill: which pages around a form in nested frames must be on the `auth` list?** A shop can hold a frame that holds the sign-in form in a frame of its own. A: the page and every frame in between. B: the page alone. C: no password goes into nested frames. Recommendation: A, because a frame in between can cover or move the form.
+2. **Before the handoff: when does the lock start?** A: when the agent hands the page over. Until then it may read the page, and have a saved password filled at a sign-in. B: as soon as the shell names an obstacle, which rules out the fill. C: as B, except for a sign-in. Recommendation: A.
+3. **Before the handoff: what is locked?** A: the profile that was handed over. The agent can go on in the other one, and can still open listed sites in the person's own browser. B: both profiles and every call. Recommendation: A.
+4. **Before the handoff: how does the broker learn that the person cancelled, or that nobody will answer?** `checkHandoff` runs only after "finished". A: the SDK and the harness report a cancel to the app too, in a new function that the broker supplies. For a handoff that nobody will answer, the app calls the broker. B: the app calls the broker in both cases. C: the lock ends when the agent opens another page, so a second agent could take the page away from the person. Recommendation: A, because an app that forgets B leaves the profile locked.
+5. **Before the handoff: what may the agent do after a cancel?** A: open another page or hand over again. It can't read or act on the page that the person left. B: only hand over again. C: everything. Recommendation: A, because B leaves the agent stuck and C lets it go on where the person said no.
+6. **Before the handoff: what proves that a sign-in, a second code or a "prove you're human" page is done?** A: for a sign-in or a second code, the page no longer asks, and the app's cookie is there and wasn't before. A cookie that was already there gives `unknown`, because an expired sign-in can leave one. For "prove you're human", the page no longer asks. B: the cookie alone, which can confirm an expired sign-in. Recommendation: A.
+7. **Before the handoff: is the profile locked again after a restart?** A new broker knows of no handoff. A: the app gives it the handoffs that still wait. B: it starts unlocked. The waiting session can't act anyway, but another agent could take the page away. Recommendation: A.
+8. **Before the handoff: what if the address to open outside holds a known secret?** The signed request is stored in the log and sent to clients. A: the request leaves the address out, and only the shell gets it to show it to the person. B: the request holds it. Recommendation: A.
+9. **Before the handoff: what if a page over `http` in the `public` profile names an obstacle?** A signed handoff takes only `https` sites. A: the handoff fails, and the agent reads why. B: the signed format accepts `http` too. Recommendation: A, because a person should type nothing into such a page.
+10. **Before the fill: how long may the password store take?** It may ask the person for a fingerprint. A: 60 seconds, which an app can change. B: the 5 seconds of `secretsTimeoutMs`. C: no limit. Recommendation: A.
+11. **Before the fill: what happens with two fills at once?** A: they run one after the other, and a stopped one holds up nothing. B: the second is refused. Recommendation: A, because a sign-up form has two password fields.
+
+Names that no source above covers are proposals. `Z4c2` needs the same rule for a file field in a frame.
 
 The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite moves the page during a fill, but a shell that does the two steps apart can still pass by luck of timing. So each shell (`Z5`, `Z6`) must show in its own tests how it binds them.
 
