@@ -5,14 +5,14 @@
 | ID | `Z4b6` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b3, Z4b4 |
+| Depends on | Z4b3, Z4b4, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4b6-ready-made-browser-tools` |
 | PR title | `feat(browser-boundary): add ready-made browser tools for the agent` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills and the handoff, and `Z4b4` adds clicks, scrolling and typing. The tools call all of them.
+**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills, `Z4b7` the handoff, and `Z4b4` clicks, scrolling and typing. The tools call all of them.
 
 ## Goal
 
@@ -40,7 +40,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 
 **Out of scope** (name the todo that covers it):
 
-- New checks in the broker (`Z4b3`, `Z4b4`).
+- New checks in the broker (`Z4b3`, `Z4b4`, `Z4b7`).
 - Uploads (`Z4c2`).
 - The shells (`Z5`, `Z6`).
 
@@ -67,7 +67,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 | The shell fails | The model reads the fixed sentence, and nothing of `cause` |
 | A page whose text gives the model orders | The text arrives marked as untrusted |
 | A page with more elements than the limit | The model reads that the page was cut |
-| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b3` |
+| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b7` |
 | A page that asks for a sign-in elsewhere | The model reads the step and its number, and opens the step by that number |
 | The model names a number from an earlier page | Nothing opens, and the model reads the message of `step_gone` |
 | The app can't give its secrets | The model reads that the page opened and can't be shown |

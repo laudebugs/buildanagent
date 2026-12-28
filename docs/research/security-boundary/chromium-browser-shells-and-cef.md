@@ -90,4 +90,4 @@ Each shell implements only transport and lifecycle glue:
 
 ## Recommendation
 
-Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4b1`, `Z4b2`, `Z4b3`, `Z4c2`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.
+Adopt **Shell A (thin cross-platform C++ CEF 156 Hybrid Views shell + TypeScript/Node 24 `buildanagent`/`jaxon` broker + React/Vite UI)** as the primary desktop shell for both Harmattan and the Job Agent application. Ship the shell-agnostic broker core (`Z4b1`, `Z4b2`, `Z4b3`, `Z4b7`, `Z4c2`), prioritize the CEF 156 TypeScript adapter (`Z6`) and reusable cross-platform C++ CEF host shell (`Z6b`), and keep the Real Chrome Side Panel adapter (`Z5`) as a drop-in optional shell sharing the exact same broker contract.

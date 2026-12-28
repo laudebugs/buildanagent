@@ -5,14 +5,14 @@
 | ID | `Z4b4` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b1, Z4b2, Z4b3 |
+| Depends on | Z4b1, Z4b2, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4b4-click-scroll-and-type-in-the-browser` |
 | PR title | `feat(browser-boundary): let the agent click, scroll and type ordinary text` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z4b1` supplies the contract, `Z4b2` the broker that decides which sites are open, and `Z4b3` the lock that refuses every action during a handoff.
+**Dependency note:** `Z4b1` supplies the contract, `Z4b2` the broker that decides which sites are open, and `Z4b7` the lock that refuses every action during a handoff.
 
 ## Goal
 
@@ -37,7 +37,7 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 
 **Out of scope** (name the todo that covers it):
 
-- Passwords and the handoff (`Z4b3`), and uploads (`Z4c2`).
+- Passwords (`Z4b3`), the handoff (`Z4b7`) and uploads (`Z4c2`).
 - The shells' own code (`Z5`, `Z6`).
 
 ## Target files
@@ -65,7 +65,7 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 | A click on "Pay now" | As the owner settles below |
 | Ordinary text for a password field | As the owner settles below |
 | An element that is gone since the snapshot | Nothing is clicked or typed, and the call fails |
-| Any action while a handoff waits | Refused until the person answers (`Z4b3`) |
+| Any action while a handoff waits | Refused until the person answers (`Z4b7`) |
 
 ## Acceptance criteria
 
