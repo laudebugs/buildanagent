@@ -89,7 +89,10 @@ export function lockedAnswers(
 
 /** The lockout of one `createApprovals()`, with its settings checked. */
 export interface DenialLockout {
-  /** The requests among `waiting` whose case is locked, by request id, each with its case. None without an owner. */
+  /**
+   * The requests among `waiting` whose case is locked, by request id, each with its case. Never a handoff. None without
+   * an owner.
+   */
   lockedRequests(path: readonly SessionEntry[], waiting: readonly PendingApproval[]): Map<string, string>;
   /** Throws `unlock_refused` unless `unlock` names a case and one of the owners. */
   checkUnlock(unlock: DenialUnlock): void;
@@ -123,7 +126,8 @@ class GroupedAnswers {
 
 /**
  * How many times in a row a person denied each case on `path`. The quorum policy's own refusals and expiries don't
- * count, an answer to a clarification is neither a denial nor an approval, and an approval or an unlock starts over.
+ * count, an answer to a clarification or a handoff is neither a denial nor an approval, and an approval or an unlock
+ * starts over.
  */
 function consecutiveDenials(
   path: readonly SessionEntry[],
@@ -209,6 +213,8 @@ export function denialLockout(registry: ToolRegistry, options: DenialLockoutOpti
       const denials = consecutiveDenials(path, caseOf);
       const caseByLockedRequest = new Map<string, string>();
       for (const pending of waiting) {
+        // The call of a handoff already ran, so a lock on more approvals of its tool must not hold the person back.
+        if (pending.request.kind === "handoff") continue;
         const caseId = caseOf(pending);
         if ((denials.get(caseId) ?? 0) >= limit) caseByLockedRequest.set(pending.request.id, caseId);
       }

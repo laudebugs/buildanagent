@@ -15,9 +15,10 @@ import {
   type InProcessClient,
   inProcessTransport,
 } from "@buildanagent/harness/server";
+import { openSession, type PendingApproval, type SessionEntry } from "@buildanagent/harness/session";
 import { fileIndex, fileKeyStore, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
-import { hmacSigner, type Observer } from "@buildanagent/sdk";
+import { type HandoffCheck, hmacSigner, type Observer } from "@buildanagent/sdk";
 import { otelObserver } from "@buildanagent/sdk/otel";
 import { CliError } from "./errors.js";
 import { terminalLockout, type Unlocker } from "./lockout.js";
@@ -63,9 +64,16 @@ export interface HostOptions {
   readonly signing: boolean;
   readonly tools?: readonly ToolRegistration[];
   readonly rules?: HostRules;
+  readonly checkHandoff?: HandoffCheck;
   readonly budgetUsd?: number;
   readonly otlpEndpoint?: string;
   readonly fetch?: typeof globalThis.fetch;
+}
+
+/** A session as its log has it once every turn has ended. */
+export interface Stopped {
+  readonly path: readonly SessionEntry[];
+  readonly waiting: readonly PendingApproval[];
 }
 
 /** A harness, its dispatcher and one in-process client. */
@@ -78,6 +86,11 @@ export interface Host {
   /** Whether one answer may cover several calls of `tool`, as its `approvalReuse` says. */
   allowsSharedAnswer(tool: string): boolean;
   readonly paths: StatePaths;
+  /**
+   * Ends every turn, and resolves with what the log of `session` then holds: its path, and the requests that still wait,
+   * oldest first. No turn can run on this host afterwards.
+   */
+  stop(session: string): Promise<Stopped>;
   /** Ends every turn, closes the client and sends any spans. */
   close(): Promise<void>;
 }
@@ -158,6 +171,7 @@ export async function openHost(options: HostOptions): Promise<Host> {
     context: createContextPolicy({ spill: fileSpillStore({ dir: paths.spill }) }),
     observers,
     ...(signer === undefined ? {} : { signer }),
+    ...(options.checkHandoff === undefined ? {} : { checkHandoff: options.checkHandoff }),
   });
   const files = {
     store: jsonlStore({ dir: paths.sessions }),
@@ -185,6 +199,12 @@ export async function openHost(options: HostOptions): Promise<Host> {
       return reuse === "both" || reuse === "group";
     },
     paths,
+    async stop(session) {
+      await dispatcher.close();
+      const { store, index, userId } = files;
+      const reader = await openSession({ store, index, key: { userId, sessionId: session } });
+      return { path: await reader.path(), waiting: await lockout.approvals.pending(reader) };
+    },
     async close() {
       await dispatcher.close();
       client.close();

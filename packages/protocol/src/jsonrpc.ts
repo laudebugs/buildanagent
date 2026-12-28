@@ -46,7 +46,12 @@ export const CLIENT_METHODS = [
 ] as const;
 
 /** The requests the server sends. */
-export const SERVER_REQUEST_METHODS = ["approval/request", "clarification/request", "tool/call"] as const;
+export const SERVER_REQUEST_METHODS = [
+  "approval/request",
+  "clarification/request",
+  "handoff/request",
+  "tool/call",
+] as const;
 
 /** The notifications the server sends. `$/cancelRequest` withdraws one of the server's own requests. */
 export const SERVER_NOTIFICATION_METHODS = ["event", "turn/settled", "$/cancelRequest"] as const;

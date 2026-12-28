@@ -1,6 +1,7 @@
 // `buildanagent chat` and `resume`: one line per turn, approvals asked at the terminal, grouped calls answered once,
 // chained commands shown one per line, and a session left waiting answered later.
 import assert from "node:assert/strict";
+import { clarificationTool } from "@buildanagent/sdk";
 import { afterEach, test } from "vitest";
 import { callTool, cli, recordingTool, reply, scripted, stateDir, terminal } from "./cli-helpers.js";
 
@@ -229,4 +230,17 @@ test("resume of a session that doesn't exist exits 2", async () => {
   const { model } = scripted([]);
   assert.equal(await cli(term, fresh(), ["resume", "no-such-session"], { model }), 2);
   assert.match(term.stderr.join(""), /no session "no-such-session"/);
+});
+
+test("a stored question that nobody answers settles as clarification_requested, not as an approval", async () => {
+  const dir = fresh();
+  const tools = [{ name: "ask_user", source: "builtin", definition: clarificationTool() as never }] as const;
+  const options = { tools, rules: { allow: [{ tool: "ask_user" }] } };
+  const term = terminal();
+  const { model } = scripted([{ content: [callTool("c1", "ask_user", { question: "Which order?" })] }]);
+  assert.equal(await cli(term, dir, ["run", "Refund"], { model, ...options }), 3);
+  const session = /^session (\S+)/m.exec(term.stderr.join(""))?.[1] as string;
+  const later = terminal([]);
+  await cli(later, dir, ["resume", session], { model: scripted([]).model, ...options });
+  assert.match(later.stderr.join(""), /\[clarification_requested\]/);
 });

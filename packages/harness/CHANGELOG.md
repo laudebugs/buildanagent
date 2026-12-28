@@ -1,5 +1,33 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.65
+
+### Minor Changes
+
+- 0d6cc48: Breaking Changes: the server's requests have a fourth method, `handoff/request`. A client that switches over every method needs a new case. A client that answers it with an error leaves the handoff waiting in the log.
+  
+  A session can now wait for a handoff, a step that only a person can do, such as signing in at a bank. The turn ends `awaiting_handoff`, and any process answers the request through `Approvals.resolve()` with `{ requestId, report }`, where the report is `finished` or `cancelled`. One report is enough, whatever the quorum policy says, and the person who asked the agent may give it. An answer that doesn't fit throws `approval_refused` before the log holds it.
+  
+  The new `checkHandoff` option of `createHarness()` and `runCli()` finds out what really happened. Without it, the agent reads that nobody confirmed the step.
+  
+  The server sends `handoff/request` with the session and the signed request. The answer holds exactly one resolution, and `$/cancelRequest` withdraws the request. `initialize` and the session header list `interactive_handoff_v1`.
+  
+  `buildanagent chat` and `resume` show the site, what is in the way and the address to open, and take `finished`, `cancelled`, `f` or `c`. Without `--json`, they and `run` print which site waits when nobody answers. When input ends, `chat` and `resume` name every step that still waits, approvals and questions included. They also say when an answer given just before was not used, because its step waits again or its call was cancelled before it ran.
+  
+  A handoff from `invokeTool()` still gives an error result, because a code call has no turn that could wait. The `approval_wait` span says `finished` or `cancelled`.
+
+### Patch Changes
+
+- 0d6cc48: A grouped `allow` no longer reaches a question. When one of two identical calls had already run and asked the person something, `resolve()` with `group: true` wrote the other call's `allow` as the answer to that question. An approval and a question are now never one group, and one text still answers identical questions. Questions worded differently no longer share an answer: `group: true` leaves the other one waiting, and `group: "named"` now refuses two questions worded differently.
+- 0d6cc48: `Approvals.resolve()` is stricter: it throws `approval_refused` for an answer of the wrong kind, before it writes anything. An approval takes only a `decision`, a question only an `answer` and a handoff only a `report`. An answer that gives two of them is refused too, for code calls and sandbox escalations as well. A host that sent a text to an approval, or a decision to a question, now gets this error.
+  
+  This fixes a quorum that could be met too early. With `quorumOf(2)`, a text answer to an approval counted as one of the two approvers, so one `allow` was enough to run the call. An answer of the wrong kind that an earlier release left in the log is ignored. A server's clients were never exposed, because the server checks their answers first.
+- Updated dependencies [0d6cc48]
+  - @buildanagent/protocol@0.1.0-alpha.65
+  - @buildanagent/agent-safety@0.1.0-alpha.65
+  - @buildanagent/sdk@0.1.0-alpha.65
+  - @buildanagent/gateway@0.1.0-alpha.65
+
 ## 0.1.0-alpha.64
 
 ### Minor Changes

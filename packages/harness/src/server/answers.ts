@@ -11,18 +11,28 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const optionalText = (value: unknown): boolean => value === undefined || typeof value === "string";
 
+/**
+ * The fields of a report. Any other, such as a reason, makes the answer malformed, as the signed request's check does.
+ */
+const REPORT_KEYS: readonly string[] = ["requestId", "report", "by"];
+
+const isReport = (given: Record<string, unknown>): given is { report: "finished" | "cancelled" } =>
+  (given.report === "finished" || given.report === "cancelled") &&
+  Object.keys(given).every((key) => REPORT_KEYS.includes(key));
+
 /** One resolution of an answer about a request of `kind`, or `undefined` when it is malformed. */
 function resolutionFrom(given: unknown, kind: SignedPendingRequest["kind"]): Resolution | undefined {
   if (!isObject(given) || typeof given.requestId !== "string" || !optionalText(given.by)) return undefined;
   const { requestId } = given;
   const by = given.by === undefined ? {} : { by: given.by as string };
   if (kind === "clarification") {
-    return typeof given.answer === "string" && given.decision === undefined
+    return typeof given.answer === "string" && given.decision === undefined && given.report === undefined
       ? { requestId, answer: given.answer, ...by }
       : undefined;
   }
-  if ((given.decision !== "allow" && given.decision !== "deny") || given.answer !== undefined) return undefined;
-  if (!optionalText(given.reason)) return undefined;
+  if (kind === "handoff") return isReport(given) ? { requestId, report: given.report, ...by } : undefined;
+  if (given.decision !== "allow" && given.decision !== "deny") return undefined;
+  if (given.answer !== undefined || given.report !== undefined || !optionalText(given.reason)) return undefined;
   return {
     requestId,
     decision: given.decision,
@@ -41,10 +51,10 @@ function isOneAnswer(resolutions: readonly Resolution[]): boolean {
 }
 
 /**
- * The resolutions an answer to `approval/request` or `clarification/request` gives, or `undefined` when the answer is
- * malformed or leaves out `request`. An approval takes `allow` or `deny` with an optional `reason`, and may name more
- * requests that get the same answer; a clarification takes one `answer`. Either may carry `by`. Whether the other
- * requests may share the answer is for the caller to check.
+ * The resolutions an answer to `approval/request`, `clarification/request` or `handoff/request` gives, or `undefined`
+ * when the answer is malformed or leaves out `request`. An approval takes `allow` or `deny` with an optional `reason`,
+ * and may name more requests that get the same answer; a clarification takes one `answer`, and a handoff one `report`.
+ * Each may carry `by`. Whether the other requests may share the answer is for the caller to check.
  */
 export function resolutionsOf(result: unknown, request: SignedPendingRequest): Resolution[] | undefined {
   if (!isObject(result) || !Array.isArray(result.resolutions) || result.resolutions.length === 0) return undefined;
@@ -56,7 +66,7 @@ export function resolutionsOf(result: unknown, request: SignedPendingRequest): R
   }
   const ids = new Set(resolutions.map((resolution) => resolution.requestId));
   if (!ids.has(request.id) || ids.size !== resolutions.length) return undefined;
-  if (resolutions.length > 1 && (request.kind === "clarification" || !isOneAnswer(resolutions))) return undefined;
+  if (resolutions.length > 1 && (request.kind !== "approval" || !isOneAnswer(resolutions))) return undefined;
   return resolutions;
 }
 

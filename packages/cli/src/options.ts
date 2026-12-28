@@ -4,6 +4,7 @@
  */
 import type { Model } from "@buildanagent/gateway";
 import type { ToolRegistration } from "@buildanagent/harness/tools";
+import type { HandoffCheck } from "@buildanagent/sdk";
 import type { Flags } from "./args.js";
 import type { HostOptions, HostRules } from "./host.js";
 import type { CliIo } from "./io.js";
@@ -18,6 +19,11 @@ export interface CliOptions {
   readonly tools?: readonly ToolRegistration[];
   /** Deny, ask and allow rules added to the harness's defaults. */
   readonly rules?: HostRules;
+  /**
+   * Finds out what happened after the person reports a handoff as finished, as `createHarness()` takes it. Without it,
+   * the model reads that nobody confirmed the step.
+   */
+  readonly checkHandoff?: HandoffCheck;
   /** The `fetch` that `--otlp-endpoint` sends spans with. Default the global one. */
   readonly fetch?: typeof globalThis.fetch;
 }
