@@ -21,7 +21,7 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 ## Context
 
 - `packages/agent-safety/src/web-scope.ts`: `parseHostPattern()` and `canonicalHost()`, the syntax for hosts.
-- `packages/harness/src/credentials/scrub.ts`: `scrubSecrets()` takes only a session entry and leaves fields such as `type`, `id` and `origin` as they are. `scrubString()` fits a snapshot's text, but the harness doesn't export it.
+- `packages/harness/src/credentials/scrub.ts`: `scrubSecrets()` takes only a session entry and leaves fields such as `type`, `id` and `origin` as they are. `scrubString()` fits a snapshot's text, but the harness doesn't export it. The entry `@buildanagent/harness/credentials` also exports the egress proxy, which runs only on Node.
 - `docs/todos/ready/Z6-cef-hybrid-views-and-electron-adapters.md`: expects the broker to block a drawer address that isn't on the list.
 
 **What the owner decided on 2026-12-26:**
@@ -34,12 +34,19 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 - An address change names its profile, so the broker knows which list applies.
 - The contract calls a snapshot `PageSnapshot`: a list of elements, with nothing removed yet.
 
+**What the owner decided on 2026-12-28:**
+
+- The code that removes secrets from text moves from the harness to agent-safety, and the harness uses it from there. Nothing changes for the harness's users: `scrubSecrets()` and `REDACTED` stay exported there with the same behaviour. A dependency on the harness would break the first acceptance criterion below.
+- `openExternal()` opens only a listed site, or the address that the shell reported with an obstacle.
+- When a snapshot can't be cleaned, the agent gets an error and nothing of the page.
+
 ## Scope
 
 **In scope:**
 
 - Check every address against the list of its partition: in `navigate()`, after redirects, in `setDrawerState()` and when the shell reports a new address.
-- Apply the rule the owner chooses below to `openExternal()`.
+- Move the code that removes secrets from text to agent-safety, in a commit of its own that changes no behaviour.
+- Let `openExternal()` open only a listed site, or the address that the shell reported with an obstacle.
 - Stop the agent on a 403, with an error and no retry.
 - Remove known secrets from every text of a snapshot, and drop the values of password fields.
 - Reject a login signal that carries more than cookie names.
@@ -55,16 +62,22 @@ Add the broker, the part that stands between the agent and a browser shell. It o
 | --- | --- |
 | `packages/browser-boundary/src/broker.ts` | (new) The broker |
 | `packages/browser-boundary/src/redactor.ts` | (new) Snapshot scrubber |
-| `packages/harness/src/credentials/index.ts` | Export `scrubString()`, if the owner chooses option A below |
+| `packages/agent-safety/src/`, `test/`, `README.md` | The code that removes secrets from text, with its tests |
+| `packages/harness/src/credentials/scrub.ts` | `scrubSecrets()` stays, built on agent-safety |
+| `packages/harness/src/tools/builtins/fetch.ts`, `src/sandbox/cloudflare/handler.ts`, `redact-stream.ts`, `src/sandbox/vercel/handle.ts`, `index.ts` | Imports from agent-safety |
+| `packages/browser-boundary/package.json` | The dependency on agent-safety |
+| `docs/decisions/0066-publish-browser-boundary-as-seventh-package.md` | It says that the package depends on no other one |
+| `.changeset/` | A changeset for agent-safety and the harness |
 | `packages/browser-boundary/src/testing/conformance.ts` | Cases for a shell behind the broker |
 | `packages/browser-boundary/test/broker.test.ts`, `redactor.test.ts` | (new) Tests |
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [ ] Get the owner's answers to the questions below.
+- [ ] Move the code that removes secrets.
 - [ ] Write the broker against the fake shell.
 - [ ] Write the scrubber.
-- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
+- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`) for agent-safety and the harness. The gate accepts none for a private package.
 
 ## Edge cases (must be covered)
 
@@ -105,21 +118,20 @@ pnpm test
 
 ## Docs to update
 
-- `packages/browser-boundary/README.md`, and the harness's README if it exports `scrubString()`.
+- `packages/browser-boundary/README.md` and `packages/agent-safety/README.md`.
 - `docs/plans/security-and-browser-boundary.md` (status note when done).
 
 ## Risks and open questions
 
-The owner decides each question below.
+The owner decides each question below before the broker is built.
 
-- **Before the start: how does the package remove secrets?** A: the harness exports `scrubString()`, and the package depends on the harness. B: the scrubber moves to agent-safety, which keeps the package lighter for one more refactor. Recommendation: A.
-- **Before the start: which addresses may `openExternal()` open in the person's own browser?** The old todo named the method and no rule. An address can carry data out, so an agent that opens any address could leak some. A: only a listed site, or the address that the shell reported with an obstacle. B: any `https` address. Recommendation: A.
+- **What agent-safety exports.** The harness needs five names that it keeps private today, and one more for whole objects.
+- **The broker's shape and its errors.** Its functions, the site list and the class and codes of its errors.
+- **What "stopped" means.** How long the agent stays stopped after a page off the list or a 403.
+- **Which addresses count as listed.** Whether `http` pages open, and which list `openExternal()` and the login signal use.
+- **What to do with a failing shell.** What the agent reads when the shell itself reports an error.
 
-**Proposed defaults, which the owner has not decided:**
-
-- When a snapshot can't be cleaned, the agent gets an error and no snapshot.
-
-Names that neither a question nor a source above covers are proposals.
+The SDK's copy of agent-safety needs no change. `packages/sdk/test/vendored-safety.test.ts` names its 13 files, and none of them removes secrets.
 
 The permission rules and the broker's list can disagree. Both must allow a page, so a mistake in one blocks too much and never too little.
 
