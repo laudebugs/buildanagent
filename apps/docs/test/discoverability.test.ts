@@ -138,7 +138,8 @@ describe("the home page's JSON-LD", () => {
       .filter((script) => script.attributes.get("type") === "application/ld+json")
       .map((script) => JSON.parse(script.text) as { "@graph": { "@type": string; codeRepository?: string }[] });
 
-  test("describes the project and its repository on the home page and on no other page", () => {
+  // It parses every built page, which can pass Vitest's 5 seconds on a busy CI runner.
+  test("describes the project and its repository on the home page and on no other page", { timeout: 60_000 }, () => {
     let home = 0;
     for (const { path, html } of builtPages(builtSite())) {
       const found = blocks(html);
