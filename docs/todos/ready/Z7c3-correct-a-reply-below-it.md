@@ -22,7 +22,7 @@ Tell the person when a reply doesn't match the log. After each reply the harness
 
 - `packages/sdk/src/loop.ts`: text is passed on as it arrives, so a reply is already visible when it can be checked.
 - `packages/harness/src/session/say-do.ts` (from `Z7c2`): the comparison and the list of actions.
-- `Z7c2` can't settle a claim by a call whose logged input a hook or a schema changed. With receipts switched on, `Z7b2` logs the changed input in `receipt_data` entries with `about: "input"` and the call's id as `subjectId`, cut into parts. Once `Z7b2` is merged, read them in `say-do-actions.ts` in place of the logged input. Its known secrets are blanked, and its text is empty when it couldn't be saved or was purged; a call with such an entry stays unable to settle a claim. Without receipts the limit stays.
+- `Z7c2` can't settle a claim by a call whose logged input a hook or a schema changed, when its `read` uses that input. With receipts switched on, `Z7b2` logs the changed input in `receipt_data` entries with `about: "input"` and the call's id as `subjectId`, cut into parts. Once `Z7b2` is merged, read them in `say-do-actions.ts` in place of the logged input. Its known secrets are blanked, and its text is empty when it couldn't be saved or was purged; a call with such an entry stays unable to settle a claim. Without receipts the limit stays.
 - `docs/todos/ready/Z8-offense-board-and-taste-loop-observer.md`: reads `say_do_discrepancy`.
 
 **What the owner decided on 2026-12-26:**

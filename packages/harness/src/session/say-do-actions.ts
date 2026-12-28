@@ -74,7 +74,7 @@ export interface LoggedAction {
 export interface LoggedActions {
   /** In the order of the logs, a helper's calls at the place where it was started. */
   readonly actions: readonly LoggedAction[];
-  /** The ids of the helpers whose log can't be read or shows no finished turn. They may have done more. */
+  /** The ids of the helpers whose log can't be read or shows that its last turn has not ended. They may have done more. */
   readonly unsettledHelpers: readonly string[];
 }
 

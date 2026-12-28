@@ -1,6 +1,6 @@
 # 0065. Integrate sandboxed `check.ts` verifiers, approval-card hygiene, live Say-Do gating, Ed25519 receipts, and Offense/Taste loops
 
-- **Status:** Accepted (owner, 2026-12-24); amended 2026-12-26 (an undecided check asks for an approval, a false reply gets a correction below it, and receipts are kept apart from the log)
+- **Status:** Accepted (owner, 2026-12-24); amended 2026-12-26 (an undecided check asks for an approval, a false reply gets a correction below it, and receipts are kept apart from the log); amended 2026-12-28 (no list of English phrases; the app supplies all claims)
 - **Date:** 2026-12-24
 - **Plan:** [security-and-browser-boundary.md §2, SB4–SB6](../plans/security-and-browser-boundary.md#sb4-deterministic-semantic-verification-and-fail-closed-abstention-accepted-adr-0065)
 

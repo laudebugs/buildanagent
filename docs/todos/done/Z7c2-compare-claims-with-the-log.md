@@ -40,7 +40,7 @@ Find out when the agent says "I placed your order" and the log shows no order. T
 - A function that takes a session's entries, the logs of its helpers, the claims and the app's table of proofs, and returns matches, mismatches with codes, and "can't tell".
 - A call that a rule or a person denied counts as not done. The log holds a person's denial in `approval_resolved`.
 - The list of what really happened: each action with its outcome.
-- Reading the logs of the helpers that the session started, however deep, as a step of its own (owner, 2026-12-28).
+- Reading the logs of the helpers that the session started (owner, 2026-12-28). The builder's choice: at any depth, as a step of its own.
 
 **Out of scope** (name the todo that covers it):
 
@@ -192,7 +192,7 @@ Names that neither a question nor a source above covers are proposals.
 
 **Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 106 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
+**Tests:** 107 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
 
 **Why there is no phrase list:** earlier versions had `claimsInEnglish(reply)`, about 60 lines of patterns such as "I placed … order", for apps without claims of their own. We ran it on made-up replies for a session that did nothing:
 

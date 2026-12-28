@@ -21,7 +21,9 @@ export interface ActionDetails {
   readonly target?: string;
   /** Compared exactly, but for the rounding of decimals, so leave an amount like "about 100" out of a claim. */
   readonly amount?: number;
-  /** Such as `USD`. Amounts that differ are compared only when both sides name a currency, or neither does. */
+  /**
+   * Such as `USD`. Amounts that differ are compared only when both sides name the same currency, or neither names one.
+   */
   readonly currency?: string;
 }
 
@@ -130,7 +132,8 @@ export interface ClaimMismatch {
  *   the latest one: "I did it" after a call that wasn't done, or "I didn't do it".
  * - `other_try`: one call for it was done and another wasn't, and the claim may be about the other one.
  * - `unknown_outcome`: the claim says "I didn't", and a call's outcome is unknown.
- * - `helper`: a helper's log can't be read or shows no finished turn, so the helper may have done it.
+ * - `helper`: a helper's log can't be read or shows that its last turn has not ended, so the helper may have done
+ *   it.
  */
 export type CantTellReason =
   | "no_proof"

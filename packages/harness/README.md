@@ -900,9 +900,9 @@ Each claim ends up in one of four lists: `matches`, `mismatches`, `unsettled` or
 
 ### `readSessionLogs()` reads the helpers' logs too
 
-A subagent or a workflow step has a log of its own, which alone holds an order it placed. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
+A subagent or a workflow step has a log of its own, and an order it placed is only there. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
 
-A helper whose log can't be read, or that has not finished a turn, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read or has no entries, `readSessionLogs()` throws.
+A helper whose log can't be read, or whose last turn has not ended, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read or has no entries, `readSessionLogs()` throws.
 
 ## Nothing is deleted unless you set a retention period
 
