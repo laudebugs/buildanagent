@@ -183,7 +183,8 @@ export interface LeaseStore {
    * store fails while it counts or is asked again. One lease alone is enough for the last two. It is also called when
    * the session's log refuses the entry of a decision that the lease made, because the call then doesn't run. And it is
    * called after the second decision on a call, for the counts of the first. The second has then taken its own under the
-   * same `callKey`, so a lease that still covers the call keeps it counted.
+   * same `callKey`, so a lease that still covers the call keeps it counted. Last, it is called as soon as another gate
+   * has a person asked about the call, because the lease then doesn't decide it.
    */
   undoReservation(operation: LeaseOperation): Promise<void>;
   /** Whether `reserveOperation()` would answer `reserved` now. It counts nothing. */
@@ -330,12 +331,14 @@ export interface PermissionPipeline {
    * `confirm` of a gate joined before this one has asked, and its deny then wins. A step with such a call runs its
    * calls one at a time.
    *
-   * An ask carries a `recheck`. Under `blockingApprovals()`, it decides the approved input again in the same way, right
-   * before the call runs. A deny stops the call, and the person's answer covers a question. A lease that covers the call
-   * by then takes no count.
+   * An ask and an allow carry a `recheck`. Under `blockingApprovals()`, it decides the approved input again in the same
+   * way, right before the call runs. The one of an allow is for a call that another gate asked about. A deny stops the
+   * call, and the person's answer covers a question. A lease that covers the call by then takes no count, and one that
+   * had counted it gets that count back as soon as the person is asked. An answer whose `by` starts with `classifier:`
+   * is no person's, so a lease counts the call, and `interactive: false` refuses one that no rule covers.
    *
-   * If your own gate wraps this one, return its `confirm` with the allow and its `recheck` with the ask. Without them,
-   * the call isn't checked again.
+   * Join your own gate with this one in `composeInterceptors()`. If it wraps this one, return the whole answer: without
+   * its `confirm` and `recheck`, the call isn't checked again.
    */
   gate(context: (event: ToolCallEvent) => PolicyInput | Promise<PolicyInput>): Pick<Interceptors, "beforeToolCall">;
   /**
