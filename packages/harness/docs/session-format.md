@@ -320,7 +320,7 @@ A record the product owns. It sits outside the stable surface, and the harness n
 
 **The version stays when a release only adds.** A new entry type, a new optional field or a new value in an existing field leaves it at 1. Such a log can still reach an older version of the packages, which then does one of these things:
 
-- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`. A session that ran with `receipts` has two such types for versions up to 0.1.0-alpha.63.
+- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`. A session that ran with `receipts` holds two types, `receipts_switched` and `receipt_written`, that versions from before them refuse.
 - It loads a log that holds a field it doesn't know, and ignores the field.
 - It runs nothing when you approve a request whose approval card holds a field it doesn't know, such as `warnings`. The check of the card refuses it.
 - It shows an ordinary approval for a request whose `kind` it doesn't know, such as `handoff`. Allowing that approval could start the call again.

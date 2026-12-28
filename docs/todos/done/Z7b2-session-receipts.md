@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z7b2` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-3-live-say-do-truthfulness-and-tamper-evident-receipts) |
 | Depends on | Z3b, Z7b1, Z7c1 |
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
@@ -56,6 +56,17 @@ Give the owner a record of what the agent did outside, which stays readable when
 - If the app's store fails, the turn still succeeds, because the action has already happened. The app gets the error and the finished receipt, so it can store the receipt later.
 - When the program dies after an action and before its receipt, the next turn writes the missing one from the log. That receipt says that what was checked was lost.
 - When a call has several permission decisions, the receipt holds the last one.
+- The setting is `receipts: { signer, store, secrets, onError }`. If a secret can't be removed, nothing is stored, and the app gets the error.
+- The session log notes each written receipt.
+- Turns from before the setting get no receipts.
+- A missing receipt is written with today's key and today's store.
+- The receipt is written when the turn ends, also when the turn waits for an answer in between.
+- When the server restarts while a turn waits, the receipt says that what was checked is lost.
+- A text that the app wrote is kept as the goal and marked as the app's.
+- A receipt holds a result as the log shortened it.
+- A command that runs again outside the sandbox gets a receipt of its own.
+- When a waiting session is copied, only the original's receipts show what ran before the copy.
+- A helper's receipt is written when the main turn ends.
 
 **Where the log and the format differ:**
 
@@ -88,7 +99,11 @@ A permission decision in the log holds no reason. Take the policy item's `reason
 | File | Change |
 | --- | --- |
 | `packages/harness/src/session/receipts.ts` | (new) From a turn to a receipt |
-| `packages/harness/src/harness.ts`, `session/runner.ts` | The setting, and the call at the end of a turn |
+| `packages/harness/src/session/receipt-*.ts`, `own-log.ts` | (new) When a receipt is written, and what the process remembers until then |
+| `packages/harness/src/permissions/decision-notes.ts` | (new) Evidence, findings and reasons of a decision, inside the package only |
+| `packages/harness/src/harness.ts`, `session/runner.ts`, `code-call.ts`, `approvals.ts`, `sandbox/escalation.ts` | The setting, and the calls at the end of a turn, a code call or a rerun |
+| `packages/protocol/src/entries.ts` and its schemas | Two entry types, and `parent.sessionId` |
+| `packages/agent-safety/src/receipt-format.ts` | The mark `writtenBy: "app"` |
 | `packages/harness/src/permissions/checks.ts` | Report each run's evidence, verdicts and reasons to the harness |
 | `packages/harness/test/session/receipts.test.ts` | (new) Tests |
 
@@ -96,11 +111,11 @@ A permission decision in the log holds no reason. Take the policy item's `reason
 
 - [x] Get the owner's answers to the questions that had to be settled before the start.
 - [x] Build a receipt's seven steps from a session's log, with secrets blanked out and call ids made unique.
-- [ ] Get the owner's answers to the questions below, and wait for `Z3b` to merge.
-- [ ] Add the setting, sign and store each receipt, and write a missing one in the next turn.
-- [ ] Blank out secrets, with a test for each step that can hold one.
-- [ ] Handle a store that fails, and a turn that ends in a pause.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Get the owner's answers to the questions below, and wait for `Z3b` to merge.
+- [x] Add the setting, sign and store each receipt, and write a missing one in the next turn.
+- [x] Blank out secrets, with a test for each step that can hold one.
+- [x] Handle a store that fails, and a turn that ends in a pause.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -127,12 +142,19 @@ The rows follow the owner's answers above.
 | The session is purged | The receipt still verifies and still holds the text |
 | The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say `lost` |
 | The app's store fails | The turn succeeds, and the app gets the error and the finished receipt |
+| The secrets can't be read | Nothing is stored, the app gets the error, and the next turn tries again |
+| Two processes go on with one session and write the same missing receipt | Both use one id, and the store keeps the first |
+| The process dies after the store took the receipt and before the log noted it | The next turn passes the same id again, and the series goes on from the receipt that the store holds |
+| The app changes its key while a receipt is missing | The new key signs it, and the series goes on |
+| A waiting turn is left behind, and someone answers it later | A second receipt of the same turn, with only what is new |
+| A helper goes on after the parent's turn has ended | It writes its later receipts itself |
+| A helper of a helper | Its receipts are written when that helper's turn ends |
 
 ## Acceptance criteria
 
-- [ ] Every action with a recorded effect appears in exactly one receipt.
-- [ ] No known secret appears in any step.
-- [ ] The docs on purging name the app's duty.
+- [x] Every action with a recorded effect appears in exactly one receipt.
+- [x] No known secret appears in any step.
+- [x] The docs on purging name the app's duty.
 
 ## Tests
 
@@ -157,19 +179,7 @@ pnpm test
 
 ## Risks and open questions
 
-`packages/harness/src/session/receipts.ts` turns the log of one turn, or of one code call, into the seven steps. Nothing calls it yet. The setting, the signing and the storing wait for these answers from the owner:
-
-1. The setting's name and shape, where the app hears of a failed store, and what the store function gets.
-2. Where the harness records that a receipt was written, and its hash. The next turn needs both to find a missing receipt and to continue the series.
-3. Whether turns from before receipts were switched on get one.
-4. What happens to a missing receipt when the app's key or store has changed.
-5. When a turn that waits for days gets its receipt, if an action already ran, and what happens if nobody ever answers.
-6. What the evidence and check steps say of a call that ran before a pause, when another process goes on after it.
-7. What the goal says when the app wrote the turn's input, such as a scheduled prompt.
-8. What a receipt keeps of a result that the log cut short.
-9. Whether a command that a person allowed to run again outside the sandbox gets a receipt of its own.
-10. Whether a fork of a waiting turn repeats, in its own series, an action that ran before the fork.
-11. Which id a helper's receipt names when a later call of the parent turns out to have that id.
+No question for the owner is open. The first half ended with eleven, and Context holds the answers.
 
 **Choices by the builder:**
 
@@ -182,10 +192,36 @@ pnpm test
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7b2`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z7b2`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7b2`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z7b2`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Implementation Record
+
+With `createHarness({ receipts })`, a session now signs a receipt for each turn, each call by the app's own code and each rerun outside the sandbox, when it acted or was refused. The owner's answers are in Context.
+
+**What was built:**
+
+- `receipts.ts` builds the seven steps from the log. `receipt-writer.ts` finds what is missing, signs it, passes it to the app's store and then notes it in the log.
+- `receipt-memory.ts` keeps what the log doesn't hold until the receipt is written: the evidence, the checks' findings, the reasons, and the input that a tool ran with. `createChecks()` and the pipeline pass it on inside the package, with no new public API.
+- The log has two new entry types, `receipts_switched` and `receipt_written`. Versions from before them refuse a log that holds them.
+- The goal can mark a text or picture with `writtenBy: "app"`. The receipt's `version` stays 1, because a receipt without the mark keeps its meaning and still verifies. `verifyReceipt()` from before the mark calls a receipt with the mark `malformed`.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- A receipt's id is a hash of the user, the session and the last log entry it covers. The same missing receipt therefore gets the same id in every process, and `store` must return the receipt it holds.
+- `receipt_written` holds the turn's id, the last entry covered, the receipt's id and hash, and whether the store took it. A receipt that the store refused is in the series too, and the harness doesn't store it again.
+- `receipts_switched` marks where receipts start and stop.
+- The turn waits for `store`.
+- `session_header.parent.sessionId` names a helper's parent. A helper from before it names the parent's file instead.
+- A helper writes receipts only when its own harness has the setting. A helper of a turn that nobody ends has no receipt, like the turn itself.
+- When a waiting turn was left behind and someone answers it later, a second receipt of that turn holds what is new.
+- Several `createChecks()` for one call put their evidence in one list. Evidence with no JSON form is replaced by a sentence.
+- Reads aren't listed. What the app gave the checks stands in the evidence step, so the facts of a read that a check relied on show there.
+- A tool that claims a refusal after a rule or a person let the call run shows as `not_reported`, with the tool's text.
+
+**Tests:** three tests kill a second process with `SIGKILL`: inside the tool, before the store and after it. Twenty-two mutations of the main rules were tried. Two survive. One skips the check for a receipt that is already noted, and a second rule, which leaves out calls that a receipt covers, gives the same result. The other writes a cut-off code call early, and the harness already settles such a call before the next one. The code of the first half was written before its tests. So was the code that a few extra tests and the crash tests cover.

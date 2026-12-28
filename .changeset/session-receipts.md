@@ -8,6 +8,6 @@ Add signed receipts to the harness. With `createHarness({ receipts: { signer, st
 
 **Update every process that opens a session before you turn receipts on.** The log gains two entry types, `receipts_switched` and `receipt_written`, and older versions refuse a log that holds them with `session_corrupt`. Without the setting, the harness writes neither.
 
-The goal of a receipt can mark a text or picture with `writtenBy: "app"`, for a task that your app wrote and not a person. Receipts without the mark verify as before. Version 0.1.0-alpha.63 of `verifyReceipt()` calls a receipt with the mark `malformed`, so update the programs that check receipts too.
+The goal of a receipt can mark a text or picture with `writtenBy: "app"`, for a task that your app wrote and not a person. Receipts without the mark verify as before. `verifyReceipt()` from an older version calls a receipt with the mark `malformed`, so update the programs that check receipts too.
 
 `session_header` of a helper's session names the parent by its id in `parent.sessionId`.
