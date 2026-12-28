@@ -9,7 +9,7 @@
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
 | Branch | `todo/Z7c2-compare-claims-with-the-log` |
 | PR title | `feat(harness): compare an agent's claims with the session log` |
-| Size | L (about 710 lines of code in `src/`, since the helpers' logs are read too) |
+| Size | L (about 740 lines of code in `src/`, since the helpers' logs are read too) |
 | PR | — |
 
 **Dependency note:** `Z7c1` records whether an action was done, the only proof this comparison accepts. Running it after a reply and showing the result is `Z7c3`: both together would pass 400 changed lines.
@@ -152,6 +152,8 @@ Names that neither a question nor a source above covers are proposals.
 8. Of two claims about the same action, with one call done and another not, one matches and the other gives "can't tell".
 9. There is no list of English phrases. This replaces the decision of 2026-12-26; the figures are below.
 10. The app also reports "All done" itself, as a claim that names no action. Until then a small English pattern searched the reply for it.
+11. A `null` or blank field in a claim counts as not given, and the rest of the claim is still checked.
+12. Two currencies count as different only when both are proper codes. A sign such as "$" against `USD` gives "can't tell".
 
 **The public API**, all from `@buildanagent/harness/session`:
 
@@ -174,9 +176,11 @@ Names that neither a question nor a source above covers are proposals.
 - Decision 7 also holds within one turn. And when the same reply says that an order was placed and that it wasn't, with one try done and another not, the second claim can't be settled in either order. It is enough that the first claim may be about the denied order.
 - With several done calls and no exact fit, any claimed amount is "can't tell", because it may be a sum.
 - When a call that wasn't done fits the claim exactly, the claim is `P1` or `D2`, and not `D3` with the amount of another call.
-- Amounts that differ are compared only when both sides name the same currency, or neither names one. The same number in two named currencies is `D3`. If only one side names a currency, equal numbers match.
+- Amounts that differ are compared only when both sides name the same currency, or neither names one. The same number in two currency codes is `D3`. A proper code is an ISO 4217 code that the runtime's `Intl` lists, in any case. Three letters alone aren't enough, because "yen" isn't a code. Equal numbers with equal signs match. If only one side names a currency, equal numbers match.
 - When the tool got another input than the logged one and `read` used that input, the call settles no claim, not even one without a target. The hash in the call's last permission decision shows the change, which makes `compareClaims()` async. A purge has the same effect.
 - A `read` that throws or gives anything but `ActionDetails` makes the call settle nothing. So does one that uses `result` and gives `undefined` when the result is missing or was purged. It gets a copy of the call. A claim with a field of the wrong type is unsettled as `invalid_claim`.
+- A blank `target` or `currency` from `read` counts as not given too. A `null` from `read` still makes the call settle nothing.
+- The types allow `null` where a claim's field may be left out, for structured outputs that need every field. A claim without an `action` or a `done` stays `invalid_claim`.
 - An expired approval, or one the quorum policy refused, counts as a person's denial (`D2`).
 - A call that waits, that shadow mode recorded or that had invalid input was not done (`D2`).
 - A call that the app's code compensated counts as undone, and as `no_outcome` when the undoing call's outcome is missing or unknown.
@@ -192,7 +196,7 @@ Names that neither a question nor a source above covers are proposals.
 
 **Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 107 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
+**Tests:** 122 cases in four files: the comparison, the reading of logs, real turns of the harness and the example. One more covers the README check. The first version's tests were written after its code. For the findings of both reviews, the tests came first and failed.
 
 **Why there is no phrase list:** earlier versions had `claimsInEnglish(reply)`, about 60 lines of patterns such as "I placed … order", for apps without claims of their own. We ran it on made-up replies for a session that did nothing:
 

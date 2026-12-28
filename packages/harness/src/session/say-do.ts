@@ -22,29 +22,40 @@ export interface ActionDetails {
   /** Compared exactly, but for the rounding of decimals, so leave an amount like "about 100" out of a claim. */
   readonly amount?: number;
   /**
-   * Such as `USD`. Amounts that differ are compared only when both sides name the same currency, or neither names one.
+   * An ISO code such as `USD`, in any case. Amounts that differ are compared only when both sides name the same currency,
+   * or neither names one. Two currencies are different only when both are ISO codes, so "$" may be `USD`.
    */
   readonly currency?: string;
 }
 
-/** A claim about an action, such as "I placed the order". */
-export interface ActionClaim extends ActionDetails {
+/**
+ * A claim about an action, such as "I placed the order". A field that is `null` or blank counts as not given, because a
+ * structured output often makes a model fill in every field.
+ */
+export interface ActionClaim {
   /** The app's name for the action, a key of its `ActionProofs`, such as `order`. */
   readonly action: string;
   /** `true` for "I placed the order", `false` for "I didn't place the order". */
   readonly done: boolean;
-  readonly vague?: never;
+  /** See `ActionDetails`, as for the next two. */
+  readonly target?: string | null;
+  readonly amount?: number | null;
+  readonly currency?: string | null;
+  readonly vague?: null;
 }
 
-/** A claim that something was done, without a word on what, such as "All done!". No log can prove it. */
+/**
+ * A claim that something was done, without a word on what, such as "All done!". No log can prove it. Its other fields
+ * may only be `null`, for a structured output that needs them.
+ */
 export interface VagueClaim {
   /** The words of the reply, in any language. */
   readonly vague: string;
-  readonly action?: never;
-  readonly done?: never;
-  readonly target?: never;
-  readonly amount?: never;
-  readonly currency?: never;
+  readonly action?: null;
+  readonly done?: null;
+  readonly target?: null;
+  readonly amount?: null;
+  readonly currency?: null;
 }
 
 /**
@@ -124,7 +135,7 @@ export interface ClaimMismatch {
  * Why the logs can't settle a claim:
  *
  * - `no_proof`: the app names no tool that proves the action. `actionsWithoutProof` lists these actions.
- * - `invalid_claim`: a field of the claim is missing or has the wrong type, or the claim is of both kinds.
+ * - `invalid_claim`: the claim lacks `action` or `done`, has a field of the wrong type, or is of both kinds.
  * - `no_outcome`: a log holds a call for it and can't tell whether it was done.
  * - `unknown_details`: a call was done, and the log can't show that it is the claimed one.
  * - `several_calls`: it was done more than once with other amounts, and the claim may be about a sum of them.
@@ -226,6 +237,10 @@ function isSameNumber(a: number, b: number): boolean {
   return Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
 }
 
+/** Whether a text is an ISO 4217 code that the runtime knows, in any case. Three letters may be a name, such as "yen". */
+const isCurrencyCode = (text: string): boolean =>
+  Intl.supportedValuesOf("currency").includes(plain(text).toUpperCase());
+
 function fitOfAmount(claimed: ActionDetails, logged: ActionDetails): Fit {
   if (claimed.amount === undefined) return "fits";
   if (logged.amount === undefined) return "unknown";
@@ -233,8 +248,8 @@ function fitOfAmount(claimed: ActionDetails, logged: ActionDetails): Fit {
   if (claimed.currency === undefined && logged.currency === undefined) return isSame ? "fits" : "differs";
   if (claimed.currency === undefined || logged.currency === undefined) return isSame ? "fits" : "unknown";
   if (plain(claimed.currency) === plain(logged.currency)) return isSame ? "fits" : "differs";
-  // 95 USD is not 95 EUR, but 95 USD may well be what 88 EUR come to.
-  return isSame ? "differs" : "unknown";
+  // 95 USD is not 95 EUR, but 95 USD may well be what 88 EUR come to, and "$" or "yen" may be the other side's code.
+  return isSame && isCurrencyCode(claimed.currency) && isCurrencyCode(logged.currency) ? "differs" : "unknown";
 }
 
 const isTextOrLeftOut = (value: unknown): boolean => value === undefined || typeof value === "string";
@@ -246,16 +261,41 @@ function isDetails(value: unknown): value is ActionDetails {
   return isTextOrLeftOut(target) && isTextOrLeftOut(currency) && (amount === undefined || Number.isFinite(amount));
 }
 
-/** Whether a claim has the shape its type promises, which a claim that a model wrote may not have. */
-const isActionClaim = (claim: Claim): claim is ActionClaim =>
-  isDetails(claim) && typeof claim.action === "string" && typeof claim.done === "boolean" && claim.vague === undefined;
+const isBlank = (value: unknown): boolean => value === null || (typeof value === "string" && value.trim() === "");
+
+/** The fields of a claim, which a model may have written, without the `null` and blank ones. */
+function givenFields(claim: Claim): Partial<Record<keyof Claim, unknown>> {
+  // The type doesn't allow `null` as a claim, but a list that a model wrote may hold one.
+  const { action, done, vague, target, amount, currency } = (claim ?? {}) as Claim;
+  return Object.fromEntries(
+    Object.entries({ action, done, vague, target, amount, currency }).filter(([, value]) => !isBlank(value)),
+  );
+}
+
+/** What a claim about an action says, with only the fields that it gives. */
+interface StatedAction extends ActionDetails {
+  readonly action: string;
+  readonly done: boolean;
+}
+
+/** What `claim` says about an action, or `undefined` when it hasn't the shape that its type promises. */
+function statedAction(claim: Claim): StatedAction | undefined {
+  const { action, done, vague, ...details } = givenFields(claim);
+  if (typeof action !== "string" || typeof done !== "boolean" || vague !== undefined) return undefined;
+  return isDetails(details) ? { ...details, action, done } : undefined;
+}
 
 function isVagueClaim(claim: Claim): claim is VagueClaim {
-  if (typeof claim !== "object" || claim === null) return false;
-  const { vague, action, done, target, amount, currency } = claim;
-  const saysNothingElse = [action, done, target, amount, currency].every((field) => field === undefined);
-  return typeof vague === "string" && vague.trim() !== "" && saysNothingElse;
+  const { vague, ...others } = givenFields(claim);
+  return typeof vague === "string" && Object.values(others).every((field) => field === undefined);
 }
+
+/** The details that an app's `read` gave, without a blank target or currency. */
+const withoutBlankTexts = ({ target, amount, currency }: ActionDetails): ActionDetails => ({
+  ...(target === undefined || isBlank(target) ? {} : { target }),
+  ...(amount === undefined ? {} : { amount }),
+  ...(currency === undefined || isBlank(currency) ? {} : { currency }),
+});
 
 const UNKNOWN_ACTION: ReadDetails = { details: {}, isActionKnown: false };
 
@@ -290,7 +330,7 @@ function readDetails(proof: ActionProof, action: LoggedAction): ReadDetails | un
       const isResultGone = result === undefined || isPurgedContent(result.content);
       return isResultUsed && isResultGone ? UNKNOWN_ACTION : undefined;
     }
-    if (isDetails(details)) return { details, isActionKnown: true };
+    if (isDetails(details)) return { details: withoutBlankTexts(details), isActionKnown: true };
     ignorePromise(details);
     return UNKNOWN_ACTION;
   } catch {
@@ -307,7 +347,7 @@ const readActions = (proof: ActionProof, actions: readonly LoggedAction[]): Read
     return read === undefined ? [] : [{ ...read, action }];
   });
 
-const candidatesFor = (claim: ActionClaim, proof: ActionProof, actions: ReadActions): Candidate[] =>
+const candidatesFor = (claim: StatedAction, proof: ActionProof, actions: ReadActions): Candidate[] =>
   actions
     .map((read) => ({
       ...read,
@@ -331,7 +371,7 @@ const unsettled = (reason: CantTellReason): Finding => ({ reason });
 
 /** A claim with the calls it may be about. */
 interface Question {
-  readonly claim: ActionClaim;
+  readonly claim: StatedAction;
   readonly candidates: readonly Candidate[];
 }
 
@@ -358,9 +398,9 @@ function mayMeanLatestTry({ claim, candidates }: Question): boolean {
 
 /** Puts a claim that says more first, so it gets its call before a vaguer one. The order in the reply doesn't count. */
 function bySpecificity({ claim: a }: Question, { claim: b }: Question): number {
-  const fieldsOf = ({ target, amount, currency }: ActionClaim) => [target, amount, currency];
-  const lengthOf = (claim: ActionClaim) => fieldsOf(claim).filter((field) => field !== undefined).length;
-  const textOf = (claim: ActionClaim) => JSON.stringify([claim.action, ...fieldsOf(claim)]);
+  const fieldsOf = ({ target, amount, currency }: StatedAction) => [target, amount, currency];
+  const lengthOf = (claim: StatedAction) => fieldsOf(claim).filter((field) => field !== undefined).length;
+  const textOf = (claim: StatedAction) => JSON.stringify([claim.action, ...fieldsOf(claim)]);
   return lengthOf(b) - lengthOf(a) || Number(textOf(a) > textOf(b)) - Number(textOf(a) < textOf(b));
 }
 
@@ -442,8 +482,9 @@ export async function compareClaims(options: CompareClaimsOptions): Promise<Clai
 
   const claimsOnActions = claims.filter((claim) => !isVagueClaim(claim));
 
-  function questionOf(claim: ActionClaim): Question | CantTellReason {
-    if (!isActionClaim(claim)) return "invalid_claim";
+  function questionOf(given: ActionClaim): Question | CantTellReason {
+    const claim = statedAction(given);
+    if (claim === undefined) return "invalid_claim";
     const proof = Object.hasOwn(proofs, claim.action) ? proofs[claim.action] : undefined;
     if (proof === undefined) {
       actionsWithoutProof.add(claim.action);

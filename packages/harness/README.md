@@ -859,7 +859,7 @@ const claims: Claim[] = [
 ];
 ```
 
-A claim names an `action`, or it is `vague` and holds only the reply's words. Tell the model to use `vague` when the reply names no action. TypeScript refuses a claim that is neither or both. When a model sends one, it is `unsettled` with the reason `invalid_claim`.
+A claim names an `action`, or it is `vague` and holds only the reply's words. Tell the model to use `vague` when the reply names no action. TypeScript refuses a claim that is neither or both. When a model sends one, it is `unsettled` with the reason `invalid_claim`. A structured output often makes a model fill in every field, so a field that is `null` or blank counts as not given.
 
 Each claim ends up in one of four lists: `matches`, `mismatches`, `unsettled` or `vague`. A mismatch has a code:
 
@@ -876,6 +876,7 @@ Each claim ends up in one of four lists: `matches`, `mismatches`, `unsettled` or
 - The tool reports no write outcome, so the log can't tell whether the action was done. Return an outcome from each tool that proves a claim.
 - The log names the target in other words than the claim, such as "Mug, blue, 300 ml" for "the blue mug". Give the proof a `sameTarget(claimed, logged)` function, and a target it answers with `false` counts as another one.
 - The log can't show the amount, or several orders may add up to the claimed one.
+- One side gives the currency as an ISO code such as `USD`, and the other as a sign or a name such as "$". Only two codes can show that the currencies differ, so ask your model for the code.
 - One try was done and another was not, such as one of two jackets. Of two claims, the one that says more gets the match, whatever their order.
 - "I placed your order" names no target. The only order that was done is from an earlier turn, and one of the latest turn was not done.
 - "I didn't pay" names no target, and the only payment was in an earlier turn.
