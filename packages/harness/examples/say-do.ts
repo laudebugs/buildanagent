@@ -13,8 +13,13 @@ const PROOFS: ActionProofs = {
   order: {
     tools: ["place_order"],
     read: ({ input }) => {
-      const { item, total } = input as { item: string; total: number };
-      return { target: item, amount: total, currency: "USD" };
+      // The model wrote the input, so check each field before you use it.
+      const { item, total } = (input ?? {}) as Record<string, unknown>;
+      return {
+        ...(typeof item === "string" ? { target: item } : {}),
+        ...(typeof total === "number" ? { amount: total } : {}),
+        currency: "USD",
+      };
     },
   },
 };

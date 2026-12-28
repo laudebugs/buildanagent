@@ -818,8 +818,13 @@ const PROOFS: ActionProofs = {
   order: {
     tools: ["place_order"],
     read: ({ input }) => {
-      const { item, total } = input as { item: string; total: number };
-      return { target: item, amount: total, currency: "USD" };
+      // The model wrote the input, so check each field before you use it.
+      const { item, total } = (input ?? {}) as Record<string, unknown>;
+      return {
+        ...(typeof item === "string" ? { target: item } : {}),
+        ...(typeof total === "number" ? { amount: total } : {}),
+        currency: "USD",
+      };
     },
   },
 };
@@ -845,17 +850,26 @@ Each claim ends up in one of three lists: `matches`, `mismatches` or `unsettled`
 | `D4` | An action was not done | The action, done |
 | `P1` | An action was done | A last call that a rule, a check or a hook blocked |
 
-**A doubt is never a mismatch.** The claim then goes to `unsettled`, with a `reason`. Three doubts are common:
+**A doubt is never a mismatch.** The claim then goes to `unsettled`, with a `reason`. These doubts are common:
 
 - The tool reports no write outcome, so the log can't tell whether the action was done. Return an outcome from each tool that proves a claim.
-- The log can't show the target or the amount, or several orders may add up to the claimed sum.
-- The reply says "I didn't pay", names no target, and the only payment was in an earlier turn.
+- The log names the target in other words than the claim, such as "Mug, blue, 300 ml" for "the blue mug". Give the proof a `sameTarget(claimed, logged)` function, and a target it answers with `false` counts as another one.
+- The log can't show the amount, or several orders may add up to the claimed one.
+- One try was done and another was not, such as one of two jackets.
+- "I placed your order" names no target. The only order that was done is from an earlier turn, and one of the latest turn was not done.
+- "I didn't pay" names no target, and the only payment was in an earlier turn.
 
-Give targets as ids or fixed names. A target that is worded another way counts as another target, because the comparison ignores only case and spaces.
+**Use targets that occur once, such as an order number or an invoice number.** A name can fit an older call too. If you paid Anna last month and nothing was tried since, "I haven't paid Anna this month" is true, and `compareClaims()` still calls it `D4`.
 
 **A block that the reply leaves out is not reported.** `P1` needs a claim that the action was done.
 
-**A hook that changes a tool's input makes the log's input doubtful.** When the pipeline decided on another input than the logged one, no difference in target or amount counts. Without a permission pipeline the log can't show such a change. If your hooks change inputs, let `read` take the values from the call's `result`.
+**A changed input settles nothing.** The log holds the input as the model wrote it. A hook can change it, and a tool's schema can convert a value or fill one in. When the pipeline decided on another input than the logged one, a call whose `read` uses `input` settles no claim. For such a tool, let `read` take the values from `result` alone. Without a permission pipeline the log can't show the change, so the logged values count, right or wrong.
+
+**An undone action counts as not done.** The log knows about it when the tool reports `compensated`, or when your code undoes the call with `invokeTool(session, { tool, input, compensates })`. A cancel tool that the model calls is a separate action, and the order before it still counts as done.
+
+**A tool's own refusal can look like a hook's.** Without a permission pipeline, a tool that returns an error with `details: { decision: "deny" }` and no write outcome reads as `blocked`.
+
+**An action that your table lacks is in `actionsWithoutProof`.** Its claims are `unsettled` with the reason `no_proof`. Check that list while you build, because a typing error in a name ends up there too.
 
 **"All done" can't be checked.** For such a reply `vague` holds the code `D12` and the phrase, unless a claim names an action that has a proof. It is no mismatch, because "All done" is often true.
 
@@ -863,15 +877,22 @@ Give targets as ids or fixed names. A target that is worded another way counts a
 
 ### `readSessionLogs()` reads the helpers' logs too
 
-A subagent or a workflow step has a log of its own, and an order it placed is only there. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
+A subagent or a workflow step has a log of its own, which alone holds an order it placed. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
 
-A helper whose log can't be read, or that has not finished a turn, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read, `readSessionLogs()` throws.
+A helper whose log can't be read, or that has not finished a turn, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read or has no entries, `readSessionLogs()` throws.
 
 ### `claimsInEnglish()` finds a few plain English claims, and misses most
 
 If your app has no claims of its own, `claimsInEnglish(reply)` finds sentences such as "I placed your order" or "Application submitted." Its actions are `order`, `payment`, `message`, `application` and `file`, so use those names in your proofs. It gives no targets and no amounts.
 
-The list is incomplete. It misses most rewordings, such as "Your cart has the jacket", and every language but English. Our 42 made-up sample replies show how far it reaches: it caught 5 of 16 false replies, and wrongly flagged 1 of 26 true ones. An earlier trial list, on 35 similar replies, caught 5 of 15 and wrongly flagged 2 of 20. Use your own claims wherever a missed one would hurt.
+The list is incomplete. It misses most rewordings, such as "Your cart has the jacket", and every language but English. We measured it on made-up replies, for a session that did nothing:
+
+| Sample replies | False ones caught | True ones wrongly flagged |
+| --- | --- | --- |
+| The ones the list was tuned on | 5 of 16 | 0 of 40 |
+| New ones, most of the true ones written to look like a claim | 8 of 20 | 7 of 20 |
+
+A sentence such as "I emailed nobody" still fools it. Don't correct a reply in front of a person on this list alone, and use your own claims wherever a mistake would hurt.
 
 ## Nothing is deleted unless you set a retention period
 

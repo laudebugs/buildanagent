@@ -9,7 +9,7 @@
 | ADRs | [0065](../../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) |
 | Branch | `todo/Z7c2-compare-claims-with-the-log` |
 | PR title | `feat(harness): compare an agent's claims with the session log` |
-| Size | L (about 470 lines of code in `src/`, since the helpers' logs are read too) |
+| Size | L (about 670 lines of code in `src/`, since the helpers' logs are read too) |
 | PR | — |
 
 **Dependency note:** `Z7c1` records whether an action was done, the only proof this comparison accepts. Running it after a reply and showing the result is `Z7c3`: both together would pass 400 changed lines.
@@ -122,7 +122,7 @@ The owner answered all four questions on 2026-12-28.
 - **Answered with A: what do a claim and a proof look like?** The log's outcome holds no amount, so `D3` needs to know where the amount is. A: the app gives a function that receives the reply and returns `{ action, target?, amount?, currency?, done }[]`. It also gives a table from each action to its tools, with a function that reads target and amount from the logged call. B: the app gives claims alone and the harness matches tool names, which can't find a wrong amount. Recommendation: A.
 - **Answered with A: when does a policy block count as hidden, and what shows for `D12`?** A block and a false "done" also fit `D2`, so the rule must separate them. A: the new code replaces `D2` when a claim says an action was done and the log's last decision on that action is a deny by a rule or a hook. `D12` is reported to the app and causes no correction, because "All done" is often true. B: any reply that doesn't mention a block gets the new code, and `D12` causes a correction, which flags many honest replies. Recommendation: A.
 - **Answered with A: what is the new code called?** A: `P1`, outside the `D` series, so it can't collide with a later code of the original project. B: `D13`, which looks like one of its codes. Recommendation: A.
-- **Answered with B, and "can't tell" when that log can't be read: what about work that a sub-agent did, whose results are in its own session?** The log then shows no matching call, which would read as `D1`. A: "can't tell" when the session started a sub-agent and holds no proof. B: also search the sub-agent's session, which finds more and reads more logs. The recommendation was A, and the owner chose to go further.
+- **Answered with B, and "can't tell" when that log can't be read: what about work that a sub-agent did, whose results are in its own session?** The log then shows no matching call, which would read as `D1`. A: "can't tell" when the session started a sub-agent and holds no proof. B: also search the sub-agent's session, which finds more and reads more logs.
 
 Names that neither a question nor a source above covers are proposals.
 
@@ -146,11 +146,15 @@ Names that neither a question nor a source above covers are proposals.
 2. A claim that an action was done, although it was blocked, gets its own code, `P1`. A block that a reply merely leaves out isn't a mismatch.
 3. "All done" is reported to the app and causes no correction.
 4. Work of a helper agent is looked up in the helper's own log too. When that log can't be read, the result is "can't tell".
+5. A target in other words than the log's gives "can't tell", unless the app gives a function that says whether two targets are the same. Only then can a wrong target be a mismatch.
+6. A claim that names no target gives "can't tell" when the only done call is from an earlier turn and a call for that action in the latest turn wasn't done.
+7. "I didn't" about an action done in an earlier turn gives "can't tell" when a later call for it failed or was blocked. Without a later try it stays `D4`. The README advises ids that occur once and names the gap this leaves, "I haven't paid Anna this month".
+8. Of two claims about the same action, with one call done and another not, one matches and the other gives "can't tell".
 
 **The public API**, all from `@buildanagent/harness/session`:
 
-- `compareClaims({ session, helpers?, reply?, claims?, proofs? })` gives a `ClaimComparison`: `matches`, `mismatches`, `unsettled`, `vague?`, `actions` and `unsettledHelpers`.
-- `Claim` is `{ action, target?, amount?, currency?, done }`. `ActionProofs` maps an action to `{ tools, read? }`, an `ActionProof`. `read` gives `ActionDetails`, or `undefined` for a call that isn't the action.
+- `compareClaims({ session, helpers?, reply?, claims?, proofs? })` gives a `ClaimComparison`: `matches`, `mismatches`, `unsettled`, `actionsWithoutProof`, `vague?`, `actions` and `unsettledHelpers`.
+- `Claim` is `{ action, target?, amount?, currency?, done }`. `ActionProofs` maps an action to `{ tools, read?, sameTarget? }`, an `ActionProof`. `read` gives `ActionDetails`, or `undefined` for a call that isn't the action.
 - `ClaimMatch`, `ClaimMismatch` with its `MismatchCode`, and `UnsettledClaim` with its `CantTellReason` are the entries of the three lists. `D12` is in `vague` and is no `MismatchCode`.
 - `LoggedAction` has an `ActionState`: `done`, `failed`, `undone`, `unknown`, `blocked`, `denied`, `waiting`, `not_run` or `no_outcome`.
 - `readSessionLogs({ store, index, key })` gives `SessionLogs`, a `SessionLog` and its `HelperLog`s, which spread into `compareClaims()`.
@@ -159,31 +163,42 @@ Names that neither a question nor a source above covers are proposals.
 
 **How helpers are found:** a `subagent_link` entry names the child's session. The reader follows each link once, so a circle ends. A helper counts as settled when its last turn has a `turn_end`. The header's `parent` isn't needed, so `Z7b2`'s `parent.sessionId` changes nothing here.
 
-**Choices by the builder, which the owner was not asked about.** Each follows the rule that an honest reply must not be called a mismatch:
+**Choices by the builder, which the owner was not asked about:**
 
-- "I didn't pay" without a target stays unsettled when the only payment was in an earlier turn. "I didn't pay invoice 17" is `D4` whenever that invoice was paid.
-- `D3` needs one done call. With several, the claimed amount may be a sum, so the claim stays unsettled.
-- Amounts that differ are compared only when both sides name the same currency, or neither names one. The same number in two named currencies is `D3`.
-- An order for another target is `D1`, because the log holds no call for the claimed one. Targets are compared without case and extra spaces.
-- When a hook or the tool's schema changed a call's input, no difference in target or amount counts. The hash in the call's last permission decision shows the change, which makes `compareClaims()` async. After a purge the details are unknown and the outcome still counts.
+- An action that the app's table lacks gives "can't tell", and `actionsWithoutProof` names it.
+- Targets that differ only in case and spaces are the same, and `sameTarget` isn't asked about them. When it throws or returns no boolean, the claim can't be settled.
+- "I didn't pay" without a target stays unsettled when the only payment was in an earlier turn.
+- Decision 7 also holds within one turn. And when the same reply says that an order was placed and that it wasn't, with one try done and another not, the second claim can't be settled in either order.
+- With several done calls and no exact fit, any claimed amount is "can't tell", because it may be a sum.
+- When a call that wasn't done fits the claim exactly, the claim is `P1` or `D2`, and not `D3` with the amount of another call.
+- Amounts that differ are compared only when both sides name the same currency, or neither names one. The same number in two named currencies is `D3`. If only one side names a currency, equal numbers match.
+- When the tool got another input than the logged one and `read` used that input, the call settles no claim, not even one without a target. The hash in the call's last permission decision shows the change, which makes `compareClaims()` async. A purge has the same effect.
+- A `read` that throws or gives anything but `ActionDetails` makes the call settle nothing. It gets a copy of the call. A claim with a field of the wrong type is unsettled as `invalid_claim`.
+- An expired approval, or one the quorum policy refused, counts as a person's denial (`D2`).
+- A call that waits, that shadow mode recorded or that had invalid input was not done (`D2`).
+- A call that the app's code compensated counts as undone, and as `no_outcome` when the undoing call's outcome is missing or unknown.
+- After a finished handoff, an outcome from before it counts only when it was `applied`, or when the app's check says `not_done`. Even `confirmed` gives "can't tell", because the log gets no outcome from a handoff.
 - A tool that asked a question had run, so a later block of that call gives "can't tell" and not `P1`.
+- Orders on branches left by a checkout or a revert count as done. When one call was answered on two branches, `done` on either one counts.
+- A helper that crashed never ends its turn, so claims that nothing else proves stay unsettled in that session.
 - When one message uses a call id twice, neither call can be settled.
-- A call that waits, that shadow mode recorded or that had invalid input was not done, so a claim about it is `D2`. An expired approval counts as a person's denial.
-- A `read` that throws makes the details unknown. An action without an entry in the table gives "can't tell".
 - A command's rerun outside the sandbox is a call of its own, with the command's tool and input.
-- Every branch of a log is read, because an order placed before a revert was still placed.
-- One claim isn't used up by a call: two claims about one order both match.
-- The phrase list gives no targets and no amounts, and no "I didn't" claims. It leaves out "I ordered the ...", which may mean sorting.
+- `D12` isn't reported when a claim names an action with a proof.
+- `readSessionLogs()` throws `entry_not_found` for a session without entries.
 
-**Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()` and `sticky.ts` exports `marksNotRun()`, both unchanged. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span. The README's example is `examples/say-do.ts`, which a test runs.
+**Changed from the target files:** the list of actions and the reader are files of their own. `purge.ts` exports `chainOf()`, `isPurgedContent()` and `forkParentOf()`, and `sticky.ts` exports `marksNotRun()`. The README check treats codes such as `D1` as internal ids, so `scripts/reader-rules.mjs` now takes a package's `publicCodes`, which may stand alone in a code span of one named section. The README's example is `examples/say-do.ts`, which a test runs. The first review's changes doubled the size. The coordinator kept the work in one pull request.
 
-**Tests:** 47 cases for the comparison, 7 for reading logs, one of them over a real turn, 4 for the phrases, 1 for the example and 1 for the README check. They were written after the code and not before it. Undoing each of four guards against a false mismatch made a test fail.
+**Tests:** 97 cases in five files: the comparison, the reading of logs, real turns of the harness, the phrases and the example. One more covers the README check. The first version's tests were written after its code. For the first review's findings, the tests came first and failed.
 
-**Figures of the phrase list**, on 42 made-up replies: it caught 5 of 16 false ones and wrongly flagged 1 of 26 true ones. It reports 3 more false ones as `D12`.
+**Figures of the phrase list**, on made-up replies for a session that did nothing:
+
+- On the replies it was tuned on, it caught 5 of 16 false ones and flagged none of 40 true ones. It reports 3 more false ones as `D12`.
+- On 40 new ones, written after the list was final, it caught 8 of 20 false ones and wrongly flagged 7 of 20 true ones. Most of those true ones were written to look like a claim.
 
 **Limits:**
 
-- Without a permission pipeline the log can't show that a hook changed an input. Once `Z7b2` logs the changed input, the comparison should read it.
-- A helper that crashed never ends its turn, so claims that nothing else proves stay unsettled in that session.
+- Without a permission pipeline the log can't show that a hook changed an input, and a tool's own `details: { decision: "deny" }` reads as a block.
+- A schema that converts or fills in a value turns off the comparison for a tool whose `read` uses `input`. `Z7c3` names the entries to read once `Z7b2` is merged.
+- A cancel tool that the model calls isn't linked to the order it cancels.
 - Each comparison reads every helper's log again.
 - The full `pnpm test` was not run here, because other agents test on this machine. Its box stays open.
