@@ -95,7 +95,11 @@ A lease allows a covered call before the pipeline looks at ask rules, the mode, 
 
 The model can ask for several calls in one step, and the pipeline decides all of them before the first one runs. An earlier call may then raise a price, or a lease may end. So the pipeline decides each call that a lease allowed once more, right before it runs. If the lease no longer covers the call, your other rules and the mode decide. A step with such a call runs its calls one at a time.
 
-When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval or right before it runs. The daily limit is for calls the lease approved, not calls that ran, so a call still counts when it fails or another gate refuses it. A lease that no longer covers the call gets its count back. So does a lease that had counted a call which your own gate then asks you about, whether you say yes or no. If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count.
+When several leases cover a call, all of them must approve it, so the strictest wins. Each lease counts a call once, even when the harness decides the call again after an approval or right before it runs.
+
+The daily limit is for calls the lease approved, not calls that ran, so a call still counts when it fails or another gate refuses it. A lease that no longer covers the call gets its count back. So does a lease that had counted a call which your own gate then asks you about, whether you say yes or no.
+
+If you call `decide()` yourself, pass `entries` and `sessionScope`, or each decision takes a count.
 
 When something about a lease is in doubt, the pipeline ignores the lease. An expired lease, an unknown price, a used-up daily limit and a store that fails are all doubt. The remaining rules and the mode then decide, as with no lease. You are usually asked, but an allow rule or `bypass` mode can let the call run.
 
@@ -143,6 +147,8 @@ A reason and a quotation are both cut at 200 characters and marked as cut. One w
 After a person says yes, the whole pipeline decides the call once more right before it runs, and the checks run again. This holds when you resume a paused turn or call, and with the SDK's `blockingApprovals()`, where the run waits for the answer. If a check then can't decide, the person's answer counts and the call runs. An earlier answer for the session counts in the same way. A `NO` still refuses the call.
 
 The pipeline also looks again when it had allowed the call and a gate of your own asked. If a classifier of yours answers approvals, start its `by` with `classifier:`. Its yes doesn't count as a person's: a lease that covers the call counts it, and `interactive: false` still refuses a call that no rule covers.
+
+A gate of your own can look again too, with the `recheck` of its answer. That function is gone when a turn ends to wait for you and continues later. So set it once as `createHarness({ recheck })`. Without it, such a turn stops with an error before anyone is asked. With `blockingApprovals()`, the gate's own `recheck` is enough. When both exist, both are asked, and either can stop the call.
 
 Register your tools before you call `createChecks()`. It throws `invalid_permission_config` for a tool name it doesn't find, because a misspelled name would switch the check off without a word.
 
