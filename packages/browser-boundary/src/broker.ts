@@ -10,15 +10,25 @@ import type {
   DrawerState,
   NavigateResult,
   NavigateTarget,
-  Obstacle,
   PageSnapshot,
   SessionReadySignal,
   SnapshotOptions,
+  VerifiedOrigin,
 } from "./adapter.js";
 import { BrowserBoundaryError } from "./errors.js";
-import { readSecrets, redactSnapshot } from "./redactor.js";
+import { readSecrets, redactNavigateResult, redactSnapshot } from "./redactor.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
-import { type BrowserSites, isListed, judgeAddress, parseAddress, parseSites, type SiteLists } from "./sites.js";
+import {
+  type BlockedAddress,
+  type BrowserSites,
+  explainHiddenPage,
+  explainRefusal,
+  isListed,
+  judgeAddress,
+  parseAddress,
+  parseSites,
+  type SiteLists,
+} from "./sites.js";
 
 /** What `createBrowserBroker()` needs. */
 export interface BrowserBrokerOptions {
@@ -26,9 +36,9 @@ export interface BrowserBrokerOptions {
   /** The sites that each profile may open. */
   readonly sites: BrowserSites;
   /**
-   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot, so
-   * a new secret counts at once. An empty text is ignored. When the function throws, or returns anything but a list of
-   * texts, the agent gets an error and nothing of the page.
+   * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot
+   * and before it opens a page, so a new secret counts at once. An empty text is ignored. When the function throws, or
+   * returns anything but a list of texts, the agent gets an error and nothing of the page.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
 }
@@ -47,7 +57,7 @@ export interface BrowserBroker {
   /**
    * Opens a page of a listed site. It rejects with `egress_host_blocked` when the site isn't listed or a redirect left
    * the list, and with `page_refused` when the page answered 403 and named no obstacle. It never tries again. The
-   * addresses in the result are as the shell gave them, with no secret removed.
+   * known secrets are removed from the addresses in the result.
    */
   readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
   /** Shows or hides the drawer, and opens an address in it when the `auth` list names its site. */
@@ -60,55 +70,57 @@ export interface BrowserBroker {
   /** Reads the names of the cookies that a site on the `auth` list would get. `host` is one such as `shop.example`. */
   readonly readSessionReadySignal: (host: string, options?: CallOptions) => Promise<SessionReadySignal>;
   /**
-   * Opens an address in the person's own browser: an `https` page of a site on either list, or the exact `externalUrl`
-   * of an obstacle, as long as the page that reported it is showing.
+   * Opens an address in the person's own browser: an `https` page of a site on either list, or the exact `https`
+   * address of an obstacle that the page shows now. Each result, snapshot and report of an address replaces it.
    */
   readonly openExternal: (url: string, options?: CallOptions) => Promise<void>;
-  /** Stops listening to the shell. Every later call rejects with `broker_closed`. The shell stays open. */
+  /**
+   * Stops listening to the shell, and ends every running call and every later one with `broker_closed`. Nothing reaches
+   * the agent afterwards. The shell stays open.
+   */
   readonly close: () => void;
+}
+
+/** An address that a profile showed. Each report is a new object, so two of them differ although their texts match. */
+interface ShownAddress {
+  readonly url: unknown;
+  /** Set when the profile may not show the address. */
+  readonly blocked: BlockedAddress | undefined;
 }
 
 /** What the broker knows about one profile. */
 interface Profile {
-  /** The address it shows. `undefined` until the shell has named one, and again while a page loads. */
-  shownUrl: string | undefined;
-  /** The last address off the list that the shell reported. Each report is a new object. */
-  lastBlocked: { readonly reason: string } | undefined;
-  /** The addresses that obstacles on the shown page have named. */
-  readonly obstacleUrls: Set<string>;
+  /**
+   * The address it shows, or `undefined` while nobody has named one. It stays until the shell names another, also while a
+   * page loads, because the old page is still on screen then.
+   */
+  showing: ShownAddress | undefined;
+  /** The last address it showed that it may not show. */
+  lastBlocked: ShownAddress | undefined;
+  /** The address that the obstacle on the shown page names. */
+  obstacleUrl: string | undefined;
 }
 
-const newProfile = (): Profile => ({ shownUrl: undefined, lastBlocked: undefined, obstacleUrls: new Set() });
+const newProfile = (): Profile => ({ showing: undefined, lastBlocked: undefined, obstacleUrl: undefined });
 
-const signalOption = (signal: AbortSignal | undefined): CallOptions => (signal === undefined ? {} : { signal });
+const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocked", reason);
 
-/** Settles as `work` does, or rejects with the signal's reason once it aborts. */
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return work;
-  return new Promise((resolve, reject) => {
-    const stop = () => reject(signal.reason);
-    signal.addEventListener("abort", stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
-  });
-}
+const notCleaned = (message: string, cause: unknown) =>
+  new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
 
-/** Runs a call to the shell. When it fails, the agent reads a fixed sentence and the app finds the error in `cause`. */
-async function callShell<T>(signal: AbortSignal | undefined, call: () => Promise<T>): Promise<T> {
+const CLOSED = "This browser is closed to the agent.";
+const CLOSED_WHILE_OPENING = `${CLOSED} Nobody knows whether the address opened in the person's own browser.`;
+
+/** Calls the shell. When it fails, the agent reads a fixed sentence and the app finds the error in `cause`. */
+async function callShell<T>(stop: AbortSignal, call: () => Promise<T>): Promise<T> {
+  stop.throwIfAborted();
   try {
     return await call();
   } catch (cause) {
-    signal?.throwIfAborted();
     const message = "The browser failed, and it may have done part of what was asked. Read the page before you go on.";
     throw new BrowserBoundaryError("shell_failed", message, { cause });
   }
 }
-
-const hostBlocked = (reason: string) => new BrowserBoundaryError("egress_host_blocked", reason);
-
-const notCleaned = (cause: unknown) => {
-  const message = "The page could not be cleaned of secrets, so nothing of it is shown.";
-  return new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
-};
 
 class ListedSitesBroker implements BrowserBroker {
   readonly #shell: BrowserShellAdapter;
@@ -116,158 +128,183 @@ class ListedSitesBroker implements BrowserBroker {
   readonly #secrets: BrowserBrokerOptions["secrets"];
   readonly #profiles = { public: newProfile(), auth: newProfile() };
   readonly #stopListening: () => void;
-  #isClosed = false;
+  /** Aborts when the broker is closed. */
+  readonly #closing = new AbortController();
 
   constructor({ shell, sites, secrets }: BrowserBrokerOptions) {
     this.#shell = shell;
     this.#sites = parseSites(sites);
     this.#secrets = secrets;
-    this.#stopListening = shell.onVerifiedOriginChanged(({ partition, url }) => this.#noteAddress(partition, url));
+    this.#stopListening = shell.onVerifiedOriginChanged((report) => this.#noteReport(report));
   }
 
   // Each method is a property, so an app can pass one on without its broker.
 
-  readonly navigate = async ({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> => {
-    this.#checkCanStart(signal);
-    const profile = this.#profileOf(partition);
-    const address = this.#checkedAddress(url, partition);
-    this.#startLoading(profile);
-    const result = await callShell(signal, async () =>
-      readNavigateResult(await this.#shell.navigate({ partition, url: address.href, ...signalOption(signal) })),
-    );
-    // A report that came during the load is newer than the result, because a page can move on by itself.
-    profile.shownUrl ??= result.finalUrl;
-    const { host } = this.#checkedAddress(result.finalUrl, partition);
-    this.#noteObstacle(profile, result.finalUrl, result.obstacle);
-    if (result.status === 403 && result.obstacle === undefined) {
-      const message = `${host} refused the page with status 403. Opening it again won't help.`;
-      throw new BrowserBoundaryError("page_refused", message);
-    }
-    return result;
-  };
+  readonly navigate = async ({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> =>
+    this.#run(signal, async (stop) => {
+      const profile = this.#profileOf(partition);
+      const address = this.#requireListed(url, partition);
+      const secrets = await this.#readSecrets();
+      const showingBefore = profile.showing;
+      const result = await callShell(stop, async () =>
+        readNavigateResult(await this.#shell.navigate({ partition, url: address.href, signal: stop })),
+      );
+      // A report that came during the load is newer than the result, because a page can move on by itself.
+      if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
+      this.#requireReadable(judgeAddress(result.finalUrl, partition, this.#sites).blocked, partition, secrets);
+      if (profile.showing?.url === result.finalUrl) profile.obstacleUrl = result.obstacle?.externalUrl;
+      if (result.status === 403 && result.obstacle === undefined) {
+        const message = "The page answered with status 403, which refuses access. Opening it again won't help.";
+        throw new BrowserBoundaryError("page_refused", message);
+      }
+      return redactNavigateResult(result, secrets);
+    });
 
-  readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> => {
-    this.#checkCanStart(signal);
-    const address = url === undefined ? undefined : this.#checkedAddress(url, "auth");
-    if (address !== undefined) this.#startLoading(this.#profiles.auth);
-    const state: DrawerState = {
-      visible,
-      ...(address === undefined ? {} : { url: address.href }),
-      ...(showLocationBar === undefined ? {} : { showLocationBar }),
-      ...signalOption(signal),
-    };
-    await callShell(signal, () => this.#shell.setDrawerState(state));
-  };
+  readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> =>
+    this.#run(signal, async (stop) => {
+      const address = url === undefined ? undefined : this.#requireListed(url, "auth");
+      const state: DrawerState = {
+        visible,
+        ...(address === undefined ? {} : { url: address.href }),
+        ...(showLocationBar === undefined ? {} : { showLocationBar }),
+        signal: stop,
+      };
+      await callShell(stop, () => this.#shell.setDrawerState(state));
+      // The new page has its own obstacles, although the shell may not have reported its address yet.
+      if (address !== undefined) this.#profiles.auth.obstacleUrl = undefined;
+    });
 
-  readonly snapshotAccessibility = async (options: SnapshotOptions): Promise<PageSnapshot> => {
-    const { partition, maxNodes, signal } = options;
-    this.#checkCanStart(signal);
-    const profile = this.#profileOf(partition);
-    const { lastBlocked } = profile;
-    if (profile.shownUrl !== undefined) this.#checkedAddress(profile.shownUrl, partition);
-    const secrets = await this.#knownSecrets(signal);
-    const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }), ...signalOption(signal) };
-    const answer: unknown = await callShell(signal, () => this.#shell.snapshotAccessibility(request));
-    const snapshot = this.#readSnapshot(answer);
-    this.#checkedAddress(snapshot.url, partition);
-    // The page may have changed while the shell read it, so its elements could belong to the other site.
-    const newestBlocked = profile.lastBlocked;
-    if (newestBlocked !== undefined && newestBlocked !== lastBlocked) throw hostBlocked(newestBlocked.reason);
-    profile.shownUrl ??= snapshot.url;
-    this.#noteObstacle(profile, snapshot.url, snapshot.obstacle);
-    try {
+  // The agent gets a snapshot only if the profile may show every address it showed from before the read until after it.
+  readonly snapshotAccessibility = async ({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> =>
+    this.#run(signal, async (stop) => {
+      const profile = this.#profileOf(partition);
+      const secrets = await this.#readSecrets();
+      const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
+      this.#requireReadable(showingBefore?.blocked, partition, secrets);
+      const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }), signal: stop };
+      const answer: unknown = await callShell(stop, () => this.#shell.snapshotAccessibility(request));
+      const snapshot = this.#readSnapshot(answer);
+      const wasBlockedMeanwhile = profile.lastBlocked !== lastBlockedBefore;
+      if (wasBlockedMeanwhile) this.#requireReadable(profile.lastBlocked?.blocked, partition, secrets);
+      this.#requireReadable(judgeAddress(snapshot.url, partition, this.#sites).blocked, partition, secrets);
+      // After a move, nobody knows which of the pages the obstacle belongs to.
+      const hasMoved = profile.showing !== showingBefore;
+      profile.obstacleUrl = hasMoved ? undefined : snapshot.obstacle?.externalUrl;
       return redactSnapshot(snapshot, secrets);
-    } catch (cause) {
-      throw notCleaned(cause);
-    }
-  };
+    });
 
-  readonly readSessionReadySignal = async (host: string, { signal }: CallOptions = {}): Promise<SessionReadySignal> => {
-    this.#checkCanStart(signal);
-    const site = parseHostPattern(host);
-    if (site === undefined || site.withSubdomains) throw hostBlocked("This is not the name of one host.");
-    const address = this.#checkedAddress(`https://${host}/`, "auth");
-    const answer: unknown = await callShell(signal, () =>
-      this.#shell.readSessionReadySignal(address.host, signalOption(signal)),
+  readonly readSessionReadySignal = async (host: string, { signal }: CallOptions = {}): Promise<SessionReadySignal> =>
+    this.#run(signal, async (stop) => {
+      const site = parseHostPattern(host);
+      if (site === undefined || site.withSubdomains) throw refused("This is not the name of one host.");
+      const { port } = this.#requireListed(`https://${host}/`, "auth");
+      const canonicalHost = port === "" ? site.host : `${site.host}:${port}`;
+      const answer: unknown = await callShell(stop, () =>
+        this.#shell.readSessionReadySignal(canonicalHost, { signal: stop }),
+      );
+      try {
+        return readLoginSignal(answer);
+      } catch (cause) {
+        const message = "The browser's answer is not a plain list of cookie names, so it is held back.";
+        throw new BrowserBoundaryError("invalid_login_signal", message, { cause });
+      }
+    });
+
+  readonly openExternal = async (url: string, { signal }: CallOptions = {}): Promise<void> =>
+    this.#run(
+      signal,
+      async (stop) => {
+        const address = this.#requireAllowedOutside(url);
+        await callShell(stop, () => this.#shell.openExternal(address.href, { signal: stop }));
+      },
+      CLOSED_WHILE_OPENING,
     );
-    try {
-      return readLoginSignal(answer);
-    } catch (cause) {
-      const message = "The browser reported more than cookie names, so its answer is held back.";
-      throw new BrowserBoundaryError("invalid_login_signal", message, { cause });
-    }
-  };
-
-  readonly openExternal = async (url: string, { signal }: CallOptions = {}): Promise<void> => {
-    this.#checkCanStart(signal);
-    const address = this.#checkedOutsideAddress(url);
-    await callShell(signal, () => this.#shell.openExternal(address.href, signalOption(signal)));
-  };
 
   readonly close = (): void => {
-    if (this.#isClosed) return;
-    this.#isClosed = true;
+    if (this.#closing.signal.aborted) return;
     this.#stopListening();
+    this.#closing.abort(new BrowserBoundaryError("broker_closed", CLOSED));
   };
 
-  #checkCanStart(signal: AbortSignal | undefined): void {
-    if (this.#isClosed) throw new BrowserBoundaryError("broker_closed", "This browser is closed to the agent.");
+  /**
+   * Runs one call of the agent's. It rejects as soon as the call's signal aborts or the broker closes, even when the
+   * shell goes on, and whatever comes later never reaches the agent. `work` passes `stop` to the shell.
+   */
+  async #run<T>(
+    signal: AbortSignal | undefined,
+    work: (stop: AbortSignal) => Promise<T>,
+    closedMeanwhile = CLOSED,
+  ): Promise<T> {
+    const closing = this.#closing.signal;
+    closing.throwIfAborted();
     signal?.throwIfAborted();
+    const stop = signal === undefined ? closing : AbortSignal.any([closing, signal]);
+    return new Promise<T>((resolve, reject) => {
+      const end = () =>
+        reject(closing.aborted ? new BrowserBoundaryError("broker_closed", closedMeanwhile) : stop.reason);
+      stop.addEventListener("abort", end, { once: true });
+      work(stop)
+        .then(resolve, reject)
+        .finally(() => stop.removeEventListener("abort", end));
+    });
   }
 
   #profileOf(partition: BrowserPartition): Profile {
     // The type allows two names, but a model's own words can reach this call.
-    if (partition !== "public" && partition !== "auth") throw hostBlocked("The profile must be public or auth.");
+    if (partition !== "public" && partition !== "auth") throw refused("The profile must be public or auth.");
     return this.#profiles[partition];
   }
 
-  /** Reads an address that the profile may show, and throws `egress_host_blocked` for any other. */
-  #checkedAddress(address: unknown, partition: BrowserPartition): URL {
+  /** Reads an address that the agent asked for, and throws `egress_host_blocked` when the profile may not show it. */
+  #requireListed(address: unknown, partition: BrowserPartition): URL {
     const verdict = judgeAddress(address, partition, this.#sites);
-    if (verdict.blockedBecause !== undefined) throw hostBlocked(verdict.blockedBecause);
+    if (verdict.blocked !== undefined) throw refused(explainRefusal(verdict.blocked, partition));
     return verdict.url;
   }
 
-  #checkedOutsideAddress(address: string): URL {
+  /** Throws `egress_host_blocked` for a page that a profile showed and may not show. */
+  #requireReadable(blocked: BlockedAddress | undefined, partition: BrowserPartition, secrets: readonly string[]): void {
+    if (blocked !== undefined) throw refused(explainHiddenPage(blocked, partition, secrets));
+  }
+
+  #requireAllowedOutside(address: string): URL {
     const url = parseAddress(address);
-    const isObstacleUrl = Object.values(this.#profiles).some(({ obstacleUrls }) => obstacleUrls.has(address));
-    // An obstacle's address may use http, but one such as `file:` never opens.
-    const isWebAddress = url?.protocol === "https:" || (isObstacleUrl && url?.protocol === "http:");
-    if (url === undefined || !isWebAddress) throw hostBlocked("Only https addresses open in the person's own browser.");
-    const isOnEitherList = [this.#sites.public, this.#sites.auth].some((list) => isListed(url, list));
-    if (!isObstacleUrl && !isOnEitherList) throw hostBlocked(`${url.host} is on neither list of sites.`);
+    if (url?.protocol !== "https:") throw refused("Only https addresses open in the person's own browser.");
+    const { public: publicProfile, auth } = this.#profiles;
+    const isObstacleUrl = address === publicProfile.obstacleUrl || address === auth.obstacleUrl;
+    const isOnEitherList = isListed(url, this.#sites.public) || isListed(url, this.#sites.auth);
+    if (!isObstacleUrl && !isOnEitherList) throw refused(`${url.host} is on neither list of sites.`);
     return url;
   }
 
-  /** Forgets what the profile showed, because the shell is about to open another page there. */
-  #startLoading(profile: Profile): void {
-    profile.shownUrl = undefined;
-    profile.obstacleUrls.clear();
-  }
-
-  #noteAddress(partition: BrowserPartition, url: string): void {
+  #show(partition: BrowserPartition, url: unknown): void {
     const profile = this.#profiles[partition];
-    if (url !== profile.shownUrl) profile.obstacleUrls.clear();
-    profile.shownUrl = url;
-    const { blockedBecause } = judgeAddress(url, partition, this.#sites);
-    if (blockedBecause !== undefined) profile.lastBlocked = { reason: blockedBecause };
+    const { blocked } = judgeAddress(url, partition, this.#sites);
+    profile.showing = { url, blocked };
+    if (blocked !== undefined) profile.lastBlocked = profile.showing;
+    profile.obstacleUrl = undefined;
   }
 
-  /** Remembers the obstacle's address, unless the profile has moved on from the page that named it. */
-  #noteObstacle(profile: Profile, pageUrl: string, obstacle: Obstacle | undefined): void {
-    if (obstacle?.externalUrl === undefined || profile.shownUrl !== pageUrl) return;
-    profile.obstacleUrls.add(obstacle.externalUrl);
+  /**
+   * Takes a report from the shell. It never throws, because that would fail inside the shell. A report that can't be read
+   * counts as a page off the list, in both profiles when it doesn't say which one changed.
+   */
+  #noteReport(report: unknown): void {
+    const { partition, url } = (report ?? {}) as Partial<VerifiedOrigin>;
+    if (partition === "public" || partition === "auth") {
+      this.#show(partition, url);
+      return;
+    }
+    this.#show("public", undefined);
+    this.#show("auth", undefined);
   }
 
-  async #knownSecrets(signal: AbortSignal | undefined): Promise<readonly string[]> {
+  async #readSecrets(): Promise<readonly string[]> {
     try {
-      // The wrapper turns a function that throws at once into a rejection.
       const secrets = this.#secrets;
-      const reading = (async () => secrets())();
-      return readSecrets(await untilAborted(reading, signal));
+      return readSecrets(await secrets());
     } catch (cause) {
-      signal?.throwIfAborted();
-      throw notCleaned(cause);
+      throw notCleaned("The app's secrets can't be read, so no page can be cleaned of them or shown.", cause);
     }
   }
 
@@ -275,7 +312,7 @@ class ListedSitesBroker implements BrowserBroker {
     try {
       return readSnapshot(answer);
     } catch (cause) {
-      throw notCleaned(cause);
+      throw notCleaned("The browser's answer is not a readable page, so nothing of it is shown.", cause);
     }
   }
 }

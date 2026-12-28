@@ -1,12 +1,32 @@
-/** Removes what the model must not read from a page snapshot: the known secrets and the content of password fields. */
-import { scrubValue } from "@buildanagent/agent-safety/secrets";
-import type { PageSnapshot, SnapshotNode } from "./adapter.js";
+/** Removes what the model must not read from a shell's answers: known secrets, and what password fields hold. */
+import { scrubString, scrubValue } from "@buildanagent/agent-safety/secrets";
+import type { NavigateResult, Obstacle, PageSnapshot, SnapshotNode } from "./adapter.js";
 
-/** Reads what the app's `secrets` function returned, and throws a `TypeError` for anything but a list of texts. */
+/**
+ * Copies what the app's `secrets` function returned, because the app may change its own list while a page is read. It
+ * throws a `TypeError` for anything but a list of texts.
+ */
 export function readSecrets(value: unknown): readonly string[] {
-  const isListOfTexts = Array.isArray(value) && value.every((secret) => typeof secret === "string");
-  if (!isListOfTexts) throw new TypeError("secrets() did not return a list of texts");
-  return value;
+  // `Array.from()` fills holes with `undefined`, which `every()` would skip.
+  const secrets: readonly unknown[] = Array.isArray(value) ? Array.from(value) : [undefined];
+  const isText = (secret: unknown): secret is string => typeof secret === "string";
+  if (!secrets.every(isText)) throw new TypeError("secrets() did not return a list of texts");
+  return secrets;
+}
+
+/** A copy of the obstacle with its address cleaned by `clean`. */
+const cleanObstacle = (obstacle: Obstacle, clean: (text: string) => string): Obstacle =>
+  obstacle.externalUrl === undefined ? obstacle : { ...obstacle, externalUrl: clean(obstacle.externalUrl) };
+
+/** A copy of a result with every known secret replaced by `[REDACTED]` in its addresses. */
+export function redactNavigateResult(result: NavigateResult, secrets: readonly string[]): NavigateResult {
+  const clean = (text: string) => scrubString(text, secrets);
+  const { finalUrl, status, obstacle } = result;
+  return {
+    finalUrl: clean(finalUrl),
+    status,
+    ...(obstacle === undefined ? {} : { obstacle: cleanObstacle(obstacle, clean) }),
+  };
 }
 
 function textsOf({ url, nodes, obstacle }: PageSnapshot): readonly string[] {
@@ -42,12 +62,10 @@ export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[
     ...(isPassword === undefined ? {} : { isPassword }),
   });
   const { url, nodes, isTruncated, obstacle } = snapshot;
-  const cleanObstacle =
-    obstacle?.externalUrl === undefined ? obstacle : { ...obstacle, externalUrl: clean(obstacle.externalUrl) };
   return {
     url: clean(url),
     nodes: nodes.map(cleanNode),
     isTruncated,
-    ...(cleanObstacle === undefined ? {} : { obstacle: cleanObstacle }),
+    ...(obstacle === undefined ? {} : { obstacle: cleanObstacle(obstacle, clean) }),
   };
 }

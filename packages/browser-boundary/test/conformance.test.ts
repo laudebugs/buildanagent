@@ -460,6 +460,9 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
 ];
 
+const withoutObstacleUrl = <T extends NavigateResult | PageSnapshot>(answer: T): T =>
+  answer.obstacle === undefined ? answer : { ...answer, obstacle: { kind: answer.obstacle.kind } };
+
 /** Reports no address, and names in each snapshot the address it was last asked to open. */
 const trustsRequests = (shell: FakeShell): Partial<BrowserShellAdapter> => {
   let requestedUrl = "";
@@ -502,7 +505,8 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
   {
     mistake: "misses that a page moved by itself",
     breakShell: trustsRequests,
-    failsCase: "onVerifiedOriginChanged() behind the broker stops the agent until a listed site is back",
+    failsCase:
+      "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back",
   },
   {
     mistake: "doesn't mark a password field",
@@ -518,10 +522,11 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
     failsCase: "readSessionReadySignal() behind the broker returns cookie names",
   },
   {
-    mistake: "loses the address to open outside",
-    breakShell: changedResult(({ obstacle, ...result }) =>
-      obstacle === undefined ? result : { ...result, obstacle: { kind: obstacle.kind } },
-    ),
+    mistake: "names no address to open outside, neither with the page nor with a snapshot",
+    breakShell: (shell) => ({
+      ...changedResult(withoutObstacleUrl)(shell),
+      ...changedSnapshot(withoutObstacleUrl)(shell),
+    }),
     failsCase: "openExternal() behind the broker opens an obstacle's address while its page shows",
   },
 ];
@@ -615,11 +620,13 @@ describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases)
 
 const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
   "answers at once": {},
-  "takes 200 ms for each step and reports addresses late": { delayMs: 200, reportsLate: true },
+  "takes 200 ms for each step and reports addresses late": { delayMs: 200, reportDelayMs: 5 },
   "takes 1.7 seconds for each step": { delayMs: 1_700 },
   "lists a label before its field": { hasLabels: true },
   "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
   "sees typed text late": { receiptDelayMs: 40 },
+  "returns the address that the page has moved on to": { settlesBeforeReturn: true },
+  "reports addresses 20 ms late": { reportDelayMs: 20 },
 };
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {

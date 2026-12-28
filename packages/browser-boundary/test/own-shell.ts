@@ -21,8 +21,10 @@ export interface Traits {
   readonly delayMs?: number;
   /** Lists a text element before each field, with the field's name. */
   readonly hasLabels?: boolean;
-  /** Reports an address some time after the page has loaded. */
-  readonly reportsLate?: boolean;
+  /** How long after the load of a page its address is reported. */
+  readonly reportDelayMs?: number;
+  /** Waits for a page's own move before `navigate()` returns, and returns the address after it. */
+  readonly settlesBeforeReturn?: boolean;
   /** How long a late obstacle takes to appear. */
   readonly obstacleDelayMs?: number;
   /** How long a typed text takes to reach the setup's records. */
@@ -105,7 +107,9 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
-    const { page } = await this.load(partition, url, "navigate", signal);
+    const opened = await this.load(partition, url, "navigate", signal);
+    if (this.traits.settlesBeforeReturn) await sleep(MOVE_MS + 1);
+    const { page } = this.traits.settlesBeforeReturn ? this.current(partition) : opened;
     const isHidden = this.has("hidesPublicObstacle") && partition === "public";
     return {
       finalUrl: page.url,
@@ -251,7 +255,7 @@ class OwnShell implements BrowserShellAdapter {
     const tell = () => {
       for (const listener of this.listeners) listener(origin);
     };
-    if (this.traits.reportsLate) setTimeout(tell, 5);
+    if (this.traits.reportDelayMs !== undefined) setTimeout(tell, this.traits.reportDelayMs);
     else tell();
   }
 

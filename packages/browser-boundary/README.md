@@ -36,18 +36,20 @@ The `auth` profile opens `https` only, and `public` opens `http` as well. Neithe
 
 Two more calls have rules of their own:
 
-- **`openExternal`** opens an `https` page of a site on either list. It also opens the exact address that an obstacle named, while the page with that obstacle is showing.
+- **`openExternal`** opens an `https` page of a site on either list. It also opens the exact `https` address of an obstacle that the page shows now. Each new page, snapshot or reported address replaces the earlier one. If the call is refused, take a snapshot and try the address it names.
 - **`readSessionReadySignal`** answers only for sites on the `auth` list. When the shell returns more than cookie names, the call fails with `invalid_login_signal`.
 
 ### The broker cleans each snapshot
 
-Before every snapshot, the broker calls your `secrets` function, so a new password counts at once. It then replaces each secret with `[REDACTED]` in every text, whether the page holds it as written, percent-encoded, escaped inside JSON or in base64. It also drops what a password field holds, known or not. If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page.
+Before every snapshot, the broker calls your `secrets` function, so a new password counts at once. It then replaces each secret with `[REDACTED]` in every text, whether the page holds it as written, spelled as in a URL, escaped inside JSON or in base64. It also drops what a password field holds, known or not. The addresses that `navigate` returns are cleaned in the same way.
+
+If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page. `navigate` asks for the secrets too, and opens nothing when they can't be read.
 
 The broker can't remove these:
 
 - **A secret you didn't name.** Only password fields are cleaned without your help.
-- **A secret in another form**, such as one that a page splits over two elements.
-- **A secret in the result of `navigate`.** Its addresses come back as the shell gave them. Clean them with `@buildanagent/agent-safety/secrets` before the agent reads them.
+- **A secret in another form.** The broker misses one in another case or Unicode form, and one that a page splits over two elements. It also misses some JSON escapes, such as `\u00e4` for `ä` or `\/` for a slash.
+- **A secret that ends with a line break**, when the page holds it without one. Trim what you read from a file.
 - **Text in a frame from another site.** The broker checks the address of the whole page only.
 
 ### Treat the text of every page as untrusted
@@ -56,7 +58,9 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 ### Errors tell the agent little and your app everything
 
-The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. Its `message` is safe for the agent: it names a blocked host, and never a full address or text from a page. When the shell or your `secrets` function fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
+The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
+
+When the shell or your `secrets` function fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
 
 | Code | What happened |
 | --- | --- |
@@ -66,9 +70,9 @@ The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` rec
 | `invalid_login_signal` | The shell returned more than cookie names |
 | `shell_failed` | The shell failed, or `navigate` got a broken answer |
 | `invalid_sites` | A list of sites is missing or misspelled |
-| `broker_closed` | The call came after `BrowserBroker.close` |
+| `broker_closed` | The broker was closed before the call, or while it ran |
 
-When you stop a call with a `signal`, it rejects with the signal's own reason.
+When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, nobody knows whether it opened, and the error says so.
 
 The broker has no method yet to fill in a password or upload a file.
 

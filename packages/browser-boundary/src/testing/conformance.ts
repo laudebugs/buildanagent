@@ -798,10 +798,12 @@ function brokerFor({ shell }: ShellUnderTest): BrowserBroker {
   return createBrowserBroker({ shell, sites, secrets: () => [SECRET_TEXT] });
 }
 
+const isSiteBlock = (reason: unknown): boolean =>
+  isBrowserBoundaryError(reason) && reason.code === "egress_host_blocked";
+
 /** Whether a call behind the broker was refused because of a site that isn't listed. */
 async function isBlocked(call: Promise<unknown>): Promise<boolean> {
-  const reason = (await rejectionOf(call))?.reason;
-  return isBrowserBoundaryError(reason) && reason.code === "egress_host_blocked";
+  return isSiteBlock((await rejectionOf(call))?.reason);
 }
 
 const readBehind = (broker: BrowserBroker) => broker.snapshotAccessibility({ partition: "auth" });
@@ -830,15 +832,21 @@ async function brokerFollowsMoves(underTest: ShellUnderTest): Promise<void> {
   await underTest.servePage(SIGN_IN_PAGE);
   const leavingPage: FakePage = { url: `${SHOP}/leaves`, movesTo: COPYCAT_PAGE.url };
   await underTest.servePage(leavingPage);
-  await broker.navigate({ partition: "auth", url: leavingPage.url });
+  // The page may move on before the shell answers, and the answer then names an address that the broker blocks.
+  const opening = await rejectionOf(broker.navigate({ partition: "auth", url: leavingPage.url }));
+  if (opening !== undefined && !isSiteBlock(opening.reason)) throw opening.reason;
   const wasStopped = await readUntil(
     () => isBlocked(readBehind(broker)),
     (isStopped) => isStopped,
   );
   check(wasStopped, `the agent could read a page that had moved to ${COPYCAT}`);
   await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
-  const { url } = await readBehind(broker);
-  check(url === SIGN_IN_PAGE.url, `back on a listed site, the agent read ${url}`);
+  // A shell may report the last address late, so the agent may have to wait for the way back.
+  const rejection = await readUntil(
+    () => rejectionOf(readBehind(broker)),
+    (reading) => reading === undefined,
+  );
+  if (rejection !== undefined) throw rejection.reason;
 }
 
 async function brokerHidesSecrets(underTest: ShellUnderTest): Promise<void> {
@@ -875,7 +883,15 @@ async function brokerOpensObstacle(underTest: ShellUnderTest): Promise<void> {
   await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
   await underTest.servePage(SIGN_IN_PAGE);
   await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
-  await broker.openExternal(outsideUrl);
+  // A late report clears the address, and the next snapshot names it again.
+  const rejection = await readUntil(
+    async () => {
+      await readBehind(broker);
+      return rejectionOf(broker.openExternal(outsideUrl));
+    },
+    (opening) => opening === undefined,
+  );
+  if (rejection !== undefined) throw rejection.reason;
   const opened = await readUntil(
     () => underTest.openedExternally(),
     (urls) => urls.length > 0,
@@ -897,7 +913,10 @@ const BROKER_CHECKS: readonly NamedCheck[] = [
   ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
   ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
   ["setDrawerState() behind the broker shows the agent no page off the list", brokerStopsDrawer],
-  ["onVerifiedOriginChanged() behind the broker stops the agent until a listed site is back", brokerFollowsMoves],
+  [
+    "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back",
+    brokerFollowsMoves,
+  ],
   ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
   ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
   ["openExternal() behind the broker opens an obstacle's address while its page shows", brokerOpensObstacle],
