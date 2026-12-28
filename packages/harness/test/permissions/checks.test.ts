@@ -151,6 +151,11 @@ describe("the page text that a check quotes", () => {
     }
   });
 
+  test("holds no double accent after a line break, which would look like a double quote", async () => {
+    const { reason } = await decide([quoting("80\u0085\u030B x")]);
+    assert.ok(reason.endsWith(`: "80' x"`), reason);
+  });
+
   test("shows a backslash as it is", async () => {
     const { reason } = await decide([quoting("C:\\new")]);
     assert.ok(reason.endsWith(': "C:\\new"'), reason);
@@ -180,6 +185,10 @@ describe("the page text that a check quotes", () => {
     ["an invisible character", "now\u200B €60"],
     ["an invisible character after its first 200 characters", `€${"a".repeat(300)}\u200B`],
     ["a tab", "now\t€60"],
+    ["an invisible character before a loose double accent", "80\uFEFF\u030B x"],
+    ["a tab before a loose double accent", "80\t\u030B x"],
+    ["an invisible joiner between a space and a double accent", "80 \u034F\u030B x"],
+    ["an invisible selector between a space and a double accent", "80 \uFE0F\u030B x"],
   ] as const)("is left out when it holds %s, and the question says so", async ([, span]) => {
     const decision = await decide([quoting(span)]);
     assert.equal(outcomeOf(decision), "ask check:sale-price");

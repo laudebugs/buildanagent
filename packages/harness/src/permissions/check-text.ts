@@ -8,9 +8,9 @@ const CUT_MARK = ` (cut at ${MAX_SHOWN_CHARACTERS} characters)`;
 const SPACES_AND_LINE_BREAKS = /[\p{Zs}\n\r\u0085\u2028\u2029]+/gu;
 // The double quotation mark and the characters we know that look like one: curly and low marks, double and longer primes,
 // the marks of Chinese, Japanese, Hebrew and Vedic, the full-width one, spacing accents and ornaments. Letters that look
-// like one stay, so that words do. The second part is a space that carries a double accent.
+// like one stay, because words are made of them. The second part is a space that carries a double accent.
 const DOUBLE_QUOTES =
-  /["\u02BA\u02DD\u02EE\u02F5\u02F6\u05F4\u1CD3\u201C-\u201F\u2033\u2034\u2036\u2037\u2057\u275D\u275E\u2760\u2E42\u3003\u301D-\u301F\uFF02\u{1F676}-\u{1F678}]|\s\p{M}*[\u030B\u030E\u030F\u059E]/gu;
+  /["\u02BA\u02DD\u02EE\u02F5\u02F6\u05F4\u1CD3\u201C-\u201F\u2033\u2034\u2036\u2037\u2057\u275D\u275E\u2760\u2E42\u3003\u301D-\u301F\uFF02\u{1F676}-\u{1F678}]| \p{M}*[\u030B\u030E\u030F\u059E]/gu;
 // Accents and invisible joiners with no letter before them. An accent would draw over the mark that opens a quotation.
 const MARKS_AT_START = /^[\p{M}\p{Join_Control} ]+/u;
 // A sentence's end, with any marks that close it, as in `(No history.)`.
@@ -44,11 +44,14 @@ function startOf(text: string): string {
   return shown.join("");
 }
 
-/** What a person may see of `text`. The whole text is checked, so a cut never hides that it held something unsafe. */
-function shownPartOf(text: string): Shown {
+/**
+ * What a person may see of `text`. The whole text is checked as it was written, apart from its spaces and line breaks.
+ * Only then is it rewritten and cut, so neither can hide that it held something unsafe.
+ */
+function shownPartOf(text: string, rewrite = (safeText: string) => safeText): Shown {
   const tidied = text.replace(SPACES_AND_LINE_BREAKS, " ").trim();
   if (!isSafeToShow(tidied)) return { problem: "it holds characters that can hide or reorder text" };
-  const whole = tidied.replace(MARKS_AT_START, "");
+  const whole = rewrite(tidied).replace(MARKS_AT_START, "");
   const isCut = [...whole].length > MAX_SHOWN_CHARACTERS;
   const part = isCut ? startOf(whole) : whole;
   return part === "" ? { problem: "none of it can be shown" } : { text: part, isCut };
@@ -71,7 +74,7 @@ export function shownReason(reason: string): string {
  */
 export function quotationOf(id: string, span: string): { readonly isLeftOut: boolean; readonly text: string } {
   // Only our own marks are then real double quotes. Two single quotes in a row can still look like one.
-  const shown = shownPartOf(span.replace(DOUBLE_QUOTES, "'"));
+  const shown = shownPartOf(span, (safeText) => safeText.replace(DOUBLE_QUOTES, "'"));
   if (shown.problem !== undefined) {
     const text = `The check ${id} quoted text from the page, which is left out because ${shown.problem}.`;
     return { isLeftOut: true, text };
