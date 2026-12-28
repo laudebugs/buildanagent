@@ -25,6 +25,10 @@ import {
 import { describe, test, vi } from "vitest";
 import { type Mistake, ownShellUnderTest, type Traits } from "./own-shell.js";
 
+// Most tests here run the whole suite, which takes seconds of real time on a busy machine. The suite's own limits run on
+// a fake clock, so this one hides no slow case.
+vi.setConfig({ testTimeout: 30_000 });
+
 /** Shows the suite a fake shell, after `breakShell` has replaced some of its methods. */
 const factoryOf =
   (breakShell: (shell: FakeShell) => Partial<BrowserShellAdapter> = () => ({})): ShellFactory =>
@@ -488,6 +492,7 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindInsertText() types nothing into an element of another kind",
     "blindUploadApprovedFile() uploads nothing into an element of another kind",
   ],
+  uploadsIntoAnyButton: ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
   leaksInPublic: ["blindInsertText() keeps the text out of its rejection for the public profile"],
   leaksInMap: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
   leaksInSet: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
@@ -537,6 +542,20 @@ const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
   assert.deepEqual((await runOnFakeClock(() => ownShellUnderTest(traits))).failed, []);
+});
+
+test("a setup that serves every button as a file field fails the case for an ordinary one", async () => {
+  const { failed } = await runOnFakeClock(() => {
+    const underTest = ownShellUnderTest();
+    const allButtons = ({ nodes = [] }: FakePage) => nodes.filter(({ role }) => role === "button");
+    const servePage = (page: FakePage) =>
+      underTest.servePage({ ...page, fileFields: allButtons(page).map(({ name }) => name) });
+    return { ...underTest, servePage };
+  });
+  assert.deepEqual(
+    failed.map(({ name }) => name),
+    ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
+  );
 });
 
 /** A page field that a setup may forget, the cases that then test nothing, and what they must say. */

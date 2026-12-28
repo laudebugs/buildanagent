@@ -27,11 +27,13 @@ export interface FakePage {
   readonly url: string;
   /** The HTTP status. The default is 200. */
   readonly status?: number;
-  /**
-   * The elements, in order. The shell gives each its `ref`. A button that a case uploads to stands for a file field, so
-   * build it as one.
-   */
+  /** The elements, in order. The shell gives each its `ref`. */
   readonly nodes?: readonly Omit<SnapshotNode, "ref">[];
+  /**
+   * The accessible names of the buttons in `nodes` that are file fields, such as `<input type="file">`. Browsers give a
+   * file field the role `button`, so its role alone doesn't tell. Every other button takes no file.
+   */
+  readonly fileFields?: readonly string[];
   /** What is in the way as soon as the page has loaded. */
   readonly obstacle?: Obstacle;
   /** What gets in the way once the page is open, so only a snapshot reports it. */
@@ -176,8 +178,9 @@ class ScriptedShell implements FakeShell {
     const { partition, targetRef, site, artifactPath, signal } = upload;
     signal?.throwIfAborted();
     const field = this.elementFor(partition, targetRef, site);
-    // Browsers give a file field the role of a button.
-    if (field.role !== "button") throw new Error(`${targetRef} is not a file field`);
+    const { fileFields = [] } = this.currentPage(partition).page;
+    const isFileField = field.role === "button" && fileFields.includes(field.name);
+    if (!isFileField) throw new Error(`${targetRef} is not a file field`);
     this.uploaded.push({ field: field.name, artifactPath });
   }
 

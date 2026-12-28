@@ -50,6 +50,7 @@ export type Mistake =
   | "countsRefs"
   | "renewsRefs"
   | "typesIntoAnyField"
+  | "uploadsIntoAnyButton"
   // What it leaks
   | "leaksInPublic"
   | "leaksInMap"
@@ -157,8 +158,11 @@ class OwnShell implements BrowserShellAdapter {
 
   async blindUploadApprovedFile(upload: ApprovedUpload): Promise<void> {
     const index = await this.targetIndex(upload, "");
-    const node = this.current("auth").nodes[index];
-    if (node?.role !== "button" && !this.has("typesIntoAnyField")) throw new Error("not a file field");
+    const { nodes, page } = this.current("auth");
+    const node = nodes[index];
+    const isButton = node?.role === "button";
+    const isFileField = isButton && (this.has("uploadsIntoAnyButton") || page.fileFields?.includes(node.name));
+    if (!isFileField && !this.has("typesIntoAnyField")) throw new Error("not a file field");
     this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
   }
 

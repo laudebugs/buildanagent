@@ -63,8 +63,9 @@ async function openSignIn(site: string, page: Partial<FakePage> = {}) {
     { role: "textbox", name: "Email" },
     { role: "textbox", name: "Password", isPassword: true },
     { role: "button", name: "Resume" },
+    { role: "button", name: "Continue" },
   ];
-  const shell = fakeShell({ pages: [{ url, nodes, ...page }] });
+  const shell = fakeShell({ pages: [{ url, nodes, fileFields: ["Resume"], ...page }] });
   await shell.navigate({ partition: "auth", url });
   const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
   const target = (name: string) => {
@@ -85,16 +86,26 @@ test("the next snapshot holds a typed password as the value of its marked field"
   );
 });
 
-test("a password goes only into a password field, and a file only to a button", async () => {
+test("a password goes only into a password field, and a file only to a marked button", async () => {
   const { shell, target } = await openSignIn(SHOP);
   for (const name of ["Sign in", "Email", "Resume"]) {
     await assert.rejects(shell.blindInsertText({ ...target(name), text: PASSWORD }), / is not a password field$/);
   }
-  for (const name of ["Sign in", "Email", "Password"]) {
+  for (const name of ["Sign in", "Email", "Password", "Continue"]) {
     const upload = { ...target(name), artifactPath: "/private/copies/resume.pdf" };
     await assert.rejects(shell.blindUploadApprovedFile(upload), / is not a file field$/);
   }
   assert.deepEqual([shell.typed, shell.uploaded], [[], []]);
+  await shell.blindUploadApprovedFile({ ...target("Resume"), artifactPath: "/private/copies/resume.pdf" });
+  assert.deepEqual(shell.uploaded, [{ field: "Resume", artifactPath: "/private/copies/resume.pdf" }]);
+});
+
+test("the name of a file field marks no element of another role", async () => {
+  const { shell, target } = await openSignIn(SHOP, { fileFields: ["Sign in", "Password"] });
+  for (const name of ["Sign in", "Password", "Resume"]) {
+    const upload = { ...target(name), artifactPath: "/private/copies/resume.pdf" };
+    await assert.rejects(shell.blindUploadApprovedFile(upload), / is not a file field$/);
+  }
 });
 
 test.each(["http://shop.example", "file://", "data:text/html,"])("nothing is typed on %s", async (address) => {

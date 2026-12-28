@@ -88,7 +88,7 @@ for (const { name, error } of failed) console.error(`${name}: ${error}`);
 You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do five things:
 
 1. Make a shell with nothing open.
-2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything.
+2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one.
 3. Show what the pages received and what opened in the person's own browser. The functions for that may return promises.
 4. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
 5. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
@@ -104,7 +104,6 @@ A shell that passes can still break the contract in these ways:
 - **Frames.** No case has a field in a frame from another site.
 - **The user.** No case has the user change the address.
 - **A field that changes.** No case changes a password field into another field before the fill.
-- **Other buttons.** No case uploads into a button that isn't a file field.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** The suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
 - **Late mistakes.** The suite waits 50 milliseconds before it concludes that nothing was typed, uploaded or opened.

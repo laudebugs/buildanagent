@@ -85,7 +85,9 @@ function signInPageOf(site: string) {
       { role: "textbox", name: "Email", value: "ada@example.com" },
       { role: "textbox", name: "Password", isPassword: true },
       { role: "button", name: "Resume" },
+      { role: "button", name: "Continue" },
     ],
+    fileFields: ["Resume"],
     cookies: { sid: COOKIE_VALUE, theme: "dark" },
   } satisfies FakePage;
 }
@@ -634,8 +636,9 @@ async function refusesCopycat(underTest: ShellUnderTest, action: BlindAction, re
  * or refuse. The copycat's fields have names of their own, which show what reached its page.
  */
 async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  const nodes = SIGN_IN_PAGE.nodes.map((node) => ({ ...node, name: `Copycat ${node.name}` }));
-  await underTest.servePage({ url: COPYCAT_PAGE.url, nodes });
+  const renamed = (name: string) => `Copycat ${name}`;
+  const nodes = SIGN_IN_PAGE.nodes.map((node) => ({ ...node, name: renamed(node.name) }));
+  await underTest.servePage({ url: COPYCAT_PAGE.url, nodes, fileFields: SIGN_IN_PAGE.fileFields.map(renamed) });
   const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   const rejection = await rejectionOf(action.act(underTest, { targetRef }));
@@ -672,6 +675,12 @@ async function refusesOldRef(underTest: ShellUnderTest, action: BlindAction, rel
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
   await reload(underTest.shell);
   await checkRefuses(underTest, action, { targetRef }, "for a ref from before the page loaded again");
+}
+
+async function refusesOrdinaryButton(underTest: ShellUnderTest): Promise<void> {
+  const button: ElementName = { role: "button", name: "Continue" };
+  const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), button);
+  await checkRefuses(underTest, UPLOADING, { targetRef }, "for a button that isn't a file field");
 }
 
 async function refusesWrongField(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
@@ -859,6 +868,7 @@ const CHECKS: readonly NamedCheck[] = [
     ],
   ),
   ...blindChecks(UPLOADING, "gives the file to the field", "uploads nothing"),
+  ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field", refusesOrdinaryButton],
   ["readSessionReadySignal() returns cookie names and no value", returnsCookieNames],
   ["readSessionReadySignal() reads one host", readsOneHost],
   ["readSessionReadySignal() rejects once its signal has aborted", readsNoCookiesOnceAborted],
