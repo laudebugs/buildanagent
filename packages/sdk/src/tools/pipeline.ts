@@ -84,6 +84,11 @@ export interface PipelineContext {
   beforeRunOf?(call: ToolCall, tool: AnyTool): BeforeRun | undefined;
   /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
   offers?(call: ToolCall, tool: AnyTool): boolean;
+  /**
+   * Whether a call that is asked about again has run already. When the step fails, it gets no result that says it didn't
+   * run, so its question keeps waiting.
+   */
+  hasRun?(call: ToolCall): boolean;
 }
 
 /**
@@ -478,6 +483,22 @@ function start(
 }
 
 /**
+ * Gives each checked call its result when a later call's check failed the step. None of them has executed in it, and none
+ * will. A paused call gets a not-run result here too: the run is failing, so its pause is never reported or returned.
+ */
+function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineContext): void {
+  for (const item of prepared) {
+    if (item.kind !== "done" && ctx.hasRun?.(item.call)) continue;
+    const result = item.kind === "done" ? item.result : notRun(item.call, item.tool, "sibling_failed");
+    try {
+      ctx.onResult?.({ call: item.call, result });
+    } catch {
+      // The step's own error is the one thrown, and the other calls still get their results.
+    }
+  }
+}
+
+/**
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
  * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
@@ -504,17 +525,7 @@ async function runCalls(
       prepared.push(await prepareCall(call, early(call), byName, ctx));
     }
   } catch (error) {
-    // None of these calls has executed, and none will. The first error is the one thrown, so a receiver that throws
-    // here must not hide it or stop the other calls from getting their results.
-    // A paused call gets a not-run result here too: the run is failing, so its pause is never reported or returned.
-    for (const item of prepared) {
-      const result = item.kind === "done" ? item.result : notRun(item.call, item.tool, "sibling_failed");
-      try {
-        ctx.onResult?.({ call: item.call, result });
-      } catch {
-        // Not rethrown: the error being handled is thrown below.
-      }
-    }
+    settleUnstarted(prepared, ctx);
     throw error;
   }
   // Reported only now, once every call has been gated, so a step that fails while its calls are checked never reports

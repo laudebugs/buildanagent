@@ -157,3 +157,36 @@ describe("continueRun() asks recheck about each approved call right before it ru
     assert.equal(events.filter((event) => event.type === "hook_error" && event.hook === "recheck").length, 1);
   });
 });
+
+test("a question that is asked again gets no 'was not run' result when a later call's gate ends the run", async () => {
+  const ask = defineTool({
+    name: "ask",
+    description: "Asks the user a question.",
+    inputSchema: { type: "object" },
+    async execute() {
+      const pause = { kind: "clarification", question: "Which size?" } as const;
+      return { content: [{ type: "text", text: "waiting" }], pause };
+    },
+  });
+  const signer = processSigner();
+  const shared = { tools: [ask], signer };
+  const { model } = scripted([calls(["ask", {}, "c1"], ["ask", {}, "c2"])]);
+  const asked = await run({ ...shared, model, system: "s", input: "go" }).result;
+  assert.equal(asked.stopReason, "clarification_requested");
+  const resolutions = pendingOf(asked).map(({ id }) => ({ requestId: id, answer: "M" }));
+  const events: AgentEvent[] = [];
+  const resumed = continueRun(roundTrip(asked.context), {
+    ...shared,
+    model: scripted([]).model,
+    resolutions,
+    signer: { ...signer, verify: async () => false },
+    // The gate of the second call returns nothing, which is a programmer error.
+    interceptors: { beforeToolCall: ({ callId }) => (callId === "c1" ? { decision: "allow" } : (undefined as never)) },
+    observers: [(event) => void events.push(event)],
+  });
+  await assert.rejects(resumed.result, /beforeToolCall/);
+  assert.deepEqual(
+    events.filter(({ type }) => type === "tool_call_end"),
+    [],
+  );
+});

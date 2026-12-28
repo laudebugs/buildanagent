@@ -3,7 +3,7 @@
  * asked about a call the gate allowed, and who answered. Neither is public API. The packages share only their public
  * exports, so both facts travel under registered symbols, whose names the harness repeats in its `sdk-links.ts`.
  */
-import type { GateDecision } from "./hooks.js";
+import type { GateDecision, Interceptors } from "./hooks.js";
 import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** On an allow: what to call when a person is asked about the call anyway, because another gate asks. */
@@ -12,6 +12,8 @@ const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
 const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 /** On a `recheck` that no gate gave: a joined gate made it from the `confirm` of an allow. */
 const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
+/** On the hooks of a resumed run: the ids of the waiting calls whose tools ran in an earlier turn. */
+const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
@@ -51,4 +53,12 @@ export function markFromConfirm(recheck: Recheck): Recheck {
 /** Whether `recheck` was made from a `confirm`, and no gate gave it. */
 export function isFromConfirm(recheck: Recheck): boolean {
   return (recheck as { readonly [FROM_CONFIRM]?: true })[FROM_CONFIRM] === true;
+}
+
+/**
+ * The waiting calls that the harness's log shows to have run. A question that was asked again waits as an approval, so
+ * its request no longer says that the tool ran.
+ */
+export function callsThatRanOf(hooks: Interceptors): ReadonlySet<string> {
+  return (hooks as { readonly [CALLS_THAT_RAN]?: ReadonlySet<string> })[CALLS_THAT_RAN] ?? new Set();
 }

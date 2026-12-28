@@ -31,6 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
+import { callsThatRanOf } from "./gate-links.js";
 import { type HandoffCheck, reportedOutcome } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
@@ -974,7 +975,7 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const { message } = setup;
   if (message === undefined) return undefined;
   const approved = of("run");
-  const { ran, held } =
+  const { ran: results, held } =
     approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks, setup.recheck);
   for (const waiting of of("wait")) keepPending(state, waiting);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
@@ -988,11 +989,14 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     // tool. Nothing verified the others, so they may ask again only for a tool that requests send by default: a stored
     // context can't get a new signed request for a tool the model is never sent.
     const offers = (call: ToolCall, tool: AnyTool) => held.has(call.callId) || isDirect(tool);
-    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers };
+    const questions = setup.open.filter(({ request }) => request.kind === "clarification");
+    const ran = new Set([...questions.map(({ call }) => call.callId), ...callsThatRanOf(state.setup.interceptors)]);
+    const hasRun = ({ callId }: ToolCall) => ran.has(callId);
+    const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers, hasRun };
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
-  const ends = ran.some(({ result }) => result.terminate === true && !result.isError);
+  const ends = results.some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;
 }
 
