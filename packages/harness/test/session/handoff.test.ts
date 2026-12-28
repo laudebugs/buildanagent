@@ -8,6 +8,7 @@ import {
   type ApprovalsOptions,
   createApprovals,
   openSession,
+  quorumOf,
   runTurn,
   type Session,
   type SessionEntry,
@@ -221,6 +222,56 @@ test("a report on an approval is refused with nothing written, and the call does
   });
   assert.deepEqual(await pathOf(session), before);
   assert.deepEqual(ran, []);
+  await session.close();
+});
+
+test("one report is enough where an approval needs two people", async () => {
+  const { session, approvals, requestFor } = await pausedTurn(
+    [calls("checkout"), say("Paid.")],
+    {},
+    {
+      approvals: { quorum: quorumOf(2) },
+    },
+  );
+  await approvals.resolve(session, [{ requestId: await requestFor("c1"), report: "finished", by: "ada" }]);
+  assert.equal(ofType(await pathOf(session), "turn_end").at(-1)?.stopReason, "done");
+  await session.close();
+});
+
+test("a policy that expires requests is never asked about a handoff, which keeps waiting with no denial logged", async () => {
+  const judged: string[] = [];
+  const quorum = {
+    evaluate(request: { kind: string }) {
+      judged.push(request.kind);
+      return "expired" as const;
+    },
+  };
+  const { session, approvals, requestFor } = await pausedTurn(
+    [calls("checkout", "refund")],
+    {},
+    {
+      approvals: { quorum },
+    },
+  );
+  const handoff = await requestFor("c1");
+  await approvals.resolve(session, []);
+  assert.deepEqual(judged, ["approval"]);
+  assert.equal(await requestFor("c1"), handoff);
+  const denied = ofType(await pathOf(session), "approval_resolved").map(({ resolution }) => resolution.requestId);
+  assert.equal(denied.length, 1);
+  assert.ok(!denied.includes(handoff));
+  await session.close();
+});
+
+test("the person who asked the agent may finish the handoff, though they may not approve their own request", async () => {
+  const { session, approvals, requestFor } = await pausedTurn([calls("checkout", "refund"), say("Paid.")]);
+  const [handoff, approval] = [await requestFor("c1"), await requestFor("c2")];
+  const requester = { requesterId: "ada" };
+  await assert.rejects(approvals.resolve(session, [{ requestId: approval, decision: "allow", by: "ada" }], requester), {
+    code: "approver_is_requester",
+  });
+  await approvals.resolve(session, [{ requestId: handoff, report: "finished", by: "ada" }], requester);
+  assert.equal(ofType(await pathOf(session), "tool_result").length, 1);
   await session.close();
 });
 

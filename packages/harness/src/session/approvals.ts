@@ -111,7 +111,7 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
    * them.
    */
   readonly group?: boolean | "named";
-  /** Who asked. An approver equal to it is refused: nobody approves their own request. */
+  /** Who asked. An approver equal to it is refused: nobody approves their own request. They may finish a handoff. */
   readonly requesterId?: string;
 }
 
@@ -126,7 +126,7 @@ export type ResolveResult = (TurnResult | CodeCallResult) & {
 
 /** The options of `createApprovals()`. */
 export interface ApprovalsOptions extends DenialLockoutOptions {
-  /** When a request has enough answers. Default `oneResolution`. */
+  /** When a request has enough answers. Default `oneResolution`. It is never asked about a handoff. */
   readonly quorum?: QuorumPolicy;
   /** The secret values the host's credential store knows. A sticky allowance that covers one is refused. */
   readonly secrets?: () => readonly string[] | Promise<readonly string[]>;
@@ -159,7 +159,8 @@ export interface Approvals<H = unknown> {
    * A handoff takes `{ requestId, report }`, with the report `finished` or `cancelled`, and its tool doesn't run again.
    * After `finished`, the harness's `checkHandoff` says what really happened. An answer that doesn't fit a handoff, or
    * whose request fails its check, throws `approval_refused` before anything is written, and the handoff keeps waiting.
-   * The denial lockout, a sticky allowance and a grouped answer never cover a handoff.
+   * One report is enough: the quorum policy is never asked, so it can't expire a handoff either. The denial lockout, a
+   * sticky allowance and a grouped answer never cover one.
    *
    * Once `ApprovalsOptions.lockoutOwners` names someone, a person who denies one tool three times in a row locks it
    * (`maxConsecutiveDenials` and `denialCaseId` change the number and what is counted). Without owners nothing ever
@@ -248,7 +249,8 @@ export function checkAnswers<H>(
         `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
       );
     }
-    if (requesterId !== undefined && resolution.by === requesterId) {
+    // The person who asked the agent is usually the one who signs in, so a report on a handoff may be theirs.
+    if (requesterId !== undefined && resolution.by === requesterId && !("report" in resolution)) {
       throw new HarnessError("approver_is_requester", `the approver ${resolution.by} is the one who asked`);
     }
   }
@@ -328,7 +330,8 @@ function outcomeOf(
 }
 
 /**
- * What each waiting request gets once the quorum policy has looked at it: the answer the SDK applies for `met`, a denial
+ * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets its
+ * report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial
  * for `rejected` and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash
  * of this resume never counts them as given. The records returned are the entries to write, denials by the policy
  * included, so the log tells an expiry from any other refusal.
@@ -343,6 +346,12 @@ export async function settled(
   const out: ResolutionRecord[] = [];
   for (const { request } of waiting) {
     const fresh = records.filter((record) => record.resolution.requestId === request.id);
+    if (request.kind === "handoff") {
+      // One person's report settles a handoff, and nothing else does: a denial would say nothing about what they did.
+      forRun.push(...fresh.map((record) => record.resolution));
+      out.push(...fresh);
+      continue;
+    }
     // A log from an earlier release may hold an answer that doesn't fit.
     const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)].filter((answer) =>
       fitsRequest(request, answer),
