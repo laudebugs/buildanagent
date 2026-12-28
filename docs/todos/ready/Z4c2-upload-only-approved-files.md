@@ -112,6 +112,7 @@ The owner decides each question below.
 
 - **Before the start: how does the broker learn which card was approved?** A: the run puts the verified card on `ToolContext` for the one call it covers, which adds a field to the SDK. B: the app passes a function that reads the approval from the session log, so each app must get it right. Recommendation: A.
 - **Before the start: may a sticky allowance with the same card upload the same file again?** `Z2`'s decision 44 lets a sticky allowance cover a later call while the card is the same, and the same card means the same file. A: yes, so a person who chose "allow for this session" isn't asked again. B: no, so each upload needs its own approval, which contradicts what a sticky allowance means elsewhere. Recommendation: A, since the card also names the target.
+- **Before the start: may a file go into a field inside a frame, and which sites must match?** Since `Z4b3`, an upload names the site of the field's own frame and every site around it, and the shell compares them all. The broker has no rule yet. A: as for a password, so the frame's own site must be the approved one, and the page and every frame around it must be on the `auth` list. B: no uploads into frames. Many job sites show their form in a frame, so B shuts those out. Recommendation: A, with the approved card naming the frame's site.
 
 **Proposed defaults, which the owner has not decided:**
 

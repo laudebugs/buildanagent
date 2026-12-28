@@ -521,7 +521,6 @@ class ListedSitesBroker implements BrowserBroker {
     stop.addEventListener("abort", end, { once: true });
     try {
       await earlierFills;
-      stop.throwIfAborted();
       await fill();
     } finally {
       stop.removeEventListener("abort", end);

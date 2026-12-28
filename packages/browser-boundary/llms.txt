@@ -10,6 +10,7 @@ The sections of README.md and every public export, generated from this package's
   - [A page off the list never reaches the agent](README.md#a-page-off-the-list-never-reaches-the-agent)
   - [The agent opens a page's step by its number](README.md#the-agent-opens-a-pages-step-by-its-number)
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
+  - [The agent can sign in without seeing the password](README.md#the-agent-can-sign-in-without-seeing-the-password)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
 - [A shell implements one interface](README.md#a-shell-implements-one-interface)

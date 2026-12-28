@@ -23,6 +23,7 @@ Implement **`CefHybridViewsAdapter`** (`kind: "cef-hybrid-views"`) in `@buildana
 - [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell A (Primary) verified on CEF 156 (`Chromium 156.0.8078.149`) macOS ARM64 (`ChromeWindowOneBrowserViewOneAlloyOverlay`, `CefRequestContext` init rules, `inside_border_insets` split drawer, `CefDisplayHandler::OnAddressChange`, and pre-built Spotify CEF codec/OAuth caveats).
 - [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): establishes the thin C++ CEF 156 Hybrid Views shell as primary desktop architecture (`Z6` -> `Z6b`).
 - `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2`, `Z4b3`, `Z4b7` and `Z4c2`): shared `BrowserShellAdapter` contract (`setDrawerState`, `onVerifiedOriginChanged`, `blindInsertText`, `blindUploadApprovedFile`) and conformance suite.
+- Frames (from `Z4b3`): a snapshot names the site of every frame around an element, as the browser itself reports it. A fill compares all of them at the moment it types. The adapter's own tests must show how it binds the typing to the page and the frame it compared, because the suite can pass by luck of timing.
 
 ## Scope
 

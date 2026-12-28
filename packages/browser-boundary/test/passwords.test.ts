@@ -145,6 +145,27 @@ describe("fillPassword()", () => {
     assert.deepEqual([asked, shell.typed], [["site of shop"], []]);
   });
 
+  test.each<[string, (shell: FakeShell) => Partial<BrowserShellAdapter>]>([
+    [
+      "only the report names a page off the list",
+      (fake) => ({
+        snapshotAccessibility: async (options) => ({
+          ...(await fake.snapshotAccessibility(options)),
+          url: `${SHOP}/sign-in`,
+        }),
+      }),
+    ],
+    ["only the snapshot names a page off the list", () => ({ onVerifiedOriginChanged: () => () => {} })],
+  ])("never reads the password when %s", async (_what, changeShell) => {
+    const page = signInOf("https://bank.example");
+    const { broker, refOf, asked } = await setUp({ page, changeShell });
+    const targetRef = await refOf("Password");
+    for (const handle of ["shop", "bank"]) {
+      await rejects(broker.fillPassword({ partition: "auth", targetRef, handle }), "egress_host_blocked");
+    }
+    assert.deepEqual(asked, ["site of shop", "site of bank"]);
+  });
+
   test("refuses http, also for a site that the list names", async () => {
     const { fill, asked } = await setUp({ page: signInOf("http://shop.example") });
     await rejects(fill(), "egress_host_blocked");
@@ -442,6 +463,7 @@ describe("two fills at once", () => {
     await flush();
     const second = assert.rejects(fill("Repeat password", { signal: controller.signal }), { name: "AbortError" });
     const third = fill("Repeat password");
+    await flush();
     controller.abort();
     await second;
     await flush();

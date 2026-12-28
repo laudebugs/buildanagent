@@ -24,6 +24,8 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - The same README: the Linux files contain `libdbus`, licensed `AFL-2.1 OR GPL-2.0-or-later`. It names no mechanism for Windows, so our docs name none.
 - `packages/harness/package.json`: the AWS SDK as a peer dependency, the pattern to follow.
 
+- `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer.
+
 **What the owner decided on 2026-12-26:**
 
 - `@napi-rs/keyring` is an optional peer dependency.
@@ -54,7 +56,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 ## Steps
 
 - [ ] Check the version's age and licence again under the repository's rules for dependencies.
-- [ ] Write the store against a fake of the library, and run `Z4b3`'s store tests on it.
+- [ ] Write the store against a fake of the library, and run the tests of `memorySecretStore()` in `packages/browser-boundary/test/passwords.test.ts` on it.
 - [ ] Try it once by hand on macOS with a made-up password, and delete that entry.
 - [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
