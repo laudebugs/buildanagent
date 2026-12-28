@@ -1,5 +1,5 @@
 /**
- * The contract between an agent's host and one browser window. A shell, such as an Electron app or a Chrome extension,
+ * The contract between an agent's app and one browser window. A shell, such as an Electron app or a Chrome extension,
  * implements it, and everything above it works the same with any shell. This file holds types and one list: no shell
  * library, browser global or Node module.
  */
@@ -28,7 +28,7 @@ export interface NavigateTarget {
   readonly partition: BrowserPartition;
   /** The full address. */
   readonly url: string;
-  /** Stops the load when it aborts. Without it, a page that never loads never settles. */
+  /** Stops the load when it aborts. Without it, the call for a page that never loads never settles. */
   readonly signal?: AbortSignal;
 }
 
@@ -75,7 +75,7 @@ export interface SnapshotOptions {
 export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
-   * snapshot and holds until the profile opens another page.
+   * snapshot and holds until the profile loads a page again, the same address included.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -84,7 +84,7 @@ export interface SnapshotNode {
   readonly name: string;
   /** What a field holds now. */
   readonly value?: string;
-  /** True for a password field, so that a caller can drop its `value`. Left out for every other element. */
+  /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
   readonly isPassword?: boolean;
 }
 
@@ -121,7 +121,7 @@ export interface ApprovedUpload {
   readonly targetRef: string;
   /** The site the user approved, as an `https` origin such as `https://jobs.example`. */
   readonly site: string;
-  /** The path of the private copy to upload. The caller has already compared its fingerprint with the approved one. */
+  /** The path of the private copy to upload. The app has already compared its fingerprint with the approved one. */
   readonly artifactPath: string;
 }
 
@@ -132,8 +132,9 @@ export interface SessionReadySignal {
 }
 
 /**
- * One browser window, as the host drives it. A shell implements every method and offers both profiles. A rejection
- * from any method means that the call failed, and its text never holds a text that the shell was asked to type.
+ * One browser window, as the app drives it. A shell implements every method and offers both profiles. A rejection from
+ * any method means that the call failed. No part of it, whether message, stack, cause or another property, holds the
+ * `text` of a `BlindTextFill`.
  */
 export interface BrowserShellAdapter {
   /** A short name for the shell, such as `electron`: 1 to 64 characters. */

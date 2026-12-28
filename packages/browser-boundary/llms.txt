@@ -19,7 +19,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A text to type that the agent never sees, such as a password.
 - `type BrowserPartition`: A browser profile: `public` holds no sign-ins, and `auth` holds the user's.
-- `interface BrowserShellAdapter`: One browser window, as the host drives it.
+- `interface BrowserShellAdapter`: One browser window, as the app drives it.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
 - `interface NavigateResult`: The page that `navigate()` ended on.
 - `interface NavigateTarget`: The page to open, for `navigate()`.
@@ -34,7 +34,7 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 
-- `interface FakePage`: One page a test scripts, by its address.
+- `interface FakePage`: One page, by its address, as a test scripts it.
 - `fakeShell()`: Makes a shell that opens the pages a test scripts, and records each text, file and outside address it was given.
 - `interface FakeShell`: A `BrowserShellAdapter` that a test scripts and then reads back.
 - `interface FakeShellOptions`: The options of `fakeShell()`.

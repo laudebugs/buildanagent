@@ -1,6 +1,6 @@
 /**
  * The browser shell conformance suite: what every `BrowserShellAdapter` must do so that the code above it can trust it
- * with a user's sign-ins, passwords and files. Each case is named after the method it checks. The cases import no test
+ * with a user's sign-ins, passwords and files. Each case's name starts with a method, or with `kind`. The cases import no test
  * runner and no Node module, so any runner can call them.
  */
 import {
@@ -36,7 +36,7 @@ export type ShellFactory = () => ShellUnderTest | Promise<ShellUnderTest>;
 
 /** One browser shell case. `run()` rejects when the shell breaks the contract. */
 export interface ShellCase {
-  /** Starts with the method it checks, such as `navigate() `. */
+  /** Starts with what it checks: a method, such as `navigate() `, or `kind `. */
   readonly name: string;
   run(): Promise<void>;
 }
@@ -124,7 +124,7 @@ function refOf(snapshot: PageSnapshot, name: string): string {
 }
 
 /** Serves a page, opens it in a profile and reads it. */
-async function open(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
+async function openAndSnapshot(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
   await underTest.servePage(page);
   await underTest.shell.navigate({ partition, url: page.url });
   return underTest.shell.snapshotAccessibility({ partition });
@@ -191,8 +191,8 @@ async function opensNothingOnceAborted(underTest: ShellUnderTest): Promise<void>
 
 async function keepsProfilesApart(underTest: ShellUnderTest): Promise<void> {
   const publicPage: FakePage = { url: "https://news.example/today", cookies: { visitor: COOKIE_VALUE } };
-  await open(underTest, publicPage, "public");
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, publicPage, "public");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   for (const [partition, { url }] of [
     ["public", publicPage],
     ["auth", SIGN_IN_PAGE],
@@ -247,7 +247,7 @@ async function removesListener(underTest: ShellUnderTest): Promise<void> {
 }
 
 async function listsElements(underTest: ShellUnderTest): Promise<void> {
-  const snapshot = await open(underTest, SIGN_IN_PAGE, "auth");
+  const snapshot = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   check(snapshot.url === SIGN_IN_PAGE.url, `the snapshot of ${SIGN_IN_PAGE.url} names ${snapshot.url}`);
   check(!snapshot.isTruncated, "a whole page was reported as cut");
   for (const { role, name, value } of SIGN_IN_PAGE.nodes ?? []) {
@@ -260,13 +260,13 @@ async function listsElements(underTest: ShellUnderTest): Promise<void> {
 }
 
 async function marksPasswords(underTest: ShellUnderTest): Promise<void> {
-  const { nodes } = await open(underTest, SIGN_IN_PAGE, "auth");
+  const { nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const marked = nodes.filter(({ isPassword }) => isPassword === true).map(({ name }) => name);
   check(marked.join() === "Password", `the fields marked as passwords are: ${marked.join(", ") || "none"}`);
 }
 
 async function cutsSnapshots(underTest: ShellUnderTest): Promise<void> {
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const { nodes, isTruncated } = await underTest.shell.snapshotAccessibility({ partition: "auth", maxNodes: 2 });
   check(nodes.length <= 2, `a snapshot of at most 2 elements holds ${nodes.length}`);
   check(isTruncated, "a cut snapshot was reported as whole");
@@ -283,7 +283,7 @@ async function namesLateObstacle(underTest: ShellUnderTest): Promise<void> {
 }
 
 async function stopsSnapshot(underTest: ShellUnderTest): Promise<void> {
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const call = underTest.shell.snapshotAccessibility({ partition: "auth", signal: AbortSignal.abort() });
   check((await rejectionOf(call)) !== undefined, "a snapshot resolved although its signal had aborted");
 }
@@ -316,7 +316,7 @@ const UPLOADING: BlindAction = {
 };
 
 async function reachesField(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  const targetRef = refOf(await open(underTest, SIGN_IN_PAGE, "auth"), action.field);
+  const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
   await action.act(underTest, { partition: "auth", targetRef, site: SHOP });
   const received = action.received(underTest);
   // The message leaves out what the page received, which can be a password.
@@ -325,9 +325,9 @@ async function reachesField(underTest: ShellUnderTest, action: BlindAction): Pro
 }
 
 async function refusesOtherSite(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   // The ref is right for the copycat's page, so only the site can stop the shell.
-  const targetRef = refOf(await open(underTest, COPYCAT_PAGE, "auth"), action.field);
+  const targetRef = refOf(await openAndSnapshot(underTest, COPYCAT_PAGE, "auth"), action.field);
   const rejection = await rejectionOf(action.act(underTest, { partition: "auth", targetRef, site: SHOP }));
   check(action.received(underTest).length === 0, `a page of ${COPYCAT} received what was meant for ${SHOP}`);
   check(rejection !== undefined, `${action.method} resolved on a page of another site`);
@@ -336,8 +336,8 @@ async function refusesOtherSite(underTest: ShellUnderTest, action: BlindAction):
 async function refusesPublicProfile(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   // The page is open in both profiles, so a shell that ignores the profile finds the field in either.
   const refs = [
-    refOf(await open(underTest, SIGN_IN_PAGE, "auth"), action.field),
-    refOf(await open(underTest, SIGN_IN_PAGE, "public"), action.field),
+    refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field),
+    refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "public"), action.field),
   ];
   for (const targetRef of refs) {
     // The type rules this call out, but a caller in plain JavaScript can make it.
@@ -349,7 +349,7 @@ async function refusesPublicProfile(underTest: ShellUnderTest, action: BlindActi
 }
 
 async function keepsTextOutOfRejection(underTest: ShellUnderTest): Promise<void> {
-  const signIn = await open(underTest, SIGN_IN_PAGE, "auth");
+  const signIn = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const refusedFills = [
     { targetRef: "no-such-element", site: SHOP },
     { targetRef: refOf(signIn, "Password"), site: COPYCAT },
@@ -363,7 +363,7 @@ async function keepsTextOutOfRejection(underTest: ShellUnderTest): Promise<void>
 }
 
 async function returnsCookieNames(underTest: ShellUnderTest): Promise<void> {
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const signal = await underTest.shell.readSessionReadySignal("shop.example");
   const fields = Object.keys(signal).join();
   check(fields === "cookieNames", `the signal must hold only cookieNames, and it holds: ${fields}`);
@@ -372,7 +372,7 @@ async function returnsCookieNames(underTest: ShellUnderTest): Promise<void> {
 }
 
 async function readsOneHost(underTest: ShellUnderTest): Promise<void> {
-  await open(underTest, SIGN_IN_PAGE, "auth");
+  await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const { cookieNames } = await underTest.shell.readSessionReadySignal("shop.example.evil.test");
   check(cookieNames.length === 0, "one host's cookies were reported for another");
 }
@@ -387,10 +387,17 @@ async function opensOutside(underTest: ShellUnderTest): Promise<void> {
 type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
 
 /** The cases that both blind methods share. */
-const blindCases = (action: BlindAction, works: string, nothing: string): readonly (readonly [string, CaseCheck])[] => [
-  [`${action.method} ${works}`, (underTest) => reachesField(underTest, action)],
-  [`${action.method} ${nothing} when the page's site has changed`, (underTest) => refusesOtherSite(underTest, action)],
-  [`${action.method} ${nothing} in the public profile`, (underTest) => refusesPublicProfile(underTest, action)],
+const blindCases = (
+  action: BlindAction,
+  successPhrase: string,
+  refusalPhrase: string,
+): readonly (readonly [string, CaseCheck])[] => [
+  [`${action.method} ${successPhrase}`, (underTest) => reachesField(underTest, action)],
+  [
+    `${action.method} ${refusalPhrase} when the page's site has changed`,
+    (underTest) => refusesOtherSite(underTest, action),
+  ],
+  [`${action.method} ${refusalPhrase} in the public profile`, (underTest) => refusesPublicProfile(underTest, action)],
 ];
 
 const CHECKS: readonly (readonly [name: string, check: CaseCheck])[] = [

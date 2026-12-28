@@ -62,7 +62,7 @@ The contract compares the site of the whole page. It has no rule yet for a field
 
 ## Test your shell with the conformance suite
 
-`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with its method, so a failure names what is broken:
+`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken:
 
 ```ts
 import { runShellConformance } from "@buildanagent/browser-boundary/testing";

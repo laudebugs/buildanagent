@@ -461,8 +461,9 @@ function exportLine(item) {
 /**
  * Renders the package's llms.txt (llmstxt.org): its name, its description, an index of the README's sections, the
  * docs folder it ships (the version-stamped index, the AGENTS.md snippet and each guide), and every public export of
- * every entry point with the first sentence of its TSDoc. A private package has no docs folder to list. Links are relative to the package folder, where npm ships
- * README.md and docs/ beside llms.txt, so the file names no branch and no version.
+ * every entry point with the first sentence of its TSDoc. A private package has no docs folder to list. Links are
+ * relative to the package folder, where npm ships README.md and docs/ beside llms.txt, so the file names no branch and
+ * no version.
  */
 export function renderLlmsTxt({ packageDir, readme, entries }) {
   const manifest = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));

@@ -18,7 +18,10 @@ import type {
   VerifiedOrigin,
 } from "../adapter.js";
 
-/** One page a test scripts, by its address. */
+/**
+ * One page, by its address, as a test scripts it. `fakeShell()` serves it as written. If you write `servePage()` for a
+ * shell of your own, build a page that behaves as these fields say.
+ */
 export interface FakePage {
   /** The full address, such as `https://shop.example/cart`. */
   readonly url: string;
@@ -126,7 +129,7 @@ class ScriptedShell implements FakeShell {
 
   async snapshotAccessibility({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> {
     signal?.throwIfAborted();
-    const { page, nodes } = this.openPage(partition);
+    const { page, nodes } = this.currentPage(partition);
     const obstacle = page.obstacleAfterLoad ?? page.obstacle;
     return {
       url: page.url,
@@ -184,7 +187,7 @@ class ScriptedShell implements FakeShell {
     return `e${this.lastRef}`;
   }
 
-  private openPage(partition: BrowserPartition): OpenPage {
+  private currentPage(partition: BrowserPartition): OpenPage {
     const open = this.openPages.get(partition);
     if (open === undefined) throw new Error(`the ${partition} profile shows no page yet`);
     return open;
@@ -194,7 +197,7 @@ class ScriptedShell implements FakeShell {
   private fieldFor(partition: BrowserPartition, targetRef: string, site: string): string {
     // The type allows only `auth`, but a caller in plain JavaScript can pass anything.
     if (partition !== "auth") throw new Error("the shell types and uploads only in the auth profile");
-    const { page, nodes } = this.openPage(partition);
+    const { page, nodes } = this.currentPage(partition);
     const currentSite = new URL(page.url).origin;
     if (currentSite !== site) throw new Error(`the page belongs to ${currentSite}, not to ${site}`);
     const node = nodes.find(({ ref }) => ref === targetRef);
