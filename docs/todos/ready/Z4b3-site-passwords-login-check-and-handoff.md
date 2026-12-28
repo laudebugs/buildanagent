@@ -39,6 +39,18 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - A shell passes on page content unchanged and marks password fields. Our code removes the passwords.
 - A fill takes a `signal`. After a stopped fill, nobody knows whether the text reached the page.
 
+**What the owner decided on 2026-12-28:**
+
+- The exact site of a password is `https`, the full host name and the port together, with no wildcard. A shop that signs in on a second host gets a second entry.
+- A form in a frame gets a password only if the form's own site is the password's site, and the page around it is on the `auth` list.
+
+**What the contract still lacks for a form in a frame:**
+
+- `SnapshotNode` doesn't say which site the element's frame comes from, so the broker can't compare it.
+- `blindInsertText()` compares `site` with the page's own site, so it refuses every form in a frame from another site. It must compare the site of the field's own frame.
+- `BlindTextFill` doesn't name the page around the frame. The shell needs that too, because the page can move between the broker's check and the typing.
+- `FakePage` and the conformance suite have no frames.
+
 ## Scope
 
 **In scope:**
@@ -47,7 +59,7 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 - Fill a password in the `auth` partition: compare the page's site, as the shell reports it, with the secret's site before the secret is read.
 - Turn a named obstacle into the signed handoff pause, and refuse every page read and action until the person answers, with no timeout. `Z4` set that rule.
 - After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown.
-- Add to the contract the method that shows a handoff.
+- Add to the contract the method that shows a handoff, and what a form in a frame needs.
 
 **Out of scope** (name the todo that covers it):
 
@@ -62,12 +74,12 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 | `packages/browser-boundary/src/secret-store.ts` | (new) `SecretStore` and the in-memory store |
 | `packages/browser-boundary/src/broker.ts` | Fill, lock during a handoff, login check |
 | `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
-| `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, and cases for fills and handoffs |
+| `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, the site of a frame, and cases for fills, frames and handoffs |
 | `packages/browser-boundary/test/secrets.test.ts`, `handoff.test.ts` | (new) Tests, one with a harness session |
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [ ] Add the site of a frame to the contract, the fake shell and the conformance suite.
 - [ ] Write the store and the fill, with the copycat test first.
 - [ ] Connect the obstacle to the pause and lock the page while it waits.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
@@ -77,9 +89,13 @@ Let the agent sign in without ever seeing a password, and hand the browser over 
 
 | Input | Expected |
 | --- | --- |
-| A fill for `shop.example` while the page is `shop.example.evil.test` | `SECRET_HOST_MISMATCH`, and the secret is never read |
+| A fill for `shop.example` while the page is `shop.example.evil.test` | `secret_host_mismatch`, and the secret is never read |
 | The page changes site between the check and the fill | The fill is refused |
-| A fill in the `public` partition | `AUTH_PARTITION_REQUIRED` |
+| A form of the password's site, in a frame on a listed page | The password is filled |
+| A form of another site, in a frame on the password's own page | Refused, and the secret is never read |
+| A form of the password's site, in a frame on a page off the list | Refused, and the secret is never read |
+| A fill on another port of the password's host, or over `http` | Refused, and the secret is never read |
+| A fill in the `public` partition | `auth_partition_required` |
 | The agent asks for a snapshot during a handoff | Refused until the person answers |
 | The person says finished, but the site shows no login | The model reads that the person is not signed in |
 | The person says finished after a payment page | The model reads that the result is unknown |
@@ -118,12 +134,7 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
-
-- **Before the start: what is "the exact site" of a password?** A: scheme, host and port together, only `https`, with no wildcard. A shop that signs in on a second host gets a second entry. B: the host alone, which would also fill on another port of that host. C: a host with its subdomains, which is less work and trusts every subdomain. Recommendation: A.
-- **Before the start: may a password go into a field inside a frame from another site?** The contract compares the site of the whole page. A page of `shop.example` can hold a frame from `evil.test` with a password field, and the check would pass. A: the frame's site must match as well. B: no fill inside any frame from another site, even one the password belongs to, which breaks sign-ins that a shop embeds from its login provider. Recommendation: A. `Z4c2` needs the same rule for uploads.
-
-Names that neither a question nor a source above covers are proposals.
+The owner has answered every question. Names that no source above covers are proposals. `Z4c2` needs the same rule for a file field in a frame.
 
 The check and the fill are two steps in the browser, so the shell must bind the fill to the page that was checked. The conformance suite moves the page during a fill, but a shell that does the two steps apart can still pass by luck of timing. So each shell (`Z5`, `Z6`) must show in its own tests how it binds them.
 

@@ -53,21 +53,24 @@ export interface DrawerState {
   readonly signal?: AbortSignal;
 }
 
-/** An address that a profile now shows, as the browser itself reports it and never the page. */
+/** The address of a page that a profile now shows, as the browser itself reports it and never the page. */
 export interface VerifiedOrigin {
   /** The full address. */
   readonly url: string;
   /** The host of `url`, as `new URL(url).host` gives it: with a port only when it isn't the scheme's own. */
   readonly host: string;
   readonly isHttps: boolean;
-  /** The profile whose address changed. */
+  /** The profile that shows it. */
   readonly partition: BrowserPartition;
 }
 
 /** What to read, for `snapshotAccessibility()`. */
 export interface SnapshotOptions {
   readonly partition: BrowserPartition;
-  /** The most elements to return, counted from the page's first. Left out, the shell returns them all. */
+  /**
+   * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it returns
+   * none. The snapshot names the page's address and its obstacle whatever the limit is.
+   */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
   readonly signal?: AbortSignal;
@@ -93,7 +96,7 @@ export interface SnapshotNode {
 
 /**
  * A page as a list of its elements. The shell passes on what the page holds, secrets included, and marks password
- * fields. Remove the secrets before a model reads it.
+ * fields. The broker removes the secrets, so a model reads only the broker's copy.
  */
 export interface PageSnapshot {
   /** The address the profile shows. */
@@ -166,8 +169,15 @@ export interface BrowserShellAdapter {
   readonly setDrawerState: (state: DrawerState) => Promise<void>;
 
   /**
-   * Calls `listener` whenever a profile's address changes, whoever changed it: a call, a redirect, the user or the page
-   * itself. Returns a function that removes the listener.
+   * Calls `listener` for each page that a profile loads, also when it loads the same address again, and for each change
+   * of the address without a load. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
+   * Returns a function that removes the listener.
+   *
+   * The report of a load or a change that a call caused comes before the call resolves or rejects. The broker relies on
+   * that: a report that comes later makes it take the page for a new one.
+   *
+   * A page can change its own history without a load. The shell reports that when the address changes, a new fragment
+   * included, and reports nothing when the address stays the same.
    */
   readonly onVerifiedOriginChanged: (listener: (origin: VerifiedOrigin) => void) => () => void;
 

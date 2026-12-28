@@ -21,8 +21,8 @@ export interface Traits {
   readonly delayMs?: number;
   /** Lists a text element before each field, with the field's name. */
   readonly hasLabels?: boolean;
-  /** Reports an address some time after the page has loaded. */
-  readonly reportsLate?: boolean;
+  /** Waits for a page's own move before `navigate()` returns, and returns the address after it. */
+  readonly settlesBeforeReturn?: boolean;
   /** How long a late obstacle takes to appear. */
   readonly obstacleDelayMs?: number;
   /** How long a typed text takes to reach the setup's records. */
@@ -61,6 +61,9 @@ export type Mistake =
   | "reportsRequestedAddress"
   | "dropsPort"
   | "keepsOneListener"
+  | "reportsLate"
+  | "reportsOnlyChanges"
+  | "reportsAfterStop"
   | "reversesElements"
   | "emptiesCutSnapshot"
   | "alwaysSaysCut"
@@ -94,6 +97,7 @@ class OwnShell implements BrowserShellAdapter {
   private readonly open = new Map<BrowserPartition, OpenPage>();
   private readonly everOpened: OpenPage[] = [];
   private readonly cookies = new Map<string, Set<string>>();
+  private readonly lastReported = new Map<BrowserPartition, string>();
   private listeners: ((origin: VerifiedOrigin) => void)[] = [];
   private refCount = 0;
   private readonly traits: Traits;
@@ -105,7 +109,9 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
-    const { page } = await this.load(partition, url, "navigate", signal);
+    const opened = await this.load(partition, url, "navigate", signal);
+    if (this.traits.settlesBeforeReturn) await sleep(MOVE_MS + 1);
+    const { page } = this.traits.settlesBeforeReturn ? this.current(partition) : opened;
     const isHidden = this.has("hidesPublicObstacle") && partition === "public";
     return {
       finalUrl: page.url,
@@ -203,7 +209,13 @@ class OwnShell implements BrowserShellAdapter {
     while (page?.redirectsTo !== undefined) page = this.pages.get(page.redirectsTo);
     if (page === undefined) throw new Error("net::ERR_NAME_NOT_RESOLVED");
     await this.work(signal);
-    if (page.neverLoads) await this.untilAborted(signal);
+    if (page.neverLoads) {
+      if (this.has("reportsAfterStop")) {
+        const stoppedPage = { page, requestedUrl: url, partition };
+        signal?.addEventListener("abort", () => setTimeout(() => this.report(stoppedPage), 1));
+      }
+      await this.untilAborted(signal);
+    }
     const jar = this.jarOf(partition, page);
     if (page.needsCookie !== undefined && !jar.has(page.needsCookie)) page = { url: page.url, status: 401 };
     for (const name of Object.keys(page.cookies ?? {})) jar.add(name);
@@ -243,7 +255,7 @@ class OwnShell implements BrowserShellAdapter {
     return this.has("countsRefs") ? `${this.refCount}` : `ref-${Math.random().toString(36).slice(2)}-${this.refCount}`;
   }
 
-  private report({ page, requestedUrl, partition }: OpenPage): void {
+  private report({ page, requestedUrl, partition }: Pick<OpenPage, "page" | "requestedUrl" | "partition">): void {
     const url = this.has("reportsRequestedAddress") ? requestedUrl : page.url;
     const { protocol, host, hostname } = new URL(url);
     const isHttps = protocol === "https:";
@@ -251,7 +263,10 @@ class OwnShell implements BrowserShellAdapter {
     const tell = () => {
       for (const listener of this.listeners) listener(origin);
     };
-    if (this.traits.reportsLate) setTimeout(tell, 5);
+    const isNews = this.lastReported.get(partition) !== url;
+    this.lastReported.set(partition, url);
+    if (this.has("reportsOnlyChanges") && !isNews) return;
+    if (this.has("reportsLate")) setTimeout(tell, 1);
     else tell();
   }
 

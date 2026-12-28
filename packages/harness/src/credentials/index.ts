@@ -8,6 +8,7 @@
  *
  * @module @buildanagent/harness/credentials
  */
+export { REDACTED } from "@buildanagent/agent-safety/secrets";
 export { isAddressLiteral, isPublicAddress } from "./addresses.js";
 export {
   type CompiledEgressPolicy,
@@ -32,4 +33,4 @@ export {
   isValidRefName,
   pushVerdict,
 } from "./git-route.js";
-export { REDACTED, scrubSecrets } from "./scrub.js";
+export { scrubSecrets } from "./scrub.js";

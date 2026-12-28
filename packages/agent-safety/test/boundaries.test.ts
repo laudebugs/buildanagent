@@ -165,3 +165,7 @@ test("no source or test file imports a relative path with a .ts extension", () =
   );
   assert.deepEqual(offenders, []);
 });
+
+test("the secrets subpath imports nothing, so the browser package can use it wherever it runs", () => {
+  assert.deepEqual([...reachable(join(packageRoot, "src", "secrets.ts")).values()].flat(), []);
+});

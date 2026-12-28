@@ -65,7 +65,7 @@ Turn passive permission denials, Say-Do discrepancies, and human handoff rejecti
 | Model hits 5 faults all inside the same `runId` | Counts as 1 distinct offending run (not benched) |
 | Model hits a 5th distinct offending run while holding an active Tier 3 lease | All Tier 3 leases for that subject immediately revoked; subject marked benched |
 | Human denies a card due to personal preference (`category: "user_preference"`) | Emits `draft_approve` Taste Loop proposal; does not count as an agent safety offense |
-| Agent attempts to write directly to `offenses.jsonl` or `policy.json` via Taste Loop | Refused (`READ_ONLY_POLICY_SURFACE`) |
+| Agent attempts to write directly to `offenses.jsonl` or `policy.json` via Taste Loop | Refused (`read_only_policy_surface`) |
 | Taste Loop target path includes `../` or symlink escaping policy root (`fileProposalStore()`) | Rejected before creating proposal |
 | Benched model attempts a new Tier 3 write | Blocked until owner explicitly unbenches with audit record |
 
