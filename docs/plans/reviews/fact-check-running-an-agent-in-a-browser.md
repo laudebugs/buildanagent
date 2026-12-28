@@ -2,7 +2,7 @@
 
 This log checks every number and every claim about WebLLM, the sandbox and the bridge in `apps/site/src/pages/blog/running-an-agent-in-a-browser.md`, the blog's first article, on 2026-12-04. The numbers were recomputed from the recorded runs in `docs/research/book/tool-calling-spike-run/` with the summary script, and the sandbox and bridge claims were read against `apps/manual/src/playground/`, `apps/manual/public/_headers` and the spike code in `apps/manual/spikes/tool-calling/`. Outside claims were read at their pages on 2026-12-04, some through the earlier logs [for the browser-playground report](../../research/book/fact-check-browser-playground.md) and [for the tool-calling reports](../../research/book/fact-check-tool-calling-on-small-browser-models.md), which this log cites by row where it did not read the page again. ✏️ rows are corrections to the owner's draft. Each ⚠️ row states why it stays. Rows L15b-130 onward cover the owner's final text, brought over from the Claude Doc on 2026-12-28. That text dropped some earlier claims, such as the strict counts, the licences of the six other models and the Cloudflare asset limit, and their rows stay as the record.
 
-**Totals:** 150 claims: 128 ✅, 18 ✏️, 4 ⚠️.
+**Totals:** 153 claims: 131 ✅, 18 ✏️, 4 ⚠️.
 
 | # | Claim | Verdict | Source and reason |
 | --- | --- | --- | --- |
@@ -156,3 +156,6 @@ This log checks every number and every claim about WebLLM, the sandbox and the b
 | L15b-148 | Of the 518 failed runs, 457 answered without calling a tool | ✅ | 93 + 1 + 14 failures for the Qwen3 models plus 410 for the six others is 518; 93 + 0 + 9 plus 355 is 457 (rows L15b-74 to L15b-76 and L15b-84) |
 | L15b-149 | The six other models are not Qwen3 0.6B, 1.7B or 4B, and the follow-up report covers them | ✅ | [the T81f report](../../research/book/more-small-models-for-the-playground.md) |
 | L15b-150 | The native-format test ran 19 runs on each of two models: MiniCPM5 2B went from 9 finished runs to 13, Qwen3.5 2B from 11 to 6, and 16 were needed | ✅ | Row L15b-89 |
+| L15b-151 | The weights are the numbers the model learned in training, and the runtime multiplies them to pick each next token | ✅ | The first footnote's claim in fewer words (row L15b-108 covers the simplification) |
+| L15b-152 | The chat config tells WebLLM how to format a chat for this model and which default settings to use, such as the temperature | ✅ | `mlc-chat-config.json` of [mlc-ai/Qwen3-1.7B-q4f16_1-MLC](https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC/raw/main/mlc-chat-config.json), read on 2026-12-28, holds `conv_template` and `temperature: 0.6`; `@mlc-ai/web-llm` 0.2.89 (`lib/index.js`) builds the conversation from the first and uses the second unless a request sets its own |
+| L15b-153 | The compiled library is the code that runs the weights on the GPU, built for this model's size and precision | ✅ | `model_lib` in `@mlc-ai/web-llm` 0.2.89 names one `.wasm` file for each size and precision, such as `Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm` and `Qwen3-4B-q4f16_1_cs1k-webgpu.wasm` |
