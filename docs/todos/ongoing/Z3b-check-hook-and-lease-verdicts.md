@@ -32,6 +32,13 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 - An app function supplies the evidence.
 - A crash, bad output or a folder changed since startup refuses the call. Of a check's failures, only a timeout counts as `CANNOT_ASSESS`; a check may also return it.
 
+**What the owner decided on 2026-12-28:**
+
+- A check's quotation from the page is shown to the person beside the approval card, labelled as text from the page. A quotation with hidden characters is left out.
+- An earlier answer such as "allow for this session" also covers a check's question about the same call. A check's `NO` refuses the call in any case.
+- One function, `createChecks()`, takes one list and covers both normal calls and calls that a lease allows.
+- A check that names an unknown tool is an error at startup, so tools are registered before the checks.
+
 ## Scope
 
 **In scope:**
@@ -60,10 +67,10 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [x] Get the owner's answers to the questions marked **before the start**.
 - [ ] Build the function against a fake runner, keyed on the decision's context object so that the hook and the lease share a run.
-- [ ] Connect the real runner in a session test.
-- [ ] Cover the second decision that `Z13` adds and the one after an approval.
+- [x] Connect the real runner in a session test.
+- [x] Cover the second decision that `Z13` adds and the one after an approval.
 - [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
@@ -79,13 +86,13 @@ Let an app list the checks that judge a tool's calls, such as "is this sale pric
 | A lease requires a check that isn't on the list, or that doesn't cover the tool | The lease doesn't approve, and the remaining rules decide |
 | A call with two checks of 200 ms each | Both run at the same time, and each once for that decision |
 | `interactive: false`, and a check can't decide | The pipeline returns the ask, as it does for an ask rule today |
-| A check can't decide, and a person's earlier sticky answer covers the call | As the owner chooses below |
+| A check can't decide, and a person's earlier sticky answer covers the call | The call runs, and nobody is asked again |
 | Shadow mode, and a check can't decide | Nobody is asked, and the log holds shadow mode's allow |
 | Shadow mode, and a check says `NO` | The log holds a deny |
 
 ## Acceptance criteria
 
-- [ ] No verdict but `YES` lets a call go on without a refusal or a question, except under an earlier sticky answer if the owner chooses option A below.
+- [ ] No verdict but `YES` lets a call go on without a refusal or a question, except under a person's earlier sticky answer.
 - [ ] A lease with `requireCheckPass` approves only when every named check said `YES` in the same decision.
 - [ ] A test counts the runs: one for each check and decision, with a lease or without one.
 - [ ] The new file imports no Node module.
@@ -114,17 +121,11 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
+The owner decides each question below. The judging of calls is built and tested in `checks.ts`, and `createChecks()` waits for the answers.
 
-- **Before the start: may the approval request show the text a check quotes from a page?** The card may hold no untrusted text (`Z2`). A: show the quotation beside the card, labelled as text from the page and passed through `assertSafeCardText()`; a text that fails is left out. B: show the check's id and reason only. Recommendation: A, because the person must judge what the check could not.
-- **Before the start: does a person's earlier sticky answer, such as "allow for this session", also cover a check's question?** Today `withStickyAllowances()` in `packages/harness/src/session/runner.ts` lets such an answer stand in for any ask, whichever rule asked. The answer covers a later call only with the same input or allowed command, the same policy version and the same card. A: yes, as for every other question, so nobody is asked twice about the same call. The person's answer may be older than the check's doubt. B: no, a check's question always reaches a person, which adds `runner.ts` to this todo and asks more often. Either way a `NO` refuses the call. Recommendation: A.
-- **Before the start: what is the public function called, and what does it take?** A: `createChecks({ checks: [{ id, file, tools }], run, evidence, registry })`, which returns `{ hook, checkVerdicts }`, so the hook and the lease share one list. B: two functions, one for the hook and one for leases, which an app could give different lists. Recommendation: A.
-
-**Proposed defaults, which the owner has not decided:**
-
-- `createChecks()` refuses a check that names a tool the registry doesn't hold, because a misspelled name would switch the check off without a word. Register a tool before the checks that cover it.
-
-Names that neither a question nor a source above covers are proposals.
+- **How does `createChecks()` start the checks?** The list names files, and a check's folder is fingerprinted when its runner is made, so the runners must exist at startup. A: `await createChecks({ checks, run: createCheckRunner, evidence, registry })` makes one runner for each file, and a list entry may set its own `timeoutMs`. B: `createChecks()` returns at once, and `run(file, input)` is a function that the app writes around runners it made itself. An app that makes a runner inside `run` would then never notice a changed folder. Recommendation: A.
+- **What does the person see when a quotation is long or left out?** A check may quote up to 64 KiB. A: over 200 characters, the limit of a card's fields, the quotation is left out, and a sentence says that a quotation was left out and why. B: a long quotation is cut at 200 characters and marked as cut, and an unsafe one is named as left out. C: any length is shown, and an unsafe one disappears without a word, as the code does now. Recommendation: B.
+- **What happens to a check's own reason when it holds hidden characters?** The person reads it as the check's words, and a careless check may copy page text into it. A: such a reason is replaced by a sentence that says so. B: it is shown as it is, as every hook's reason is today, and the docs tell authors to quote page text only in `span`. The CLI shows hidden characters as codes either way. Recommendation: A.
 
 Each check adds a process start, 0.13 to 0.28 seconds in our test, and `Z13` runs the checks of a lease-covered call twice.
 
