@@ -162,3 +162,15 @@ describe("refuses markup the kit never writes", () => {
   test("a figure id that holds --", () =>
     refuses(committed.replaceAll("run-loop", "run--loop"), /not a file that figures:build wrote/));
 });
+
+test("accepts a figure that the site's blog drew, whose header names the site's script and command", () => {
+  const site = committed
+    .replace("apps/docs/figures/run-loop.ts", "apps/site/figures/blog/run-loop.ts")
+    .replace("@buildanagent/docs.", "@buildanagent/site.");
+  assert.notEqual(site, committed);
+  assert.doesNotThrow(() => figureSvg(site, options));
+  refuses(
+    committed.replace("apps/docs/figures/run-loop.ts", "apps/web/figures/run-loop.ts"),
+    /not a file that figures:build wrote/,
+  );
+});

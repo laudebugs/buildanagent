@@ -33,6 +33,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Web rules match a call's host, URL, method and partition](README.md#web-rules-match-a-calls-host-url-method-and-partition)
 - [Leases allow some calls in advance, and are off until you turn them on](README.md#leases-allow-some-calls-in-advance-and-are-off-until-you-turn-them-on)
 - [A check judges one call in a restricted Node process](README.md#a-check-judges-one-call-in-a-restricted-node-process)
+- [`createChecks()` judges calls, and asks a person when a check can't decide](README.md#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide)
 - [A session belongs to a user, and every store call names both](README.md#a-session-belongs-to-a-user-and-every-store-call-names-both)
 - [One writer holds a session's lock, and a lock outlives a crash only by its lease](README.md#one-writer-holds-a-sessions-lock-and-a-lock-outlives-a-crash-only-by-its-lease)
 - [HEAD moves by entries, and a fork or a revert writes a new file and never edits an old one](README.md#head-moves-by-entries-and-a-fork-or-a-revert-writes-a-new-file-and-never-edits-an-old-one)
@@ -341,7 +342,11 @@ The sections of README.md, the guides in docs/ and every public export, generate
 
 ## Exports from `@buildanagent/harness/permissions`
 
+- `interface Check`: One check in the list for `createChecks()`.
+- `interface Checks`: What `createChecks()` returns: the two places where one list of checks plugs into the pipeline.
+- `interface ChecksOptions`: The options of `createChecks()`.
 - `type CheckVerdict`: What a check says about one call.
+- `createChecks()`: Puts checks in front of tools.
 - `createPermissionPipeline()`: Creates the pipeline.
 - `interface Decision`: The pipeline's decision on one call.
 - `defaultAskRules`: The ask rules the harness ships: a change to a test file, and a change to a hook, CI configuration or a rules file.

@@ -39,6 +39,13 @@ describe("the built site", () => {
     }
   });
 
+  test("names each page's own address as its one canonical address", () => {
+    for (const route of ROUTES) {
+      const canonical = [...htmlOf(route).matchAll(/<link rel="canonical" href="([^"]*)"/g)].map((match) => match[1]);
+      assert.deepEqual(canonical, [`https://buildanagent.fyi/${route === "" ? "" : `${route}/`}`], route);
+    }
+  });
+
   test("links every page to the docs and the repository", () => {
     for (const route of ROUTES) {
       const html = htmlOf(route);
@@ -131,7 +138,8 @@ function prose(route: string): Prose {
     .split(/\n\s*\n/)
     .flatMap((block) => (/^\s*-\s/.test(block) ? block.split(/\n(?=\s*-\s)/) : [block]))
     .map((block) => plain(block.replace(/^\s*-\s+/, "").replace(/\n/g, " ")).trim())
-    .filter((block) => block !== "" && !block.startsWith("#"));
+    // A table is a reference to scan, not a paragraph, so its rows are left out of the length checks.
+    .filter((block) => block !== "" && !block.startsWith("#") && !block.startsWith("|"));
   return { description, opening: paragraphs[0] ?? "", paragraphs, text: plain(`${description} ${body}`) };
 }
 

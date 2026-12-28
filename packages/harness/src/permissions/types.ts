@@ -243,7 +243,7 @@ export interface LeaseConfig {
   /**
    * Gives the verdict of each check in `required` for this call, by check id. A lease with `requireCheckPass` approves
    * nothing without it, and needs `YES` from every check it names. For a call that a lease allowed, `gate()`
-   * asks again right before the call runs.
+   * asks again right before the call runs. `createChecks()` makes this function.
    */
   readonly checkVerdicts?: (
     call: ToolCall,
