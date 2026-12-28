@@ -72,6 +72,9 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 | A page that asks for a sign-in elsewhere | The model reads the step and its number, and opens the step by that number |
 | The model names a number from an earlier page | Nothing opens, and the model reads the message of `step_gone` |
 | The app can't give its secrets | The model reads that the page opened and can't be shown |
+| A password fill with a handle that the store doesn't know | The model reads the message of `secret_not_found` |
+| A password fill into a form of another site | The model reads the message of `secret_host_mismatch`, and no password was read |
+| A password fill into a field that is gone | The model reads that it needs a new snapshot |
 | The run is stopped during a call | The `signal` reaches the broker |
 
 ## Acceptance criteria
@@ -111,6 +114,8 @@ The owner decides each question below.
 - **Before the start: may the model choose the profile?** A: yes, with every call, and the lists of sites limit it. B: no, the app fixes one profile for each set of tools. Recommendation: B, because the model then can't reach the signed-in profile by itself.
 - **Before the start: how much of a page does the model read at once?** A page can hold thousands of elements, and each one costs tokens. A: a fixed limit that the app can change. B: no limit unless the app sets one. Recommendation: A. The owner also decides the number.
 - **Before the start: which risk does each tool declare?** Opening and looking change nothing on most sites, but an address alone can place an order on a careless one. The answer decides which calls ask for an approval by default.
+- **Before the start: does "sign in" ask for an approval?** The broker asks nobody before it fills in a password. A: yes by default, and "allow for this session" covers one handle. B: no, the site of the password and the lists of sites are enough. Recommendation: A, because a sign-in opens the person's account to the agent.
+- **Before the start: how does the model learn which passwords exist?** A: the app lists the handles in the tool's description. B: `SecretStore` gets a method that lists them, which every store must then support. Recommendation: A, because the app then decides what the model sees.
 - **Before the start: may the agent open a step, or a listed address, in the person's own browser by itself?** A: only after an approval. B: yes, within the broker's rules. Recommendation: A, because a window that opens by itself startles people.
 
 Names that neither a question nor a source above covers are proposals.

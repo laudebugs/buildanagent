@@ -39,14 +39,15 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 
 - The lock starts when the agent hands the page over. Until then it may read the page, and have a saved password filled at a sign-in.
 - Only the profile that was handed over is locked. The agent can go on in the other one.
-- The SDK and the harness report a cancel to the app too, in a new function that the broker supplies, so the lock ends by itself. Only for a session that is given up for good does the app tell the broker.
+- The SDK and the harness report a cancel too, so our code ends the lock by itself. Only for a session that is given up for good does the app tell the broker.
 - After a cancel, the agent may open another page or hand over again. It can't read or act on the page that the person left.
 - A sign-in counts as done when the page no longer asks, and the app's cookie is there and wasn't before. A cookie that was already there gives `unknown`, because an expired sign-in can leave one. A payment stays `unknown`.
+- A second code is proven like a sign-in. A "prove you're human" step is done when the page no longer asks.
 - After a restart the profile is locked again: the app gives the broker the handoffs that still wait.
 - When the address to open outside holds a known secret, the signed request leaves it out, and only the shell gets it to show it to the person.
 - A page over `http` that names an obstacle can't be handed over, and the agent reads why.
 
-The question about proof named a sign-in only. The builder's proposal, which the coordinator passed on as accepted, treats a second code like a sign-in, and a "prove you're human" page as done when the page no longer asks.
+**Proposed by the builder:** the report of a cancel reaches the app in a new function next to `checkHandoff`, and the broker supplies both. The app stores the names of the cookies from before a handoff with its other data about the session, because the broker forgets them at a restart.
 
 ## Scope
 
@@ -78,7 +79,7 @@ The question about proof named a sign-in only. The builder's proposal, which the
 
 - [ ] Connect the obstacle to the pause and lock the page while it waits, tests first.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
-- [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
+- [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) for the SDK and the harness, and one for this package once `Z4b5` has published it.
 
 ## Edge cases (must be covered)
 
@@ -93,6 +94,7 @@ The question about proof named a sign-in only. The builder's proposal, which the
 | The session is given up for good | The app tells the broker, and the profile opens again |
 | The app's cookie was there before the sign-in | `unknown` |
 | The process restarts during a handoff | The profile is locked again once the app names the handoff |
+| The process restarts during a sign-in | `unknown`, unless the app kept the names of the cookies from before |
 | The address to open outside holds a known secret | The signed request holds no address, and the shell gets the real one |
 | A page over `http` names an obstacle | No handoff, and the agent reads why |
 | The shell disconnects during a handoff | Never counted as finished |
@@ -129,7 +131,7 @@ pnpm test
 
 ## Risks and open questions
 
-No question is open. The owner answered all eight on 2026-12-28.
+No question is open. The owner answered all of them on 2026-12-28.
 
 Names that no source above covers are proposals.
 

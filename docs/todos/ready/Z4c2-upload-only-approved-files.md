@@ -29,6 +29,12 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 - The file must match the `artifactSha256` on the approved card.
 - The broker checks a private copy and uploads that copy.
 
+**What the owner decided on 2026-12-28:**
+
+- An approved file may go into a form in a frame. The approval card names the site that really gets the file, and the page and every frame around the form must be on the `auth` list, as for passwords.
+
+Since `Z4b3`, an upload names the site of the field's own frame and every site around it, and the shell compares them all.
+
 ## Scope
 
 **In scope:**
@@ -74,6 +80,9 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 | The file is swapped after the check | The approved copy is uploaded |
 | The path is a symbolic link to another file | The copy holds that file's bytes, which don't match the card |
 | A path to `~/.ssh/id_rsa` | Refused, because no card holds its fingerprint |
+| A form in a frame whose site is the one on the card, on a listed page | The file is uploaded |
+| A form in a frame from a site that the card doesn't name | Refused, and the shell is never called |
+| A form in a frame, with a site around it off the list | Refused, and the shell is never called |
 | An upload in the `public` partition | `auth_partition_required` |
 | The upload fails | The copy is deleted |
 
@@ -112,7 +121,6 @@ The owner decides each question below.
 
 - **Before the start: how does the broker learn which card was approved?** A: the run puts the verified card on `ToolContext` for the one call it covers, which adds a field to the SDK. B: the app passes a function that reads the approval from the session log, so each app must get it right. Recommendation: A.
 - **Before the start: may a sticky allowance with the same card upload the same file again?** `Z2`'s decision 44 lets a sticky allowance cover a later call while the card is the same, and the same card means the same file. A: yes, so a person who chose "allow for this session" isn't asked again. B: no, so each upload needs its own approval, which contradicts what a sticky allowance means elsewhere. Recommendation: A, since the card also names the target.
-- **Before the start: may a file go into a field inside a frame, and which sites must match?** Since `Z4b3`, an upload names the site of the field's own frame and every site around it, and the shell compares them all. The broker has no rule yet. A: as for a password, so the frame's own site must be the approved one, and the page and every frame around it must be on the `auth` list. B: no uploads into frames. Many job sites show their form in a frame, so B shuts those out. Recommendation: A, with the approved card naming the frame's site.
 
 **Proposed defaults, which the owner has not decided:**
 

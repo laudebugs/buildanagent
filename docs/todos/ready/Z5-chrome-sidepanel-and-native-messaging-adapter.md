@@ -23,7 +23,7 @@ Implement the **Real Chrome / Chromium Side Panel + Native Messaging** `BrowserS
 - [Chromium desktop browser shells and CEF](../../research/security-boundary/chromium-browser-shells-and-cef.md): Shell B (optional / secondary zero-bundle architecture: `chrome.sidePanel` + length-prefixed Native Messaging JSON-RPC).
 - [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): secondary zero-bundle shell alongside the primary C++ CEF 156 Hybrid Views shell (`Z6`, `Z6b`).
 - `packages/browser-boundary/src/adapter.ts` and `broker.ts` (from `Z4b1`, `Z4b2`, `Z4b3`, `Z4b7` and `Z4c2`): `BrowserShellAdapter` contract and broker conformance suite.
-- Frames (from `Z4b3`): a snapshot names the site of every frame around an element, as the browser itself reports it. A fill compares all of them at the moment it types. The adapter's own tests must show how it binds the typing to the page and the frame it compared, because the suite can pass by luck of timing.
+- Frames (from `Z4b3`): a snapshot names the site of every frame around an element, as the browser itself reports it. A fill compares all of them at the moment it types. The adapter's own tests must show how it binds the typing to the page and the frame it compared, because the suite can pass by luck of timing. CDP's `Input.insertText` types into whatever has the focus, and a page can move the focus after the check. Set the value of the checked field itself.
 
 ## Scope
 

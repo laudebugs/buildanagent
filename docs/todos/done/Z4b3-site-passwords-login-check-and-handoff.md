@@ -152,26 +152,33 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 
 - The names: `SecretStore` with `siteOf()` and `readPassword()`, `StoredPassword`, `PasswordFill`, `fillPassword()`, `passwords`, `passwordsTimeoutMs`, `handle`, `frames`, `sitesAround`, `memorySecretStore()`, and `isSandboxed` and `movesDuringFillTo` in `FakeFrame`.
 - The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
-- The limit of 60 seconds holds for each answer of the store. A fill asks twice, once for the site and once for the password.
+- The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither does the typing.
 - The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
 - A fill without a `signal`, whose shell never answers, holds up the later ones until the broker closes. The owner's rule covers a stopped fill only.
 - A host with a dot at the end is another site. The contract already compared origins exactly.
 - A stored site must be written as `URL.origin` writes it. The fill fails for one with a path, a slash at the end or `:443`, and the app reads why in `cause`.
 - `readPassword()` returns the site again, so an entry that changed after the first question is refused.
-- Every password that the store returned stays among the texts to clean for as long as the broker lives, also when it was not typed. A new broker doesn't know it.
+- Every password that the store returned in time stays among the texts to clean for as long as the broker lives, also when it was not typed. A new broker doesn't know it.
 - Once the broker has read a password, `cause` of every `shell_failed` is a cleaned copy with only the name and the message.
 - The agent reads the sites of the frames too, without the known secrets.
 - A frame's site that isn't an origin makes the whole snapshot fail, because an address could hold a secret.
 - A fill works while the app's own secrets can't be read, because the agent reads nothing of the page. An error then names no host.
-- An upload names the sites around its field as well. Which of them must be listed is a question in `Z4c2`.
+- An upload names the sites around its field as well. The owner has since set the rule for them, and `Z4c2` builds it.
+- The snapshot says with `isWithoutSite` that a page has no site of its own, and the agent reads that too.
+- When the shell's last report and its snapshot name different sites, the fill fails with `secret_host_mismatch`.
+- A filled password is cleaned out of cookie names too.
+- The agent can tell an unknown handle from a password of another site, because the codes differ.
+- `secretStoreConformanceCases()` lets an app test its own store.
+- `memorySecretStore()` throws at once for an empty password.
 - The broker asks nobody before it fills in a password. That is up to the app's permission rules, as for every other call.
 
 **Limits, which the README names:**
 
 - The suite moves a page and a frame during a fill, and a shell that checks and types in two steps can still pass by luck of timing.
+- The suite can't see a page that moves the focus after the check, a frame at `about:blank` or inside a sandboxed one, or a broken certificate.
 - No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 
-**Tests:** 72 cases for the fills and the store, all offline. The conformance suite has 123 cases now, and nine run behind the broker.
+**Tests:** 83 cases for the fills, and ten more for the cases that every store must pass, all offline. The conformance suite has 128 cases now, and nine run behind the broker.
 
 The whole repo's tests have not run together on this branch.
 

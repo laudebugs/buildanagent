@@ -23,8 +23,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - [`@napi-rs/keyring`](https://raw.githubusercontent.com/Brooooooklyn/keyring-node/main/README.md): version 2.1.3, MIT, published on 2026-12-14. On Linux it tries Secret Service, then falls back without a warning to a kernel store in memory; `{ linux: { store: "secret-service" } }` prevents that.
 - The same README: the Linux files contain `libdbus`, licensed `AFL-2.1 OR GPL-2.0-or-later`. It names no mechanism for Windows, so our docs name none.
 - `packages/harness/package.json`: the AWS SDK as a peer dependency, the pattern to follow.
-
-- `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer.
+- `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer. `siteOf()` must not ask the person or read the password.
 
 **What the owner decided on 2026-12-26:**
 
@@ -37,7 +36,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 - Add a `./node` entry with a store that implements `SecretStore` over the keychain.
 - Load the library only when the store is created, and explain how to install it when it is missing.
-- Keep each password's site in the same keychain entry, so the two can't be separated.
+- Keep each password's site as the owner settles below.
 
 **Out of scope** (name the todo that covers it):
 
@@ -56,7 +55,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 ## Steps
 
 - [ ] Check the version's age and licence again under the repository's rules for dependencies.
-- [ ] Write the store against a fake of the library, and run the tests of `memorySecretStore()` in `packages/browser-boundary/test/passwords.test.ts` on it.
+- [ ] Write the store against a fake of the library, and run `secretStoreConformanceCases()` (from `Z4b3`) on it.
 - [ ] Try it once by hand on macOS with a made-up password, and delete that entry.
 - [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
 
@@ -68,6 +67,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 | Linux without a Secret Service | An error; the kernel store is never used |
 | No entry for a handle | The same answer as from the in-memory store |
 | An entry whose stored site was removed or can't be read | Refused, and no password is returned |
+| The site's own entry and the password's entry name different sites | As the owner chooses below |
 | The person refuses the keychain's prompt | An error that holds no secret |
 
 ## Acceptance criteria
@@ -101,7 +101,11 @@ pnpm test
 
 ## Risks and open questions
 
-No question is open. If the library's behaviour differs from its README, ask the owner before working round it. Other programs of the same user may be able to read a keychain entry, depending on the system, so the README must not promise more.
+The owner decides the question below.
+
+- **Before the start: where does the store keep a password's site?** The broker compares the site before it asks for the password, so `siteOf()` must answer without opening the password. A: in an entry of its own that holds no secret, and again inside the password's entry, so that `readPassword()` confirms it. The broker refuses a fill when the two differ. B: only inside the password's entry, which `siteOf()` then opens. The keychain may ask the person twice, the first time before any site was compared. Recommendation: A.
+
+If the library's behaviour differs from its README, ask the owner before working round it. Other programs of the same user may be able to read a keychain entry, depending on the system, so the README must not promise more.
 
 ## Definition of done
 

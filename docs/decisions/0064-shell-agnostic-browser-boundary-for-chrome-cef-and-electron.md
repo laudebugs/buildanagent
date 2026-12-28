@@ -1,6 +1,6 @@
 # 0064. Decouple `@buildanagent/browser-boundary` behind `BrowserShellAdapter`, with a thin C++ CEF 156 Hybrid Views shell as primary desktop shell
 
-- **Status:** Accepted (owner, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike); amended 2026-12-26 (site passwords live in a `SecretStore`, only a named obstacle hands over, and an upload must match the approved card); amended 2026-12-27 (what the shell contract holds, and [ADR 0066](0066-publish-browser-boundary-as-seventh-package.md) on publishing); amended 2026-12-28 (which addresses the broker opens, and what the agent reads after an error)
+- **Status:** Accepted (owner, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike); amended 2026-12-26 (site passwords live in a `SecretStore`, only a named obstacle hands over, and an upload must match the approved card); amended 2026-12-27 (what the shell contract holds, and [ADR 0066](0066-publish-browser-boundary-as-seventh-package.md) on publishing); amended 2026-12-28 (which addresses the broker opens, what the agent reads after an error, and which forms get a password, also in frames)
 - **Date:** 2026-12-24
 - **Plan:** [security-and-browser-boundary.md §2, SB3](../plans/security-and-browser-boundary.md#sb3-buildanagentbrowser-boundary-is-shell-agnostic-with-cef-156-hybrid-views-as-primary-shell-accepted-adr-0064)
 
