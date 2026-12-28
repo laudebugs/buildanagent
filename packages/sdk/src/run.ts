@@ -26,7 +26,7 @@ import { blockingHandlerOf, isSigner } from "./pauses.js";
 import { type ProgressCheck, type ProgressPolicy, progressCheck, resolveProgress } from "./progress.js";
 import type { Context, DoneResult, RunResult } from "./result.js";
 import { resumeSetupOf } from "./resume.js";
-import { type DeliveryReceipt, SteeringQueue, type SteeringOptions } from "./steering.js";
+import { type DeliveryReceipt, type SteeringOptions, SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
 import type { AnyTool } from "./tools/pipeline.js";
