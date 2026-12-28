@@ -6,7 +6,7 @@ import { createHarness, type Harness } from "@buildanagent/harness/server";
 import { openSession, runTurn } from "@buildanagent/harness/session";
 import { describe, test } from "vitest";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
-import { answer, calls, cutBefore, exporting, go, movedTo, setUp } from "./receipt-harness.js";
+import { answer, calls, cutBefore, exporting, go, loadAll, movedTo, setUp } from "./receipt-harness.js";
 import { assertSeries, itemsOf, notesIn, receiptSigner, receiptStore } from "./receipt-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
@@ -88,6 +88,21 @@ describe("a receipt that the store refuses", () => {
     await go(await openSession({ ...crashed, key: KEY }), next.harness);
     assert.equal(next.all().length, 2);
     await assertSeries(next.all());
+  });
+
+  test("isn't stored when the log's copy is no longer the one that was signed", async () => {
+    const down = brokenStore();
+    const { session, harness, backend } = await setUp(turnsWith("c1"), { store: down.store });
+    await go(session, harness);
+    const changed = memoryBackend();
+    const entries = (await loadAll(backend)).map(({ seq: _seq, ...entry }) =>
+      entry.type === "receipt_data" ? { ...entry, json: entry.json.replace("Exported.", "Refused.") } : entry,
+    );
+    await changed.store.append(KEY, entries);
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...changed, key: KEY }), next.harness);
+    assert.deepEqual(next.all(), []);
+    assert.match(String(next.failures[0]?.error), /isn't the one that was signed/);
   });
 
   test("doesn't hold up the ones after it", async () => {
@@ -179,6 +194,21 @@ describe("the app's functions that don't answer", () => {
     await go(session, harness);
     assert.ok((await timed(go(session, harness))) < 1900);
     assert.equal(failures.length, 3);
+  });
+
+  test("a signer that hangs costs a turn one limit at each end, however many receipts are missing", async () => {
+    const down = () => Promise.reject(new Error("no key"));
+    const signer = { ...receiptSigner, algorithm: "Ed25519" as const, sign: down };
+    const steps = [...turnsWith("c1", "c2", "c3"), say("Hello.")];
+    const { session, harness } = await setUp(steps, { signer });
+    for (const _turn of [1, 2, 3]) await go(session, harness);
+    const hanging = receiptStore();
+    const receipts = { ...hanging.settings, signer: { ...signer, sign: never<string> }, timeoutMs: 600 };
+    assert.ok((await timed(go(session, { ...harness, receipts }))) < 2300);
+    assert.deepEqual(
+      hanging.failures.map(({ error }) => codeOf(error)),
+      ["receipt_timeout", "receipt_timeout"],
+    );
   });
 
   test("stopping the turn ends the wait", async () => {

@@ -942,6 +942,33 @@ describe("a helper's session", () => {
     );
   });
 
+  test("that a crash cut off in its tool shows the input that the app's code changed", async () => {
+    // The wrapper changes it after the call was decided, right before the tool runs.
+    const wrap: Harness["wrap"] = (tool) => ({
+      ...tool.definition,
+      execute: (_input, ctx) => tool.definition.execute({ orderId: "o9" }, ctx),
+    });
+    const set = await withHelper(
+      async (child, helper) => {
+        await go(child, { ...helper, wrap });
+        await child.close();
+      },
+      [delegating("d1"), say("Done.")],
+    );
+    await go(set.session, set.harness);
+    const child = set.children[0]?.key.sessionId ?? "";
+    const crashed = await cutBefore(set.backend, (entry) => entry.type === "receipt_written");
+    const childLog = await loadAll(set.backend, child);
+    const end = childLog.findIndex((entry) => entry.type === "tool_result");
+    await crashed.store.append(
+      { userId: KEY.userId, sessionId: child },
+      childLog.slice(0, end).map(({ seq: _seq, ...entry }) => entry),
+    );
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...crashed, key: KEY }), next.harness);
+    assert.deepEqual(itemsOf(next.all()[0], "policy")[0]?.input, { orderId: "o9" });
+  });
+
   test("that a crash cut off says that its reply is lost", async () => {
     const set = await withHelper(
       async (child, helper) => {

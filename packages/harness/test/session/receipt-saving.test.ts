@@ -3,9 +3,12 @@
 import assert from "node:assert/strict";
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import { createHarness, type Harness } from "@buildanagent/harness/server";
-import { openSession, purgeSession, type SessionEntry } from "@buildanagent/harness/session";
+import { openSession, purgeSession, type ReceiptDataEntry, type SessionEntry } from "@buildanagent/harness/session";
 import { blockingApprovals } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import { appendReceiptData } from "../../src/session/receipt-data.js";
+import { receiptStateOf } from "../../src/session/receipt-memory.js";
+import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
 import { answer, calls, cutBefore, exporting, go, input, movedTo, setUp, withChecks } from "./receipt-harness.js";
 import { itemsOf } from "./receipt-helpers.js";
 import { KEY, say } from "./session-helpers.js";
@@ -26,6 +29,25 @@ async function pausedAfterExport(evidence: () => unknown, secrets: () => readonl
   await go(set.session, harness);
   return { ...set, harness };
 }
+
+test("every part of a text fits a log entry, however long the id it belongs to", async () => {
+  const appended: ReceiptDataEntry[] = [];
+  const append = async (body: ReceiptDataEntry) => {
+    appended.push(body);
+    return { ...body, id: "e1", parentId: null, seq: 1, timestamp: "", origin: "harness" as const };
+  };
+  const data = { about: "input" as const, subjectId: "\u0001".repeat(4000), json: "x".repeat(200_000) };
+  await appendReceiptData(append, data);
+  assert.ok(appended.every((body) => JSON.stringify(body).length < DEFAULT_MAX_ENTRY_BYTES));
+  assert.equal(appended.map(({ json }) => json).join(""), data.json);
+});
+
+test("nothing is remembered of a turn that began before receipts were on", async () => {
+  const { session, harness, plain } = await setUp([calls(["c1", "refund"]), say("Done.")]);
+  await go(session, plain);
+  await answer(session, harness);
+  assert.equal(receiptStateOf(session).notes.size, 0);
+});
 
 describe("before a turn waits for a person", () => {
   test("what the checks saw and said is saved, and another process shows it in the receipt", async () => {
@@ -51,6 +73,34 @@ describe("before a turn waits for a person", () => {
       { callId: "c2", status: "none" },
     ]);
     assert.equal(typeof itemsOf(receipt, "policy")[0]?.reason, "string", "and why the first call was allowed");
+  });
+
+  test("each decision is saved once, whatever its call's place in the message, and an approved input isn't", async () => {
+    const steps = [calls(["c1", "refund"], ["c2", "export"]), calls(["c3", "refund"]), say("Done.")];
+    const { session, harness: plain } = await setUp(steps);
+    const harness = await withChecks(plain, ["export"], [YES]);
+    await go(session, harness);
+    const decided = (await session.path()).filter((entry) => entry.type === "permission_decision");
+    const subjectsOf = async () => dataIn(await session.path()).map(({ about, subjectId }) => [about, subjectId]);
+    assert.deepEqual((await subjectsOf()).sort(), decided.map(({ id }) => ["checks", id]).sort());
+    await answer(session, harness);
+    const saved = await subjectsOf();
+    assert.equal(new Set(saved.map(String)).size, saved.length);
+    assert.ok(saved.every(([about]) => about === "checks"));
+  });
+
+  test("a call that one of two answers let run has its checks saved before the turn waits again", async () => {
+    const { session, harness: plain } = await setUp([calls(["c1", "refund"], ["c2", "refund"]), say("Done.")]);
+    const harness = await withChecks(plain, ["refund"], [YES, YES, YES]);
+    await go(session, harness);
+    await answer(session, harness);
+    const path = await session.path();
+    const decided = path.filter((entry) => entry.type === "permission_decision").map(({ id }) => id);
+    assert.equal(decided.length, 3, "the answered call was decided again");
+    assert.deepEqual(
+      dataIn(path).map(({ subjectId }) => subjectId),
+      decided,
+    );
   });
 
   test("evidence that is larger than a log entry may be is saved in parts", async () => {

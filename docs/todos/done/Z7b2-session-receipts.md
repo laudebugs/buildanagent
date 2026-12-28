@@ -61,12 +61,21 @@ Give the owner a record of what the agent did outside, which stays readable when
 - Turns from before the setting get no receipts.
 - A missing receipt is written with today's key and today's store.
 - The receipt is written when the turn ends, also when the turn waits for an answer in between.
-- When the server restarts while a turn waits, the receipt says that what was checked is lost.
 - A text that the app wrote is kept as the goal and marked as the app's.
 - A receipt holds a result as the log shortened it.
 - A command that runs again outside the sandbox gets a receipt of its own.
 - When a waiting session is copied, only the original's receipts show what ran before the copy.
 - A helper's receipt is written when the main turn ends.
+
+**What the owner decided on 2026-12-28, after the first review:**
+
+- What the checks saw and said is saved in the session log before a turn waits, with the known secrets removed. A receipt then shows it after a normal restart too, and `lost` appears only after a crash. This replaces the earlier answer for a restart during a pause. If the secrets can't be read at that moment, nothing uncleaned may be written.
+- New receipts get format version 2. Updated verifiers check versions 1 and 2. Version 1 receipts stay valid and keep their meaning, and an older verifier answers `unsupported_version`.
+- When an app's code changes a tool's input, the changed input is saved in the log before the tool runs, with the known secrets removed. The receipt shows the input that ran, also after a crash.
+- An app can mark a text that it sends during a turn as its own. Without the mark, the text counts as the person's.
+- A turn that is answered after the session went on gets a second receipt with only what is new. Both name the same turn.
+- When the store refuses a receipt, the harness tries again with the next turn. The receipt stays the same, byte for byte.
+- Waiting for the store has a time limit that apps can change. After it, the turn goes on, the app gets the error, and the receipt counts as not stored. Stopping the turn ends the wait too, and the same limit holds for `secrets` and the signer. A store that answers late must not lead to two receipts.
 
 **Where the log and the format differ:**
 
@@ -102,8 +111,10 @@ A permission decision in the log holds no reason. Take the policy item's `reason
 | `packages/harness/src/session/receipt-*.ts`, `own-log.ts` | (new) When a receipt is written, and what the process remembers until then |
 | `packages/harness/src/permissions/decision-notes.ts` | (new) Evidence, findings and reasons of a decision, inside the package only |
 | `packages/harness/src/harness.ts`, `session/runner.ts`, `code-call.ts`, `approvals.ts`, `sandbox/escalation.ts` | The setting, and the calls at the end of a turn, a code call or a rerun |
-| `packages/protocol/src/entries.ts` and its schemas | Two entry types, and `parent.sessionId` |
-| `packages/agent-safety/src/receipt-format.ts` | The mark `writtenBy: "app"` |
+| `packages/protocol/src/entries.ts` and its schemas | Three entry types, and `parent.sessionId` |
+| `packages/agent-safety/src/receipt-format.ts` | Version 2, with the mark `writtenBy: "app"` |
+| `packages/sdk/src/run.ts` and its neighbours | `inputOrigin` of a steer and a follow-up |
+| `packages/harness/src/session/purge.ts` | Empties what the log keeps for a marked call's receipt |
 | `packages/harness/src/permissions/checks.ts` | Report each run's evidence, verdicts and reasons to the harness |
 | `packages/harness/test/session/receipts.test.ts` | (new) Tests |
 
@@ -119,7 +130,7 @@ A permission decision in the log holds no reason. Take the policy item's `reason
 
 ## Edge cases (must be covered)
 
-The rows follow the owner's answers above.
+The rows follow the owner's answers above, except three that the builder chose: two processes that write the same receipt, a helper that goes on after the parent's turn, and a helper of a helper.
 
 | Input | Expected |
 | --- | --- |
@@ -128,6 +139,9 @@ The rows follow the owner's answers above.
 | A purchase under a lease | The approval step names the lease |
 | A purchase whose outcome is unknown | A receipt whose effect step says unknown |
 | A turn pauses for approval and resumes in another process | One receipt, with the checks of the last decision |
+| The secrets can't be read when a turn is about to wait | Nothing is saved, the app gets the error, and the process that asked still knows the checks |
+| The app's code changes an input, and the process dies in the tool | The receipt shows the changed input |
+| The secrets can't be read when the app's code changed an input | The tool runs, and the log says only that the input changed |
 | Two calls with the id `call_0`, and a third whose real id is `call_0#2` | Three different ids, and the third keeps its own |
 | A call with a blank id | It gets an id that no other call has |
 | A call that an earlier answer covered, for the run or the session | The approval step says who answered, when, and with which card |
@@ -141,7 +155,13 @@ The rows follow the owner's answers above.
 | A known secret in a tool's result | Blanked out, and the receipt verifies |
 | The session is purged | The receipt still verifies and still holds the text |
 | The process dies after the action and before the receipt | The next turn writes one whose evidence and check steps say `lost` |
-| The app's store fails | The turn succeeds, and the app gets the error and the finished receipt |
+| The app's store fails | The turn succeeds, the app gets the error and the finished receipt, and the next turn passes the same receipt again |
+| The store fails for several receipts, and the process restarts | Each goes to the store again as it was signed, the oldest first and before new ones, and the series holds |
+| The store never answers | Each turn waits for one limit, and `onError` hears once of each receipt |
+| The store answers after the limit | Its answer counts, and it isn't asked again |
+| The turn is stopped while it waits for the store | The wait ends, and the next turn tries again |
+| A purge marks a call whose receipt the store has yet to take | The log's copy of the receipt is emptied, and nothing is stored |
+| A person goes back to an answered pause and answers differently | A second receipt with only what is new |
 | The secrets can't be read | Nothing is stored, the app gets the error, and the next turn tries again |
 | Two processes go on with one session and write the same missing receipt | Both use one id, and the store keeps the first |
 | The process dies after the store took the receipt and before the log noted it | The next turn passes the same id again, and the series goes on from the receipt that the store holds |
@@ -207,21 +227,33 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 **What was built:**
 
 - `receipts.ts` builds the seven steps from the log. `receipt-writer.ts` finds what is missing, signs it, passes it to the app's store and then notes it in the log.
-- `receipt-memory.ts` keeps what the log doesn't hold until the receipt is written: the evidence, the checks' findings, the reasons, and the input that a tool ran with. `createChecks()` and the pipeline pass it on inside the package, with no new public API.
-- The log has two new entry types, `receipts_switched` and `receipt_written`. Versions from before them refuse a log that holds them.
-- The goal can mark a text or picture with `writtenBy: "app"`. The receipt's `version` stays 1, because a receipt without the mark keeps its meaning and still verifies. `verifyReceipt()` from before the mark calls a receipt with the mark `malformed`.
+- `receipt-series.ts` holds one session's series: it writes what is missing, and passes what the store refused to it again.
+- `receipt-host.ts` calls the app's functions with the time limit and the turn's signal.
+- `receipt-memory.ts` keeps what the log doesn't hold until the receipt is written or the log holds it: the evidence, the checks' findings and the reasons. `createChecks()` and the pipeline pass it on inside the package, with no new public API.
+- `receipt-saving.ts` writes that memory to the log before the session waits for a person, and a changed input before its tool runs.
+- The log has three new entry types, `receipts_switched`, `receipt_written` and `receipt_data`. Versions from before them refuse a log that holds them.
+- Receipts have version 2, and the goal can mark a text or picture with `writtenBy: "app"`. In a version 1 receipt, the mark is `malformed`.
+- `run.steer()` and `run.followUp()` take `inputOrigin`.
 
 **Choices by the builder, which the owner was not asked about:**
 
 - A receipt's id is a hash of the user, the session and the last log entry it covers. The same missing receipt therefore gets the same id in every process, and `store` must return the receipt it holds.
-- `receipt_written` holds the turn's id, the last entry covered, the receipt's id and hash, and whether the store took it. A receipt that the store refused is in the series too, and the harness doesn't store it again.
+- `receipt_written` holds the turn's id, the last entry covered, the receipt's id and hash, and whether the store took it. A receipt that the store refused is in the series too.
 - `receipts_switched` marks where receipts start and stop.
 - The turn waits for `store`.
 - `session_header.parent.sessionId` names a helper's parent. A helper from before it names the parent's file instead.
 - A helper writes receipts only when its own harness has the setting. A helper of a turn that nobody ends has no receipt, like the turn itself.
-- When a waiting turn was left behind and someone answers it later, a second receipt of that turn holds what is new.
+- The names: `inputOrigin: "user" | "operator"` for a steer and a follow-up, as for a turn, and `receipts.timeoutMs` for the limit. It is a whole number from 1 to 60,000, and 5,000 when left out. The error has the code `receipt_timeout`.
+- One entry type, `receipt_data`, holds all three kinds of saved text, cut into parts where a store limits an entry's size.
+- A turn that was already stopped waits for its receipts for a second in all.
+- Once `store` gave no answer, the same turn doesn't ask it again for the other receipts.
+- `onError` hears of a refused receipt once in each process, however often it fails.
+- A receipt that keeps failing doesn't hold up the ones after it.
+- A purge empties the log's copy of a refused receipt when the marked call may be in it. The app's store then never gets that receipt.
+- An input that couldn't be saved is replaced by a sentence in the receipt of another process. The tool runs all the same.
+- A tool without any permission decision that claims a refusal counts as run after a crash. A refusal by an app's own hook then reads `not_reported` too.
 - Several `createChecks()` for one call put their evidence in one list. Evidence with no JSON form is replaced by a sentence.
 - Reads aren't listed. What the app gave the checks stands in the evidence step, so the facts of a read that a check relied on show there.
 - A tool that claims a refusal after a rule or a person let the call run shows as `not_reported`, with the tool's text.
 
-**Tests:** three tests kill a second process with `SIGKILL`: inside the tool, before the store and after it. Twenty-two mutations of the main rules were tried. Two survive. One skips the check for a receipt that is already noted, and a second rule, which leaves out calls that a receipt covers, gives the same result. The other writes a cut-off code call early, and the harness already settles such a call before the next one. The code of the first half was written before its tests. So was the code that a few extra tests and the crash tests cover.
+**Tests:** four tests kill a second process with `SIGKILL`: inside the tool, before the store, after it, and after the store refused the receipt. Before the first review, twenty-two mutations of the main rules were tried, and two survived because another rule gives the same result. After it, more than forty others were tried on the new rules. Seven survived at first. Six of them led to new tests, which now catch them. The last one lists a copied session's waiting code call as missing, and the rule that leaves out inherited entries then gives the same result. The code of the first half was written before its tests. After the review, most tests came first, and those for the lease, for a tool's claim and for a workflow step's id came after the code.

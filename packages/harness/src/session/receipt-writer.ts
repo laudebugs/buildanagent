@@ -88,6 +88,7 @@ async function runPass(pass: Pass, harness: Harness<never> | undefined): Promise
   const { session, state } = pass;
   const log = await ownLogOf(session);
   const logUnits = unitsOf(log);
+  for (const entryId of state.notes.keys()) if (logUnits.isLeftOut(entryId)) state.notes.delete(entryId);
   await writeHelpers(pass, log, logUnits);
   const start = await helperStartOf(session, log);
   if (start !== undefined && pass.isParentDone !== true && isParentTurnOpen(start)) {

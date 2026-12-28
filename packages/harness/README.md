@@ -1703,7 +1703,7 @@ export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSig
 - **A turn with two receipts.** If you go back to a question that the session had left behind and answer it, the turn gets a second receipt with only what is new. Both have the same `turnId`.
 - **Turns from before.** A turn that began before you set `receipts` gets none. The log notes where receipts start and stop.
 - **A copied session.** A fork starts a series of its own. What ran before the copy is only in the original's receipts, and what each copy does afterwards is in its own.
-- **A helper's session.** The receipts of a session made with `Session.child()` name the call that started it, by the id that the parent's receipt gives that call. They are written when the parent's turn ends, and wait as long as that turn does. A helper that goes on after that writes its later receipts itself. Give the helper's harness `receipts` too, or it has none.
+- **A helper's session.** The receipts of a session made with `Session.child()` name the call that started it, by the id that the parent's receipt gives that call. They are written when the parent's turn ends, and wait as long as that turn does. A helper that goes on after that writes its later receipts itself. Give the helper's harness `receipts` too, or it has none. After a crash, the parent's harness writes what is missing, so register the helper's tools there as well. A tool that it doesn't know counts as one that may have changed something.
 
 ### What a receipt says
 
