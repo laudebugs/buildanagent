@@ -6,6 +6,7 @@ import type { GateDecision, Interceptors, SignedPendingRequest } from "@buildana
 
 const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
 const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
+const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -24,6 +25,11 @@ export interface GivenAnswer {
 /** The answer that allowed the call, for the request that a `recheck` got. `undefined` for a copy that lost it. */
 export function answerOf(request: SignedPendingRequest): GivenAnswer | undefined {
   return (request as { readonly [ANSWERED_BY]?: GivenAnswer })[ANSWERED_BY];
+}
+
+/** Whether `composeInterceptors()` made this `recheck` from the `confirm` of an allow, so that no gate gave one. */
+export function isFromConfirm(recheck: unknown): boolean {
+  return typeof recheck === "function" && (recheck as { readonly [FROM_CONFIRM]?: true })[FROM_CONFIRM] === true;
 }
 
 /** Whether a run with these hooks waits for a person's answer, because `blockingApprovals()` is among them. */

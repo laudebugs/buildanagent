@@ -29,16 +29,19 @@ function spy(answer: Awaited<ReturnType<Recheck>> = "allow") {
   return { asked, recheck };
 }
 
-interface ShopOptions extends Pick<HarnessOptions, "interceptors" | "recheck"> {
+interface ShopOptions extends Pick<HarnessOptions, "interceptors" | "recheck" | "approvalCard"> {
+  /** The model's answers. Without them, it buys once and then says two things. */
+  readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
   readonly permissions?: Partial<PermissionConfig>;
 }
 
-async function shop({ permissions, ...options }: ShopOptions) {
+async function shop({ permissions, steps, ...options }: ShopOptions) {
   const bought: unknown[] = [];
   const registry = createToolRegistry();
-  registry.register({ name: "buy", source: "builtin", definition: tool("buy", () => void bought.push("one")) });
+  const definition = { ...tool("buy", () => void bought.push("one")), effect: { kind: "write" as const } };
+  registry.register({ name: "buy", source: "builtin", definition });
   const pipeline = createPermissionPipeline({ ...base, ...(permissions ?? { allow: [{ tool: "buy" }] }) }, registry);
-  const adapter = new ScriptedModel([buy("c1"), say("Fine."), say("Hello.")]);
+  const adapter = new ScriptedModel(steps ?? [buy("c1"), say("Fine."), say("Hello.")]);
   const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
   const harness = createHarness({ registry, model, system: "You shop.", signer, pipeline, ...options });
   const { store, index, lock } = memoryBackend();
@@ -59,6 +62,13 @@ async function shop({ permissions, ...options }: ShopOptions) {
         by: "ada",
       }));
       return again.resolve(session, answers);
+    },
+    /** Each result in the log: its call, what became of the call and what the model reads. */
+    async results() {
+      const path = await session.path();
+      return path.flatMap((entry) =>
+        entry.type === "tool_result" ? [[entry.callId, entry.outcome, JSON.stringify(entry.content)]] : [],
+      );
     },
     async textOf(callId: string) {
       const result = (await session.path()).findLast((e) => e.type === "tool_result" && e.callId === callId);
@@ -130,7 +140,7 @@ describe("a gate's recheck that would be lost", () => {
   };
   for (const [where, options] of Object.entries(lost)) {
     test(`stops the turn before a person is asked: ${where}`, async () => {
-      const { turn, approvals, bought, session, harness } = await shop(options);
+      const { turn, approvals, bought, session, harness, results } = await shop(options);
       await assert.rejects(turn(), (error) => {
         assert.ok(isSdkError(error) && error.code === "invalid_hook_result");
         assert.match(error.message, /createHarness\(\{ recheck \}\)/);
@@ -142,12 +152,117 @@ describe("a gate's recheck that would be lost", () => {
       const path = await session.path();
       assert.ok(!path.some(({ type }) => type === "approval_requested"));
 
+      const [result, ...others] = await results();
+      assert.deepEqual([result?.slice(0, 2), others], [["c1", "not_applied"], []]);
+      assert.match(result?.[2] ?? "", /The call did not run\./);
+
       const { interceptors: _wrong, ...rest } = harness;
       const next = await runTurn(session, createHarness({ ...rest, recheck }), { input: "hello" });
       assert.equal(next.stopReason, "done", "the session goes on");
       await session.close();
     });
   }
+
+  test("each call of the step gets a result, and one that ran keeps its own", async () => {
+    const asksLate = ({ callId }: { readonly callId?: string }) =>
+      callId === "c2"
+        ? { decision: "allow" as const, confirm: () => ({ decision: "ask" as const, recheck }) }
+        : { decision: "allow" as const };
+    const { turn, bought, results, session } = await shop({
+      steps: [buy("c1", "c2", "c3")],
+      interceptors: { beforeToolCall: asksLate },
+    });
+    await assert.rejects(turn(), /createHarness/);
+    assert.equal(bought.length, 1);
+    const found = new Map((await results()).map(([callId, outcome, text]) => [callId, { outcome, text }]));
+    assert.match(found.get("c1")?.text ?? "", /buy ran/);
+    assert.equal(found.get("c2")?.outcome, "not_applied");
+    assert.match(found.get("c3")?.text ?? "", /did not run|not run|wasn't run/);
+    await session.close();
+  });
+
+  test("a call that no gate was asked about yet gets one too", async () => {
+    const { turn, results, session } = await shop({ steps: [buy("c1", "c2")], interceptors: asks(recheck) });
+    await assert.rejects(turn(), /createHarness/);
+    assert.deepEqual(
+      (await results()).map(([callId, outcome]) => [callId, outcome]),
+      [
+        ["c1", "not_applied"],
+        ["c2", "not_applied"],
+      ],
+    );
+    await session.close();
+  });
+
+  test("a call id that the model uses again doesn't count for the later call", async () => {
+    let calls = 0;
+    const interceptors: Interceptors = {
+      beforeToolCall: () => {
+        calls += 1;
+        return calls === 1 ? { decision: "allow", recheck } : { decision: "ask" };
+      },
+    };
+    const { turn, session } = await shop({ steps: [buy("c1"), buy("c1")], interceptors });
+    assert.equal((await turn()).stopReason, "awaiting_approval");
+    await session.close();
+  });
+
+  test("also stops a resumed turn that asks again about a call its gate now allows", async () => {
+    let amount = "49.90";
+    const approvalCard = () => ({ action: "buy", merchantOrTarget: "Shop", amount, currency: "EUR" });
+    const { turn, harness, allowAll, bought, results, approvals, session } = await shop({
+      permissions: {},
+      approvalCard,
+    });
+    assert.equal((await turn()).stopReason, "awaiting_approval");
+    amount = "59.90";
+    const changed = createHarness({ ...harness, interceptors: allows });
+    await assert.rejects(allowAll(changed), /createHarness\(\{ recheck \}\)/);
+    assert.equal(bought.length, 0);
+    assert.equal((await results())[0]?.[1], "not_applied");
+    assert.deepEqual(await approvals.pending(session), []);
+    await session.close();
+  });
+
+  test("a call that a person hasn't answered keeps waiting when such a resume stops", async () => {
+    let amount = "49.90";
+    const approvalCard = () => ({ action: "buy", merchantOrTarget: "Shop", amount, currency: "EUR" });
+    const steps = [buy("c1", "c2")];
+    const { turn, harness, results, approvals, session } = await shop({ steps, permissions: {}, approvalCard });
+    await turn();
+    amount = "59.90";
+    const [first] = await approvals.pending(session);
+    assert.ok(first !== undefined);
+    const answer = { requestId: first.request.id, decision: "allow", by: "ada" } as const;
+    const changed = createApprovals(createHarness({ ...harness, interceptors: allows }));
+    await assert.rejects(changed.resolve(session, [answer]), /createHarness/);
+    assert.deepEqual(
+      (await results()).map(([callId, outcome]) => [callId, outcome]),
+      [["c1", "not_applied"]],
+    );
+    assert.deepEqual(
+      (await approvals.pending(session)).map(({ request }) => request.callId),
+      ["c2"],
+    );
+    await session.close();
+  });
+
+  test("a confirm of the app stops no turn, alone or joined", async () => {
+    const confirms: Interceptors = { beforeToolCall: () => ({ decision: "allow", confirm: () => undefined }) };
+    const other: Interceptors = { beforeToolCall: () => ({ decision: "allow" }) };
+    for (const interceptors of [
+      confirms,
+      composeInterceptors(confirms, asks()),
+      composeInterceptors(composeInterceptors(confirms, other), asks()),
+    ]) {
+      const { turn, session } = await shop({ interceptors, permissions: {} });
+      assert.equal((await turn()).stopReason, "awaiting_approval");
+      await session.close();
+    }
+    const both = await shop({ interceptors: composeInterceptors(confirms, asks(recheck)) });
+    await assert.rejects(both.turn(), /createHarness/, "a recheck beside it is still lost");
+    await both.session.close();
+  });
 
   test("doesn't matter when a gate denies the call or nobody is asked", async () => {
     const denied = await shop({ interceptors: asks(recheck), permissions: { deny: [{ tool: "buy" }] } });

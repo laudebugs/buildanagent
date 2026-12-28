@@ -47,12 +47,13 @@ import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { sessionScope } from "./effect-scope.js";
-import { guardLostRecheck } from "./lost-recheck.js";
+import { guardLostRecheck, isLostRecheck } from "./lost-recheck.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { contextOf } from "./rebuild.js";
 import {
   askedCallRuns,
   type CallRuns,
+  callsNeverRun,
   mayHaveWritten,
   outcomeOfRuns,
   settleOpenCalls,
@@ -234,11 +235,12 @@ const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000
  * the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
  * withheld, and a question to the person takes the place of the result that asked it.
  */
-type CallOutcomes = Map<string, CallRuns>;
+type CallOutcomes = Map<string, CallRuns & { readonly ranInThisTurn?: true }>;
 
 /** Notes what the call's current run did, and keeps whether an earlier run applied. */
 function noteRun(outcomes: CallOutcomes, callId: string, latest: CallRuns["latest"]): void {
-  outcomes.set(callId, { latest, appliedEarlier: outcomes.get(callId)?.appliedEarlier ?? false });
+  const appliedEarlier = outcomes.get(callId)?.appliedEarlier ?? false;
+  outcomes.set(callId, { latest, appliedEarlier, ranInThisTurn: true });
 }
 
 /** The results `withUnknownOutcome()` marked. A mark outside the object changes nothing the model or a host reads. */
@@ -709,8 +711,8 @@ function interceptorsOf<H>(
     // On a resume, `recheckThrough()` asks it. It comes last, so it isn't asked about a call that policy denies.
     recheck !== undefined && isWaiting ? { beforeToolCall: () => ({ decision: "allow", recheck }) } : {},
   );
-  // A resumed run doesn't wait when it asks about a call again.
-  const composed = guard?.refuseLoss(joined, () => !isWaiting || isBeforeFirstModelCall) ?? joined;
+  const turn = { isWaiting, isAskingAgain: () => isBeforeFirstModelCall };
+  const composed = guard?.refuseLoss(joined, turn) ?? joined;
   const inner = composed.beforeModelCall;
   return {
     ...composed,
@@ -880,14 +882,40 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
   };
 }
 
+/**
+ * Gives a result to each call that a lost `recheck` kept from running, so that the next turn doesn't take it for one
+ * that a crash may have cut off. The run has ended, so none of them can still start.
+ */
+async function settleCallsNotRun(writer: EntryWriter, session: Session, outcomes: CallOutcomes): Promise<void> {
+  await writer.settled();
+  for (const { callId, name } of callsNeverRun(await session.path())) {
+    if (outcomes.get(callId)?.ranInThisTurn) continue;
+    await writer.write("harness", {
+      type: "tool_result",
+      callId,
+      tool: name,
+      content: [{ type: "text", text: "The call did not run." }],
+      isError: true,
+      outcome: "not_applied",
+      trust: "trusted",
+    });
+  }
+}
+
 /** Waits for the run and for every queued write, and returns the result with where the log ends. */
-async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Session): Promise<TurnResult> {
+async function settleTurn(
+  handle: Run<unknown>,
+  { writer, outcomes }: Pick<ReturnType<typeof turnPlumbing>, "writer" | "outcomes">,
+  session: Session,
+): Promise<TurnResult> {
   let result: RunResult<unknown> | undefined;
   let runError: unknown;
   try {
     result = (await handle.result) as RunResult<unknown>;
   } catch (error) {
     runError = error;
+    // A write that fails is the writer's failure, which is thrown below.
+    if (isLostRecheck(error)) await settleCallsNotRun(writer, session, outcomes).catch(() => undefined);
   }
   await writer.close();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
@@ -1041,7 +1069,7 @@ async function runTurnOnce<H = unknown>(
     ...optionalRunOptions(options, harness, history),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, { writer, outcomes }, session);
 }
 
 /**
@@ -1203,7 +1231,7 @@ export async function resumeTurn<H = unknown>(
     ...optionalRunOptions(options, harness, []),
   });
   options.onRun?.(handle);
-  return settleTurn(handle, writer, session);
+  return settleTurn(handle, { writer, outcomes }, session);
 }
 
 /**
@@ -1270,7 +1298,7 @@ async function retryAfterOverflow<H>(
     ...optionalRunOptions(stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft }, harness, []),
   });
   options.onRun?.(handle);
-  const retried = await settleTurn(handle, writer, session);
+  const retried = await settleTurn(handle, { writer, outcomes }, session);
   // The turn's result counts both attempts: what the first one spent and the steps it took.
   return {
     ...retried,

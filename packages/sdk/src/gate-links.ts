@@ -4,12 +4,14 @@
  * exports, so both facts travel under registered symbols, whose names the harness repeats in its `sdk-links.ts`.
  */
 import type { GateDecision } from "./hooks.js";
-import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
+import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** On an allow: what to call when a person is asked about the call anyway, because another gate asks. */
 const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
 /** On the request that a `recheck` gets: the answer that allowed the call. */
 const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
+/** On a `recheck` that no gate gave: a joined gate made it from the `confirm` of an allow. */
+const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
@@ -39,4 +41,14 @@ export function withAnswer(copy: SignedPendingRequest, answer: GivenAnswer | und
 /** The answer that allowed the call of `request`, or `undefined` for a copy that lost it. */
 export function answerOf(request: SignedPendingRequest): GivenAnswer | undefined {
   return (request as LinkedRequest)[ANSWERED_BY];
+}
+
+/** `recheck`, marked as made from a `confirm`. */
+export function markFromConfirm(recheck: Recheck): Recheck {
+  return Object.defineProperty(recheck, FROM_CONFIRM, { value: true });
+}
+
+/** Whether `recheck` was made from a `confirm`, and no gate gave it. */
+export function isFromConfirm(recheck: Recheck): boolean {
+  return (recheck as { readonly [FROM_CONFIRM]?: true })[FROM_CONFIRM] === true;
 }

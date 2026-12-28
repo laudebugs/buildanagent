@@ -5,7 +5,14 @@
 import type { Message, ModelContext } from "@buildanagent/gateway";
 import { SDK_DEFAULTS } from "./defaults.js";
 import { SdkError } from "./errors.js";
-import { answerOf, passingPersonAsked, tellPersonAsked, withAnswer } from "./gate-links.js";
+import {
+  answerOf,
+  isFromConfirm,
+  markFromConfirm,
+  passingPersonAsked,
+  tellPersonAsked,
+  withAnswer,
+} from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -156,27 +163,25 @@ function recheckOf(decision: Allow | Ask): Recheck | undefined {
 }
 
 /** The `recheck` of a gate that allowed the call: its `confirm`, whose ask the person's yes has already answered. */
-const recheckFromConfirm =
-  (confirm: Confirm): Recheck =>
-  async () => {
+const recheckFromConfirm = (confirm: Confirm): Recheck =>
+  markFromConfirm(async () => {
     const decision = checkConfirmDecision(await confirm());
     return decision?.decision === "deny" ? { deny: decision.reason } : "allow";
-  };
+  });
 
 /** One `recheck` that asks each of `rechecks` in turn, until one doesn't allow the call. */
 function recheckAll(rechecks: readonly Recheck[]): { readonly recheck?: Recheck } {
   if (rechecks.length === 0) return {};
-  return {
-    async recheck(request, input) {
-      const given = answerOf(request);
-      for (const recheck of rechecks) {
-        // Each gets copies of its own, so that one can't change what the next one sees.
-        const answer = await recheck(withAnswer(structuredClone(request), given), structuredClone(input));
-        if (answer !== "allow") return answer;
-      }
-      return "allow";
-    },
+  const recheck: Recheck = async (request, input) => {
+    const given = answerOf(request);
+    for (const each of rechecks) {
+      // Each gets copies of its own, so that one can't change what the next one sees.
+      const answer = await each(withAnswer(structuredClone(request), given), structuredClone(input));
+      if (answer !== "allow") return answer;
+    }
+    return "allow";
   };
+  return { recheck: rechecks.every(isFromConfirm) ? markFromConfirm(recheck) : recheck };
 }
 
 /** Applies the patches in order: each hook sees the result with the earlier patches applied. */

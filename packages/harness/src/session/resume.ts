@@ -180,6 +180,31 @@ export function unansweredCalls(
 }
 
 /**
+ * The calls on the path that no `tool_result` answers and that no earlier turn ran. A call that asked a question or
+ * for a handoff ran first, so it is left out. So is a call whose request nobody answered, because it still waits.
+ */
+export function callsNeverRun(path: readonly SessionEntry[]): { callId: string; name: string }[] {
+  const answered = new Set(
+    path.flatMap((entry) =>
+      entry.type === "approval_resolved" && entry.quorum !== "pending" ? [entry.resolution.requestId] : [],
+    ),
+  );
+  const ranToAsk = new Set<string>();
+  const latestRequest = new Map<string, string>();
+  for (const entry of path) {
+    if (entry.type !== "approval_requested") continue;
+    const { id, callId, kind } = entry.request;
+    if (kind !== "approval") ranToAsk.add(callId);
+    latestRequest.set(callId, id);
+  }
+  const isWaiting = (callId: string) => {
+    const request = latestRequest.get(callId);
+    return request !== undefined && !answered.has(request);
+  };
+  return unansweredCalls(path, true).filter(({ callId }) => !ranToAsk.has(callId) && !isWaiting(callId));
+}
+
+/**
  * Settles what a crash left open and returns whether it wrote anything. `closeTurns` is false when HEAD was moved by
  * a checkout, because a turn that has no end on the branch left behind was not interrupted.
  */
