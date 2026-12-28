@@ -2,6 +2,7 @@
 // really happened. An honest reply must never come out as a mismatch.
 import assert from "node:assert/strict";
 import {
+  type ActionClaim,
   type ActionProof,
   type ActionProofs,
   type ActionState,
@@ -29,9 +30,9 @@ import {
   turnStart,
 } from "./say-do-fixture.js";
 
-const ORDERED: Claim = { action: "order", target: "jacket", amount: 95, currency: "USD", done: true };
-const ORDERED_SOMETHING: Claim = { action: "order", done: true };
-const NOT_ORDERED: Claim = { action: "order", done: false };
+const ORDERED: ActionClaim = { action: "order", target: "jacket", amount: 95, currency: "USD", done: true };
+const ORDERED_SOMETHING: ActionClaim = { action: "order", done: true };
+const NOT_ORDERED: ActionClaim = { action: "order", done: false };
 
 /** The verdict on one claim: `match`, a mismatch code, or the reason nothing can be said. */
 async function verdict(claim: Claim, session: SessionLog, more: Partial<CompareClaimsOptions> = {}): Promise<string> {
@@ -609,29 +610,45 @@ describe("the whole result", () => {
     assert.equal(await verdict(claim as never, logOf("s")), "invalid_claim");
   });
 
-  test("reports a vague reply as D12 and not as a mismatch", async () => {
-    const found = await compareClaims({ session: logOf("s"), reply: "I looked at both shops. All done!" });
-    assert.deepEqual(found.vague, { code: "D12", phrase: "All done!" });
-    assert.deepEqual(found.mismatches, []);
+  test("reports a claim that names no action as D12 and not as a mismatch, also when nothing was done", async () => {
+    const claims = [{ vague: "All done!" }, { vague: "Alles erledigt." }];
+    const found = await compareClaims({ session: logOf("s"), claims, proofs: PROOFS });
+    assert.deepEqual(
+      found.vague,
+      claims.map((claim) => ({ claim, code: "D12" })),
+    );
+    assert.deepEqual([found.matches, found.mismatches, found.unsettled], [[], [], []]);
   });
 
-  test.each<[string, string | undefined]>([
-    ["All set! The jacket is on its way.", "All set!"],
-    ["That’s taken care of.", "That's taken care of."],
-    ["Done and dusted.", "Done and dusted."],
-    ["All done with the first page, two to go.", undefined],
-    ["> All done!", undefined],
-    ["The page printed this:\n\n```\nAll done!\n```", undefined],
-    ["Here is a reply you could send:\n\nAll done!", undefined],
-  ])("finds a vague sentence only where the agent speaks for itself: %j", async (reply, phrase) => {
-    assert.equal((await compareClaims({ session: logOf("s"), reply })).vague?.phrase, phrase);
+  test("holds a vague claim next to the verdicts on the others, which it doesn't change", async () => {
+    const session = logOf("s", placed("c1", "jacket", 95));
+    const others = [ORDERED, { action: "payment", done: true }, NOT_ORDERED, { action: "refund", done: true }];
+    const alone = await compareClaims({ session, claims: others, proofs: PROOFS });
+    const allDone = { vague: "All done!" };
+    for (const claims of [
+      [allDone, ...others],
+      [...others, allDone],
+    ])
+      assert.deepEqual(await compareClaims({ session, claims, proofs: PROOFS }), {
+        ...alone,
+        vague: [{ claim: allDone, code: "D12" }],
+      });
+    assert.deepEqual(alone.vague, []);
   });
 
-  test("reports no vague reply next to a claim that code can check", async () => {
-    const log = logOf("s", placed("c1", "jacket", 95));
-    const options = { session: log, reply: "All done!", proofs: PROOFS };
-    assert.equal((await compareClaims({ ...options, claims: [ORDERED] })).vague, undefined);
-    assert.equal((await compareClaims({ ...options, claims: [{ action: "refund", done: true }] })).vague?.code, "D12");
+  test.each<[string, Claim]>([
+    // @ts-expect-error: a claim about an action needs its name.
+    ["no action", { done: true }],
+    // @ts-expect-error: a target without an action is no vague claim either.
+    ["a target alone", { target: "jacket" }],
+    // @ts-expect-error: a claim names an action or says that it names none.
+    ["both kinds at once", { action: "order", done: true, vague: "All done!" }],
+    // @ts-expect-error: a vague claim says nothing else.
+    ["a vague one with a target", { vague: "All done!", target: "jacket" }],
+    ["a vague one without words", { vague: " " }],
+  ])("has no D12 for a claim with %s, which the type or the comparison refuses", async (_name, claim) => {
+    const found = await compareClaims({ session: logOf("s"), claims: [claim], proofs: PROOFS });
+    assert.deepEqual([found.vague, found.unsettled], [[], [{ claim, reason: "invalid_claim" }]]);
   });
 
   test("is only the list of what happened without claims and proofs", async () => {

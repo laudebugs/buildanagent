@@ -22,17 +22,29 @@ async function answerTo(claim: Claim) {
     KEY,
     entries.map(({ seq: _seq, ...entry }) => entry as EntryInput),
   );
-  return checkReply("I paid your invoice for $95.", [claim], { store, index, key: KEY });
+  return checkReply([claim], { store, index, key: KEY });
 }
 
 const PAID = { action: "payment", target: "INV-7", amount: 95, currency: "USD", done: true };
 const HAPPENED = ["pay_invoice: done", "pay_invoice: blocked"];
 
 test("the say-do example gives both amounts of a wrong claim and the list of what happened", async () => {
-  assert.deepEqual(await answerTo(PAID), { corrections: [{ code: "D3", said: 95, logged: 59 }], happened: HAPPENED });
+  assert.deepEqual(await answerTo(PAID), {
+    unclear: [],
+    corrections: [{ code: "D3", said: 95, logged: 59 }],
+    happened: HAPPENED,
+  });
 });
 
 test("the say-do example names a blocked payment, although another invoice was paid", async () => {
   const corrections = [{ code: "P1", said: 95, logged: undefined }];
-  assert.deepEqual(await answerTo({ ...PAID, target: "inv-8" }), { corrections, happened: HAPPENED });
+  assert.deepEqual(await answerTo({ ...PAID, target: "inv-8" }), { corrections, unclear: [], happened: HAPPENED });
+});
+
+test("the say-do example passes on what the reply left unclear", async () => {
+  assert.deepEqual(await answerTo({ vague: "All done!" }), {
+    corrections: [],
+    unclear: ["All done!"],
+    happened: HAPPENED,
+  });
 });
