@@ -773,7 +773,7 @@ function withStickyAllowances<H>(
     };
   /** The answer to a call the pipeline asks about at once: its own ask, or an allow when an allowance covers it. */
   const answerAsk = async (event: ToolCallEvent, decision: Ask): Promise<GateDecision> => {
-    const { reason, policyVersion } = decision;
+    const { reason, policyVersion, recheck } = decision;
     const covered = await recordSticky(event, policyVersion);
     if (covered === undefined) return decision;
     const allow = { decision: "allow", reason: "a sticky allowance a person gave earlier covers this call" } as const;
@@ -782,6 +782,7 @@ function withStickyAllowances<H>(
       decision: "ask" as const,
       ...(reason === undefined ? {} : { reason }),
       ...(policyVersion === undefined ? {} : { policyVersion }),
+      ...(recheck === undefined ? {} : { recheck }),
     };
     return {
       ...allow,

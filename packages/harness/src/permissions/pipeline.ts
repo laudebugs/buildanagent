@@ -3,7 +3,7 @@
  * leases, ask rules, the mode, allow rules, the host callback and then the no-match default. A deny at any step ends
  * the decision, and the pipeline fails closed: anything it can't read or run is a denial.
  */
-import { type ConfirmDecision, canonicalInputHash, type ToolCallEvent } from "@buildanagent/sdk";
+import { type ConfirmDecision, canonicalInputHash, type Recheck, type ToolCallEvent } from "@buildanagent/sdk";
 import type { ToolRegistry } from "../tools/types.js";
 import { PermissionConfigError } from "./errors.js";
 import { failureReporter, LeaseApproval, type LeasedCall, LeaseEvaluator, type RunReportingFailure } from "./leases.js";
@@ -170,17 +170,35 @@ class Pipeline implements PermissionPipeline {
     return {
       beforeToolCall: async (event) => {
         const { answer, leased } = await this.#decideForGate(event, context);
-        if (answer.decision !== "allow" || leased === undefined) return answer;
+        if (answer.decision !== "allow") return this.#withRecheck(answer, event, context);
+        if (leased === undefined) return answer;
+        let counted: LeasedCall | undefined = leased;
         return {
           ...answer,
-          // An earlier call of the step may have changed what the lease rests on, such as a price.
+          // An earlier call of the step may have changed what the lease rests on, such as a price. A joined gate may ask
+          // this again after a person's yes, so each decision takes the place of the one before.
           confirm: async () => {
-            const { answer: second } = await this.#decideForGate(event, context, leased);
-            return second.decision === "allow" ? undefined : second;
+            const second = await this.#decideForGate(event, context, counted);
+            counted = second.leased;
+            return second.answer.decision === "allow" ? undefined : this.#withRecheck(second.answer, event, context);
           },
         };
       },
     };
+  }
+
+  /** Lets an ask decide the call again after a person's yes, over the input they approved. Only a deny then stops it. */
+  #withRecheck(
+    answer: ConfirmDecision,
+    event: ToolCallEvent,
+    context: Parameters<PermissionPipeline["gate"]>[0],
+  ): ConfirmDecision {
+    if (answer.decision === "deny") return answer;
+    const recheck: Recheck = async (_request, input) => {
+      const { answer: second } = await this.#decideForGate({ ...event, input }, context);
+      return second.decision === "deny" ? { deny: second.reason } : "allow";
+    };
+    return { ...answer, recheck };
   }
 
   /** Decides a call for `gate()`. A decision that throws has given back its counts, and refuses the call. */

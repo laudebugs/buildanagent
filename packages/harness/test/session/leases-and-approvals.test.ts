@@ -735,6 +735,30 @@ describe("a call that a person allowed under blockingApprovals() is decided agai
     await session.close();
   });
 
+  test("a lease that was changed while the person thought refuses the call, and one that ended leaves it to the yes", async () => {
+    for (const ends of [false, true]) {
+      let now = new Date(START);
+      let isInDoubt = true;
+      const lease = await leaseOf();
+      const { asked, interceptors } = person(() => {
+        isInDoubt = false;
+        if (ends) now = new Date(END);
+        else leases.splice(0, 1, tampered(lease));
+      });
+      const { leases, turn, runs, rulesFor, session } = await shop([buys(1, ZARA), say("Fine.")], {
+        interceptors,
+        leaseConfig: { clock: () => now },
+        permissions: { hooks: [async () => (isInDoubt ? { decision: "ask", reason: "Is this right?" } : undefined)] },
+      });
+      leases.push(lease);
+      assert.equal(await turn(), "done");
+      assert.deepEqual(asked, ["c1"]);
+      assert.equal(runs(), ends ? 1 : 0);
+      assert.deepEqual(await rulesFor("c1"), ["hook[0]", ends ? "no_match" : "lease:lease-1"]);
+      await session.close();
+    }
+  });
+
   test("a call that the person denied isn't decided again", async () => {
     const { asked, interceptors } = person(undefined, "deny");
     const { turn, runs, rulesFor, session } = await shop([buys(1, ZARA), say("No.")], { interceptors });
