@@ -1,6 +1,18 @@
 ---
 "@buildanagent/harness": minor
+"@buildanagent/protocol": minor
+"@buildanagent/cli": minor
 "@buildanagent/agent-safety": patch
 ---
 
-A session can wait for a handoff, a step that only a person can do, such as signing in at a bank. The turn ends `awaiting_handoff`, and any process answers the request through `Approvals.resolve()` with `{ requestId, report }`, where the report is `finished` or `cancelled`. The new `checkHandoff` option of `createHarness()` finds out what really happened. An answer that doesn't fit throws `approval_refused` before the log holds it. The denial lockout, sticky allowances and grouped answers never cover a handoff. The `approval_wait` span says `finished` or `cancelled`. A handoff from `invokeTool()` still gives an error result.
+Breaking Changes: the server's requests have a fourth method, `handoff/request`. A client that switches over every method needs a new case. A client that answers it with an error leaves the handoff waiting in the log.
+
+A session can now wait for a handoff, a step that only a person can do, such as signing in at a bank. The turn ends `awaiting_handoff`, and any process answers the request through `Approvals.resolve()` with `{ requestId, report }`, where the report is `finished` or `cancelled`. One report is enough, whatever the quorum policy says, and the person who asked the agent may give it. An answer that doesn't fit throws `approval_refused` before the log holds it.
+
+The new `checkHandoff` option of `createHarness()` and `runCli()` finds out what really happened. Without it, the agent reads that nobody confirmed the step.
+
+The server sends `handoff/request` with the session and the signed request. The answer holds exactly one resolution, and `$/cancelRequest` withdraws the request. `initialize` and the session header list `interactive_handoff_v1`.
+
+`buildanagent chat` and `resume` show the site, what is in the way and the address to open, and take `finished`, `cancelled`, `f` or `c`. When nobody answers, they and `run` print which site waits.
+
+A handoff from `invokeTool()` still gives an error result, because a code call has no turn that could wait. The `approval_wait` span says `finished` or `cancelled`.

@@ -28,8 +28,8 @@ function groupKey(request: SignedPendingRequest, input: unknown): string {
 export type AllowsSharedAnswer = (tool: string) => boolean;
 
 /**
- * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification stands
- * alone, and so does each call of a tool that needs an answer of its own for every call.
+ * The approvals grouped by tool, input and approval card, in the order they were asked. Each clarification and
+ * each handoff stands alone, and so does each call of a tool that needs an answer of its own for every call.
  */
 export function groupRequests(
   requests: readonly PersonRequest[],
@@ -41,7 +41,7 @@ export function groupRequests(
     const signed = request.params.request;
     const input = inputs.get(signed.id);
     const key =
-      request.method === "clarification/request" || !inputs.has(signed.id) || !allowsSharedAnswer(signed.tool)
+      request.method !== "approval/request" || !inputs.has(signed.id) || !allowsSharedAnswer(signed.tool)
         ? `request\u0000${signed.id}`
         : groupKey(signed, input);
     const group = groups.get(key);
@@ -115,6 +115,37 @@ export async function askToUnlock(io: CliIo, caseId: string): Promise<boolean> {
   return (await readYesOrNo(io, "Unlock?")) === "yes";
 }
 
+/** Where a handoff waits for a person, and what is in the way there, such as `https://bank.example: login`. */
+export function handoffPlace({ handoff }: SignedPendingRequest): string {
+  return handoff === undefined ? "(no site)" : `${visible(handoff.site)}: ${visible(handoff.obstacle)}`;
+}
+
+/** The words that report how a handoff ended. A lone `y` is none, because it could also mean "yes, cancel". */
+const REPORTS: Readonly<Record<string, "finished" | "cancelled">> = {
+  finished: "finished",
+  f: "finished",
+  cancelled: "cancelled",
+  c: "cancelled",
+};
+
+/** Shows a handoff and asks until the person reports how it ended. Resolves `false` when input ends first. */
+async function askReport(io: CliIo, watch: SessionWatch, request: PersonRequest): Promise<boolean> {
+  const signed = request.params.request;
+  io.error(`${visible(signed.tool)} needs you to take over at ${handoffPlace(signed)}\n`);
+  const address = signed.handoff?.externalUrl;
+  if (address !== undefined) io.error(`    Open: ${visible(address)}\n`);
+  for (;;) {
+    io.error("Finished or cancelled? [finished/cancelled, or f/c] ");
+    const line = await io.readLine();
+    if (line === undefined) return false;
+    const word = line.trim().toLowerCase();
+    const report = Object.hasOwn(REPORTS, word) ? REPORTS[word] : undefined;
+    if (report === undefined) continue;
+    watch.answer([request], { report });
+    return true;
+  }
+}
+
 async function askClarification(io: CliIo, watch: SessionWatch, request: PersonRequest): Promise<boolean> {
   const { question } = request.params.request;
   io.error(`The agent asks: ${question === undefined ? "(no question)" : visible(question)}\n`);
@@ -141,6 +172,10 @@ export async function askPerson(
     const [first] = group.requests;
     if (first?.method === "clarification/request") {
       if (!(await askClarification(io, watch, first))) return false;
+      continue;
+    }
+    if (first?.method === "handoff/request") {
+      if (!(await askReport(io, watch, first))) return false;
       continue;
     }
     io.error(describe(group));

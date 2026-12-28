@@ -4,6 +4,7 @@
  * warnings as they happen, and how each turn settled.
  */
 import type { TurnResultSummary } from "@buildanagent/protocol";
+import { handoffPlace } from "./ask.js";
 import { type Host, openHost } from "./host.js";
 import { Meter, readingText, warningText } from "./meter.js";
 import { modelFromSpec } from "./model.js";
@@ -99,8 +100,21 @@ export async function withLive<T>(live: Live, body: () => Promise<T>): Promise<T
   return result;
 }
 
-/** Reports how a turn settled, with the meter's totals. */
+/**
+ * Says on standard error which sites wait for the person, because nobody is asked about them any more. With `--json` the
+ * `approval_requested` entry has already gone out as an event.
+ */
+function reportWaitingHandoffs({ out, watch }: Live): void {
+  if (out.json) return;
+  for (const { method, params } of watch.asked.values()) {
+    if (method !== "handoff/request") continue;
+    out.note(`${visible(params.request.tool)} waits for you at ${handoffPlace(params.request)}`, {});
+  }
+}
+
+/** Reports how a turn settled, with the meter's totals and any site that still waits for the person. */
 export function reportSettled(live: Live, result: TurnResultSummary): void {
+  reportWaitingHandoffs(live);
   const reading = live.meter.reading();
   const why = result.error === undefined ? "" : `: ${visible(result.error.message)}`;
   const waiting = WAITING_REASONS.has(result.stopReason)

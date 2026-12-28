@@ -73,10 +73,18 @@ async function settleAndReport(context: CommandContext, live: Live, first: TurnR
   return !(WAITING_REASONS.has(result.stopReason) && live.watch.asked.size > 0);
 }
 
+/** Why a stored session waits, from the requests asked again: a handoff alone gives its own reason. */
+function waitingReason({ asked }: SessionWatch): "awaiting_approval" | "awaiting_handoff" {
+  const methods = [...asked.values()].map(({ method }) => method);
+  return methods.includes("handoff/request") && !methods.includes("approval/request")
+    ? "awaiting_handoff"
+    : "awaiting_approval";
+}
+
 async function converse(context: CommandContext, live: Live): Promise<void> {
   if (live.pending.length > 0) {
     await live.watch.whenAsked(live.pending);
-    const waiting = { stopReason: "awaiting_approval", steps: 0, costUsd: null } as const;
+    const waiting = { stopReason: waitingReason(live.watch), steps: 0, costUsd: null } as const;
     if (!(await settleAndReport(context, live, waiting))) return;
   }
   for (;;) {

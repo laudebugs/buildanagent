@@ -17,7 +17,7 @@ import {
 } from "@buildanagent/harness/server";
 import { fileIndex, fileKeyStore, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
-import { hmacSigner, type Observer } from "@buildanagent/sdk";
+import { type HandoffCheck, hmacSigner, type Observer } from "@buildanagent/sdk";
 import { otelObserver } from "@buildanagent/sdk/otel";
 import { CliError } from "./errors.js";
 import { terminalLockout, type Unlocker } from "./lockout.js";
@@ -63,6 +63,7 @@ export interface HostOptions {
   readonly signing: boolean;
   readonly tools?: readonly ToolRegistration[];
   readonly rules?: HostRules;
+  readonly checkHandoff?: HandoffCheck;
   readonly budgetUsd?: number;
   readonly otlpEndpoint?: string;
   readonly fetch?: typeof globalThis.fetch;
@@ -158,6 +159,7 @@ export async function openHost(options: HostOptions): Promise<Host> {
     context: createContextPolicy({ spill: fileSpillStore({ dir: paths.spill }) }),
     observers,
     ...(signer === undefined ? {} : { signer }),
+    ...(options.checkHandoff === undefined ? {} : { checkHandoff: options.checkHandoff }),
   });
   const files = {
     store: jsonlStore({ dir: paths.sessions }),
