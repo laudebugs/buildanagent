@@ -278,7 +278,10 @@ function readDetails(proof: ActionProof, action: LoggedAction): ReadDetails | un
       },
     });
     // With another input than the logged one, the call may be this action or not, whatever `read` found in the logged one.
-    if (action.isInputUncertain && isInputUsed) return UNKNOWN_ACTION;
+    if (action.isInputUncertain && isInputUsed) {
+      ignorePromise(details);
+      return UNKNOWN_ACTION;
+    }
     if (details === undefined) {
       // A result that is gone can't show that the call was another action.
       const isResultGone = result === undefined || isPurgedContent(result.content);
