@@ -163,6 +163,7 @@ class EntryWriter {
   #chain: Promise<unknown> = Promise.resolve();
   #failure: unknown;
   #failed = false;
+  #isClosed = false;
 
   constructor(session: Session, newId: () => string, now: () => Date, onFailure: () => void) {
     this.#session = session;
@@ -176,7 +177,9 @@ class EntryWriter {
     return this.#failed ? { error: this.#failure } : undefined;
   }
 
+  /** Queues an entry. It rejects once the turn has ended. */
   write(origin: Origin, body: Body): Promise<SessionEntry> {
+    if (this.#isClosed) return Promise.reject(new Error("the turn has ended, so nothing more of it is logged"));
     // Draw the id and the timestamp now, when the write is queued, not when its turn in the chain comes. The recorder's
     // message ids and the SDK's own clock reads use the same generators while earlier appends run, so a slow store
     // would decide which entry got which value. The parent is read in the chain, because it is the head the previous
@@ -208,6 +211,15 @@ class EntryWriter {
 
   /** Waits for every write queued so far. */
   settled(): Promise<unknown> {
+    return this.#chain;
+  }
+
+  /**
+   * Waits for every write queued so far, and takes no more. A decision that an abort didn't wait for may end only now,
+   * and its entry would move the head under the next turn.
+   */
+  close(): Promise<unknown> {
+    this.#isClosed = true;
     return this.#chain;
   }
 }
@@ -872,7 +884,7 @@ async function settleTurn(handle: Run<unknown>, writer: EntryWriter, session: Se
   } catch (error) {
     runError = error;
   }
-  await writer.settled();
+  await writer.close();
   // A store failure is the cause of an aborted run, so it comes before the run's own error.
   const failed = writer.failure();
   if (failed !== undefined) throw failed.error;
