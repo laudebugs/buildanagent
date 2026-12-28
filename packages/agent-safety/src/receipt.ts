@@ -37,10 +37,11 @@ export interface VerifyReceiptOptions {
 
 /**
  * Why `verifyReceipt()` refused. `malformed`: the record isn't a well-formed receipt. `unsupported_version`: the
- * receipt names a later version than this package knows. Nothing else was checked, so update the package and check again. `wrong_step`: one of the seven steps is missing, out of place or changed.
- * `unknown_key`: the signature did not verify, and the verifier doesn't hold the key it names, or can't say whether it
- * does. `invalid_signature`: the verifier holds the key, and the signature doesn't match, so the reply or one of the
- * receipt's own fields was changed, or the signature is forged. `signer_failed`: the verifier threw.
+ * receipt names a later version than this package knows. Nothing else was checked, so update the package and check
+ * again. `wrong_step`: one of the seven steps is missing, out of place or changed. `unknown_key`: the signature did not
+ * verify, and the verifier doesn't hold the key it names, or can't say whether it does. `invalid_signature`: the
+ * verifier holds the key, and the signature doesn't match, so the reply or one of the receipt's own fields was changed,
+ * or the signature is forged. `signer_failed`: the verifier threw.
  */
 export type ReceiptRejectionCause =
   | "malformed"
@@ -66,7 +67,8 @@ export type ReceiptCheck =
   | { readonly ok: false; readonly cause: Exclude<ReceiptRejectionCause, "wrong_step"> };
 
 const VERSION = 1;
-// Each ties a hash or a signature to its use and layout, so none can stand in for another signed record of this package.
+// Each ties a hash or a signature to its use and layout, so none can stand in for another signed record of this
+// package.
 const RECEIPT_TAG = "buildanagent.receipt.v1";
 const STEP_TAG = "buildanagent.receipt-step.v1";
 const RECEIPT_HASH_TAG = "buildanagent.receipt-hash.v1";
@@ -104,9 +106,7 @@ function orderedSteps(steps: unknown): readonly Record<string, unknown>[] {
   return steps;
 }
 
-/**
- * Adds the hash of each step to the one after it, and returns the steps with the hash of the last.
- */
+/** Adds the hash of each step to the one after it, and returns the steps with the hash of the last. */
 async function chained(steps: readonly Record<string, unknown>[]) {
   const linked: Record<string, unknown>[] = [];
   let previousHash: string | null = null;
@@ -115,22 +115,24 @@ async function chained(steps: readonly Record<string, unknown>[]) {
     linked.push(linkedStep);
     previousHash = await stepHash(linkedStep);
   }
+  // `null` only before the first step, and orderedSteps() let no receipt without steps through. TypeScript can't see
+  // that the loop ran, and takes the variable to be `null` still.
   return { linked, lastStepHash: previousHash as unknown as string };
 }
 
 /**
  * Builds and signs the receipt of one turn, or of one call that the app's own code made. Blank out secrets first: the
- * receipt keeps every text as you pass it, except that half of a character pair becomes the character U+FFFD. A property
- * name with such a half also gets a number, such as `#1` at its end, so that it can't replace another name.
+ * receipt keeps every text as you pass it, except that half of a character pair becomes the character U+FFFD. A
+ * property name with such a half also gets a number, such as `#1` at its end, so that it can't replace another name.
  *
- * A receipt has no size limit. But `JSON.stringify()` runs out of stack for data nested several thousand levels deep, so
- * store such a receipt with another writer.
+ * A receipt has no size limit. But `JSON.stringify()` runs out of stack for data nested several thousand levels deep,
+ * so store such a receipt with another writer.
  *
- * Throws a `SafetyError`, code `invalid_receipt`, for a missing, unknown or malformed field, for an empty list where the
- * step should say `none`, and for steps out of order or about different calls. It throws the same code for a `now()` that
- * returns no valid time, and for a signer with a blank key id or signature or without the mark `"Ed25519"`: a receipt
- * signed with a secret key could be checked only by those who can forge it. It throws code `invalid_input` for a value
- * with no JSON form.
+ * Throws a `SafetyError`, code `invalid_receipt`, for a missing, unknown or malformed field, for an empty list where
+ * the step should say `none`, and for steps out of order or about different calls. It throws the same code for a
+ * `now()` that returns no valid time, and for a signer with a blank key id or signature or without the mark
+ * `"Ed25519"`: a receipt signed with a secret key could be checked only by those who can forge it. It throws code
+ * `invalid_input` for a value with no JSON form.
  */
 export async function signReceipt(
   fields: ReceiptFields,

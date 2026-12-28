@@ -1,7 +1,7 @@
 /**
  * Canonical JSON (RFC 8785) for receipts: the same text that `canonicalJson()` in hash.ts writes. This writer keeps its
- * own list of open objects instead of calling itself. A receipt has no size limit, so a page's data may be nested deeper
- * than the stack allows, and an action must not lose its receipt over that.
+ * own list of open objects instead of calling itself. A receipt has no size limit, so a page's data may be nested
+ * deeper than the stack allows, and an action must not lose its receipt over that.
  */
 import { SafetyError } from "./errors.js";
 import { isPlainObject } from "./hash.js";

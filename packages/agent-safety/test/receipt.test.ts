@@ -616,16 +616,19 @@ async function seriesOf(count: number): Promise<SignedReceipt[]> {
   }
   return receipts;
 }
-const checkSeries = async (records: readonly unknown[], lastHash?: string) => {
-  const check = await verifyReceiptSeries(records, { verifier, ...(lastHash === undefined ? {} : { lastHash }) });
+const checkSeries = async (records: readonly unknown[], lastReceiptHash?: string) => {
+  const check = await verifyReceiptSeries(records, {
+    verifier,
+    ...(lastReceiptHash === undefined ? {} : { lastReceiptHash }),
+  });
   return check.ok ? [] : check.problems;
 };
 
 test("a whole series passes, in any order", async () => {
   const receipts = await seriesOf(4);
-  const lastHash = await receiptHash(receipts[3] as SignedReceipt);
-  assert.deepEqual(await checkSeries(receipts, lastHash), []);
-  assert.deepEqual(await checkSeries(receipts.toReversed(), lastHash), []);
+  const lastReceiptHash = await receiptHash(receipts[3] as SignedReceipt);
+  assert.deepEqual(await checkSeries(receipts, lastReceiptHash), []);
+  assert.deepEqual(await checkSeries(receipts.toReversed(), lastReceiptHash), []);
   assert.deepEqual(await checkSeries([]), []);
 });
 
@@ -657,10 +660,10 @@ test("every gap is reported, at the receipt after it", async () => {
 
 test("a missing last receipt shows only with its hash", async () => {
   const receipts = await seriesOf(3);
-  const lastHash = await receiptHash(receipts[2] as SignedReceipt);
+  const lastReceiptHash = await receiptHash(receipts[2] as SignedReceipt);
   assert.deepEqual(await checkSeries(receipts.slice(0, 2)), []);
-  assert.deepEqual(await checkSeries(receipts.slice(0, 2), lastHash), [{ problem: "last_missing" }]);
-  assert.deepEqual(await checkSeries([], lastHash), [{ problem: "last_missing" }]);
+  assert.deepEqual(await checkSeries(receipts.slice(0, 2), lastReceiptHash), [{ problem: "last_missing" }]);
+  assert.deepEqual(await checkSeries([], lastReceiptHash), [{ problem: "last_missing" }]);
 });
 
 test("a changed receipt is reported, and the one after it has a gap before it", async () => {

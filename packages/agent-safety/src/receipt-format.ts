@@ -51,6 +51,7 @@ type PersonsAnswer = {
 
 /** How one check judged a call, or why it could not. */
 type JudgedCheck = {
+  /** The check's name, as the app set it up. */
   readonly id: string;
   readonly reason: string;
 } & (
@@ -59,15 +60,21 @@ type JudgedCheck = {
       /** The words of the evidence that the check quotes. */
       readonly span?: string;
     }
-  | { readonly failure: "broken" | "folder_changed" }
+  | {
+      /**
+       * `broken`: the check crashed or gave no usable answer. `folder_changed`: the folder that holds the check is no
+       * longer as it was when the app set it up, so the check didn't start.
+       */
+      readonly failure: "broken" | "folder_changed";
+    }
 );
 
 /** The call each item of a middle step is about. Every middle step lists the same calls in the same order. */
 interface OfCall {
   /**
-   * Unique within the receipt, and whoever writes the receipt makes it so. A provider may use one id twice in a turn, or
-   * send none, so give a repeat a number, such as `call_0#2`, and give a blank id one. The new id must not be another
-   * call's.
+   * Unique within the receipt, and whoever writes the receipt makes it so. A provider may use one id twice in a turn,
+   * or send none, so give a repeat a number, such as `call_0#2`, and give a blank id one. The new id must not be
+   * another call's.
    */
   readonly callId: string;
 }
@@ -75,8 +82,8 @@ interface OfCall {
 /**
  * One of a receipt's seven steps, as you pass it to `signReceipt()`. `goal` and `reply` cover the turn, and the five
  * between them hold one item for each call. `{ status: "none" }` stands for a step that did not happen, and
- * `{ status: "lost" }` for one whose record a crash took. An effect has no `lost`: it is `unknown`. Its `not_reported`
- * means that the tool ran and did not say what it did.
+ * `{ status: "lost" }` for one whose record a crash took. An effect has no `lost`: record it with
+ * `outcome: "unknown"`. Its `not_reported` means that the tool ran and did not say what it did.
  *
  * A `policy` item always names the call's `tool` and `input`, because a refused call has no effect to name them.
  */
@@ -93,7 +100,9 @@ export type ReceiptStepFields =
       readonly calls: readonly (OfCall & { readonly tool: string; readonly input: unknown } & (
           | {
               readonly decision: "allow" | "deny" | "ask";
+              /** The rule that decided, such as `deny[0]`, `mode:bypass` or `lease:<leaseId>`. */
               readonly rule?: string;
+              /** Who decided, when it wasn't a rule, such as `hook`, `mode` or a person's id. */
               readonly by?: string;
               readonly policyVersion?: string;
               readonly reason?: string;
@@ -146,10 +155,14 @@ export interface ReceiptFields {
    * chooses which id it gives.
    */
   readonly userId: string | None;
-  /** For a helper agent's session, the session that started it, and the tool call or workflow step that did. */
+  /** For a helper agent's session: the session that started it, and the tool call or workflow step there. */
   readonly parent?:
     | { readonly sessionId: string; readonly callId: string }
-    | { readonly sessionId: string; readonly stepId: string };
+    | {
+        readonly sessionId: string;
+        /** The id of the workflow step. */
+        readonly stepId: string;
+      };
   /** `receiptHash()` of the session's receipt before this one, or `null` for its first. */
   readonly previousReceiptHash: string | null;
   /** All seven steps: `goal`, `policy`, `evidence`, `check`, `approval`, `effect` and `reply`, in this order. */
@@ -256,7 +269,7 @@ const hashOrNull = that(
   (value) => value === null || (typeof value === "string" && SHA256.test(value)),
   "be 64 lowercase hex digits or null",
 );
-const json = that((value) => value !== undefined, "be there");
+const anyValue = that((value) => value !== undefined, "be there");
 
 const CONTENT = byWord("type", {
   text: objectOf({ type: text, text }),
@@ -298,7 +311,7 @@ const JUDGED_CHECK = byField(
 const contentOrMark = (common: Rules, content: Rule): Rule =>
   byField({ status: objectOf({ ...common, status: oneOf(["none", "lost"]) }) }, content);
 
-const POLICY_CALL = { callId: name, tool: name, input: json };
+const POLICY_CALL = { callId: name, tool: name, input: anyValue };
 const EFFECT_RECORD = { callId: name, at: time };
 const EFFECT_DETAILS = { isError: that((value) => value === true, "be true or left out"), result: listOf(CONTENT) };
 const EFFECT = byField(
@@ -328,7 +341,7 @@ const STEP_RULES: Readonly<Record<StepName, Rule>> = {
       ),
     ),
   ),
-  evidence: stepOfCalls(callOrMark({ evidence: json })),
+  evidence: stepOfCalls(callOrMark({ evidence: anyValue })),
   check: stepOfCalls(callOrMark({ checks: filledListOf(JUDGED_CHECK) })),
   approval: stepOfCalls(
     byField({ leaseId: objectOf({ callId: name, leaseId: name }) }, callOrMark({ answers: filledListOf(ANSWER) })),
@@ -346,7 +359,7 @@ const OWN_FIELDS = objectOf(
     userId: (value, path) => (isRecord(value) ? objectOf({ status: oneOf(["none"]) }) : name)(value, path),
     previousReceiptHash: hashOrNull,
     createdAt: time,
-    steps: json,
+    steps: anyValue,
   },
   {
     parent: byField(

@@ -5,7 +5,7 @@ import type { SignedReceipt } from "./receipt-format.js";
 /** The options of `verifyReceiptSeries()`. */
 export interface VerifyReceiptSeriesOptions extends VerifyReceiptOptions {
   /** `receiptHash()` of the newest receipt you know of. With it, the check can tell when that receipt is missing. */
-  readonly lastHash?: string;
+  readonly lastReceiptHash?: string;
 }
 
 /**
@@ -13,7 +13,7 @@ export interface VerifyReceiptSeriesOptions extends VerifyReceiptOptions {
  * receipt fails `verifyReceipt()`, and `check` says why. `gap`: one or more receipts are missing right before this one.
  * `repeated`: the same receipt stands earlier in the list. `same_predecessor`: this receipt and an earlier one name
  * the same receipt before them, or both say that none came before. `other_session`: the receipt belongs to another
- * session than the first valid one. `last_missing`: no receipt has the hash `lastHash`.
+ * session than the first valid one. `last_missing`: no receipt has the hash `lastReceiptHash`.
  */
 export type ReceiptSeriesProblem =
   | {
@@ -64,7 +64,7 @@ class SeriesWalk {
     this.#hashes = hashes;
   }
 
-  next(position: number, link: Link): ReceiptSeriesProblem | undefined {
+  visit(position: number, link: Link): ReceiptSeriesProblem | undefined {
     const { hash, sessionId, previousReceiptHash: previous } = link;
     this.#sessionId ??= sessionId;
     if (sessionId !== this.#sessionId) return { problem: "other_session", position };
@@ -83,14 +83,14 @@ class SeriesWalk {
  * any order. It returns every problem it found, and never throws for a bad record, except as `verifyReceipt()` does.
  *
  * It can't count the receipts that a gap hides. It sees that the newest receipts are missing only when you pass
- * `lastHash`, and without it an empty list passes. It doesn't report two receipts with one `receiptId`, which only the
- * key's holder can sign, so tell receipts apart by their hash.
+ * `lastReceiptHash`, and without it an empty list passes. It doesn't report two receipts with one `receiptId`, which
+ * only the key's holder can sign, so tell receipts apart by their hash.
  */
 export async function verifyReceiptSeries(
   records: readonly unknown[],
   options: VerifyReceiptSeriesOptions,
 ): Promise<ReceiptSeriesCheck> {
-  const { verifier, lastHash } = options;
+  const { verifier, lastReceiptHash } = options;
   const failures = new Map<number, ReceiptSeriesProblem>();
   const links = new Map<number, Link>();
   const hashes = new Set<string | undefined>();
@@ -109,9 +109,9 @@ export async function verifyReceiptSeries(
   const walk = new SeriesWalk(hashes);
   const problems = records.flatMap((_record, position): ReceiptSeriesProblem[] => {
     const link = links.get(position);
-    const problem = link === undefined ? failures.get(position) : walk.next(position, link);
+    const problem = link === undefined ? failures.get(position) : walk.visit(position, link);
     return problem === undefined ? [] : [problem];
   });
-  if (lastHash !== undefined && !hashes.has(lastHash)) problems.push({ problem: "last_missing" });
+  if (lastReceiptHash !== undefined && !hashes.has(lastReceiptHash)) problems.push({ problem: "last_missing" });
   return problems.length === 0 ? { ok: true } : { ok: false, problems };
 }
