@@ -5,7 +5,8 @@
  * script through. It never covers anything that holds a secret, or a tool whose `approvalReuse` says each call needs a
  * person. A prefix covers only a simple command, with no operator that starts a second one. It covers a call only while
  * the call's approval card is the one the person saw. A group is the requests of one step that share a tool, an input
- * and a card, answered once.
+ * and a card, answered once. Questions of a group share their wording too, and a group never holds an approval and a
+ * question.
  */
 
 import type { PermissionDecisionEntry, SessionEntry } from "@buildanagent/protocol";

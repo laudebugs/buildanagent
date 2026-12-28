@@ -125,13 +125,14 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 1. Telemetry records the report itself, `finished` or `cancelled`, on the span of the wait.
 2. The server's message has the shape that clarifications use. The request is `handoff/request` with `{ session, request }`. The answer is `{ resolutions: [{ requestId, report, by? }] }` with exactly one entry, and `$/cancelRequest` withdraws the request.
-3. The CLI asks `Finished or cancelled?`. It takes `finished`, `cancelled`, `f` and `c`, shows the short forms, and asks again after anything else.
+3. The CLI asks `Finished or cancelled?`. It takes `finished`, `cancelled`, `f` and `c`.
 4. When nobody is at the terminal, the CLI prints which site waits before it stops. `run` does so, and so do `chat` and `resume` when input ends.
 5. The person who asked the agent may finish the handoff. The rule against approving one's own request doesn't cover a report.
 6. One report is enough, and the quorum policy is never asked about a handoff.
 7. A handoff from the host's own code calls gives an error. It says that nobody was asked, and to check first what the call already did.
 8. `runCli()` takes a `checkHandoff`.
-9. When input ends, an answer given just before stays lost, and nothing runs. The program prints every step that still waits, the one just answered included, and says that the answer was not used.
+9. When input ends, an answer given just before stays lost. The program prints every step that still waits, the one just answered included, and says that the answer was not used.
+10. An approval can already be saved when that stop cancels its call. The program then prints one line, such as `refund was not run. Your answer was not used.` It prints the line only for a call that surely didn't run.
 
 **What was built:**
 
@@ -150,8 +151,10 @@ A session can now wait while a person takes over the browser. Any process can ta
 
 **Choices by the builder, which the owner was not asked about:**
 
-- An answer that the log already holds when input ends is used, so the CLI doesn't call it lost. The CLI stops the host first and then reads the log to tell the two apart.
-- With `--json`, `chat` and `resume` print no line for a lost answer. The `approval_requested` event has no `approval_resolved` after it.
+- The prompt shows the short forms, and the CLI asks again after anything else.
+- The CLI stops the host first and then reads the log to see what became of each answer. A step that was answered and still waits is listed as not used, even when its answer is in the log. That happens to a saved report whose `checkHandoff` the stop cut off.
+- A call counts as surely not run when the SDK's result says so and the call had not asked the person anything before. Any other call gets no line.
+- With `--json`, `chat` and `resume` print none of these lines.
 - `checkHandoff` has the SDK's type, so the host context arrives as `app`.
 - The refusal uses the existing code `approval_refused`. `resolve()` now throws it for an unfit answer to an approval or a question too, not only to a handoff. The changeset `unfit-answers.md` says so.
 - A handoff never expires.
@@ -165,9 +168,9 @@ A session can now wait while a person takes over the browser. Any process can ta
 - The server doesn't check whether a client lists the capability. A client that doesn't know the message answers with an error, and the handoff keeps waiting.
 - `by` is the word of whoever answers, as for clarifications. The server checks it only on a connection bound to a user.
 
-**Changed from the target files:** `session/sticky.ts` and `session/denial-lockout.ts` changed too. `sandbox/escalation.ts` needed no change, because it already refuses a report, and a test now holds that. In the CLI, `host.ts`, `options.ts`, `cli.ts` and `live.ts` changed too.
+**Changed from the target files:** `session/sticky.ts` and `session/denial-lockout.ts` changed too. `sandbox/escalation.ts` changed in one place: it hands its signed requests to the shared check of answers, which decides by the request's kind whether whoever asked may answer. In the CLI, `host.ts`, `options.ts`, `cli.ts` and `live.ts` changed too, `not-run.ts` is new, and `commands/run.ts` now prints the waiting sites itself, before it reports the turn.
 
-**Tests:** 26 session cases, 14 server cases and 16 CLI cases, one of the session cases with a real second process. Two more cover escalations, one telemetry, one the CLI's escaping and one the resumed question. Fourteen in `quorum.test.ts` cover the quorum bug and answers of two kinds, and one in `grouped.test.ts` covers questions, each on both stores. Another in `requests.test.ts` sends an approval a report. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail, and the cases that the review added failed before their fix.
+**Tests:** 26 session cases, 14 server cases and 24 CLI cases, one of the session cases with a real second process. Two more cover escalations, one telemetry, one the CLI's escaping and one the resumed question. Fourteen in `quorum.test.ts` cover the quorum bug and answers of two kinds, and one in `grouped.test.ts` covers questions, each on both stores. Another in `requests.test.ts` sends an approval a report. They replace three cases of the interim rule. Undoing each of 30 checks made a test fail, and the cases that the review added failed before their fix. A sweep that ended input at 40 different delays found no answer without an outcome: its call ran or was denied, its step was named as waiting, or its call got the line of decision 10.
 
 **Limits:**
 
@@ -182,5 +185,5 @@ A session can now wait while a person takes over the browser. Any process can ta
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a3`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

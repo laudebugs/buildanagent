@@ -64,9 +64,9 @@ checkout needs you to take over at https://bank.example: login
 Finished or cancelled? [finished/cancelled, or f/c] f
 ```
 
-The CLI opens no browser itself. It also can't check your word, so after `finished` the agent reads that nobody confirmed the step. An app that runs the CLI from its own program can pass [`checkHandoff`](#run-the-cli-from-your-own-program) to find out. When nobody answers, `run`, `chat` and `resume` print which site waits, such as `checkout waits for you at https://bank.example: login`, and `buildanagent resume <session>` asks again.
+The CLI opens no browser itself. It also can't check your word, so after `finished` the agent reads that nobody confirmed the step. An app that runs the CLI from its own program can pass [`checkHandoff`](#run-the-cli-from-your-own-program) to find out. When nobody answers, and without `--json`, `run`, `chat` and `resume` print which site waits, such as `checkout waits for you at https://bank.example: login`, and `buildanagent resume <session>` asks again.
 
-When input ends while a turn waits, `chat` and `resume` name every step that still waits, approvals and questions included. The last answer you gave may be lost. Its step then still waits, nothing ran for it, and its line ends with `Your answer was not used.`
+When input ends while a turn waits, `chat` and `resume` stop the turn. Without `--json`, they then name every step that still waits, approvals and questions included. The stop can also cut off the last answer you gave. If its step waits again, the step's line ends with `Your answer was not used.` If you allowed a call and it was cancelled before it ran, you read `refund was not run. Your answer was not used.`, and nobody asks you about it again.
 
 If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:
 
@@ -149,7 +149,9 @@ Keep standard input open until the turn's `turn/settled` arrives: the command ex
 
 ## Run the CLI from your own program
 
-`runCli()` runs one command line and resolves with its exit status. A `CliIo` gives it the terminal: standard output and error, a line reader, the environment and the working folder. `CliOptions` can also pass a model you built, extra tools, and `HostRules` that add deny, ask and allow rules. Its `checkHandoff` finds out what happened after you report a handoff as finished, [as the harness does](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened). The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
+`runCli()` runs one command line and resolves with its exit status. A `CliIo` gives it the terminal: standard output and error, a line reader, the environment and the working folder. `CliOptions` can also pass a model you built, extra tools, and `HostRules` that add deny, ask and allow rules.
+
+Its `checkHandoff` finds out what happened after you report a handoff as finished, [as the harness does](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened). The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
 
 ```ts
 // Runs one turn with `buildanagent run --json` from a program and reads its events, one JSON object per line.

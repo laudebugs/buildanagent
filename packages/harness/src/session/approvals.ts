@@ -106,9 +106,9 @@ export interface ResolveOptions<H = unknown> extends Omit<ResumeOptions<H>, "res
   readonly commandPrefix?: readonly string[];
   /**
    * Counts the answers as one, where the tool's `approvalReuse` allows it. `true` applies each answer to every pending
-   * request of the step that has the same tool, the same input and the same approval card. `"named"` adds no request:
-   * the resolutions must already name requests of one such group, each with the one answer a person gave for all of
-   * them.
+   * request of the step that has the same tool, the same input and the same approval card. A question must also have the
+   * same wording, and never shares an answer with an approval. `"named"` adds no request: the resolutions must already
+   * name requests of one such group, each with the one answer a person gave for all of them.
    */
   readonly group?: boolean | "named";
   /**
@@ -540,7 +540,7 @@ async function recordsFor<H>(
   if (options.group === "named" && new Set(resolutions.map(({ requestId }) => groupOf.get(requestId))).size > 1) {
     throw new HarnessError(
       "approval_reuse_refused",
-      "one answer to named requests must be for calls that are the same and show the same card",
+      "one answer to named requests must be for calls that are the same and show the same card, and questions must ask the same thing",
     );
   }
   const byId = new Map(waiting.map((entry) => [entry.request.id, entry]));
