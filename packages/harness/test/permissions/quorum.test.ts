@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { isHarnessError } from "@buildanagent/harness";
 import { createApprovals, oneResolution, type QuorumPolicy, quorumOf, runTurn } from "@buildanagent/harness/session";
+import { createToolRegistry } from "@buildanagent/harness/tools";
+import { clarificationTool, type Resolution } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { BACKENDS } from "../session/session-helpers.js";
 import { asTurn } from "./helpers.js";
@@ -32,6 +34,75 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     assert.deepEqual(second.runs, ["refund:o1"], "the call ran once");
     await session.close();
   });
+
+  test.each<[string, object]>([
+    ["a text answer", { answer: "yes" }],
+    ["a report on a handoff", { report: "finished" }],
+    ["a decision that is neither allow nor deny", { decision: "maybe" }],
+    ["no answer at all", {}],
+  ])("%s to an approval is refused before anything is written, so it is no approver of a quorum", async (_, given) => {
+    const backend = make();
+    const { session, id } = await paused(backend);
+    const second = reuseSetup([done()]);
+    const approvals = createApprovals(second.harness, { quorum: quorumOf(2) });
+    const before = await entriesOf(backend);
+    await assert.rejects(
+      () => approvals.resolve(session, [{ requestId: id, ...given, by: "bob" } as Resolution]),
+      (error) => isHarnessError(error) && error.code === "approval_refused",
+    );
+    assert.deepEqual(await entriesOf(backend), before);
+    const one = await approvals.resolve(session, [{ requestId: id, decision: "allow", by: "ada" }]);
+    assert.equal(asTurn(one).stopReason, "awaiting_approval");
+    assert.deepEqual(second.runs, [], "one allow is not enough");
+    await session.close();
+  });
+
+  test("a text answer that an earlier release logged for an approval is no approver either", async () => {
+    const backend = make();
+    const { session, id } = await paused(backend);
+    await session.append([
+      {
+        id: "old-answer",
+        parentId: session.head(),
+        timestamp: "2026-11-22T00:00:00.000Z",
+        origin: "user",
+        type: "approval_resolved",
+        resolution: { requestId: id, answer: "yes", by: "bob" },
+        quorum: "pending",
+      },
+    ]);
+    const second = reuseSetup([done()]);
+    const approvals = createApprovals(second.harness, { quorum: quorumOf(2) });
+    const one = await approvals.resolve(session, [{ requestId: id, decision: "allow", by: "ada" }]);
+    assert.equal(asTurn(one).stopReason, "awaiting_approval");
+    assert.deepEqual(second.runs, []);
+    await session.close();
+  });
+
+  test.each(["allow", "deny"] as const)(
+    "a question refuses the decision %s before anything is written",
+    async (decision) => {
+      const backend = make();
+      const registry = createToolRegistry();
+      registry.register({ name: "ask_user", source: "builtin", definition: clarificationTool() as never });
+      const session = await open(backend);
+      const { harness } = reuseSetup([
+        { content: [{ type: "tool_call", callId: "c1", name: "ask_user", input: { question: "Which order?" } }] },
+        done(),
+      ]);
+      const asking = { ...harness, registry, pipeline: undefined } as unknown as typeof harness;
+      assert.equal((await runTurn(session, asking, { input: "refund" })).stopReason, "clarification_requested");
+      const approvals = createApprovals(asking, { quorum: quorumOf(2) });
+      const id = (await approvals.pending(session))[0]?.request.id as string;
+      const before = await entriesOf(backend);
+      await assert.rejects(
+        () => approvals.resolve(session, [{ requestId: id, decision, by: "bob" }]),
+        (error) => isHarnessError(error) && error.code === "approval_refused",
+      );
+      assert.deepEqual(await entriesOf(backend), before);
+      await session.close();
+    },
+  );
 
   test("an approver equal to the requester is rejected before anything is written", async () => {
     const backend = make();

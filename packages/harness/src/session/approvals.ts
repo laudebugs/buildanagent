@@ -255,11 +255,21 @@ export function checkAnswers<H>(
 }
 
 /**
- * Refuses an answer to a handoff that would not count, and a report on a request that is no handoff, before the log holds
- * it. The check covers the signature, the host context the request binds, the call's input and the answer's kind. Throws
- * `approval_refused` with the cause.
+ * Whether an answer is of the kind its request takes: a decision for an approval, a text for a question, a report for a
+ * handoff. A quorum policy sees no other, because `quorumOf()` counts every answer that isn't a denial.
  */
-async function checkReports<H>(
+function fitsRequest({ kind }: SignedPendingRequest, resolution: Resolution): boolean {
+  const { decision, answer, report } = resolution as Partial<Record<"decision" | "answer" | "report", unknown>>;
+  if (kind === "approval") return decision === "allow" || decision === "deny";
+  if (kind === "handoff") return report === "finished" || report === "cancelled";
+  return typeof answer === "string";
+}
+
+/**
+ * Refuses an answer that would not count, before the log holds it: one of a kind its request doesn't take, and one to a
+ * handoff whose signature, host context or input fails its check. Throws `approval_refused` with the cause.
+ */
+async function checkFit<H>(
   harness: Harness<H>,
   waiting: readonly PendingApproval[],
   resolutions: readonly Resolution[],
@@ -268,7 +278,7 @@ async function checkReports<H>(
   const pendingById = new Map(waiting.map((pending) => [pending.request.id, pending]));
   for (const resolution of resolutions) {
     const { request, input } = pendingById.get(resolution.requestId) as PendingApproval;
-    if (request.kind !== "handoff" && !("report" in resolution)) continue;
+    if (request.kind !== "handoff" && fitsRequest(request, resolution)) continue;
     const check = await verifyResolution(request, resolution, {
       signer: harness.signer as NonNullable<Harness<H>["signer"]>,
       call: { callId: request.callId, tool: request.tool, input },
@@ -333,7 +343,10 @@ export async function settled(
   const out: ResolutionRecord[] = [];
   for (const { request } of waiting) {
     const fresh = records.filter((record) => record.resolution.requestId === request.id);
-    const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)];
+    // A log from an earlier release may hold an answer that doesn't fit.
+    const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)].filter((answer) =>
+      fitsRequest(request, answer),
+    );
     const outcome = outcomeOf(await policy.evaluate(request, answers), request.id, answers, fresh);
     if (outcome.forRun !== undefined) forRun.push(outcome.forRun);
     out.push(...outcome.records);
@@ -395,7 +408,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
         resolutions,
         options.requesterId,
       );
-      await checkReports(harness, waiting, resolutions, options.hostContext);
+      await checkFit(harness, waiting, resolutions, options.hostContext);
       const records = await recordsFor(harness, waiting, resolutions, options, await (settings.secrets?.() ?? []));
       const caseByLockedRequest = lockout.lockedRequests(path, waiting);
       const locked = lockedAnswers(
