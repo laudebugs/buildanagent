@@ -99,6 +99,8 @@ export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | Allowe
 /** The gate let the call run, with `input` in place of the model's when it is set. */
 interface AllowedGate {
   readonly input?: unknown;
+  /** Whether `input` already passed the tool's schema. It runs as it is then, so a schema never changes it twice. */
+  readonly isValidated?: boolean;
   readonly beforeRun?: BeforeRun;
 }
 
@@ -339,8 +341,9 @@ async function gateCall(
   const outcome = await ctx.gate?.({ call, tool, input });
   if (outcome === undefined) return { input, replaced: false, beforeRun: undefined };
   if ("blocked" in outcome || "paused" in outcome) return outcome;
-  const { beforeRun } = outcome;
+  const { beforeRun, isValidated } = outcome;
   if (!("input" in outcome)) return { input, replaced: false, beforeRun };
+  if (isValidated === true) return { input: outcome.input, replaced: true, beforeRun };
   const checked = await preparedSchemaOf(tool).validate(outcome.input);
   if (!checked.ok) {
     const issues = checked.issues.map((issue) => `${issue.path} ${issue.message}`.trim()).join("; ");

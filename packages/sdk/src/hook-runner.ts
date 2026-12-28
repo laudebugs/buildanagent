@@ -504,9 +504,10 @@ export class HookRunner {
     }
     if (!check.ok) return refuse(APPROVALS.unverified, `the approval was refused (${check.cause})`);
     const resolution = check.resolution;
-    // An unchanged input is the checked one the gate saw, which the pipeline runs as it is; a replacement is passed on.
+    // An unchanged input is the checked one the gate saw, which the pipeline runs as it is. A replacement is passed on,
+    // as `#replacement()` checked it, because the person approved that value.
     if ("decision" in resolution && resolution.decision === "allow") {
-      const allowed = unchanged ? {} : { input };
+      const allowed = unchanged ? {} : { input, isValidated: true };
       const mustCheckCard = needsCardCheck(request, this.#setup);
       if (recheck === undefined && !mustCheckCard) return allowed;
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.

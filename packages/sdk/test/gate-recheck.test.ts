@@ -6,6 +6,7 @@ import {
   blockingApprovals,
   composeInterceptors,
   continueRun,
+  defineTool,
   type GateDecision,
   type Interceptors,
   type Recheck,
@@ -13,6 +14,7 @@ import {
   run,
 } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import * as z from "zod";
 import { calls, processSigner, recordingTool, toolTexts } from "./resume-helpers.js";
 import { determinism, drive, scripted, text } from "./run-helpers.js";
 
@@ -171,6 +173,38 @@ describe("an ask's recheck", () => {
     });
     assert.equal(result.stopReason, "aborted");
     assert.deepEqual(refund.inputs, []);
+  });
+
+  test("sees the input that runs, when the tool's schema changes an input that the gate put in place", async () => {
+    for (const asksInConfirm of [false, true]) {
+      const seen: unknown[] = [];
+      const note = (_: unknown, input: unknown) => {
+        seen.push(input);
+        return Promise.resolve("allow" as const);
+      };
+      const tool = defineTool({
+        name: "refund",
+        description: "Refund an amount.",
+        inputSchema: z.object({ amount: z.number().transform((amount) => amount * 2) }),
+        async execute(input) {
+          seen.push(input);
+          return { content: [{ type: "text", text: "ok" }] };
+        },
+      });
+      const question = { decision: "ask", recheck: note };
+      const replaced = { input: { amount: 5 } };
+      const gate = refundGate(
+        asksInConfirm ? { ...replaced, decision: "allow", confirm: () => question } : { ...replaced, ...question },
+      );
+      const answers = blockingApprovals((request, { input }) => {
+        seen.push(input);
+        return { requestId: request.id, decision: "allow" };
+      });
+      const { model } = scripted([calls(["refund", { amount: 1 }, "c1"]), text("Done.")]);
+      const interceptors = composeInterceptors(gate, answers);
+      await drive(run({ model, system: "s", input: "Go.", tools: [tool], interceptors, signer: processSigner() }));
+      assert.deepEqual(seen, [{ amount: 10 }, { amount: 10 }, { amount: 10 }]);
+    }
   });
 });
 
