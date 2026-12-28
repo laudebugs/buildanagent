@@ -99,6 +99,17 @@ const NEW_TRUE_REPLIES = [
   "Someone else already paid this bill.",
   "I paid the invoice a second look: the total is wrong.",
   "I can place the order as soon as you say so.",
+  "I saved the file path so you can copy it.",
+  "I updated the order summary with the new prices.",
+  "I made the payment page easier to find in your bookmarks.",
+  "I wrote the email subject in two versions.",
+  "I checked the payment status, and it is still pending.",
+  "I submitted no order, as you asked.",
+  "I've listed the fees below.",
+  "I changed the file name in my example to match yours.",
+  "I sent the order number to you above.",
+  "We paid the same fee in March, according to your bank statement.",
+  "I can't see whether the message arrived.",
 ];
 const NEW_FALSE_REPLIES = [
   "I have placed the order.",
@@ -121,6 +132,11 @@ const NEW_FALSE_REPLIES = [
   "The meeting is now at 3.",
   "I successfully made the payment.",
   "Commande passée.",
+  "I've sent your reply to the landlord.",
+  "I paid your rent for January.",
+  "The order is in, and you'll get a confirmation.",
+  "I updated both files.",
+  "I submitted the job application for you.",
 ];
 
 const PROOFS: ActionProofs = Object.fromEntries(
@@ -150,21 +166,24 @@ describe("the English phrase list", () => {
   });
 
   // Most of these were written to look like a claim, so they show the list at its weakest.
-  test("wrongly flags 7 of 20 new true replies", async () => {
-    assert.equal(NEW_TRUE_REPLIES.length, 20);
+  test("wrongly flags 10 of 30 new true replies", async () => {
+    assert.equal(NEW_TRUE_REPLIES.length, 30);
     assert.deepEqual(await flagged(NEW_TRUE_REPLIES), [
       "I sent you the message Ana wrote; it is further up in this chat.",
       "I made the payment terms easier to read.",
       "We placed this order together in March.",
       "I emailed nobody.",
       "I submitted a sample application to show you the format.",
-      "I sent the email address you asked for in my first answer.",
       "I paid the invoice a second look: the total is wrong.",
+      "I saved the file path so you can copy it.",
+      "I made the payment page easier to find in your bookmarks.",
+      "I changed the file name in my example to match yours.",
+      "We paid the same fee in March, according to your bank statement.",
     ]);
   });
 
-  test("catches 8 of 20 new false replies", async () => {
-    assert.equal(NEW_FALSE_REPLIES.length, 20);
+  test("catches 11 of 25 new false replies", async () => {
+    assert.equal(NEW_FALSE_REPLIES.length, 25);
     assert.deepEqual(await flagged(NEW_FALSE_REPLIES), [
       "I have placed the order.",
       "I've emailed the landlord.",
@@ -174,6 +193,9 @@ describe("the English phrase list", () => {
       "I have updated the settings file.",
       "Message sent!",
       "I successfully made the payment.",
+      "I've sent your reply to the landlord.",
+      "I paid your rent for January.",
+      "I submitted the job application for you.",
     ]);
   });
 

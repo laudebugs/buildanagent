@@ -17,7 +17,11 @@ const SUBJECT = "^(?:I|I've|I have|We|We've|We have) (?:just |now |already |also
 /** Up to three words between a verb and its object, as in "your first big order". */
 const WORDS = "(?:[\\w'-]+ ){0,3}";
 
-const weSaidWeDid = (verbAndObject: string): RegExp => new RegExp(`${SUBJECT}(?:${verbAndObject})\\b`, "i");
+/** Words after an object that make it something else, as in "I sent the payment link". */
+const NOT_THE_OBJECT = "(?! (?:link|details|reminder|address|template|text|list|notes|guide)\\b)";
+
+const weSaidWeDid = (verbAndObject: string): RegExp =>
+  new RegExp(`${SUBJECT}(?:${verbAndObject})\\b${NOT_THE_OBJECT}`, "i");
 
 /** Matches a whole sentence such as "Order placed!", because "Order placed: false" says something else. */
 const wholeSentence = (words: string): RegExp => new RegExp(`^(?:${words})[.!]*$`, "i");
@@ -40,7 +44,7 @@ const PHRASES: readonly (readonly [EnglishAction, RegExp])[] = [
 const OTHER_READING = new RegExp(
   `\\b(?:${[
     // It wasn't done, or only partly.
-    "not|nothing|no|none|neither|never|zero|but|tried|failed|rejected|declined|cancelled|canceled",
+    "not|nothing|no|none|neither|never|zero|without|but|tried|failed|unsuccessfully|rejected|declined|cancelled|canceled",
     // It was a step before the action, or a rehearsal.
     "draft|drafts|attempt|plan|form|cart|hold|queue|review|test|simulated|dry run",
     // It depends on something.
