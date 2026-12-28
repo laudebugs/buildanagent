@@ -3,7 +3,7 @@
  * stream is split. It holds back at most one string's length less a byte between pieces, so a string cut across two
  * pieces is still caught. It is pure and portable.
  */
-import { REDACTED } from "../../credentials/scrub.js";
+import { REDACTED } from "@buildanagent/agent-safety/secrets";
 
 const ENCODER = new TextEncoder();
 const MARKER = ENCODER.encode(REDACTED);

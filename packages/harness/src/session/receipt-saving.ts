@@ -4,9 +4,9 @@
  * changed, before the tool runs. The known secrets are blanked out first. When they can't be read, no text is written,
  * and this process alone still knows it.
  */
+import { scrubValue } from "@buildanagent/agent-safety/secrets";
 import type { Origin, SessionEntry } from "@buildanagent/protocol";
 import { canonicalInputHash } from "@buildanagent/sdk";
-import { scrubValue, secretForms } from "../credentials/scrub.js";
 import type { Harness } from "../harness.js";
 import { jsonCopyOf } from "../permissions/decision-notes.js";
 import type { RegisteredTool, ToolWrapper } from "../tools/types.js";
@@ -28,12 +28,12 @@ export type WriteInOneGo = <T>(
   work: (append: (origin: Origin, body: Parameters<AppendData>[0]) => Promise<SessionEntry>) => Promise<T>,
 ) => Promise<T>;
 
-function scrubbedDecision({ reason, checked }: DecisionMemory, patterns: readonly string[]): DecisionMemory {
+function scrubbedDecision({ reason, checked }: DecisionMemory, secrets: readonly string[]): DecisionMemory {
   const memory = {
     ...(reason === undefined ? {} : { reason }),
     ...(checked === undefined ? {} : { checked }),
   };
-  return scrubbedMemory(memory, patterns) as DecisionMemory;
+  return scrubbedMemory(memory, secrets) as DecisionMemory;
 }
 
 /**
@@ -58,8 +58,7 @@ export async function saveNotes(
   }
   const secrets = decisions.length === 0 ? undefined : await readSecrets();
   if (secrets === undefined) return;
-  const patterns = secretForms(secrets);
-  for (const [entryId, decision] of decisions) await save(entryId, scrubbedDecision(decision, patterns));
+  for (const [entryId, decision] of decisions) await save(entryId, scrubbedDecision(decision, secrets));
 }
 
 /**
@@ -119,7 +118,7 @@ export class ReceiptSaver {
   /** `value` as JSON without the known secrets, or an empty text when they can't be read. */
   async #scrubbedJson(value: unknown): Promise<string> {
     const secrets = await this.#readSecrets();
-    return secrets === undefined ? "" : JSON.stringify(scrubValue(value, secretForms(secrets)));
+    return secrets === undefined ? "" : JSON.stringify(scrubValue(value, secrets));
   }
 
   /** The known secrets, or `undefined` when they can't be read, which the app then hears. */

@@ -6,9 +6,10 @@
  * has none.
  */
 import type { ReceiptContent, ReceiptFields, ReceiptGoalContent, ReceiptStepFields } from "@buildanagent/agent-safety";
+import { scrubString, scrubValue } from "@buildanagent/agent-safety/secrets";
 import type { ContentBlock } from "@buildanagent/gateway";
 import type { SessionEntry } from "@buildanagent/protocol";
-import { scrubSecrets, scrubString, scrubValue, secretForms } from "../credentials/scrub.js";
+import { scrubSecrets } from "../credentials/scrub.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { callsIn, type EntryOf, escalationIn, type LoggedCall, uniqueCallIds } from "./receipt-calls.js";
 import { isInterruptedResult, mayHaveWritten, PAUSES } from "./resume.js";
@@ -419,8 +420,8 @@ function isAlreadyCovered(call: LoggedCall, isCovered: (entryId: string) => bool
 }
 
 /** Blanks out what is known of a call. The names of its own fields and the checks' verdicts stay as they are. */
-export function scrubbedMemory({ ran, input, reason, checked }: CallMemory, patterns: readonly string[]): CallMemory {
-  const scrub = <T>(value: T): T => scrubValue(value, patterns) as T;
+export function scrubbedMemory({ ran, input, reason, checked }: CallMemory, secrets: readonly string[]): CallMemory {
+  const scrub = <T>(value: T): T => scrubValue(value, secrets) as T;
   const scrubCheck = (check: JudgedCheck): JudgedCheck =>
     "verdict" in check && check.span !== undefined
       ? { ...check, reason: scrub(check.reason), span: scrub(check.span) }
@@ -452,11 +453,10 @@ function knownCalls(
 ): KnownCall[] {
   // Every call of the turn is counted, so an id doesn't depend on which calls the receipt is about.
   const ids = uniqueCallIds(calls.map(({ callId }) => callId));
-  const patterns = secretForms(secrets);
   return calls.map((call, index) => ({
     ...call,
     idInReceipt: ids[index] as string,
-    memory: scrubbedMemory(memoryOf(call), patterns),
+    memory: scrubbedMemory(memoryOf(call), secrets),
     wasCutOff: mayBeCutOff && couldBeCutOff(call),
   }));
 }

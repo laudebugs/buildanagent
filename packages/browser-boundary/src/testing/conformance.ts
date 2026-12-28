@@ -1,7 +1,7 @@
 /**
  * The browser shell conformance suite: what every `BrowserShellAdapter` must do so that the code above it can trust it
- * with a user's sign-ins, passwords and files. Each case's name starts with a method, or with `kind`. The cases import no test
- * runner and no Node module, so any runner can call them.
+ * with a user's sign-ins, passwords and files. Some cases run the shell behind the broker, and say so. Each name starts
+ * with a method, or with `kind`. The cases import no test runner and no Node module, so any runner can call them.
  */
 import {
   type BrowserPartition,
@@ -13,6 +13,8 @@ import {
   type SnapshotNode,
   type VerifiedOrigin,
 } from "../adapter.js";
+import { type BrowserBroker, createBrowserBroker } from "../broker.js";
+import { isBrowserBoundaryError } from "../errors.js";
 import type { FakePage } from "./fake-shell.js";
 
 /**
@@ -143,18 +145,23 @@ function checkHoldsNoSecret(rejection: { readonly reason: unknown } | undefined)
   check(isClean, "a rejection holds the text that was to be typed");
 }
 
-/** Resolves with the shell's next report that `isWanted` accepts. */
-function nextReport(
-  shell: BrowserShellAdapter,
-  isWanted: (origin: VerifiedOrigin) => boolean,
-): Promise<VerifiedOrigin> {
-  return new Promise((resolve) => {
-    const remove = shell.onVerifiedOriginChanged((origin) => {
-      if (!isWanted(origin)) return;
-      remove();
-      resolve(origin);
-    });
-  });
+/** Every report from now on. The list grows while the shell runs. */
+function recordReports(shell: BrowserShellAdapter): readonly VerifiedOrigin[] {
+  const reports: VerifiedOrigin[] = [];
+  shell.onVerifiedOriginChanged((origin) => reports.push(origin));
+  return reports;
+}
+
+const addressesOf = (reports: readonly VerifiedOrigin[]): string =>
+  reports.map(({ url }) => url).join(", ") || "nothing";
+
+/** Checks what the shell has reported by now, without waiting for more. */
+function checkReported(reports: readonly VerifiedOrigin[], expectedUrls: readonly string[], when: string): void {
+  const reported = addressesOf(reports);
+  check(
+    reported === expectedUrls.join(", "),
+    `${when}, the shell had reported ${reported}, not ${expectedUrls.join(", ")}`,
+  );
 }
 
 function checkObstacle(reported: Obstacle | undefined, expected: Obstacle | undefined, where: string): void {
@@ -221,10 +228,18 @@ async function checkStopsLoading(
 ): Promise<void> {
   const url = `${SHOP}/hangs`;
   await underTest.servePage({ url, neverLoads: true });
-  const { wasRunning, rejection } = await abortAfter(QUIET_MS, (signal) => open(url, signal));
+  const reports = recordReports(underTest.shell);
+  let countAtEnd = 0;
+  const { wasRunning, rejection } = await abortAfter(QUIET_MS, (signal) =>
+    open(url, signal).finally(() => {
+      countAtEnd = reports.length;
+    }),
+  );
   const advice = "it must wait for the load, and servePage() must honour neverLoads";
   check(wasRunning, `${method} settled on a page that never loads: ${advice}`);
   check(rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
+  await pause(QUIET_MS);
+  check(reports.length === countAtEnd, `${method} had rejected before the shell reported ${addressesOf(reports)}`);
 }
 
 /** Checks that a method opens nothing in the `auth` profile when its signal has aborted before the call. */
@@ -237,15 +252,12 @@ async function checkOpensNothing(
   const abortedUrl = `${SHOP}/aborted`;
   const nextUrl = `${SHOP}/next`;
   await underTest.servePage({ url: abortedUrl });
-  const reportedUrls: string[] = [];
-  shell.onVerifiedOriginChanged(({ url }) => reportedUrls.push(url));
+  const reports = recordReports(shell);
   const rejection = await rejectionOf(open(abortedUrl, AbortSignal.abort()));
   check(rejection !== undefined, `${method} resolved although its signal had aborted`);
   // The next page's report comes after any that the aborted call caused.
-  const nextOpened = nextReport(shell, ({ url }) => url === nextUrl);
   await serveAndOpen(underTest, { url: nextUrl }, "auth");
-  await nextOpened;
-  check(!reportedUrls.includes(abortedUrl), `${method} opened a page although its signal had aborted`);
+  check(!reports.some(({ url }) => url === abortedUrl), `${method} opened a page although its signal had aborted`);
 }
 
 async function hasShortKind({ shell }: ShellUnderTest): Promise<void> {
@@ -315,10 +327,10 @@ async function keepsSignInPrivate(underTest: ShellUnderTest): Promise<void> {
 async function opensDrawerPage(underTest: ShellUnderTest): Promise<void> {
   const url = `${SHOP}/drawer`;
   await underTest.servePage({ url });
-  const opened = nextReport(underTest.shell, (origin) => origin.url === url);
+  const reports = recordReports(underTest.shell);
   await underTest.shell.setDrawerState({ visible: true, url, showLocationBar: true });
-  const { partition } = await opened;
-  check(partition === "auth", `the drawer opened its address in the ${partition} profile`);
+  const report = reports.find((origin) => origin.url === url);
+  check(report?.partition === "auth", `the drawer opened its address in the profile ${report?.partition ?? "none"}`);
 }
 
 async function keepsDrawerPage(underTest: ShellUnderTest): Promise<void> {
@@ -350,24 +362,55 @@ async function reportsOrigins(underTest: ShellUnderTest): Promise<void> {
     { url: `${COPYCAT}/a`, host: "shop.example.evil.test", isHttps: true, partition: "public" },
     { url: "http://plain.example/a", host: "plain.example", isHttps: false, partition: "public" },
   ];
+  const reports = recordReports(underTest.shell);
   for (const { url, host, isHttps, partition } of expected) {
-    const reported = nextReport(underTest.shell, (origin) => origin.url === url);
     await serveAndOpen(underTest, { url }, partition);
-    const origin = await reported;
+    const origin = reports.findLast((report) => report.url === url);
+    check(origin !== undefined, `${url} was not reported`);
     check(origin.host === host, `${url} was reported with the host ${origin.host}`);
     check(origin.isHttps === isHttps, `${url} was reported with isHttps ${origin.isHttps}`);
     check(origin.partition === partition, `a page in the ${partition} profile was reported for ${origin.partition}`);
   }
 }
 
+/** The report must be there as soon as the call resolves, so nothing here waits for it. */
+async function reportsBeforeNavigateResolves(underTest: ShellUnderTest): Promise<void> {
+  const url = `${SHOP}/new`;
+  await underTest.servePage({ url });
+  const reports = recordReports(underTest.shell);
+  await serveAndOpen(underTest, { url: `${SHOP}/old`, redirectsTo: url }, "auth");
+  check(
+    reports.at(-1)?.url === url,
+    `when navigate() resolved on ${url}, the shell had reported ${addressesOf(reports)}`,
+  );
+}
+
+async function reportsBeforeDrawerResolves(underTest: ShellUnderTest): Promise<void> {
+  const url = `${SHOP}/drawer`;
+  await underTest.servePage({ url });
+  const reports = recordReports(underTest.shell);
+  await underTest.shell.setDrawerState({ visible: true, url });
+  checkReported(reports, [url], "when setDrawerState() resolved");
+}
+
+async function reportsReload(underTest: ShellUnderTest): Promise<void> {
+  const url = `${SHOP}/again`;
+  const reports = recordReports(underTest.shell);
+  await serveAndOpen(underTest, { url }, "auth");
+  await underTest.shell.navigate({ partition: "auth", url });
+  checkReported(reports, [url, url], "after navigate() had opened one address twice");
+  await underTest.shell.setDrawerState({ visible: true, url });
+  checkReported(reports, [url, url, url], "after the drawer had opened the address again");
+}
+
 /** Opens `first` and checks that the shell reports `lastUrl`, where the page or its server leads on to. */
 async function reportsMove(underTest: ShellUnderTest, first: FakePage, lastUrl: string): Promise<void> {
   await underTest.servePage({ url: lastUrl });
-  const reportedUrls: string[] = [];
-  underTest.shell.onVerifiedOriginChanged(({ url }) => reportedUrls.push(url));
+  const reports = recordReports(underTest.shell);
   await serveAndOpen(underTest, first, "auth");
+  // A page moves by itself at any time, so no call shows when its report is due.
   const reported = await readUntil(
-    () => reportedUrls.at(-1),
+    () => reports.at(-1)?.url,
     (url) => url === lastUrl,
   );
   check(reported === lastUrl, `the last address reported was ${reported ?? "none"}, not ${lastUrl}`);
@@ -381,11 +424,7 @@ async function callsEveryListener(underTest: ShellUnderTest): Promise<void> {
   for (const [index, url] of urls.entries()) {
     if (index === 2) remove();
     await serveAndOpen(underTest, { url }, "auth");
-    const last = await readUntil(
-      () => heard.kept.at(-1),
-      (reported) => reported === url,
-    );
-    check(last === url, `a listener was not called for ${url}`);
+    check(heard.kept.at(-1) === url, `a listener was not called for ${url}`);
   }
   check(heard.kept.join() === urls.join(), `a listener heard ${heard.kept.join(", ")}`);
   const beforeRemoval = urls.slice(0, 2).join();
@@ -400,9 +439,9 @@ async function removesListener(underTest: ShellUnderTest): Promise<void> {
   });
   remove();
   // This listener was added later, so once it is called, the removed one would have been called too.
-  const reported = nextReport(underTest.shell, (origin) => origin.url === url);
+  const reports = recordReports(underTest.shell);
   await serveAndOpen(underTest, { url }, "auth");
-  await reported;
+  checkReported(reports, [url], "when navigate() resolved");
   check(callsAfterRemoval === 0, "a removed listener was called");
 }
 
@@ -455,6 +494,15 @@ async function namesEarlyObstacle(underTest: ShellUnderTest): Promise<void> {
     const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/check`, obstacle }, partition);
     checkObstacle(snapshot.obstacle, obstacle, `a snapshot of the ${partition} profile`);
   }
+}
+
+async function namesObstacleWithoutElements(underTest: ShellUnderTest): Promise<void> {
+  const page: FakePage = { ...SIGN_IN_PAGE, obstacle: { kind: "login" } };
+  await serveAndOpen(underTest, page, "auth");
+  const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
+  check(snapshot.nodes.length === 0, `a snapshot of no elements held ${snapshot.nodes.length}`);
+  check(snapshot.url === page.url, `a snapshot of no elements named the address ${snapshot.url}`);
+  checkObstacle(snapshot.obstacle, page.obstacle, "a snapshot of no elements");
 }
 
 async function namesLateObstacle(underTest: ShellUnderTest): Promise<void> {
@@ -757,6 +805,12 @@ async function stopsReadingCookies({ shell }: ShellUnderTest): Promise<void> {
   await checkStopsMidway(read, "readSessionReadySignal()");
 }
 
+/** An obstacle that a person clears on another company's site. */
+const OUTSIDE_SIGN_IN = {
+  kind: "oauth",
+  externalUrl: "https://accounts.example/authorize",
+} as const satisfies Obstacle;
+
 const OUTSIDE_URL = `${SHOP}/continue`;
 
 async function opensOutside(underTest: ShellUnderTest): Promise<void> {
@@ -783,6 +837,126 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
 
 type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
 type NamedCheck = readonly [name: string, check: CaseCheck];
+
+/** The shell behind a broker that lists the shop for both profiles, as an app would use it. */
+function brokerFor({ shell }: ShellUnderTest): BrowserBroker {
+  const sites = { public: ["shop.example"], auth: ["shop.example"] };
+  return createBrowserBroker({ shell, sites, secrets: () => [SECRET_TEXT] });
+}
+
+const isSiteBlock = (reason: unknown): boolean =>
+  isBrowserBoundaryError(reason) && reason.code === "egress_host_blocked";
+
+/** Whether a call behind the broker was refused because of a site that isn't listed. */
+async function isBlocked(call: Promise<unknown>): Promise<boolean> {
+  return isSiteBlock((await rejectionOf(call))?.reason);
+}
+
+const readBehind = (broker: BrowserBroker) => broker.snapshotAccessibility({ partition: "auth" });
+
+async function brokerStopsRedirect(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage({ url: `${SHOP}/go`, redirectsTo: COPYCAT_PAGE.url });
+  const call = broker.navigate({ partition: "auth", url: `${SHOP}/go` });
+  check(await isBlocked(call), `the agent was not stopped by a redirect to ${COPYCAT}`);
+  check(await isBlocked(readBehind(broker)), `the agent could read a page of ${COPYCAT}`);
+}
+
+async function brokerStopsDrawer(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage({ url: `${SHOP}/go`, redirectsTo: COPYCAT_PAGE.url });
+  await broker.setDrawerState({ visible: true, url: `${SHOP}/go` });
+  check(await isBlocked(readBehind(broker)), `the agent could read a page of ${COPYCAT} in the drawer`);
+}
+
+/** The page leaves the list by itself, and the agent reads again once a listed page is open. */
+async function brokerFollowsMoves(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage(SIGN_IN_PAGE);
+  const leavingPage: FakePage = { url: `${SHOP}/leaves`, movesTo: COPYCAT_PAGE.url };
+  await underTest.servePage(leavingPage);
+  // The page may move on before the shell answers, and the answer then names an address that the broker blocks.
+  const opening = await rejectionOf(broker.navigate({ partition: "auth", url: leavingPage.url }));
+  if (opening !== undefined && !isSiteBlock(opening.reason)) throw opening.reason;
+  const wasStopped = await readUntil(
+    () => isBlocked(readBehind(broker)),
+    (isStopped) => isStopped,
+  );
+  check(wasStopped, `the agent could read a page that had moved to ${COPYCAT}`);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  await readBehind(broker);
+}
+
+async function brokerHidesSecrets(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const unknownPassword = "unknown-to-the-app";
+  const page: FakePage = {
+    url: `${SHOP}/profile`,
+    nodes: [
+      { role: "heading", name: `Your key is ${SECRET_TEXT}` },
+      { role: "textbox", name: "Password", value: unknownPassword, isPassword: true },
+    ],
+  };
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const snapshot = await readBehind(broker);
+  const text = textIn(snapshot);
+  check(!text.includes(SECRET_TEXT), "a snapshot holds a secret that the app knows");
+  check(!text.includes(unknownPassword), "a snapshot holds the content of a password field");
+  refOf(snapshot, { role: "heading", name: "Your key is [REDACTED]" });
+}
+
+async function brokerReadsRefusedPage(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const page: FakePage = { url: `${SHOP}/refused`, status: 403, nodes: [HEADING] };
+  await underTest.servePage(page);
+  const reason = (await rejectionOf(broker.navigate({ partition: "auth", url: page.url })))?.reason;
+  check(isBrowserBoundaryError(reason) && reason.code === "page_refused", "a plain 403 did not stop navigate()");
+  refOf(await readBehind(broker), HEADING);
+}
+
+async function brokerOpensStep(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const { externalUrl: outsideUrl } = OUTSIDE_SIGN_IN;
+  await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
+  await underTest.servePage(SIGN_IN_PAGE);
+  const page = await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
+  const stepNumber = "isWithheld" in page ? undefined : page.obstacle?.stepNumber;
+  check(stepNumber !== undefined, "navigate() named no step to open outside");
+  await broker.openStep(stepNumber);
+  const opened = await readUntil(
+    () => underTest.openedExternally(),
+    (urls) => urls.length > 0,
+  );
+  check(opened.join() === outsideUrl, `openStep() opened ${opened.join(", ") || "nothing"} outside`);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  const reason = (await rejectionOf(broker.openStep(stepNumber)))?.reason;
+  check(isBrowserBoundaryError(reason) && reason.code === "step_gone", "the step still opened from the next page");
+}
+
+async function brokerReadsLogin(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  await underTest.servePage(SIGN_IN_PAGE);
+  await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
+  const { cookieNames } = await broker.readSessionReadySignal("shop.example");
+  check([...cookieNames].sort().join() === "sid,theme", "the broker did not pass on the names of the site's cookies");
+}
+
+const BROKER_CHECKS: readonly NamedCheck[] = [
+  ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
+  ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
+  ["setDrawerState() behind the broker shows the agent no page off the list", brokerStopsDrawer],
+  [
+    "snapshotAccessibility() behind the broker shows no page off the list, and reads again once a listed site is back",
+    brokerFollowsMoves,
+  ],
+  ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
+  ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
+  ["openExternal() behind the broker opens a page's step while the page shows", brokerOpensStep],
+];
 
 /** The cases that both blind methods share, each as what the method refuses and a check that it does. */
 const BLIND_REFUSALS: readonly (readonly [when: string, (u: ShellUnderTest, a: BlindAction) => Promise<void>])[] = [
@@ -828,8 +1002,6 @@ const obstacleCheck = (kind: ObstacleKind): NamedCheck => [
   (underTest) => namesObstacle(underTest, { kind }, "auth"),
 ];
 
-const OUTSIDE_SIGN_IN: Obstacle = { kind: "oauth", externalUrl: "https://accounts.example/authorize" };
-
 const CHECKS: readonly NamedCheck[] = [
   ["kind is a short name", hasShortKind],
   ["navigate() returns the address and status it ended on", followsRedirect],
@@ -839,9 +1011,11 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() names an obstacle in the public profile", (u) => namesObstacle(u, { kind: "captcha" }, "public")],
   ["navigate() stops a page that never loads", stopsLoading],
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
+  ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
   ["navigate() keeps the two profiles apart", keepsProfilesApart],
   ["navigate() keeps a sign-in out of the public profile", keepsSignInPrivate],
   ["setDrawerState() opens its address in the signed-in profile", opensDrawerPage],
+  ["setDrawerState() reports its page before it resolves", reportsBeforeDrawerResolves],
   ["setDrawerState() keeps the page when it names no address", keepsDrawerPage],
   ["setDrawerState() stops a page that never loads", stopsLoadingDrawer],
   ["setDrawerState() opens nothing once its signal has aborted", opensNoDrawerPageOnceAborted],
@@ -854,6 +1028,7 @@ const CHECKS: readonly NamedCheck[] = [
     "onVerifiedOriginChanged() reports a page that moves by itself",
     (u) => reportsMove(u, { url: `${SHOP}/old`, movesTo: `${COPYCAT}/new` }, `${COPYCAT}/new`),
   ],
+  ["onVerifiedOriginChanged() reports a page that loads again", reportsReload],
   ["onVerifiedOriginChanged() calls every listener, in the order of the changes", callsEveryListener],
   ["onVerifiedOriginChanged() stops calling a removed listener", removesListener],
   ["snapshotAccessibility() lists each element with a ref of its own", listsElements],
@@ -862,6 +1037,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
   ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],
+  ["snapshotAccessibility() names the obstacle when asked for no elements", namesObstacleWithoutElements],
   ["snapshotAccessibility() names an obstacle that appears on an open page", namesLateObstacle],
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
@@ -881,6 +1057,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["openExternal() opens the address in the person's own browser", opensOutside],
   ["openExternal() opens nothing once its signal has aborted", opensNothingOutsideOnceAborted],
   ["openExternal() stops when its signal aborts", stopsOpeningOutside],
+  ...BROKER_CHECKS,
 ];
 
 /** Rejects when `work` takes longer than a case may, so a method that never settles can't hold up the suite. */

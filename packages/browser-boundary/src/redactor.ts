@@ -1,0 +1,82 @@
+/** Removes what the model must not read from a shell's answers: known secrets, and what password fields hold. */
+import { scrubString, scrubValue } from "@buildanagent/agent-safety/secrets";
+import type { NavigateResult, Obstacle, PageSnapshot, SnapshotNode } from "./adapter.js";
+
+/**
+ * Copies what the app's `secrets` function returned, because the app may change its own list while a page is read. It
+ * throws a `TypeError` for anything but a list of texts.
+ */
+export function readSecrets(value: unknown): readonly string[] {
+  // `Array.from()` fills holes with `undefined`, which `every()` would skip.
+  const secrets: readonly unknown[] = Array.isArray(value) ? Array.from(value) : [undefined];
+  const isText = (secret: unknown): secret is string => typeof secret === "string";
+  if (!secrets.every(isText)) throw new TypeError("secrets() did not return a list of texts");
+  return secrets;
+}
+
+/**
+ * An error to show in place of one that can hold a known secret. It keeps the name and the message, cleaned, and drops
+ * every other field and the stack, because either can repeat the text.
+ */
+export function cleanedError(error: unknown, secrets: readonly string[]): Error {
+  if (!(error instanceof Error)) return new Error("The shell threw something that is no error.");
+  const cleaned = new Error(scrubString(String(error.message), secrets));
+  cleaned.name = scrubString(String(error.name), secrets);
+  return cleaned;
+}
+
+/** A copy of the obstacle with its address cleaned by `clean`. */
+const cleanObstacle = (obstacle: Obstacle, clean: (text: string) => string): Obstacle =>
+  obstacle.externalUrl === undefined ? obstacle : { ...obstacle, externalUrl: clean(obstacle.externalUrl) };
+
+/** A copy of a result with every known secret replaced by `[REDACTED]` in its addresses. */
+export function redactNavigateResult(result: NavigateResult, secrets: readonly string[]): NavigateResult {
+  const clean = (text: string) => scrubString(text, secrets);
+  const { finalUrl, status, obstacle } = result;
+  return {
+    finalUrl: clean(finalUrl),
+    status,
+    ...(obstacle === undefined ? {} : { obstacle: cleanObstacle(obstacle, clean) }),
+  };
+}
+
+function textsOf({ url, nodes, obstacle }: PageSnapshot): readonly string[] {
+  const nodeTexts = nodes.flatMap(({ ref, role, name, value }) => [ref, role, name, value]);
+  return [url, obstacle?.externalUrl, ...nodeTexts].filter((text) => text !== undefined);
+}
+
+/** Each text of the snapshot, with the same text after every secret in it was replaced. */
+function cleanedTexts(snapshot: PageSnapshot, secrets: readonly string[]): ReadonlyMap<string, string> {
+  const texts = [...new Set(textsOf(snapshot))];
+  // All texts go in at once, because each call works out every form of every secret again.
+  const cleaned = scrubValue(texts, secrets) as readonly string[];
+  return new Map(texts.map((text, index) => [text, cleaned[index] as string]));
+}
+
+/**
+ * A copy of a snapshot with every known secret replaced by `[REDACTED]`, in the address, in every text of every element
+ * and in the obstacle's address. The value of a password field is left out whole, known or not. A `ref` that held a
+ * secret names no element afterwards.
+ */
+export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[]): PageSnapshot {
+  const cleaned = cleanedTexts(snapshot, secrets);
+  const clean = (text: string): string => {
+    const cleanText = cleaned.get(text);
+    if (cleanText === undefined) throw new Error("a text of the snapshot was not cleaned");
+    return cleanText;
+  };
+  const cleanNode = ({ ref, role, name, value, isPassword }: SnapshotNode): SnapshotNode => ({
+    ref: clean(ref),
+    role: clean(role),
+    name: clean(name),
+    ...(value === undefined || isPassword === true ? {} : { value: clean(value) }),
+    ...(isPassword === undefined ? {} : { isPassword }),
+  });
+  const { url, nodes, isTruncated, obstacle } = snapshot;
+  return {
+    url: clean(url),
+    nodes: nodes.map(cleanNode),
+    isTruncated,
+    ...(obstacle === undefined ? {} : { obstacle: cleanObstacle(obstacle, clean) }),
+  };
+}

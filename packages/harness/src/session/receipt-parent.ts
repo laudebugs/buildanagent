@@ -4,8 +4,9 @@
  * repeat would get, so a helper's receipts wait for that end.
  */
 import type { ReceiptFields } from "@buildanagent/agent-safety";
+import { scrubString } from "@buildanagent/agent-safety/secrets";
 import type { SessionEntry } from "@buildanagent/protocol";
-import { scrubSecrets, scrubString } from "../credentials/scrub.js";
+import { scrubSecrets } from "../credentials/scrub.js";
 import { type OwnLog, ownLogOf } from "./own-log.js";
 import { callsIn, uniqueCallIds } from "./receipt-calls.js";
 import { unitsOf } from "./receipt-units.js";

@@ -195,12 +195,18 @@ describe("a turn whose receipt can't be signed", () => {
   }
 
   test("has what its checks said saved, without the known secrets", async () => {
-    const { session, harness, backend, failures } = await setUp(exporting(), { signer, secrets: () => [SECRET] });
-    await go(session, await withChecks(harness, ["export"], [YES], () => `Total: ${SECRET}`));
+    const { session, harness, backend, failures } = await setUp(exporting(), {
+      signer,
+      secrets: () => [SECRET, "Key-42X"],
+    });
+    const evidence = () => `Total: ${SECRET} at https://key-42x.example`;
+    await go(session, await withChecks(harness, ["export"], [YES], evidence));
     assert.equal(failures.length, 1);
-    assert.ok(!JSON.stringify(dataIn(await session.path())).includes(SECRET));
+    assert.ok(!/pw-12345|key-42x/i.test(JSON.stringify(dataIn(await session.path()))));
     const receipt = await receiptElsewhere(backend);
-    assert.deepEqual(itemsOf(receipt, "evidence"), [{ callId: "c1", evidence: "Total: [REDACTED]" }]);
+    assert.deepEqual(itemsOf(receipt, "evidence"), [
+      { callId: "c1", evidence: "Total: [REDACTED] at https://[REDACTED].example" },
+    ]);
     assert.equal(itemsOf(receipt, "check")[0]?.status, undefined);
   });
 

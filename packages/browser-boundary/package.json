@@ -2,7 +2,7 @@
   "name": "@buildanagent/browser-boundary",
   "version": "0.0.0",
   "private": true,
-  "description": "The contract between a buildanagent agent and a browser window, with a fake shell and a conformance suite for tests.",
+  "description": "A broker and a contract between a buildanagent agent and a browser window, with a fake shell and a conformance suite for tests.",
   "keywords": [
     "ai",
     "llm",
@@ -63,6 +63,9 @@
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@buildanagent/agent-safety": "workspace:*"
   },
   "devDependencies": {
     "@buildanagent/gateway": "workspace:*"

@@ -158,4 +158,4 @@ export {
   MIN_KEY_BYTES,
   type SignatureVerifier,
 } from "./signer.js";
-export { canonicalHost, type HostPattern, parseHostPattern, parseHttpMethod } from "./web-scope.js";
+export { canonicalHost, type HostPattern, isLoopbackHost, parseHostPattern, parseHttpMethod } from "./web-scope.js";

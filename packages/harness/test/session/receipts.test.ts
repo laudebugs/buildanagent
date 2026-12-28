@@ -578,25 +578,28 @@ describe("secrets and content", () => {
     );
   });
 
-  test("a known secret is blanked out in every step", async () => {
-    const log = new Log().begin("run-1", [{ type: "text", text: `Use ${SECRET}.` }]);
-    const input = { key: SECRET };
-    log.model([buy(`c-${SECRET}`, input)]);
-    await log.decide(`c-${SECRET}`, input, "ask", { rule: SECRET });
-    const card = { ...CARD, action: `Pay with ${SECRET}` };
-    const requestId = await log.ask(`c-${SECRET}`, input, {}, { card });
-    const resolution = { requestId, decision: "allow", reason: SECRET };
+  test.each([
+    ["as it is", SECRET, SECRET],
+    ["in lower case in the host of an address", "Key-ABC-42", "https://key-abc-42.shop.example/"],
+  ])("a known secret is blanked out in every step, written %s", async (_how, secret, written) => {
+    const log = new Log().begin("run-1", [{ type: "text", text: `Use ${written}.` }]);
+    const input = { key: written };
+    log.model([buy(`c-${written}`, input)]);
+    await log.decide(`c-${written}`, input, "ask", { rule: written });
+    const card = { ...CARD, action: `Pay with ${written}` };
+    const requestId = await log.ask(`c-${written}`, input, {}, { card });
+    const resolution = { requestId, decision: "allow", reason: written };
     log.add("user", { type: "approval_resolved", resolution });
-    log.result(`c-${SECRET}`, { ...applied, content: [{ type: "text", text: SECRET }] });
-    log.model([{ type: "text", text: `I used ${SECRET}.` }]);
+    log.result(`c-${written}`, { ...applied, content: [{ type: "text", text: written }] });
+    log.model([{ type: "text", text: `I used ${written}.` }]);
     log.end();
-    const checks = [{ id: "c", reason: SECRET, verdict: "YES" as const, span: SECRET }];
-    const memory = { ran: true, reason: SECRET, checked: { evidence: { page: SECRET }, checks } };
-    const receipt = await log.receipt({ secrets: [SECRET], memoryOf: () => memory });
+    const checks = [{ id: "c", reason: written, verdict: "YES" as const, span: written }];
+    const memory = { ran: true, reason: written, checked: { evidence: { page: written }, checks } };
+    const receipt = await log.receipt({ secrets: [secret], memoryOf: () => memory });
     await assertVerifies(receipt);
     for (const step of receipt?.steps ?? []) {
       const text = JSON.stringify(step);
-      assert.ok(!text.includes(SECRET), `${step.step} holds no secret`);
+      assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `${step.step} holds no secret`);
       assert.ok(text.includes("[REDACTED]"), `${step.step} shows that something was blanked out`);
     }
   });
