@@ -9,7 +9,7 @@ import {
   envelopeSchema as realEnvelopeSchema,
 } from "../../manual/src/playground/local-model/manual-bridge.js";
 import { askWithSchema, envelopeSchema } from "../examples/blog/envelope-schema.js";
-import { askHosted, askPromptApi, askWebLLM } from "../examples/blog/runtime-calls.js";
+import { askHosted, askPromptApi, askTransformersJs, askWebLLM } from "../examples/blog/runtime-calls.js";
 import { type ChatRequest, weatherTool } from "../examples/blog/shared.js";
 import { systemPrompt } from "../examples/blog/tool-prompt.js";
 import { blogExampleSource, EXAMPLES_DIR, isShowable } from "../src/blog/example.js";
@@ -139,6 +139,7 @@ describe("the runtime calls", () => {
     const answer = "Order A-102 shipped on Tuesday.";
     assert.equal(await askWebLLM({}), answer);
     assert.equal(await askPromptApi(), answer);
+    assert.equal(await askTransformersJs(), answer);
     assert.equal(await askHosted("a key"), answer);
   });
 });
