@@ -41,14 +41,28 @@ The `auth` profile opens `https` only, and `public` opens `http` as well. Neithe
 
 Two more calls have rules of their own:
 
-- **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It also opens the exact `https` address of an obstacle that the page shows now. Each new page, snapshot or reported address replaces the earlier one. If the call is refused, take a snapshot and try the address it names.
+- **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It opens no other address.
+- **`openStep`** opens a step that a page asks for, such as a sign-in at another company. The next section explains it.
 - **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
+
+### The agent opens a page's step by its number
+
+Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. The `obstacle` of a result or a snapshot holds it as `stepNumber`:
+
+```ts
+const { obstacle } = await broker.snapshotAccessibility({ partition: "auth" });
+if (obstacle?.stepNumber !== undefined) await broker.openStep(obstacle.stepNumber);
+```
+
+The agent never has to repeat a long address. If the address holds a known secret, the agent reads it cleaned, and the real one opens.
+
+A step keeps its number while the page stays. After a reload or a move, the old number opens nothing, and `openStep` fails with `step_gone`. Take a snapshot then to see what the page asks for. The broker never uses a number twice.
 
 ### The broker cleans each snapshot
 
 Before every snapshot, the broker calls your `secrets` function, so a new password counts at once. It then replaces each secret with `[REDACTED]` in every text, whether the page holds it as written, spelled as in a URL, escaped inside JSON or in base64. It also drops what a password field holds, known or not. The addresses that `navigate` returns are cleaned in the same way.
 
-If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page. A `secrets` function that takes longer than 5 seconds counts as failed.
+If `secrets` fails, or the shell returns a broken snapshot, the agent gets `snapshot_not_cleaned` and nothing of the page. A `secrets` function that takes longer than 5 seconds counts as failed. If your password store asks for a fingerprint first, raise the limit with `secretsTimeoutMs`.
 
 `navigate` asks for the secrets too, and opens the page even when they can't be read. The agent then learns only that the page opened, or that it answered 403 or left the list. The result is a `WithheldPage`, whose only field is `isWithheld: true`, so check for that field before you read an address.
 
@@ -67,16 +81,18 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell fails, or your `secrets` function fails for a snapshot, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret.
+When the shell fails, or your `secrets` function fails for a snapshot, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. For a step whose address held a known secret, `cause` is a cleaned copy with only the name and the message.
 
 | Code | What happened |
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
+| `step_gone` | No page asks for a step with this number now, or no step ever had it |
 | `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, or the shell's snapshot is broken |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
 | `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
 | `invalid_sites` | A list of sites is missing or malformed |
+| `invalid_timeout` | `secretsTimeoutMs` isn't a whole number from 1 to 2147483647 |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
 When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, nobody knows whether it opened, and the error says so.
@@ -110,7 +126,7 @@ A shell reports an obstacle when it opens a page, and again when it takes a snap
 - **`captcha`**: a check that the visitor is human.
 - **`oauth`**: a sign-in through another company.
 
-A page that refuses with a plain 403 names no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`.
+A page that refuses with a plain 403 names no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
 
 ### A snapshot still holds the page's secrets
 

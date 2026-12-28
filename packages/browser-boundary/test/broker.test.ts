@@ -1,7 +1,10 @@
 // The broker over the fake shell: what it lets through, what it blocks, and what the agent reads instead. The fake
 // shell rejects for a page that isn't scripted, so a test of a blocked call also counts the calls to the shell.
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import {
+  type AgentNavigateResult,
+  type AgentPageSnapshot,
   type BrowserBoundaryErrorCode,
   type BrowserBroker,
   type BrowserBrokerOptions,
@@ -72,10 +75,21 @@ const readAuth = (broker: BrowserBroker) => broker.snapshotAccessibility({ parti
 const openAuth = (broker: BrowserBroker, url: string) => broker.navigate({ partition: "auth", url });
 
 /** The page that opened, for a test whose secrets can be read. */
-async function shownPage(opening: ReturnType<BrowserBroker["navigate"]>): Promise<NavigateResult> {
+async function shownPage(opening: ReturnType<BrowserBroker["navigate"]>): Promise<AgentNavigateResult> {
   const page = await opening;
   if ("isWithheld" in page) assert.fail("the page was withheld");
   return page;
+}
+
+/** The number of the step that an answer names. */
+function stepNumberOf({ obstacle }: AgentNavigateResult | AgentPageSnapshot): number {
+  assert.ok(obstacle?.stepNumber !== undefined, "the answer names no step");
+  return obstacle.stepNumber;
+}
+
+/** Checks that no number opens a step, whatever the broker has given out so far. */
+async function opensNoStep(broker: BrowserBroker) {
+  for (const stepNumber of [1, 2, 3, 4]) await rejects(broker.openStep(stepNumber), "step_gone");
 }
 
 describe("navigate()", () => {
@@ -190,7 +204,7 @@ test("navigate() removes the known secrets from its addresses", async () => {
   assert.deepEqual(await openAuth(broker, page.url), {
     finalUrl: `${SHOP}/in?key=[REDACTED]`,
     status: 200,
-    obstacle: { kind: "oauth", externalUrl: "https://accounts.example/[REDACTED]" },
+    obstacle: { kind: "oauth", externalUrl: "https://accounts.example/[REDACTED]", stepNumber: 1 },
   });
 });
 
@@ -256,7 +270,7 @@ describe("navigate() without the app's secrets", () => {
     await shell.navigate({ partition: "auth", url: CART.url });
     answer.resolve([]);
     await opening;
-    await rejects(broker.openExternal(externalUrl), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
   test("lets the agent read the page once the secrets are back", async () => {
@@ -269,16 +283,15 @@ describe("navigate() without the app's secrets", () => {
     assert.equal((await shownPage(openAuth(broker, SECRET_LOGIN.url))).finalUrl, `${SHOP}/in?key=[REDACTED]`);
   });
 
-  test("opens no address that the withheld page named", async () => {
+  test("opens no step of the withheld page", async () => {
     let isLocked = true;
     const page: FakePage = { url: CART.url, obstacle: { kind: "oauth", externalUrl: "https://accounts.example/a" } };
     const secrets = () => (isLocked ? assert.fail("the vault is locked") : []);
     const { broker } = setUp({ pages: [page], options: { secrets } });
     await openAuth(broker, CART.url);
-    await rejects(broker.openExternal("https://accounts.example/a"), "egress_host_blocked");
+    await opensNoStep(broker);
     isLocked = false;
-    await readAuth(broker);
-    await broker.openExternal("https://accounts.example/a");
+    await broker.openStep(stepNumberOf(await readAuth(broker)));
   });
 
   test("names no host when a redirect left the list", async () => {
@@ -635,14 +648,21 @@ describe("snapshotAccessibility()", () => {
   });
 });
 
-describe("openExternal()", () => {
-  const LOGIN_URL = "https://accounts.example/authorize?for=shop";
-  const LOGIN_PAGE: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "oauth", externalUrl: LOGIN_URL } };
-  const LATE_LOGIN_PAGE: FakePage = {
-    url: `${SHOP}/late`,
-    obstacleAfterLoad: { kind: "oauth", externalUrl: LOGIN_URL },
-  };
+const LOGIN_URL = "https://accounts.example/authorize?for=shop";
+const LOGIN_PAGE: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "oauth", externalUrl: LOGIN_URL } };
+const LATE_LOGIN_PAGE: FakePage = {
+  url: `${SHOP}/late`,
+  obstacleAfterLoad: { kind: "oauth", externalUrl: LOGIN_URL },
+};
 
+const lookAt = (url: string, externalUrl?: string): PageSnapshot => ({
+  url,
+  nodes: [],
+  isTruncated: false,
+  ...(externalUrl === undefined ? {} : { obstacle: { kind: "oauth", externalUrl } }),
+});
+
+describe("openExternal()", () => {
   test("opens an https page of a site on either list", async () => {
     const { broker, shell } = setUp({ options: { sites: { public: ["news.example"], auth: ["shop.example"] } } });
     await broker.openExternal(CART.url);
@@ -679,61 +699,177 @@ describe("openExternal()", () => {
     await rejects(broker.openExternal(url), "egress_host_blocked");
     assert.deepEqual(calls, []);
   });
+});
 
-  test("opens no http address of an obstacle, not even on the person's own computer", async () => {
+describe("openStep()", () => {
+  test("numbers no http address, not even on the person's own computer", async () => {
     const externalUrl = "http://localhost:3000/sign-in";
     const page: FakePage = { url: CART.url, obstacle: { kind: "oauth", externalUrl } };
     const { broker } = setUp({ pages: [page] });
-    await openAuth(broker, CART.url);
-    await rejects(broker.openExternal(externalUrl), "egress_host_blocked");
+    const { obstacle } = await shownPage(openAuth(broker, CART.url));
+    assert.deepEqual(obstacle, { kind: "oauth", externalUrl });
+    await opensNoStep(broker);
   });
 
-  test("opens the exact address of an obstacle, and no other one of that site", async () => {
+  test("opens the address of a step, which a result and a snapshot number alike", async () => {
     const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
-    await openAuth(broker, LOGIN_PAGE.url);
-    await rejects(broker.openExternal(`${LOGIN_URL}&order=4711`), "egress_host_blocked");
-    await broker.openExternal(LOGIN_URL);
+    const page = await shownPage(openAuth(broker, LOGIN_PAGE.url));
+    assert.deepEqual(page.obstacle, { kind: "oauth", externalUrl: LOGIN_URL, stepNumber: 1 });
+    assert.equal(stepNumberOf(await readAuth(broker)), 1);
+    await broker.openStep(1);
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
 
-  test("opens the address of an obstacle that only a snapshot named", async () => {
+  test("opens a step that only a snapshot named", async () => {
     const { broker, shell } = setUp({ pages: [LATE_LOGIN_PAGE] });
     await openAuth(broker, LATE_LOGIN_PAGE.url);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
-    await readAuth(broker);
-    await broker.openExternal(LOGIN_URL);
+    await opensNoStep(broker);
+    await broker.openStep(stepNumberOf(await readAuth(broker)));
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
+  });
+
+  test("gives a step a new number once the page has loaded again, and the old one opens nothing", async () => {
+    const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
+    const old = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
+    await shell.navigate({ partition: "auth", url: LOGIN_PAGE.url });
+    const current = stepNumberOf(await readAuth(broker));
+    assert.notEqual(current, old);
+    const { message } = await rejects(broker.openStep(old), "step_gone");
+    assert.equal(message, "This step is no longer on the page. Take a snapshot to see what the page asks for now.");
+    await broker.openStep(current);
+    assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
+  });
+
+  test("gives another step of the same page a number of its own, and never an old one", async () => {
+    let externalUrl = LOGIN_URL;
+    const { broker } = setUp({
+      pages: [LOGIN_PAGE],
+      change: () => ({ snapshotAccessibility: async () => lookAt(LOGIN_PAGE.url, externalUrl) }),
+    });
+    await openAuth(broker, LOGIN_PAGE.url);
+    externalUrl = `${LOGIN_URL}&code=2`;
+    assert.equal(stepNumberOf(await readAuth(broker)), 2);
+    externalUrl = LOGIN_URL;
+    assert.equal(stepNumberOf(await readAuth(broker)), 3);
+    await rejects(broker.openStep(1), "step_gone");
+    await rejects(broker.openStep(2), "step_gone");
+  });
+
+  test("numbers the steps of both profiles together", async () => {
+    const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
+    const inAuth = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
+    const inPublic = stepNumberOf(await shownPage(broker.navigate({ partition: "public", url: LOGIN_PAGE.url })));
+    assert.notEqual(inAuth, inPublic);
+    shell.servePage(CART);
+    await openAuth(broker, CART.url);
+    await rejects(broker.openStep(inAuth), "step_gone");
+    await broker.openStep(inPublic);
+    assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
+  });
+
+  test.each<[unknown]>([["1"], [1.5], [0], [-1], [2], [Number.NaN], [undefined], [null], [[1]], [LOGIN_URL]])(
+    "opens nothing for %o, which was never a step's number",
+    async (stepNumber) => {
+      const { broker, calls } = setUp({ pages: [LOGIN_PAGE] });
+      await openAuth(broker, LOGIN_PAGE.url);
+      calls.length = 0;
+      const { message } = await rejects(broker.openStep(stepNumber as number), "step_gone");
+      assert.equal(message, "No step has this number. Take a snapshot, and pass the stepNumber of its obstacle.");
+      assert.deepEqual(calls, []);
+    },
+  );
+
+  test("keeps the step's address from openExternal()", async () => {
+    const { broker, calls } = setUp({ pages: [LOGIN_PAGE] });
+    await openAuth(broker, LOGIN_PAGE.url);
+    calls.length = 0;
+    const { message } = await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    assert.match(message, /openStep\(\)/);
+    assert.deepEqual(calls, []);
+  });
+
+  describe("whose address holds a secret", () => {
+    const url = `https://accounts.example/in?key=${PASSWORD}`;
+    const page: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "oauth", externalUrl: url } };
+    const secrets = () => [PASSWORD];
+
+    test("opens the real address, and shows the cleaned one", async () => {
+      const { broker, shell } = setUp({ pages: [page], options: { secrets } });
+      const opened = await shownPage(openAuth(broker, page.url));
+      assert.equal(opened.obstacle?.externalUrl, "https://accounts.example/in?key=[REDACTED]");
+      await broker.openStep(stepNumberOf(opened));
+      assert.deepEqual(shell.openedExternally, [url]);
+    });
+
+    test.each<[string, unknown]>([
+      ["an error with the address", new Error(`could not open ${url}`, { cause: new Error(url) })],
+      ["an error with the address in its name", Object.assign(new Error("failed"), { name: url })],
+      ["an error with the address in a field", Object.assign(new Error("failed"), { address: url })],
+      ["an error with a part of the address", new Error(`could not open ?key=${PASSWORD}`)],
+      ["a text", `could not open ${url}`],
+    ])("keeps it out of the whole error when the shell throws %s", async (_what, thrown) => {
+      const { broker } = setUp({
+        pages: [page],
+        options: { secrets },
+        change: () => ({ openExternal: () => Promise.reject(thrown) }),
+      });
+      await openAuth(broker, page.url);
+      const error = await rejects(broker.openStep(1), "shell_failed");
+      assert.doesNotMatch(inspect(error, { depth: 9, showHidden: true }), new RegExp(PASSWORD));
+      assert.ok(error.cause instanceof Error, "the app can't find out that the shell failed");
+    });
+
+    test("keeps it out when a later look is the first to know the secret", async () => {
+      const known: string[] = [];
+      const { broker } = setUp({
+        pages: [page],
+        options: { secrets: () => known },
+        change: () => ({ openExternal: () => Promise.reject(new Error(url)) }),
+      });
+      const opened = await shownPage(openAuth(broker, page.url));
+      known.push(PASSWORD);
+      assert.equal(stepNumberOf(await readAuth(broker)), stepNumberOf(opened));
+      const error = await rejects(broker.openStep(1), "shell_failed");
+      assert.doesNotMatch(inspect(error, { depth: 9, showHidden: true }), new RegExp(PASSWORD));
+    });
+  });
+
+  test("gives the app the shell's own error when the address holds no secret", async () => {
+    const cause = new Error("no browser is installed");
+    const { broker } = setUp({ pages: [LOGIN_PAGE], change: () => ({ openExternal: () => Promise.reject(cause) }) });
+    await openAuth(broker, LOGIN_PAGE.url);
+    assert.equal((await rejects(broker.openStep(1), "shell_failed")).cause, cause);
   });
 
   test.each<[string, (broker: BrowserBroker, shell: FakeShell) => Promise<unknown>]>([
     ["the agent opened another page", (broker) => openAuth(broker, CART.url)],
     ["the person opened another page", (_broker, shell) => shell.navigate({ partition: "auth", url: CART.url })],
     ["the drawer opened another page", (broker) => broker.setDrawerState({ visible: true, url: CART.url })],
-  ])("forgets an obstacle's address once %s", async (_what, leave) => {
+  ])("forgets a step once %s", async (_what, leave) => {
     const { broker, shell } = setUp({ pages: [LOGIN_PAGE, CART] });
     await openAuth(broker, LOGIN_PAGE.url);
     await leave(broker, shell);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("opens no obstacle's address over http", async () => {
+  test("numbers no address over http", async () => {
     const url = "http://accounts.example/authorize";
     const { broker, calls } = setUp({ pages: [{ ...LOGIN_PAGE, obstacle: { kind: "oauth", externalUrl: url } }] });
     await openAuth(broker, LOGIN_PAGE.url);
     calls.length = 0;
-    await rejects(broker.openExternal(url), "egress_host_blocked");
+    await opensNoStep(broker);
     assert.deepEqual(calls, []);
   });
 
-  test("forgets an obstacle's address once the page loads again without it", async () => {
+  test("forgets a step once the page loads again without it", async () => {
     const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
     await openAuth(broker, LOGIN_PAGE.url);
     shell.servePage({ url: LOGIN_PAGE.url });
     await shell.navigate({ partition: "auth", url: LOGIN_PAGE.url });
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("forgets an obstacle's address once a snapshot shows none", async () => {
+  test("forgets a step once a snapshot shows none", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE],
       change: (shell) => ({
@@ -745,10 +881,10 @@ describe("openExternal()", () => {
     });
     await openAuth(broker, LOGIN_PAGE.url);
     await readAuth(broker);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("ignores the obstacle of a snapshot when the page moved during the read", async () => {
+  test("ignores the step of a snapshot when the page moved during the read", async () => {
     const { broker } = setUp({
       pages: [LATE_LOGIN_PAGE, CART],
       change: (shell) => ({
@@ -761,7 +897,7 @@ describe("openExternal()", () => {
     });
     await openAuth(broker, LATE_LOGIN_PAGE.url);
     await readAuth(broker);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
   /** A shell whose snapshots wait until the test answers them, in any order. */
@@ -784,14 +920,8 @@ describe("openExternal()", () => {
     };
     return { ...setup, look };
   }
-  const lookAt = (url: string, externalUrl?: string): PageSnapshot => ({
-    url,
-    nodes: [],
-    isTruncated: false,
-    ...(externalUrl === undefined ? {} : { obstacle: { kind: "oauth", externalUrl } }),
-  });
 
-  test("keeps an older look from bringing back an address that a newer one no longer has", async () => {
+  test("keeps an older look from bringing back a step that a newer one no longer has", async () => {
     const { broker, look } = setUpHeldLooks();
     await openAuth(broker, LOGIN_PAGE.url);
     const older = await look();
@@ -799,12 +929,28 @@ describe("openExternal()", () => {
     newer.resolve(lookAt(LOGIN_PAGE.url));
     await newer.answer;
     older.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
-    await older.answer;
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    assert.deepEqual((await older.answer).obstacle, { kind: "oauth", externalUrl: LOGIN_URL });
+    await opensNoStep(broker);
   });
 
-  test("takes no address from a look that was stopped, and none away either", async () => {
-    const { broker, look } = setUpHeldLooks();
+  test.each<[string, string | undefined]>([
+    ["no step", undefined],
+    ["another step", "https://other.example/authorize"],
+  ])("lets an older look with %s change nothing, and gives it no number", async (_what, olderUrl) => {
+    const { broker, shell, look } = setUpHeldLooks();
+    await openAuth(broker, LOGIN_PAGE.url);
+    const older = await look();
+    const newer = await look();
+    newer.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
+    const stepNumber = stepNumberOf(await newer.answer);
+    older.resolve(lookAt(LOGIN_PAGE.url, olderUrl));
+    assert.equal((await older.answer).obstacle?.stepNumber, undefined);
+    await broker.openStep(stepNumber);
+    assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
+  });
+
+  test("takes no step from a look that was stopped, and none away either", async () => {
+    const { broker, shell, look } = setUpHeldLooks();
     await openAuth(broker, LOGIN_PAGE.url);
     const otherUrl = "https://other.example/authorize";
     const controller = new AbortController();
@@ -812,11 +958,12 @@ describe("openExternal()", () => {
     controller.abort();
     stopped.resolve(lookAt(LOGIN_PAGE.url, otherUrl));
     await assert.rejects(stopped.answer);
-    await rejects(broker.openExternal(otherUrl), "egress_host_blocked");
-    await broker.openExternal(LOGIN_URL);
+    await rejects(broker.openStep(2), "step_gone");
+    await broker.openStep(1);
+    assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
 
-  test("takes no address from a load that was stopped", async () => {
+  test("takes no step from a load that was stopped", async () => {
     const isAsked = Promise.withResolvers<void>();
     const loaded = Promise.withResolvers<void>();
     const { broker } = setUp({
@@ -837,23 +984,23 @@ describe("openExternal()", () => {
     await assert.rejects(opening);
     loaded.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
   test.each([true, false])(
-    "keeps a new page's address when an old look ends late (shell reports: %s)",
+    "keeps a new page's step when an old look ends late (shell reports: %s)",
     async (reports) => {
       const { broker, look } = setUpHeldLooks({ reports });
       await openAuth(broker, CART.url);
       const old = await look();
-      await openAuth(broker, LOGIN_PAGE.url);
+      const stepNumber = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
       old.resolve(lookAt(CART.url));
       await old.answer;
-      await broker.openExternal(LOGIN_URL);
+      await broker.openStep(stepNumber);
     },
   );
 
-  test("takes no address from a load that ends after a newer look at its page", async () => {
+  test("takes no step from a load that ends after a newer look at its page", async () => {
     const isLoaded = Promise.withResolvers<void>();
     const mayReturn = Promise.withResolvers<void>();
     const { broker } = setUp({
@@ -873,20 +1020,20 @@ describe("openExternal()", () => {
     await readAuth(broker);
     mayReturn.resolve();
     await opening;
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("takes no address from a look that began before the drawer opened a page", async () => {
+  test("takes no step from a look that began before the drawer opened a page", async () => {
     const { broker, look } = setUpHeldLooks({ reports: false });
     await openAuth(broker, LOGIN_PAGE.url);
     const old = await look();
     await broker.setDrawerState({ visible: true, url: CART.url });
     old.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
     await old.answer;
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("keeps the address of the page that the drawer opened, once a look has named it", async () => {
+  test("keeps the step of the page that the drawer opened, once a look has named it", async () => {
     const isLoaded = Promise.withResolvers<void>();
     const mayReturn = Promise.withResolvers<void>();
     const { broker } = setUp({
@@ -902,43 +1049,43 @@ describe("openExternal()", () => {
     });
     const opening = broker.setDrawerState({ visible: true, url: LATE_LOGIN_PAGE.url });
     await isLoaded.promise;
-    await readAuth(broker);
+    const stepNumber = stepNumberOf(await readAuth(broker));
     mayReturn.resolve();
     await opening;
-    await broker.openExternal(LOGIN_URL);
+    await broker.openStep(stepNumber);
   });
 
-  test("forgets an obstacle's address once a snapshot shows a page off the list", async () => {
+  test("forgets a step once a snapshot shows a page off the list", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE],
       change: () => ({ snapshotAccessibility: async () => lookAt(STRANGER_PAGE.url) }),
     });
     await openAuth(broker, LOGIN_PAGE.url);
     await rejects(readAuth(broker), "egress_host_blocked");
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("forgets an obstacle's address with a shell that reports late", async () => {
+  test("forgets a step with a shell that reports late", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE, CART],
       change: () => ({ onVerifiedOriginChanged: () => () => {} }),
     });
     await openAuth(broker, LOGIN_PAGE.url);
     await openAuth(broker, CART.url);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("forgets an obstacle's address after the drawer, with a shell that reports late", async () => {
+  test("forgets a step after the drawer, with a shell that reports late", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE, CART],
       change: () => ({ onVerifiedOriginChanged: () => () => {} }),
     });
     await openAuth(broker, LOGIN_PAGE.url);
     await broker.setDrawerState({ visible: true, url: CART.url });
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("ignores an obstacle whose page has gone before navigate() returns", async () => {
+  test("ignores a step whose page has gone before navigate() returns", async () => {
     const { broker } = setUp({
       pages: [LOGIN_PAGE, CART],
       change: (shell) => ({
@@ -950,28 +1097,28 @@ describe("openExternal()", () => {
       }),
     });
     await openAuth(broker, LOGIN_PAGE.url);
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test("keeps an obstacle's address when the other profile changes its page", async () => {
+  test("keeps a step when the other profile changes its page", async () => {
     const { broker } = setUp({ pages: [LOGIN_PAGE, CART] });
-    await openAuth(broker, LOGIN_PAGE.url);
+    const stepNumber = stepNumberOf(await shownPage(openAuth(broker, LOGIN_PAGE.url)));
     await broker.navigate({ partition: "public", url: CART.url });
-    await broker.openExternal(LOGIN_URL);
+    await broker.openStep(stepNumber);
   });
 
-  test("ignores the obstacle of a page off the list", async () => {
+  test("ignores the step of a page off the list", async () => {
     const page: FakePage = { ...STRANGER_PAGE, obstacle: { kind: "oauth", externalUrl: LOGIN_URL } };
     const { broker } = setUp({ pages: [page, { url: `${SHOP}/go`, redirectsTo: page.url }] });
     await rejects(openAuth(broker, `${SHOP}/go`), "egress_host_blocked");
-    await rejects(broker.openExternal(LOGIN_URL), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 
-  test.each(["file:///etc/passwd", "javascript:alert(1)"])("never opens an obstacle's address %s", async (url) => {
+  test.each(["file:///etc/passwd", "javascript:alert(1)"])("never opens a step to %s", async (url) => {
     const page: FakePage = { ...LOGIN_PAGE, obstacle: { kind: "oauth", externalUrl: url } };
     const { broker } = setUp({ pages: [page] });
     await openAuth(broker, page.url);
-    await rejects(broker.openExternal(url), "egress_host_blocked");
+    await opensNoStep(broker);
   });
 });
 
@@ -1111,6 +1258,42 @@ describe("a signal", () => {
   });
 });
 
+describe("secretsTimeoutMs", () => {
+  test.each([1, 60_000, 2_147_483_647])("lets the app take %d ms", async (secretsTimeoutMs) => {
+    vi.useFakeTimers();
+    try {
+      const { broker } = setUp({ options: { secretsTimeoutMs, secrets: () => new Promise(() => {}) } });
+      const state = { isSettled: false };
+      const opening = openAuth(broker, CART.url).finally(() => {
+        state.isSettled = true;
+      });
+      await vi.advanceTimersByTimeAsync(secretsTimeoutMs - 1);
+      assert.equal(state.isSettled, false, "the limit was shorter");
+      await vi.advanceTimersByTimeAsync(1);
+      assert.deepEqual(await opening, { isWithheld: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test.each<[unknown]>([[Number.NaN], [0], [-1], [1.5], [Number.POSITIVE_INFINITY], [2_147_483_648], ["5000"], [null]])(
+    "refuses %o at startup, before it listens to the shell",
+    (secretsTimeoutMs) => {
+      let isListening = false;
+      const onVerifiedOriginChanged = () => {
+        isListening = true;
+        return () => {};
+      };
+      const options = { secretsTimeoutMs: secretsTimeoutMs as number };
+      assert.throws(
+        () => setUp({ options, change: () => ({ onVerifiedOriginChanged }) }),
+        (error) => isBrowserBoundaryError(error) && error.code === "invalid_timeout",
+      );
+      assert.equal(isListening, false);
+    },
+  );
+});
+
 describe("createBrowserBroker()", () => {
   test.each<[string, unknown]>([
     ["an address", { public: ["https://shop.example"], auth: [] }],
@@ -1184,6 +1367,36 @@ describe("close() during a call", () => {
     assert.equal(signal?.aborted, true, "the shell was not told to stop");
     assert.equal(/Nobody knows whether the address opened/.test(message), method === "openExternal");
   });
+
+  test.each(["closes", "stops the call"])(
+    "ends openStep() when the app %s, although the shell answers",
+    async (how) => {
+      const isAsked = Promise.withResolvers<void>();
+      const { broker } = setUp({
+        pages: [LOGIN_PAGE],
+        change: () => ({
+          openExternal: async () => {
+            isAsked.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          },
+        }),
+      });
+      await openAuth(broker, LOGIN_PAGE.url);
+      const controller = new AbortController();
+      const reason = new Error("the user stopped the run");
+      const opening = broker.openStep(1, { signal: controller.signal });
+      opening.catch(() => {});
+      await isAsked.promise;
+      if (how === "closes") {
+        broker.close();
+        assert.match((await rejects(opening, "broker_closed")).message, /Nobody knows whether the address opened/);
+        await rejects(broker.openStep(1), "broker_closed");
+      } else {
+        controller.abort(reason);
+        await assert.rejects(opening, reason);
+      }
+    },
+  );
 
   test("never asks the shell for a page once the secrets arrive", async () => {
     const secrets = Promise.withResolvers<readonly string[]>();

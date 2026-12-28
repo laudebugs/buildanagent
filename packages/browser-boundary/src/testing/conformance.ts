@@ -877,28 +877,32 @@ async function brokerReadsRefusedPage(underTest: ShellUnderTest): Promise<void> 
   refOf(await readBehind(broker), HEADING);
 }
 
-async function brokerOpensObstacle(underTest: ShellUnderTest): Promise<void> {
+async function brokerOpensStep(underTest: ShellUnderTest): Promise<void> {
   const broker = brokerFor(underTest);
   const { externalUrl: outsideUrl } = OUTSIDE_SIGN_IN;
   await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
   await underTest.servePage(SIGN_IN_PAGE);
   await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
-  // A late report clears the address, and the next snapshot names it again.
+  // A late report gives the step a new number, and the next snapshot names it.
+  let stepNumber: number | undefined;
   const rejection = await readUntil(
     async () => {
-      await readBehind(broker);
-      return rejectionOf(broker.openExternal(outsideUrl));
+      stepNumber = (await readBehind(broker)).obstacle?.stepNumber;
+      if (stepNumber === undefined) return { reason: new Error("a snapshot names no address to open outside") };
+      return rejectionOf(broker.openStep(stepNumber));
     },
     (opening) => opening === undefined,
   );
   if (rejection !== undefined) throw rejection.reason;
+  check(stepNumber !== undefined, "no step was opened");
   const opened = await readUntil(
     () => underTest.openedExternally(),
     (urls) => urls.length > 0,
   );
-  check(opened.join() === outsideUrl, `openExternal() opened ${opened.join(", ") || "nothing"} outside`);
+  check(opened.join() === outsideUrl, `openStep() opened ${opened.join(", ") || "nothing"} outside`);
   await broker.navigate({ partition: "auth", url: SIGN_IN_PAGE.url });
-  check(await isBlocked(broker.openExternal(outsideUrl)), "the obstacle's address still opened from the next page");
+  const reason = (await rejectionOf(broker.openStep(stepNumber)))?.reason;
+  check(isBrowserBoundaryError(reason) && reason.code === "step_gone", "the step still opened from the next page");
 }
 
 async function brokerReadsLogin(underTest: ShellUnderTest): Promise<void> {
@@ -919,7 +923,7 @@ const BROKER_CHECKS: readonly NamedCheck[] = [
   ],
   ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
   ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
-  ["openExternal() behind the broker opens an obstacle's address while its page shows", brokerOpensObstacle],
+  ["openExternal() behind the broker opens a page's step while the page shows", brokerOpensStep],
 ];
 
 /** The cases that both blind methods share, each as what the method refuses and a check that it does. */

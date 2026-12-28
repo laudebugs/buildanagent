@@ -17,6 +17,14 @@ export {
   type VerifiedOrigin,
 } from "./adapter.js";
 /** The broker, which stands between the agent and a shell. */
-export { type BrowserBroker, type BrowserBrokerOptions, createBrowserBroker, type WithheldPage } from "./broker.js";
+export {
+  type AgentNavigateResult,
+  type AgentObstacle,
+  type AgentPageSnapshot,
+  type BrowserBroker,
+  type BrowserBrokerOptions,
+  createBrowserBroker,
+  type WithheldPage,
+} from "./broker.js";
 export { BrowserBoundaryError, type BrowserBoundaryErrorCode, isBrowserBoundaryError } from "./errors.js";
 export type { BrowserSites } from "./sites.js";

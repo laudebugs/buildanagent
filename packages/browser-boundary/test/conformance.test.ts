@@ -527,7 +527,7 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
       ...changedResult(withoutObstacleUrl)(shell),
       ...changedSnapshot(withoutObstacleUrl)(shell),
     }),
-    failsCase: "openExternal() behind the broker opens an obstacle's address while its page shows",
+    failsCase: "openExternal() behind the broker opens a page's step while the page shows",
   },
 ];
 

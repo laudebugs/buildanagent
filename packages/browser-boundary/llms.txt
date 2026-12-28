@@ -8,6 +8,7 @@ The sections of README.md and every public export, generated from this package's
 
 - [The broker opens only the sites you list](README.md#the-broker-opens-only-the-sites-you-list)
   - [A page off the list never reaches the agent](README.md#a-page-off-the-list-never-reaches-the-agent)
+  - [The agent opens a page's step by its number](README.md#the-agent-opens-a-pages-step-by-its-number)
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
@@ -23,6 +24,9 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/browser-boundary`
 
+- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentObstacle`: An obstacle as the agent reads it.
+- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
 - `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell or the app's own `secrets` function fails.

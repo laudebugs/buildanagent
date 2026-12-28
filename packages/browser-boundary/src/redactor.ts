@@ -14,6 +14,17 @@ export function readSecrets(value: unknown): readonly string[] {
   return secrets;
 }
 
+/**
+ * An error to show in place of one that can hold a known secret. It keeps the name and the message, cleaned, and drops
+ * every other field and the stack, because either can repeat the text.
+ */
+export function cleanedError(error: unknown, secrets: readonly string[]): Error {
+  if (!(error instanceof Error)) return new Error("The shell threw something that is no error.");
+  const cleaned = new Error(scrubString(String(error.message), secrets));
+  cleaned.name = scrubString(String(error.name), secrets);
+  return cleaned;
+}
+
 /** A copy of the obstacle with its address cleaned by `clean`. */
 const cleanObstacle = (obstacle: Obstacle, clean: (text: string) => string): Obstacle =>
   obstacle.externalUrl === undefined ? obstacle : { ...obstacle, externalUrl: clean(obstacle.externalUrl) };
