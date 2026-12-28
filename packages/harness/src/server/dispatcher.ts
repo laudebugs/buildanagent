@@ -5,8 +5,8 @@
  * is the state, so a client that joins late reads the log and a restart loses nothing. A turn holds the session's
  * writer lock only while it runs, so another process that wants the session gets `locked` from its own `turn/start`.
  *
- * A call that needs a person ends its turn `awaiting_approval`. Once its `approval_requested` entry is durable, every
- * connection that watches the session is asked with `approval/request` or `clarification/request`. The first answer
+ * A call that needs a person pauses its turn. Once its `approval_requested` entry is durable, every connection that
+ * watches the session is asked with `approval/request`, `clarification/request` or `handoff/request`. The first answer
  * wins: the others are withdrawn with `$/cancelRequest`, and the answer goes through `Approvals.resolve()`, which runs
  * as a turn of its own once the session is free. A client that reconnects finds the request in `initialize` and is
  * asked again when it opens the session.
@@ -22,6 +22,7 @@ import {
   type InitializeResult,
   type RpcError,
   type ServerNotification,
+  type ServerRequest,
   type SessionEntry,
   type TurnResultSummary,
 } from "@buildanagent/protocol";
@@ -126,7 +127,7 @@ export interface ConnectOptions {
    *
    * - When `userId` differs from the dispatcher's `userId`, every command, `initialize` included, is answered with
    *   `IdentityMismatch` before it runs, and changes nothing.
-   * - An answer to an approval or a clarification whose `by` names another user is not taken: nothing is written,
+   * - An answer to an approval, a clarification or a handoff whose `by` names another user is not taken: nothing is written,
    *   the connection alone gets an `answer_refused` event that carries `IdentityMismatch`, and it is asked again.
    * - An answer without `by` is written with `by` set to `userId`.
    * - A session id that belongs to another user is answered as a missing session, with `InvalidParams`, as on any
@@ -308,6 +309,16 @@ function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIden
     throw new HarnessError("invalid_transport_options", "identity.userId must be a non-empty string");
   }
   return { userId };
+}
+
+/** The server request that asks a client about `waiting`. Its method tells the kinds apart. */
+function questionFor(id: string, session: string, { request, card }: PendingApproval): ServerRequest {
+  if (request.kind === "approval") {
+    const params = { session, request, ...(card === undefined ? {} : { card }) };
+    return { jsonrpc: "2.0", id, method: "approval/request", params };
+  }
+  const method = request.kind === "handoff" ? "handoff/request" : "clarification/request";
+  return { jsonrpc: "2.0", id, method, params: { session, request } };
 }
 
 /**
@@ -835,28 +846,18 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
    * it. Only a connection that watches the session is asked.
    */
   #ask(connection: ServerConnection, session: string, waiting: PendingApproval): void {
-    const { request, card } = waiting;
+    const { request } = waiting;
     const opened = this.#opened.get(session);
     if (!connection.watching(session) || opened === undefined) return;
     if (opened.answers.has(request.id) || connection.asking(request.id)) return;
     const id = this.#requestId();
-    connection.ask(
-      request.kind === "clarification"
-        ? { jsonrpc: "2.0", id, method: "clarification/request", params: { session, request } }
-        : {
-            jsonrpc: "2.0",
-            id,
-            method: "approval/request",
-            params: { session, request, ...(card === undefined ? {} : { card }) },
-          },
-      {
-        session,
-        signedRequest: request,
-        answer: (answer) => this.#answer(connection, session, waiting, answer),
-        // A request for a person lives in the log, so a lost connection loses nothing: the next client is asked.
-        lost: () => undefined,
-      },
-    );
+    connection.ask(questionFor(id, session, waiting), {
+      session,
+      signedRequest: request,
+      answer: (answer) => this.#answer(connection, session, waiting, answer),
+      // A request for a person lives in the log, so a lost connection loses nothing: the next client is asked.
+      lost: () => undefined,
+    });
   }
 
   /**
@@ -901,7 +902,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   }
 
   /**
-   * Takes a client's answer to an approval or a clarification. The first well-formed answer to a signed request wins
+   * Takes a client's answer to an approval, a clarification or a handoff. The first well-formed answer to a signed request wins
    * and the others are withdrawn; a malformed one is asked again on the same connection; an error leaves the request
    * waiting in the log for the next time the session is opened. An answer may cover more requests that this connection
    * is asked about, when their calls are the same.

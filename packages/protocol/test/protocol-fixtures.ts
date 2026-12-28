@@ -45,7 +45,7 @@ const HANDOFF = {
   createdAt: "2026-11-22T03:00:00.000Z",
 } satisfies SignedPendingRequest;
 
-/** The answer to `HANDOFF`. No server request asks for one yet, so no message fixture holds it. */
+/** The answer to `HANDOFF`. */
 export const HANDOFF_ANSWER = { requestId: HANDOFF.id, report: "finished", by: "ada" } satisfies Resolution;
 
 const CARD = {
@@ -147,6 +147,7 @@ export const SERVER_RESULTS = {
     ],
   },
   "clarification/request": { resolutions: [{ requestId: "req-2", answer: "Customer 88." }] },
+  "handoff/request": { resolutions: [HANDOFF_ANSWER] },
   "tool/call": { content: [{ type: "text", text: "file contents" }], isError: false },
 } as const satisfies ServerResultMap;
 
@@ -164,6 +165,7 @@ export const SERVER_REQUESTS = [
     method: "clarification/request",
     params: { session: "s1", request: { ...PENDING, id: "req-2", kind: "clarification", question: "Which customer?" } },
   },
+  { jsonrpc: "2.0", id: "sr-5", method: "handoff/request", params: { session: "s1", request: HANDOFF } },
   {
     jsonrpc: "2.0",
     id: "sr-4",
