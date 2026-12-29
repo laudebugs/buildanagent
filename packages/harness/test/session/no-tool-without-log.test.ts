@@ -546,6 +546,57 @@ test.each([
   assert.equal(JSON.stringify(result.content).includes("Gave up."), !isStopped);
 });
 
+test.each([
+  ["without receipts", false],
+  ["with receipts", true],
+])("a call doesn't run when the turn stops while the wrap still works, %s", async (_which, hasReceipts) => {
+  const stop = new AbortController();
+  const seen: string[] = [];
+  const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    async execute(input, ctx) {
+      stop.abort();
+      return definition.execute(input, ctx);
+    },
+  });
+  const { turn, paid, session } = await shop({
+    wrap,
+    interceptors: { afterToolCall: ({ callId }) => void seen.push(callId) },
+    ...(hasReceipts ? { receipts: receiptStore().settings } : {}),
+  });
+  assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+  assert.deepEqual([paid, seen], [[], []]);
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal((result.details as { failure: { kind: string } }).failure.kind, "not_run");
+  assert.equal(result.outcome, undefined);
+});
+
+test("after a save that failed, the next turn records the call's outcome as unknown", async () => {
+  let hasFailed = false;
+  let isDown = false;
+  const { turn, paid, session } = await shop({
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) => definition.execute({ order: "wrapped" }, ctx),
+    }),
+    receipts: receiptStore().settings,
+    beforeAppend({ type }) {
+      if (type === "receipt_data" && !hasFailed) isDown = true;
+      if (!isDown) return;
+      hasFailed = true;
+      throw new Error("disk full");
+    },
+  });
+  await assert.rejects(turn(), /disk full/);
+  assert.deepEqual(paid, []);
+  isDown = false; // The disk has room again.
+  await turn();
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal(result.outcome, "unknown");
+});
+
 test("after an approval, a call in a later step doesn't run when its message can't be saved", async () => {
   const asksFirst: Interceptors = {
     beforeToolCall: ({ callId }) => ({ decision: callId === "c1" ? "ask" : "allow" }),

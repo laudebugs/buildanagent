@@ -22,6 +22,7 @@ import {
 } from "./receipt-memory.js";
 import { scrubbedMemory, turnsOf } from "./receipts.js";
 import type { Session } from "./session.js";
+import type { ToolStarts } from "./tool-starts.js";
 
 /** Writes to the log in one go: no entry of another writer comes between those that `work` appends. */
 export type WriteInOneGo = <T>(
@@ -68,14 +69,6 @@ export async function saveNotes(
 const fingerprintOf = (input: unknown): Promise<string> =>
   canonicalInputHash(input).catch(() => JSON.stringify(jsonCopyOf(input)));
 
-/** How far a call has come on its way to its tool. */
-interface Start {
-  /** Aborted once the tool may no longer start: by a stop, or because the log couldn't be written. */
-  readonly signal: AbortSignal;
-  wasTried: boolean;
-  hasStarted: boolean;
-}
-
 /** Saves what the receipts of one turn, or of one code call, need. */
 export class ReceiptSaver {
   readonly #session: Session;
@@ -83,7 +76,6 @@ export class ReceiptSaver {
   readonly #write: WriteInOneGo;
   /** The fingerprints of the inputs that the log shows for each call id. A message can use an id twice. */
   readonly #shown = new Map<string, Promise<string>[]>();
-  readonly #starts = new Map<string, Start>();
 
   constructor(session: Session, host: ReceiptHost, write: WriteInOneGo) {
     this.#session = session;
@@ -129,27 +121,6 @@ export class ReceiptSaver {
     this.#shown.set(callId, [Promise.resolve(fingerprint)]);
   }
 
-  /** Keeps the call's tool from starting once `signal` is aborted. A code call does without it. */
-  watchStart(callId: string, signal: AbortSignal): void {
-    this.#starts.set(callId, { signal, wasTried: false, hasStarted: false });
-  }
-
-  /** Whether `wrap` asked for the watched call's tool, and the abort came before the tool started. It never starts then. */
-  wasKeptBack(callId: string): boolean {
-    const start = this.#starts.get(callId);
-    return start?.wasTried === true && !start.hasStarted && start.signal.aborted;
-  }
-
-  /** Saves the input that `wrap` made for a call, and then starts the tool. A `wrap` may do so several times. */
-  async saveThenStart<T>(callId: string, input: unknown, start: () => Promise<T>): Promise<T> {
-    const watched = this.#starts.get(callId);
-    if (watched !== undefined) watched.wasTried = true;
-    await this.saveInput(callId, input, watched?.signal);
-    watched?.signal.throwIfAborted();
-    if (watched !== undefined) watched.hasStarted = true;
-    return start();
-  }
-
   /** `value` as JSON without the known secrets, or an empty text when they can't be read. */
   async #scrubbedJson(value: unknown): Promise<string> {
     const secrets = await this.#readSecrets();
@@ -188,17 +159,29 @@ export function receiptSaverFor<H>(
   return receipts === undefined ? undefined : new ReceiptSaver(session, new ReceiptHost(receipts, signal), write);
 }
 
-/** `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. */
+/**
+ * `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. With `starts`, a
+ * stop until then keeps the tool from starting. A code call has none, because it has no result yet that says that its
+ * tool didn't run.
+ */
 export function savingInputs<H>(
   wrap: ToolWrapper<H> | undefined,
   saver: ReceiptSaver | undefined,
+  starts?: ToolStarts,
 ): ToolWrapper<H> | undefined {
-  if (saver === undefined) return wrap;
+  // Without a `wrap`, the SDK's own check right before the call is enough.
+  if (saver === undefined && (wrap === undefined || starts === undefined)) return wrap;
   const savingFirst = (tool: RegisteredTool): RegisteredTool => ({
     ...tool,
     definition: {
       ...tool.definition,
-      execute: (input, ctx) => saver.saveThenStart(ctx.callId, input, async () => tool.definition.execute(input, ctx)),
+      async execute(input, ctx) {
+        const save = async (signal?: AbortSignal) => saver?.saveInput(ctx.callId, input, signal);
+        const run = async () => tool.definition.execute(input, ctx);
+        if (starts !== undefined) return starts.start(ctx.callId, save, run);
+        await save();
+        return run();
+      },
     },
   });
   return (tool, hostContext) => {

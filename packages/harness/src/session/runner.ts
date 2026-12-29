@@ -80,6 +80,7 @@ import {
 import type { Session } from "./session.js";
 import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
+import { ToolStarts } from "./tool-starts.js";
 import { usedCallIds } from "./used-call-ids.js";
 
 /** One call to a `client_request` tool, as `TurnOptions.clientTool` receives it. */
@@ -319,9 +320,9 @@ export function withUnknownOutcome(result: ToolResult): ToolResult {
 function wrapperOf<H>(
   harness: Harness<H>,
   clientTool: ClientToolRunner | undefined,
-  { outcomes, saver }: Pick<TurnPlumbing, "outcomes" | "saver">,
+  { outcomes, saver, starts }: Pick<TurnPlumbing, "outcomes" | "saver" | "starts">,
 ): ToolWrapper<H> | undefined {
-  const wrap = savingInputs(harness.wrap, saver);
+  const wrap = savingInputs(harness.wrap, saver, starts);
   if (clientTool === undefined) return wrap;
   const inner: ToolWrapper<H> = wrap ?? ((tool) => tool.definition);
   return (tool, hostContext) => {
@@ -365,24 +366,23 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
 }
 
 /**
- * `wrap`, but a call whose tool `saver` kept from starting counts as not run, whatever the app's wrapper made of it. Its
- * run is taken out of `outcomes` again.
+ * `wrap`, but a call whose tool never started, because of a stop, counts as not run, whatever the app's wrapper made of
+ * it. Its run is taken out of `outcomes` again.
  */
 function markingKeptBack<H>(
   wrap: ToolWrapper<H>,
-  { outcomes, saver }: Pick<TurnPlumbing, "outcomes" | "saver">,
+  { outcomes, starts }: Pick<TurnPlumbing, "outcomes" | "starts">,
 ): ToolWrapper<H> {
-  if (saver === undefined) return wrap;
   return (tool, hostContext) => {
     const definition = wrap(tool, hostContext);
     return {
       ...definition,
       async execute(input, ctx) {
         const earlier = outcomes.get(ctx.callId);
-        saver.watchStart(ctx.callId, ctx.signal);
+        starts.watch(ctx.callId, ctx.signal);
         const running = definition.execute(input, ctx);
         await running.catch(() => undefined);
-        if (!saver.wasKeptBack(ctx.callId)) return running;
+        if (!starts.wasKeptBack(ctx.callId)) return running;
         if (earlier === undefined) outcomes.delete(ctx.callId);
         else outcomes.set(ctx.callId, earlier);
         throw keptBackError();
@@ -410,7 +410,7 @@ function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
 function toolsOf<H>(
   harness: Harness<H>,
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
-  plumbing: Pick<TurnPlumbing, "outcomes" | "saver">,
+  plumbing: Pick<TurnPlumbing, "outcomes" | "saver" | "starts">,
 ): ToolDefinition<unknown, unknown, unknown>[] {
   const noting = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
   const wrap = markingKeptBack(noting, plumbing);
@@ -1150,6 +1150,8 @@ interface TurnPlumbing {
   readonly newId: () => string;
   /** What the run's calls did. */
   readonly outcomes: CallOutcomes;
+  /** Which of the run's calls have started their tools. */
+  readonly starts: ToolStarts;
   /** Saves what a receipt needs. `undefined` for a harness without receipts. */
   readonly saver: ReceiptSaver | undefined;
 }
@@ -1169,7 +1171,7 @@ function turnPlumbing<H>(
     () => stop.abort(),
   );
   const saver = receiptSaverFor(session, harness, signal, writer.writeInOneGo);
-  return { signal, newId, writer, outcomes: new Map(), saver };
+  return { signal, newId, writer, outcomes: new Map(), starts: new ToolStarts(), saver };
 }
 
 /**
