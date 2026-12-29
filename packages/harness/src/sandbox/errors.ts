@@ -73,7 +73,7 @@ export class SandboxUnsupportedError extends HarnessError {
 
 /**
  * Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist, or
- * may not be reachable by its name. The provider would still forward each request to the host, only without the
+ * exists but can't be reached by its name. The provider would still forward each request to the host, only without the
  * credential, so the backend refuses before it creates or wakes a sandbox. The message and the fields hold names only,
  * never a credential's value.
  */

@@ -121,6 +121,11 @@ export interface E2BSandboxOptions {
    * its host, from every process in the sandbox, whatever the method or path.
    */
   readonly unscopedInjection?: boolean;
+  /**
+   * Receives a warning when a sandbox starts or resumes with a secret for which E2B doesn't say whether its name
+   * resolves to it. The message names the secret and the credential, never a value. Defaults to `console.warn`.
+   */
+  readonly warn?: (message: string) => void;
 }
 
 /** The E2B backend's client: a `SandboxClient` that can resume and pause. */
@@ -673,8 +678,8 @@ class E2BClient implements E2BSandboxClient {
   }
 
   /**
-   * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or that its name may not resolve to.
-   * Nothing reads a value.
+   * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or whose name doesn't resolve to it.
+   * Warns about each one for which E2B doesn't say. Nothing reads a value.
    */
   private async checkSecrets({ sdk }: Context, compiled: E2BCompiledEgress): Promise<void> {
     for (const { secret, credential } of compiled.secrets) {
@@ -686,14 +691,19 @@ class E2BClient implements E2BSandboxClient {
         if (isSecretNotFound(error)) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
         throw unavailable("E2B could not say whether a secret the egress rules name can be used", error);
       }
-      // The rules hold the secret's name, and E2B resolves a secret with a randomized placeholder only through that. Like
-      // the SDK's own `Secret.fill(info)`, the backend trusts the name only when E2B says the placeholder isn't random.
-      if (info.randomizedPlaceholder === false) continue;
-      const problem =
-        info.randomizedPlaceholder === true
-          ? "has a randomized placeholder, which its name does not resolve to (destroy it and create it again without randomizedPlaceholder)"
-          : "may not resolve through its name, because E2B did not say whether it has a randomized placeholder";
-      throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
+      // The rules hold the secret's name, and E2B resolves a secret with a randomized placeholder only through that.
+      if (info.randomizedPlaceholder === true) {
+        const problem =
+          "has a randomized placeholder, which its name does not resolve to (destroy it and create it again without randomizedPlaceholder)";
+        throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
+      }
+      // An E2B installation without such placeholders may not report the kind, so its secrets stay usable.
+      if (info.randomizedPlaceholder === undefined) {
+        const warn = this.options.warn ?? ((message: string) => console.warn(message));
+        warn(
+          `WARNING: E2B did not say whether the secret ${JSON.stringify(secret)} for the credential ${credential} has a randomized placeholder. If it has one, requests go out without the credential.`,
+        );
+      }
     }
   }
 

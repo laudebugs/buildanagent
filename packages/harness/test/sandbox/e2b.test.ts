@@ -25,7 +25,7 @@ import {
   type SandboxFactory,
   sandboxConformanceCases,
 } from "@buildanagent/harness/testing";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { bytes, FakeE2B, type FakeE2BOptions } from "./fake-e2b.js";
 
 // The E2B backend against an in-process fake of the SDK (fake-e2b.ts), which plays E2B's firewall and egress proxy as
@@ -299,15 +299,40 @@ test("a secret with a randomized placeholder fails provisioning and says how to 
   assert.equal(fake.log.creates.length, 0);
 });
 
-test("a secret that E2B reports without saying whether its placeholder is randomized fails provisioning", async () => {
-  const { fake, client } = setup(
+test("a secret whose kind E2B doesn't report is accepted, with a warning each time a sandbox starts", async () => {
+  const warnings: string[] = [];
+  const { client } = setup(
     { secrets: { github_token: SECRET_VALUE }, secretModeUnreported: true },
-    { egress: githubPolicy, unscopedInjection: true },
+    { egress: githubPolicy, unscopedInjection: true, warn: (message) => warnings.push(message) },
   );
-  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
-  assert.ok(error instanceof SandboxSecretUnresolvedError);
-  assert.match(error.message, /"github_token".*GITHUB_TOKEN.*E2B did not say/);
-  assert.equal(fake.log.creates.length, 0);
+  const policy = policyFor(githubAllow);
+  const sandbox = await client.provision({ root: ROOT }, policy);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0] ?? "", /"github_token".*GITHUB_TOKEN.*without the credential/);
+  assert.ok(!warnings[0]?.includes(SECRET_VALUE));
+  await pauseSandbox(client, sandbox);
+  const resumed = await resumeSandbox(client, sandbox.id ?? "", policy);
+  assert.equal(warnings.length, 2);
+  await resumed.dispose();
+});
+
+test("the backend warns on the console without a warn option, and says nothing about a secret of a known kind", async () => {
+  const written = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const [secretModeUnreported, calls] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const { client } = setup(
+        { secrets: { github_token: SECRET_VALUE }, secretModeUnreported },
+        { egress: githubPolicy, unscopedInjection: true },
+      );
+      await (await client.provision({ root: ROOT }, policyFor(githubAllow))).dispose();
+      assert.equal(written.mock.calls.length, calls);
+    }
+  } finally {
+    written.mockRestore();
+  }
 });
 
 test("a secrets API that can't answer fails provisioning as unavailable, and creates nothing", async () => {
