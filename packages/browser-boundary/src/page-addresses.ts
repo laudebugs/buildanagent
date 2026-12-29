@@ -42,11 +42,10 @@ export class PagesWithSeveralAddresses {
     const pages = origins.length === 0 ? [new Set<string | undefined>()] : origins;
     const grown = pages.filter((page) => !isWithin(addresses, page));
     if (grown.length === 0 || (origins.length === 0 && this.#isKnown(addresses))) return;
-    const sizeBefore = this.#size;
     for (const page of grown) if (this.#pages.delete(page)) this.#size -= page.size;
     // Checked before the copies are made, because a page can change its address without end.
     const mostToAdd = grown.reduce((sum, page) => sum + page.size + addresses.size, 0);
-    if (sizeBefore + mostToAdd > this.#limit) {
+    if (this.#size + mostToAdd > this.#limit) {
       this.#pages.clear();
       this.#isForgotten = true;
       return;

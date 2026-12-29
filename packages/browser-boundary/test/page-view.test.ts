@@ -240,6 +240,18 @@ describe("a page with several addresses that comes back", () => {
     assert.equal(comeBack(views, FIRST), "whole");
   });
 
+  test("a page with more than half of the addresses can come back and get a new one", () => {
+    const views = viewsAfterBoth();
+    views.note(`${SHOP}/scroll`, "loaded");
+    rewriteAddress(views, MAX_REMEMBERED_ADDRESSES * 0.6);
+    views.note(`${SHOP}/next`, "loaded");
+    comeBack(views, `${SHOP}/scroll`);
+    views.note(`${SHOP}/scroll/new`, "address_changed");
+    comeBack(views, PAY);
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "whole");
+  });
+
   test("a cancelled page closes another one only at the address that they share", () => {
     const views = viewsAfterBoth();
     views.note(FIRST, "loaded");
