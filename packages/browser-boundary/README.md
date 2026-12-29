@@ -254,7 +254,7 @@ A shell that passes can still break the contract in these ways:
 
 - **A page that moves during a fill.** Two cases move the page or a frame while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page and the frame you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
-- **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself.
+- **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
 - **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
 - **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
 - **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
