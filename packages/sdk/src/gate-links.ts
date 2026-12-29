@@ -87,6 +87,8 @@ export interface UpcomingCall {
   readonly input: unknown;
   /** The `seq` of the last event that the loop has sent. Observers may not have handled that event yet. */
   readonly lastSeq: number;
+  /** Aborted once the run is stopped. The wait then ends early, and the call doesn't run. */
+  readonly signal: AbortSignal;
 }
 type BeforeExecute = (call: UpcomingCall) => Promise<void>;
 

@@ -601,7 +601,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     // An abort ends the wait, because what it waits for may never come.
     beforeExecute: async ({ callId }, input) => {
       if (beforeExecute === undefined) return;
-      await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq }), signal);
+      await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq, signal }), signal);
     },
     runId,
     signal,

@@ -170,6 +170,13 @@ function answerOf(messages: readonly Message[]): string | undefined {
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<EntryInput, "id" | "parentId" | "timestamp" | "origin">;
 
+/** A write that came after its turn had ended. Its entry would move the head under the next turn. */
+class TurnEndedError extends Error {
+  constructor() {
+    super("the turn has ended, so nothing more of it is logged");
+  }
+}
+
 /** Writes entries one at a time, each after the one before, so every entry's parent is the entry before it. */
 class EntryWriter {
   readonly #session: Session;
@@ -193,9 +200,12 @@ class EntryWriter {
     return this.#failed ? { error: this.#failure } : undefined;
   }
 
-  /** Stops the run and every later write, because of `error`. Only the first failure counts. */
+  /**
+   * Stops the run and every later write, because of `error`. Only the first failure counts, and a write that came after
+   * the turn's end is none.
+   */
   fail(error: unknown): void {
-    if (this.#failed) return;
+    if (this.#failed || error instanceof TurnEndedError) return;
     this.#failed = true;
     this.#failure = error;
     this.#onFailure();
@@ -203,7 +213,7 @@ class EntryWriter {
 
   /** Queues an entry. It rejects once the turn has ended. */
   write(origin: Origin, body: Body): Promise<SessionEntry> {
-    if (this.#isClosed) return Promise.reject(new Error("the turn has ended, so nothing more of it is logged"));
+    if (this.#isClosed) return Promise.reject(new TurnEndedError());
     // Draw the id and the timestamp now, when the write is queued, not when its turn in the chain comes. The recorder's
     // message ids and the SDK's own clock reads use the same generators while earlier appends run, so a slow store
     // would decide which entry got which value. The parent is read in the chain, because it is the head the previous
@@ -223,15 +233,18 @@ class EntryWriter {
 
   /**
    * Runs `work` after every write queued so far and before any later one, and gives it a way to write. Unlike with
-   * `write()`, an entry that the store refuses stops the run only when `work` doesn't handle the error.
+   * `write()`, an entry that the store refuses stops the run only when `work` doesn't handle the error. It rejects once
+   * the turn has ended.
    */
-  writeInOneGo: WriteInOneGo = (work) =>
-    this.#enqueue(() =>
+  writeInOneGo: WriteInOneGo = (work) => {
+    if (this.#isClosed) return Promise.reject(new TurnEndedError());
+    return this.#enqueue(() =>
       // How many entries it takes is known only now, so their ids and times are drawn now too.
       work(async (origin, body) =>
         this.#append(origin, body, { id: this.#newId(), timestamp: this.#now().toISOString() }),
       ),
     );
+  };
 
   async #append(origin: Origin, body: Body, drawn: { id: string; timestamp: string }): Promise<SessionEntry> {
     const entry = { ...body, id: drawn.id, parentId: this.#session.head(), timestamp: drawn.timestamp, origin };
@@ -812,11 +825,11 @@ function loggingFirst(
     refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
-  return withBeforeExecute(withLoggedAnswers, async ({ callId, input, lastSeq }) => {
+  return withBeforeExecute(withLoggedAnswers, async ({ callId, input, lastSeq, signal }) => {
     await recorder.handled(lastSeq);
     recorder.flush();
     try {
-      await saver?.saveInput(callId, input);
+      await saver?.saveInput(callId, input, signal);
     } catch (error) {
       // An input that can't be saved stops the run as any other failed write does.
       writer.fail(error);

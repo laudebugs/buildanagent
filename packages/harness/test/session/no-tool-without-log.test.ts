@@ -19,7 +19,7 @@ import { describe, test } from "vitest";
 import { base } from "../permissions/helpers.js";
 import { signer } from "../permissions/web-helpers.js";
 import { receiptStore } from "./receipt-helpers.js";
-import { KEY, memoryBackend, say } from "./session-helpers.js";
+import { BACKENDS, type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
 
 type Stored = Parameters<SessionStore["append"]>[1][number];
 type Steps = ConstructorParameters<typeof ScriptedModel>[0];
@@ -38,6 +38,8 @@ interface Options extends Pick<HarnessOptions, "interceptors" | "receipts"> {
   /** What each append waits for before it stores anything. It can reject. */
   readonly beforeAppend?: (entry: Stored) => Promise<void> | void;
   readonly onPaid?: () => void;
+  /** Where the log is. Without it, in memory. */
+  readonly backend?: Backend;
   readonly middleware?: ModelMiddleware[];
   /** Replaces the model, as an app with a model of its own does. */
   readonly changeModel?: (model: Model) => Model;
@@ -50,6 +52,7 @@ async function shop({
   isSequential = false,
   beforeAppend,
   onPaid,
+  backend = memoryBackend(),
   middleware = [],
   changeModel = (model) => model,
   ...hooks
@@ -80,12 +83,15 @@ async function shop({
     ...(hasPipeline ? { pipeline } : {}),
     ...hooks,
   });
-  const { store: memory, index, lock } = memoryBackend();
+  const { store: inner, index, lock } = backend;
   const store: SessionStore = {
-    ...memory,
+    ...inner,
+    load: (key, options) => inner.load(key, options),
+    list: (userId) => inner.list(userId),
+    delete: (key) => inner.delete(key),
     async append(key, entries, options) {
       for (const entry of entries) await beforeAppend?.(entry);
-      return memory.append(key, entries, options);
+      return inner.append(key, entries, options);
     },
   };
   const session = await openSession({ store, index, lock, key: KEY });
@@ -358,6 +364,48 @@ describe.each([false, true])("with receipts, and a hook that changes the input (
     });
     assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
     assert.deepEqual([paid, seen], [[], []]);
+  });
+
+  describe.each(BACKENDS)("on %s", (_store, make) => {
+    test.each([
+      ["one after another", true, 0],
+      ["parallel", false, 0],
+      ["one after another, with slow secrets", true, 5],
+      ["parallel, with slow secrets", false, 5],
+    ])(
+      "a stopped turn writes nothing after its end, calls %s",
+      async (_how, isSequential, secretsMs) => {
+        const { settings } = receiptStore();
+        // What the stopped turn still does races with its end, so one round could miss it.
+        for (let round = 0; round < 8; round += 1) {
+          const stop = new AbortController();
+          const { turn, paid, session } = await shop({
+            hasPipeline,
+            isSequential,
+            backend: make(),
+            steps: [pay("c1", "c2", "c3", "c4"), say("Done.")],
+            interceptors: { beforeToolCall: () => ({ decision: "allow", input: { order: "changed" } }) },
+            receipts: {
+              ...settings,
+              secrets: async () => {
+                await sleep(secretsMs);
+                return [];
+              },
+            },
+            beforeAppend: ({ type }) => (type === "message_end" ? stop.abort() : undefined),
+          });
+          assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+          assert.equal((await turn()).stopReason, "done");
+          assert.deepEqual(paid, []);
+          await sleep(secretsMs * 3);
+          const types = (await session.path()).map((entry) => entry.type);
+          const late = types.slice(types.indexOf("turn_end"));
+          assert.ok(!late.includes("receipt_data"), types.join());
+          await session.close();
+        }
+      },
+      30_000,
+    );
   });
 
   test("an input that can't be saved leaves the tool unrun", async () => {

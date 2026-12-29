@@ -457,6 +457,8 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
 // cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
 async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
   const cancelled = () => notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
+  // After an abort, nothing may be saved for a call that won't run.
+  if (batch.signal.aborted) return cancelled();
   try {
     await ctx.beforeExecute?.(item.call, item.input);
     if (batch.signal.aborted) return cancelled();
