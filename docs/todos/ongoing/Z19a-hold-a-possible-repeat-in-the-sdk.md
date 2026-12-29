@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z19a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z16 |
 | ADRs | None |
