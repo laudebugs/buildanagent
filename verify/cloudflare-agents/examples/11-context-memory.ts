@@ -3,9 +3,9 @@
 // the new instance the system prompt holds the fact from the memory block, and a second scripted model finds the note
 // in the search block through search_context. A second agent name, which has its own database, sees neither block's
 // content: both blocks render there with their headers and no text. FTS5 ran in local
-// workerd with `tokenize='porter unicode61'`, so a query with other word forms still matches. `agents/context` is
-// experimental as of December 2026: the docs say every export "may change between releases".
-// Docs: agents/docs/agents/context.md ("Providers", "Durable SQLite blocks", "Searchable blocks", "Tools").
+// workerd with `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is
+// experimental as of December 2026, and its docs, written for Think, say that it "may change between releases".
+// Docs: agents/docs/think/context.md ("Declare blocks", "What changed"), and the typings of `agents/context`.
 import { Agent, getAgentByName } from "agents";
 import { AgentContextProvider, AgentSearchProvider, ContextBlocks } from "agents/context";
 import { generateText, stepCountIs } from "ai";

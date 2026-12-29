@@ -1,6 +1,6 @@
 // Classify API mismatches whose missing name exists only after the pinned release.
-// agents@0.33.0 and @cloudflare/think@0.23.0 are also the latest npm releases (as of November
-// 2026), so "newer" means the cloudflare/agents main branch, which developers.cloudflare.com and
+// agents@0.38.0 is one patch behind npm's latest, 0.38.1, and @cloudflare/think@0.26.1 is the latest
+// (as of December 2026), so "newer" means the cloudflare/agents main branch, which developers.cloudflare.com and
 // the repo docs track. Sparse-clones main's package sources (no install, no scripts) and greps them;
 // also checks npm for a release newer than the pin. A mismatch counts as ahead of release when
 // every missing name (or missing subpath export) appears on main and not in the pinned .d.ts files.

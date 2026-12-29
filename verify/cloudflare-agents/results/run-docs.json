@@ -7,8 +7,26 @@
       "Researcher": "Researcher",
       "Assistant": "Assistant"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4279,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Researcher",
+        "className": "Researcher",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__agent-class__callable-methods__01",
@@ -17,7 +35,7 @@
     "durableObjects": {
       "CounterAgent": "CounterAgent"
     },
-    "ms": 2429,
+    "ms": 3359,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -38,7 +56,7 @@
     "durableObjects": {
       "WriterAgent": "WriterAgent"
     },
-    "ms": 2461,
+    "ms": 3442,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -59,7 +77,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2921,
+    "ms": 3327,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -109,7 +127,7 @@
     "durableObjects": {
       "DeviceAgent": "DeviceAgent"
     },
-    "ms": 2229,
+    "ms": 2375,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -130,7 +148,7 @@
     "durableObjects": {
       "DocAgent": "DocAgent"
     },
-    "ms": 2013,
+    "ms": 2264,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -151,7 +169,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2086,
+    "ms": 2430,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -172,7 +190,7 @@
     "durableObjects": {
       "Profile": "Profile"
     },
-    "ms": 2598,
+    "ms": 2071,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -189,11 +207,11 @@
   {
     "id": "cf__agent-class__run-workflows__02",
     "page": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx",
-    "line": 76,
+    "line": 78,
     "durableObjects": {
       "MY_AGENT": "MyAgent"
     },
-    "ms": 2243,
+    "ms": 2032,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -214,7 +232,7 @@
     "durableObjects": {
       "ReminderAgent": "ReminderAgent"
     },
-    "ms": 2108,
+    "ms": 2177,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -235,7 +253,7 @@
     "durableObjects": {
       "ReportAgent": "ReportAgent"
     },
-    "ms": 2368,
+    "ms": 1911,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -256,7 +274,7 @@
     "durableObjects": {
       "GameAgent": "GameAgent"
     },
-    "ms": 2423,
+    "ms": 2584,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -278,7 +296,7 @@
       "Orchestrator": "Orchestrator",
       "Researcher": "Researcher"
     },
-    "ms": 2092,
+    "ms": 3117,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -304,7 +322,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/agent-class/sub-agents.mdx",
     "line": 349,
     "durableObjects": {},
-    "ms": 2234,
+    "ms": 2399,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -319,7 +337,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2210,
+    "ms": 2620,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -340,7 +358,7 @@
     "durableObjects": {
       "EXPENSE_AGENT": "ExpenseAgent"
     },
-    "ms": 2357,
+    "ms": 3106,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -355,13 +373,13 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__concepts__agentic-patterns__human-in-the-loop__06",
+    "id": "cf__concepts__agentic-patterns__human-in-the-loop__07",
     "page": "cloudflare-docs/src/content/docs/agents/concepts/agentic-patterns/human-in-the-loop.mdx",
-    "line": 335,
+    "line": 374,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2336,
+    "ms": 3119,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -396,7 +414,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2694,
+    "ms": 3249,
     "modelCalls": 2,
     "outcome": "ran",
     "report": [
@@ -423,11 +441,11 @@
   {
     "id": "cf__getting-started__add-to-existing-project__01",
     "page": "cloudflare-docs/src/content/docs/agents/getting-started/add-to-existing-project.mdx",
-    "line": 102,
+    "line": 104,
     "durableObjects": {
       "NOTES": "Notes"
     },
-    "ms": 2201,
+    "ms": 2633,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -444,11 +462,11 @@
   {
     "id": "cf__getting-started__add-to-existing-project__02",
     "page": "cloudflare-docs/src/content/docs/agents/getting-started/add-to-existing-project.mdx",
-    "line": 141,
+    "line": 143,
     "durableObjects": {
       "NOTES": "Notes"
     },
-    "ms": 2086,
+    "ms": 2782,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -469,7 +487,7 @@
     "durableObjects": {
       "Counter": "Counter"
     },
-    "ms": 2365,
+    "ms": 2232,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -499,7 +517,7 @@
     "durableObjects": {
       "RemoteAgent": "RemoteAgent"
     },
-    "ms": 2358,
+    "ms": 2882,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -514,44 +532,169 @@
     "defaultFetch": null
   },
   {
+    "id": "cf__harnesses__think__channels__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/channels.mdx",
+    "line": 27,
+    "outcome": "skipped",
+    "reason": "third-party credential"
+  },
+  {
+    "id": "cf__harnesses__think__context__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/context.mdx",
+    "line": 27,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 4189,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
     "id": "cf__harnesses__think__getting-started__02",
     "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/getting-started.mdx",
     "line": 102,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4896,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "cf__harnesses__think__index__01",
     "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/index.mdx",
-    "line": 45,
+    "line": 47,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4706,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
-    "id": "cf__harnesses__think__lifecycle-hooks__15",
-    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/lifecycle-hooks.mdx",
-    "line": 333,
+    "id": "cf__harnesses__think__index__03",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/index.mdx",
+    "line": 172,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4743,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__harnesses__think__lifecycle-hooks__16",
     "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/lifecycle-hooks.mdx",
-    "line": 347,
+    "line": 362,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 3120,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__lifecycle-hooks__17",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/lifecycle-hooks.mdx",
+    "line": 376,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 5443,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__messengers__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/messengers.mdx",
+    "line": 29,
+    "outcome": "skipped",
+    "reason": "third-party credential"
+  },
+  {
+    "id": "cf__harnesses__think__messengers__05",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/messengers.mdx",
+    "line": 163,
+    "durableObjects": {
+      "SupportAgent": "SupportAgent"
+    },
+    "ms": 6217,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SupportAgent",
+        "className": "SupportAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__harnesses__think__recovery__06",
@@ -560,8 +703,19 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 6592,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__harnesses__think__recovery__07",
@@ -570,8 +724,173 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 6530,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__scheduled-tasks__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/scheduled-tasks.mdx",
+    "line": 17,
+    "outcome": "skipped",
+    "reason": "Workflows binding (not configured by the harness)"
+  },
+  {
+    "id": "cf__harnesses__think__sessions__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/sessions.mdx",
+    "line": 21,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 5190,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__sessions__02",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/sessions.mdx",
+    "line": 93,
+    "durableObjects": {
+      "SmallModelAgent": "SmallModelAgent"
+    },
+    "ms": 3940,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SmallModelAgent",
+        "className": "SmallModelAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__tools__01",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 69,
+    "outcome": "skipped",
+    "reason": "binding the harness does not configure"
+  },
+  {
+    "id": "cf__harnesses__think__tools__04",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 175,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 4128,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__tools__10",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 346,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 4047,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__tools__14",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 456,
+    "durableObjects": {
+      "DocsAgent": "DocsAgent"
+    },
+    "ms": 3950,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "DocsAgent",
+        "className": "DocsAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__tools__15",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 501,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 4295,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__harnesses__think__tools__16",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 534,
+    "outcome": "skipped",
+    "reason": "Browser Rendering binding"
+  },
+  {
+    "id": "cf__harnesses__think__tools__17",
+    "page": "cloudflare-docs/src/content/docs/agents/harnesses/think/tools.mdx",
+    "line": 590,
+    "outcome": "skipped",
+    "reason": "binding the harness does not configure"
   },
   {
     "id": "cf__model-context-protocol__apis__agent-api__01",
@@ -581,7 +900,7 @@
       "MyMCP": "MyMCP",
       "MCP_OBJECT": "MyMCP"
     },
-    "ms": 2756,
+    "ms": 3440,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -614,7 +933,7 @@
       "MyMCP": "MyMCP",
       "MCP_OBJECT": "MyMCP"
     },
-    "ms": 2986,
+    "ms": 3391,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -649,7 +968,7 @@
       "MyMCP": "MyMCP",
       "MCP_OBJECT": "MyMCP"
     },
-    "ms": 2895,
+    "ms": 3507,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -682,7 +1001,7 @@
       "MyMCP": "MyMCP",
       "MCP_OBJECT": "MyMCP"
     },
-    "ms": 2418,
+    "ms": 3489,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -714,7 +1033,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2192,
+    "ms": 3552,
     "modelCalls": 0,
     "blockedHost": "mcp.github.com",
     "outcome": "needs-network",
@@ -734,13 +1053,34 @@
     ]
   },
   {
-    "id": "cf__model-context-protocol__apis__client-api__27",
+    "id": "cf__model-context-protocol__apis__client-api__07",
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/client-api.mdx",
-    "line": 940,
+    "line": 227,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2180,
+    "ms": 3502,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__model-context-protocol__apis__client-api__30",
+    "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/client-api.mdx",
+    "line": 1059,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 5034,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -759,7 +1099,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/handler-api.mdx",
     "line": 64,
     "durableObjects": {},
-    "ms": 2452,
+    "ms": 4868,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -772,7 +1112,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/handler-api.mdx",
     "line": 145,
     "durableObjects": {},
-    "ms": 2375,
+    "ms": 4844,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -785,7 +1125,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/handler-api.mdx",
     "line": 225,
     "durableObjects": {},
-    "ms": 2246,
+    "ms": 4908,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -798,7 +1138,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/handler-api.mdx",
     "line": 250,
     "durableObjects": {},
-    "ms": 2419,
+    "ms": 1999,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -818,7 +1158,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/apis/handler-api.mdx",
     "line": 411,
     "durableObjects": {},
-    "ms": 2404,
+    "ms": 1992,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -847,7 +1187,7 @@
     "durableObjects": {
       "HelloAgent": "HelloAgent"
     },
-    "ms": 2250,
+    "ms": 1837,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -868,7 +1208,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/guides/migrate-to-mcp-sdk-v2.mdx",
     "line": 94,
     "durableObjects": {},
-    "ms": 2235,
+    "ms": 1716,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -883,7 +1223,28 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2254,
+    "ms": 1063,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__model-context-protocol__guides__oauth-mcp-client__06",
+    "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/guides/oauth-mcp-client.mdx",
+    "line": 228,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 2140,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -902,7 +1263,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/protocol/tools.mdx",
     "line": 37,
     "durableObjects": {},
-    "ms": 2377,
+    "ms": 1850,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -915,7 +1276,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/protocol/tools.mdx",
     "line": 83,
     "durableObjects": {},
-    "ms": 2459,
+    "ms": 1855,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -928,7 +1289,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/protocol/tools.mdx",
     "line": 144,
     "durableObjects": {},
-    "ms": 2307,
+    "ms": 1534,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -941,7 +1302,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/protocol/tools.mdx",
     "line": 209,
     "durableObjects": {},
-    "ms": 2217,
+    "ms": 1500,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -961,7 +1322,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/model-context-protocol/protocol/transport.mdx",
     "line": 42,
     "durableObjects": {},
-    "ms": 2634,
+    "ms": 1466,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -974,7 +1335,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/models/ai-sdk.mdx",
     "line": 81,
     "durableObjects": {},
-    "ms": 2611,
+    "ms": 1319,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [],
@@ -987,7 +1348,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/models/ai-sdk.mdx",
     "line": 109,
     "durableObjects": {},
-    "ms": 2488,
+    "ms": 2157,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [],
@@ -1000,7 +1361,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/models/ai-sdk.mdx",
     "line": 159,
     "durableObjects": {},
-    "ms": 2317,
+    "ms": 3054,
     "modelCalls": 2,
     "outcome": "ran",
     "report": [],
@@ -1013,7 +1374,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/models/ai-sdk.mdx",
     "line": 236,
     "durableObjects": {},
-    "ms": 2704,
+    "ms": 2488,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [],
@@ -1028,15 +1389,26 @@
     "durableObjects": {
       "Assistant": "Assistant"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 7518,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__models__index__03",
     "page": "cloudflare-docs/src/content/docs/agents/models/index.mdx",
     "line": 95,
     "durableObjects": {},
-    "ms": 2428,
+    "ms": 5986,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -1051,7 +1423,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2587,
+    "ms": 6639,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1079,28 +1451,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2540,
-    "modelCalls": 0,
-    "outcome": "ran-no-model",
-    "report": [
-      {
-        "name": "MyAgent",
-        "className": "MyAgent",
-        "agent": false,
-        "chat": false,
-        "status": "no-fetch"
-      }
-    ],
-    "defaultFetch": null
-  },
-  {
-    "id": "cf__models__index__07",
-    "page": "cloudflare-docs/src/content/docs/agents/models/index.mdx",
-    "line": 242,
-    "durableObjects": {
-      "MyAgent": "MyAgent"
-    },
-    "ms": 2064,
+    "ms": 6021,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1121,7 +1472,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2122,
+    "ms": 5314,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1136,21 +1487,13 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__models__pi-ai__02",
-    "page": "cloudflare-docs/src/content/docs/agents/models/pi-ai.mdx",
-    "line": 59,
-    "durableObjects": {},
-    "outcome": "skipped",
-    "reason": "package outside the pinned set (@earendil-works/pi-ai/utils/openrouter-finish-reason)"
-  },
-  {
     "id": "cf__runtime__capabilities__build-a-capability__01",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/build-a-capability.mdx",
     "line": 36,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2481,
+    "ms": 4313,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1169,7 +1512,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/build-a-capability.mdx",
     "line": 87,
     "durableObjects": {},
-    "ms": 2279,
+    "ms": 7088,
     "modelCalls": 0,
     "outcome": "loaded",
     "report": [],
@@ -1182,7 +1525,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2167,
+    "ms": 6995,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1203,7 +1546,7 @@
     "durableObjects": {
       "ToolAgent": "ToolAgent"
     },
-    "ms": 2030,
+    "ms": 9156,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1222,11 +1565,11 @@
   {
     "id": "cf__runtime__capabilities__mcp-client-manager__02",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/mcp-client-manager.mdx",
-    "line": 118,
+    "line": 122,
     "durableObjects": {
       "ToolAgent": "ToolAgent"
     },
-    "ms": 2162,
+    "ms": 9087,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1243,18 +1586,18 @@
   {
     "id": "cf__runtime__capabilities__mcp-client-manager__03",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/mcp-client-manager.mdx",
-    "line": 161,
+    "line": 167,
     "outcome": "skipped",
     "reason": "uses placeholders declared with `declare` (undefined at run time)"
   },
   {
     "id": "cf__runtime__capabilities__mcp-client-manager__04",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/mcp-client-manager.mdx",
-    "line": 204,
+    "line": 210,
     "durableObjects": {
       "ToolAgent": "ToolAgent"
     },
-    "ms": 2275,
+    "ms": 6965,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1271,11 +1614,11 @@
   {
     "id": "cf__runtime__capabilities__mcp-client-manager__05",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/mcp-client-manager.mdx",
-    "line": 245,
+    "line": 251,
     "durableObjects": {
       "ToolAgent": "ToolAgent"
     },
-    "ms": 2183,
+    "ms": 6899,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1296,7 +1639,7 @@
     "durableObjects": {
       "ReminderAgent": "ReminderAgent"
     },
-    "ms": 2419,
+    "ms": 7823,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1313,11 +1656,11 @@
   {
     "id": "cf__runtime__capabilities__scheduler__03",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/scheduler.mdx",
-    "line": 113,
+    "line": 126,
     "durableObjects": {
       "ReminderAgent": "ReminderAgent"
     },
-    "ms": 2442,
+    "ms": 7303,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1338,7 +1681,7 @@
     "durableObjects": {
       "ConversationAgent": "ConversationAgent"
     },
-    "ms": 2085,
+    "ms": 7436,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1355,11 +1698,11 @@
   {
     "id": "cf__runtime__capabilities__sessions__07",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/sessions.mdx",
-    "line": 234,
+    "line": 236,
     "durableObjects": {
       "ConversationAgent": "ConversationAgent"
     },
-    "ms": 2302,
+    "ms": 8110,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1376,11 +1719,32 @@
   {
     "id": "cf__runtime__capabilities__sessions__09",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/sessions.mdx",
-    "line": 314,
+    "line": 322,
     "durableObjects": {
       "ConversationAgent": "ConversationAgent"
     },
-    "ms": 2267,
+    "ms": 4923,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "ConversationAgent",
+        "className": "ConversationAgent",
+        "agent": false,
+        "chat": false,
+        "status": "no-fetch"
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__runtime__capabilities__sessions__11",
+    "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/sessions.mdx",
+    "line": 375,
+    "durableObjects": {
+      "ConversationAgent": "ConversationAgent"
+    },
+    "ms": 4817,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1401,7 +1765,7 @@
     "durableObjects": {
       "SettingsAgent": "SettingsAgent"
     },
-    "ms": 2248,
+    "ms": 3452,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1422,7 +1786,7 @@
     "durableObjects": {
       "DocAgent": "DocAgent"
     },
-    "ms": 2234,
+    "ms": 3219,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1443,7 +1807,7 @@
     "durableObjects": {
       "CounterAgent": "CounterAgent"
     },
-    "ms": 2166,
+    "ms": 2558,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1466,7 +1830,28 @@
     "durableObjects": {
       "ReportAgent": "ReportAgent"
     },
-    "ms": 2582,
+    "ms": 2542,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "ReportAgent",
+        "className": "ReportAgent",
+        "agent": false,
+        "chat": false,
+        "status": "no-fetch"
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__runtime__capabilities__streams__02",
+    "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/streams.mdx",
+    "line": 79,
+    "durableObjects": {
+      "ReportAgent": "ReportAgent"
+    },
+    "ms": 2517,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1487,7 +1872,7 @@
     "durableObjects": {
       "RoomAgent": "RoomAgent"
     },
-    "ms": 2159,
+    "ms": 2085,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1506,11 +1891,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__02",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 97,
+    "line": 99,
     "durableObjects": {
       "LobbyAgent": "LobbyAgent"
     },
-    "ms": 2221,
+    "ms": 1818,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1527,11 +1912,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__03",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 139,
+    "line": 141,
     "durableObjects": {
       "ChatRoom": "ChatRoom"
     },
-    "ms": 2161,
+    "ms": 1666,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1548,11 +1933,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__04",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 170,
+    "line": 172,
     "durableObjects": {
       "EchoAgent": "EchoAgent"
     },
-    "ms": 2075,
+    "ms": 1668,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1569,11 +1954,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__10",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 390,
+    "line": 392,
     "durableObjects": {
       "Room": "Room"
     },
-    "ms": 2197,
+    "ms": 1538,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1590,11 +1975,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__12",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 454,
+    "line": 456,
     "durableObjects": {
       "BoardAgent": "BoardAgent"
     },
-    "ms": 2358,
+    "ms": 2930,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1611,11 +1996,11 @@
   {
     "id": "cf__runtime__capabilities__websockets__13",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/capabilities/websockets.mdx",
-    "line": 503,
+    "line": 505,
     "durableObjects": {
       "PresenceAgent": "PresenceAgent"
     },
-    "ms": 2284,
+    "ms": 2926,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1636,7 +2021,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2017,
+    "ms": 2925,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1655,9 +2040,9 @@
   {
     "id": "cf__runtime__lifecycle__api-reference__01",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/api-reference.mdx",
-    "line": 218,
+    "line": 219,
     "durableObjects": {},
-    "ms": 2282,
+    "ms": 2775,
     "modelCalls": 0,
     "outcome": "loaded",
     "report": [],
@@ -1670,7 +2055,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2109,
+    "ms": 2999,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1691,7 +2076,7 @@
     "durableObjects": {
       "Reminders": "Reminders"
     },
-    "ms": 2246,
+    "ms": 3215,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1712,7 +2097,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2213,
+    "ms": 2876,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1733,7 +2118,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2207,
+    "ms": 2877,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1750,11 +2135,11 @@
   {
     "id": "cf__runtime__lifecycle__index__03",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/index.mdx",
-    "line": 142,
+    "line": 143,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2245,
+    "ms": 3925,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1771,11 +2156,32 @@
   {
     "id": "cf__runtime__lifecycle__index__04",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/index.mdx",
-    "line": 209,
+    "line": 215,
+    "durableObjects": {
+      "MyObject": "MyObject"
+    },
+    "ms": 4125,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyObject",
+        "className": "MyObject",
+        "agent": false,
+        "chat": false,
+        "status": "no-fetch"
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__runtime__lifecycle__index__06",
+    "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/index.mdx",
+    "line": 256,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2188,
+    "ms": 3947,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1790,13 +2196,13 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__runtime__lifecycle__index__05",
+    "id": "cf__runtime__lifecycle__index__07",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/index.mdx",
-    "line": 247,
+    "line": 294,
     "durableObjects": {
       "NotesAgent": "NotesAgent"
     },
-    "ms": 2170,
+    "ms": 3904,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1811,13 +2217,13 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__runtime__lifecycle__index__06",
+    "id": "cf__runtime__lifecycle__index__08",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/index.mdx",
-    "line": 290,
+    "line": 337,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2112,
+    "ms": 2915,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1838,7 +2244,7 @@
     "durableObjects": {
       "CleanupAgent": "CleanupAgent"
     },
-    "ms": 2284,
+    "ms": 2778,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1855,11 +2261,11 @@
   {
     "id": "cf__runtime__lifecycle__job-queue__02",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/job-queue.mdx",
-    "line": 174,
+    "line": 178,
     "durableObjects": {
       "ImportAgent": "ImportAgent"
     },
-    "ms": 2284,
+    "ms": 2884,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1876,11 +2282,11 @@
   {
     "id": "cf__runtime__lifecycle__job-queue__03",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/lifecycle/job-queue.mdx",
-    "line": 237,
+    "line": 241,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2174,
+    "ms": 2770,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1901,7 +2307,7 @@
     "durableObjects": {
       "Shop": "Shop"
     },
-    "ms": 2273,
+    "ms": 2461,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1916,47 +2322,53 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__runtime__observability__tracing__01",
+    "id": "cf__runtime__observability__tracing__10",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/observability/tracing.mdx",
-    "line": 101,
+    "line": 319,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4337,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__runtime__observability__tracing__11",
+    "page": "cloudflare-docs/src/content/docs/agents/runtime/observability/tracing.mdx",
+    "line": 333,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 4207,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__runtime__routing__authentication__01",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/authentication.mdx",
-    "line": 27,
+    "line": 31,
     "durableObjects": {},
-    "ms": 2495,
-    "modelCalls": 0,
-    "outcome": "ran-no-model",
-    "report": [],
-    "defaultFetch": {
-      "status": 404
-    }
-  },
-  {
-    "id": "cf__runtime__routing__authentication__02",
-    "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/authentication.mdx",
-    "line": 76,
-    "durableObjects": {},
-    "ms": 2359,
-    "modelCalls": 0,
-    "outcome": "ran-no-model",
-    "report": [],
-    "defaultFetch": {
-      "status": 404
-    }
-  },
-  {
-    "id": "cf__runtime__routing__custom-routing__03",
-    "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/custom-routing.mdx",
-    "line": 63,
-    "durableObjects": {},
-    "ms": 2215,
+    "ms": 2514,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -1967,11 +2379,11 @@
   {
     "id": "cf__runtime__routing__custom-routing__05",
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/custom-routing.mdx",
-    "line": 119,
+    "line": 117,
     "durableObjects": {
       "UserAgent": "UserAgent"
     },
-    "ms": 2086,
+    "ms": 2787,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -1994,7 +2406,7 @@
     "durableObjects": {
       "ApiAgent": "ApiAgent"
     },
-    "ms": 2357,
+    "ms": 2500,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2015,7 +2427,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2351,
+    "ms": 2537,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2036,7 +2448,7 @@
     "durableObjects": {
       "ReportAgent": "ReportAgent"
     },
-    "ms": 2111,
+    "ms": 2560,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2057,7 +2469,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2253,
+    "ms": 2659,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2080,7 +2492,7 @@
     "durableObjects": {
       "UserProfile": "UserProfile"
     },
-    "ms": 2315,
+    "ms": 2648,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2099,7 +2511,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/options.mdx",
     "line": 34,
     "durableObjects": {},
-    "ms": 1987,
+    "ms": 3188,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -2112,7 +2524,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/options.mdx",
     "line": 65,
     "durableObjects": {},
-    "ms": 2068,
+    "ms": 3371,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -2125,7 +2537,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/options.mdx",
     "line": 94,
     "durableObjects": {},
-    "ms": 2041,
+    "ms": 3207,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -2140,7 +2552,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2532,
+    "ms": 3162,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2161,7 +2573,7 @@
     "page": "cloudflare-docs/src/content/docs/agents/runtime/routing/options.mdx",
     "line": 170,
     "durableObjects": {},
-    "ms": 2309,
+    "ms": 3525,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -2190,8 +2602,19 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 5111,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__skills__sources__computer__01",
@@ -2200,8 +2623,19 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4807,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__skills__sources__computer__03",
@@ -2210,8 +2644,26 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4846,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "cf__skills__sources__computer__04",
+    "page": "cloudflare-docs/src/content/docs/agents/skills/sources/computer.mdx",
+    "line": 101,
+    "outcome": "skipped",
+    "reason": "binding the harness does not configure"
   },
   {
     "id": "cf__skills__sources__r2__01",
@@ -2227,7 +2679,7 @@
     "durableObjects": {
       "SearchAgent": "SearchAgent"
     },
-    "ms": 2410,
+    "ms": 2451,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2242,9 +2694,16 @@
     "defaultFetch": null
   },
   {
-    "id": "cf__tools__browser__11",
+    "id": "cf__tools__browser__12",
     "page": "cloudflare-docs/src/content/docs/agents/tools/browser.mdx",
-    "line": 540,
+    "line": 559,
+    "outcome": "skipped",
+    "reason": "Browser Rendering binding"
+  },
+  {
+    "id": "cf__tools__browser__13",
+    "page": "cloudflare-docs/src/content/docs/agents/tools/browser.mdx",
+    "line": 671,
     "outcome": "skipped",
     "reason": "Browser Rendering binding"
   },
@@ -2255,7 +2714,7 @@
     "durableObjects": {
       "BrowserCodemode": "BrowserCodemode"
     },
-    "ms": 2877,
+    "ms": 1910,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -2277,8 +2736,19 @@
     "durableObjects": {
       "Chat": "Chat"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 2863,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Chat",
+        "className": "Chat",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "cf__tools__filesystem__01",
@@ -2287,7 +2757,7 @@
     "durableObjects": {
       "NotesAgent": "NotesAgent"
     },
-    "ms": 2990,
+    "ms": 2154,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2310,7 +2780,7 @@
     "durableObjects": {
       "WriterAgent": "WriterAgent"
     },
-    "ms": 2338,
+    "ms": 2030,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2325,13 +2795,20 @@
     "defaultFetch": null
   },
   {
+    "id": "cf__tools__filesystem__09",
+    "page": "cloudflare-docs/src/content/docs/agents/tools/filesystem.mdx",
+    "line": 344,
+    "outcome": "skipped",
+    "reason": "binding the harness does not configure"
+  },
+  {
     "id": "cf__tools__mcp__01",
     "page": "cloudflare-docs/src/content/docs/agents/tools/mcp.mdx",
     "line": 30,
     "durableObjects": {
       "ToolAgent": "ToolAgent"
     },
-    "ms": 2531,
+    "ms": 3118,
     "modelCalls": 0,
     "blockedHost": "mcp.github.com",
     "outcome": "needs-network",
@@ -2363,8 +2840,21 @@
     "durableObjects": {
       "CodeAgent": "CodeAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 3798,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "CodeAgent",
+        "className": "CodeAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "cf__tools__skills__01",
@@ -2373,8 +2863,19 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 3775,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "example__agents-as-tools__src__server",
@@ -2385,8 +2886,36 @@
       "Researcher": "Researcher",
       "Planner": "Planner"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "note": "wrangler bindings not configured: ai (AI is mocked)",
+    "ms": 3485,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Researcher",
+        "className": "Researcher",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Planner",
+        "className": "Planner",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "example__ai-chat__src__server",
@@ -2396,7 +2925,7 @@
       "ChatAgent": "ChatAgent"
     },
     "note": "wrangler bindings not configured: ai, browser, worker_loaders (AI is mocked)",
-    "ms": 3044,
+    "ms": 2242,
     "modelCalls": 0,
     "outcome": "needs-binding",
     "report": [
@@ -2434,7 +2963,7 @@
       "Codemode": "Codemode"
     },
     "note": "wrangler bindings not configured: ai, worker_loaders (AI is mocked)",
-    "ms": 3353,
+    "ms": 2270,
     "modelCalls": 2,
     "outcome": "ran",
     "report": [
@@ -2458,8 +2987,22 @@
     "durableObjects": {
       "SkillsAgent": "SkillsAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "note": "wrangler bindings not configured: ai, worker_loaders (AI is mocked)",
+    "ms": 2409,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SkillsAgent",
+        "className": "SkillsAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "example__context-overflow-recovery__src__server",
@@ -2468,8 +3011,22 @@
     "durableObjects": {
       "ContextOverflowAgent": "ContextOverflowAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "note": "wrangler bindings not configured: ai (AI is mocked)",
+    "ms": 2122,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "ContextOverflowAgent",
+        "className": "ContextOverflowAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "example__dynamic-tools__src__server",
@@ -2479,7 +3036,7 @@
       "DynamicToolsAgent": "DynamicToolsAgent"
     },
     "note": "wrangler bindings not configured: ai (AI is mocked)",
-    "ms": 2746,
+    "ms": 1808,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -2503,7 +3060,7 @@
     "durableObjects": {
       "RepoAgent": "RepoAgent"
     },
-    "ms": 2139,
+    "ms": 2026,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2526,7 +3083,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2151,
+    "ms": 2152,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2547,7 +3104,7 @@
     "page": "agents/examples/mcp-elicitation-mrtr/src/index.ts",
     "line": 1,
     "durableObjects": {},
-    "ms": 2222,
+    "ms": 2582,
     "modelCalls": 0,
     "outcome": "needs-binding",
     "report": [],
@@ -2563,7 +3120,7 @@
     "page": "agents/examples/mcp-worker/src/server.ts",
     "line": 1,
     "durableObjects": {},
-    "ms": 2457,
+    "ms": 2747,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -2608,8 +3165,25 @@
     "durableObjects": {
       "SkillsAgent": "SkillsAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "note": "wrangler bindings not configured: ai, worker_loaders, r2_buckets (AI is mocked)",
+    "ms": 2718,
+    "modelCalls": 0,
+    "outcome": "needs-binding",
+    "report": [
+      {
+        "name": "SkillsAgent",
+        "className": "SkillsAgent",
+        "agent": true,
+        "chat": false,
+        "error": "TypeError: Cannot read properties of undefined (reading 'list')"
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    },
+    "failures": [
+      "SkillsAgent: TypeError: Cannot read properties of undefined (reading 'list')"
+    ]
   },
   {
     "id": "example__resumable-stream-chat__src__server",
@@ -2619,7 +3193,7 @@
       "ResumableStreamingChat": "ResumableStreamingChat"
     },
     "note": "wrangler bindings not configured: ai (AI is mocked)",
-    "ms": 3934,
+    "ms": 3016,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -2643,8 +3217,46 @@
     "durableObjects": {
       "TaskAgent": "TaskAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "note": "wrangler bindings not configured: ai (AI is mocked)",
+    "ms": 2435,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "TaskAgent",
+        "className": "TaskAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
+  },
+  {
+    "id": "example__think-tool-search__src__server",
+    "page": "agents/examples/think-tool-search/src/server.ts",
+    "line": 1,
+    "durableObjects": {
+      "ToolSearchAgent": "ToolSearchAgent"
+    },
+    "note": "wrangler bindings not configured: ai (AI is mocked)",
+    "ms": 2190,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "ToolSearchAgent",
+        "className": "ToolSearchAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "example__webmcp__src__server",
@@ -2654,7 +3266,7 @@
       "MyMCP": "MyMCP",
       "MCP_OBJECT": "MyMCP"
     },
-    "ms": 2120,
+    "ms": 1095,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2689,7 +3301,7 @@
       "TaskAgent": "TaskAgent"
     },
     "note": "wrangler bindings not configured: workflows (AI is mocked)",
-    "ms": 1557,
+    "ms": 890,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2708,11 +3320,11 @@
   {
     "id": "repo__agents__adding-to-existing-project__01",
     "page": "agents/docs/agents/adding-to-existing-project.md",
-    "line": 34,
+    "line": 35,
     "durableObjects": {
       "Counter": "Counter"
     },
-    "ms": 2464,
+    "ms": 3448,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2734,8 +3346,26 @@
       "Researcher": "Researcher",
       "Assistant": "Assistant"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 5914,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Researcher",
+        "className": "Researcher",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__agents__browse-the-web__01",
@@ -2751,7 +3381,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2667,
+    "ms": 3448,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2772,7 +3402,7 @@
     "durableObjects": {
       "CounterAgent": "CounterAgent"
     },
-    "ms": 2704,
+    "ms": 6138,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2793,7 +3423,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2721,
+    "ms": 6337,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -2811,11 +3441,11 @@
   {
     "id": "repo__agents__chat-agents__14",
     "page": "agents/docs/agents/chat-agents.md",
-    "line": 368,
+    "line": 387,
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2654,
+    "ms": 6253,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2837,7 +3467,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2561,
+    "ms": 5014,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2859,7 +3489,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2551,
+    "ms": 4215,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2881,7 +3511,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2820,
+    "ms": 4070,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2903,7 +3533,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2362,
+    "ms": 3886,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2924,7 +3554,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2716,
+    "ms": 3979,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2946,7 +3576,7 @@
     "durableObjects": {
       "Counter": "Counter"
     },
-    "ms": 2133,
+    "ms": 3385,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2969,7 +3599,7 @@
     "durableObjects": {
       "Assistant": "Assistant"
     },
-    "ms": 2522,
+    "ms": 4308,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -2984,11 +3614,18 @@
     "defaultFetch": null
   },
   {
+    "id": "repo__agents__harnesses__think__04",
+    "page": "agents/docs/agents/harnesses/think.md",
+    "line": 149,
+    "outcome": "skipped",
+    "reason": "binding the harness does not configure"
+  },
+  {
     "id": "repo__agents__human-in-the-loop__11",
     "page": "agents/docs/agents/human-in-the-loop.md",
-    "line": 464,
+    "line": 479,
     "durableObjects": {},
-    "ms": 2401,
+    "ms": 3852,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3003,7 +3640,7 @@
     "durableObjects": {
       "Assistant": "Assistant"
     },
-    "ms": 2383,
+    "ms": 3407,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3024,7 +3661,7 @@
     "durableObjects": {
       "MyObject": "MyObject"
     },
-    "ms": 2039,
+    "ms": 2524,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3043,7 +3680,7 @@
     "page": "agents/docs/agents/lifecycle.md",
     "line": 51,
     "durableObjects": {},
-    "ms": 2018,
+    "ms": 2561,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3058,7 +3695,7 @@
     "durableObjects": {
       "MyObject": "MyObject"
     },
-    "ms": 2219,
+    "ms": 2472,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3075,11 +3712,11 @@
   {
     "id": "repo__agents__mcp-client__02",
     "page": "agents/docs/agents/mcp-client.md",
-    "line": 68,
+    "line": 69,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2719,
+    "ms": 3284,
     "modelCalls": 0,
     "blockedHost": "mcp.github.com",
     "outcome": "needs-network",
@@ -3103,7 +3740,7 @@
     "page": "agents/docs/agents/mcp-servers.md",
     "line": 17,
     "durableObjects": {},
-    "ms": 2313,
+    "ms": 2878,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3116,7 +3753,7 @@
     "page": "agents/docs/agents/mcp-servers.md",
     "line": 211,
     "durableObjects": {},
-    "ms": 2128,
+    "ms": 3337,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3129,7 +3766,7 @@
     "page": "agents/docs/agents/models.md",
     "line": 52,
     "durableObjects": {},
-    "ms": 2611,
+    "ms": 3002,
     "modelCalls": 2,
     "outcome": "ran",
     "report": [],
@@ -3138,21 +3775,13 @@
     }
   },
   {
-    "id": "repo__agents__models-pi-ai__03",
-    "page": "agents/docs/agents/models-pi-ai.md",
-    "line": 62,
-    "durableObjects": {},
-    "outcome": "skipped",
-    "reason": "package outside the pinned set (@earendil-works/pi-ai/utils/openrouter-finish-reason)"
-  },
-  {
     "id": "repo__agents__queue__01",
     "page": "agents/docs/agents/queue.md",
     "line": 16,
     "durableObjects": {
       "UploadObject": "UploadObject"
     },
-    "ms": 2302,
+    "ms": 3271,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3173,7 +3802,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2712,
+    "ms": 3917,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -3195,7 +3824,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2234,
+    "ms": 3098,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3214,7 +3843,7 @@
     "page": "agents/docs/agents/routing.md",
     "line": 52,
     "durableObjects": {},
-    "ms": 2140,
+    "ms": 3119,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3230,7 +3859,7 @@
       "ChatAgent": "ChatAgent",
       "UserAgent": "UserAgent"
     },
-    "ms": 2300,
+    "ms": 2862,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3260,7 +3889,7 @@
     "durableObjects": {
       "ReminderObject": "ReminderObject"
     },
-    "ms": 2367,
+    "ms": 3062,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3277,11 +3906,11 @@
   {
     "id": "repo__agents__scheduling__03",
     "page": "agents/docs/agents/scheduling.md",
-    "line": 101,
+    "line": 102,
     "durableObjects": {
       "ReminderAgent": "ReminderAgent"
     },
-    "ms": 2291,
+    "ms": 3294,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3302,7 +3931,7 @@
     "durableObjects": {
       "ConversationObject": "ConversationObject"
     },
-    "ms": 2267,
+    "ms": 3161,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3323,7 +3952,7 @@
     "durableObjects": {
       "ConversationAgent": "ConversationAgent"
     },
-    "ms": 2246,
+    "ms": 2871,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3344,7 +3973,7 @@
     "durableObjects": {
       "ReportObject": "ReportObject"
     },
-    "ms": 2263,
+    "ms": 3425,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3366,7 +3995,7 @@
       "Supervisor": "Supervisor",
       "JobRunner": "JobRunner"
     },
-    "ms": 2251,
+    "ms": 4090,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3404,11 +4033,11 @@
   {
     "id": "repo__agents__workflows__02",
     "page": "agents/docs/agents/workflows.md",
-    "line": 106,
+    "line": 108,
     "durableObjects": {
       "MY_AGENT": "MyAgent"
     },
-    "ms": 2178,
+    "ms": 3563,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3429,7 +4058,7 @@
     "durableObjects": {
       "CounterAgent": "CounterAgent"
     },
-    "ms": 2728,
+    "ms": 3976,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3450,7 +4079,7 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "ms": 2647,
+    "ms": 4333,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3472,8 +4101,26 @@
       "Researcher": "Researcher",
       "Assistant": "Assistant"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 8637,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Researcher",
+        "className": "Researcher",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__pkg-agents__18",
@@ -3482,7 +4129,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 3168,
+    "ms": 3471,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -3502,7 +4149,7 @@
     "page": "agents/packages/agents/README.md",
     "line": 554,
     "durableObjects": {},
-    "ms": 2135,
+    "ms": 7197,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [],
@@ -3517,7 +4164,7 @@
     "durableObjects": {
       "ChatAgent": "ChatAgent"
     },
-    "ms": 2953,
+    "ms": 8625,
     "modelCalls": 1,
     "outcome": "ran",
     "report": [
@@ -3539,8 +4186,21 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 9311,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "repo__pkg-think__02",
@@ -3557,42 +4217,82 @@
       "Researcher": "Researcher",
       "Assistant": "Assistant"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 5797,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "Researcher",
+        "className": "Researcher",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      },
+      {
+        "name": "Assistant",
+        "className": "Assistant",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__pkg-think__08",
     "page": "agents/packages/think/README.md",
-    "line": 245,
+    "line": 243,
     "outcome": "skipped",
     "reason": "binding the harness does not configure"
   },
   {
     "id": "repo__pkg-think__12",
     "page": "agents/packages/think/README.md",
-    "line": 450,
+    "line": 447,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4573,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__pkg-think__13",
     "page": "agents/packages/think/README.md",
-    "line": 485,
+    "line": 481,
     "outcome": "skipped",
     "reason": "Workflows binding (not configured by the harness)"
   },
   {
     "id": "repo__pkg-think__24",
     "page": "agents/packages/think/README.md",
-    "line": 974,
+    "line": 966,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4345,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__README__01",
@@ -3601,7 +4301,7 @@
     "durableObjects": {
       "CounterAgent": "CounterAgent"
     },
-    "ms": 2469,
+    "ms": 3446,
     "modelCalls": 0,
     "outcome": "ran-no-model",
     "report": [
@@ -3618,14 +4318,55 @@
     }
   },
   {
+    "id": "repo__think__channels__01",
+    "page": "agents/docs/think/channels.md",
+    "line": 24,
+    "outcome": "skipped",
+    "reason": "third-party credential"
+  },
+  {
+    "id": "repo__think__context__01",
+    "page": "agents/docs/think/context.md",
+    "line": 11,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 7285,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
     "id": "repo__think__getting-started__02",
     "page": "agents/docs/think/getting-started.md",
     "line": 81,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 8285,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "repo__think__index__01",
@@ -3634,8 +4375,21 @@
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 8157,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": {
+      "status": 404
+    }
   },
   {
     "id": "repo__think__index__02",
@@ -3647,69 +4401,114 @@
   {
     "id": "repo__think__index__08",
     "page": "agents/docs/think/index.md",
-    "line": 434,
+    "line": 433,
     "durableObjects": {
       "SupportAgent": "SupportAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 7834,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SupportAgent",
+        "className": "SupportAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__think__index__10",
     "page": "agents/docs/think/index.md",
-    "line": 483,
+    "line": 482,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
-  },
-  {
-    "id": "repo__think__index__15",
-    "page": "agents/docs/think/index.md",
-    "line": 684,
-    "durableObjects": {
-      "MyAgent": "MyAgent"
-    },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 6559,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__think__index__16",
     "page": "agents/docs/think/index.md",
-    "line": 698,
+    "line": 722,
     "durableObjects": {
       "MyAgent": "MyAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 5610,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
-    "id": "repo__think__index__19",
+    "id": "repo__think__index__17",
     "page": "agents/docs/think/index.md",
-    "line": 768,
+    "line": 732,
+    "durableObjects": {
+      "MyAgent": "MyAgent"
+    },
+    "ms": 6270,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "MyAgent",
+        "className": "MyAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
+  },
+  {
+    "id": "repo__think__index__20",
+    "page": "agents/docs/think/index.md",
+    "line": 800,
     "outcome": "skipped",
     "reason": "Workflows binding (not configured by the harness)"
   },
   {
     "id": "repo__think__index__24",
     "page": "agents/docs/think/index.md",
-    "line": 1002,
+    "line": 1061,
     "durableObjects": {
       "SmallModelAgent": "SmallModelAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
-  },
-  {
-    "id": "repo__think__lifecycle-hooks__45",
-    "page": "agents/docs/think/lifecycle-hooks.md",
-    "line": 889,
-    "durableObjects": {
-      "MyAgent": "MyAgent"
-    },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 5850,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SmallModelAgent",
+        "className": "SmallModelAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   },
   {
     "id": "repo__think__messengers__01",
@@ -3725,7 +4524,18 @@
     "durableObjects": {
       "SupportAgent": "SupportAgent"
     },
-    "outcome": "bundle-error",
-    "error": "No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AbortRegistry\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+runtime@7.29.14_@cloudfl_63fb50ec6369bfd743b162d2f0479142/node_modules/agents/dist/chat/index.js\" for import \"AutoContinuationController\"; No matching export in \"../../node_modules/.pnpm/agents@0.38.0_@ai-sdk+provider@4.0.43_@babel+core@8.1.2_@babel+ru"
+    "ms": 4651,
+    "modelCalls": 0,
+    "outcome": "ran-no-model",
+    "report": [
+      {
+        "name": "SupportAgent",
+        "className": "SupportAgent",
+        "agent": true,
+        "chat": false,
+        "status": 404
+      }
+    ],
+    "defaultFetch": null
   }
 ]
