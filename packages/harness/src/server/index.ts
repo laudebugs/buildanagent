@@ -16,6 +16,7 @@ export type {
   HarnessEnv,
   HarnessOptions,
 } from "../harness.js";
+export type { ReceiptFailure, ReceiptSettings } from "../session/receipt-settings.js";
 export {
   type Connection,
   type ConnectionIdentity,

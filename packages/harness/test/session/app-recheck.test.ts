@@ -11,6 +11,7 @@ import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { asTurn, base, tool } from "../permissions/helpers.js";
 import { signer } from "../permissions/web-helpers.js";
+import { itemsOf, receiptStore } from "./receipt-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
 const CLOSED = "The shop is closed.";
@@ -29,7 +30,7 @@ function spy(answer: Awaited<ReturnType<Recheck>> = "allow") {
   return { asked, recheck };
 }
 
-interface ShopOptions extends Pick<HarnessOptions, "interceptors" | "recheck" | "approvalCard"> {
+interface ShopOptions extends Pick<HarnessOptions, "interceptors" | "recheck" | "approvalCard" | "receipts"> {
   /** The model's answers. Without them, it buys once and then says two things. */
   readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
   readonly permissions?: Partial<PermissionConfig>;
@@ -373,4 +374,33 @@ describe("when the turn waits for the answer", () => {
       await session.close();
     });
   }
+});
+
+describe("the receipt of a turn whose call the app looks at again", () => {
+  test("shows a call that a person allowed and the app then refused, with no effect", async () => {
+    const kept = receiptStore();
+    const { recheck } = spy({ deny: CLOSED });
+    const interceptors = composeInterceptors({ beforeToolCall: () => ({ decision: "ask" }) }, yes);
+    const { turn, bought } = await shop({ interceptors, recheck, receipts: kept.settings });
+    await turn();
+    assert.deepEqual(bought, []);
+    const [receipt, ...others] = kept.all();
+    assert.equal(others.length, 0);
+    assert.equal(itemsOf(receipt, "policy")[0]?.tool, "buy");
+    assert.equal(itemsOf(receipt, "effect")[0]?.status, "none");
+  });
+
+  test("isn't written for a call that never ran because a recheck would be lost", async () => {
+    const kept = receiptStore();
+    const interceptors: Interceptors = {
+      beforeToolCall: () => ({ decision: "ask", recheck: spy().recheck }),
+    };
+    const { turn, session } = await shop({ interceptors, receipts: kept.settings });
+    await assert.rejects(turn(), /createHarness/);
+    assert.ok(
+      (await session.path()).some((entry) => entry.type === "tool_result"),
+      "the call got a result",
+    );
+    assert.deepEqual(kept.all(), []);
+  });
 });

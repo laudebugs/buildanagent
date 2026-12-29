@@ -60,8 +60,10 @@ export interface SessionHeaderEntry {
   /**
    * The session and entry this one was forked from, or, when `spawn` is present, the session and `subagent_link` entry
    * that started it. A forked session continues its parent's log up to that entry, and a spawned one does not.
+   * `session` names the file that the parent's log was in then, which a later revert or purge can replace. `sessionId` is
+   * the parent's own id, and only a spawned session has it.
    */
-  parent?: { session: string; entryId: string };
+  parent?: { session: string; entryId: string; sessionId?: string };
   /** Set on the log of a subagent or a workflow step: the tool call or the step that started it, never both. */
   spawn?: { spawningCallId: string; stepId?: never } | { stepId: string; spawningCallId?: never };
   /** The product that owns the session, when one does. Outside the stable surface. */
@@ -307,7 +309,10 @@ export interface ApprovalRequestedEntry {
   card?: CanonicalApprovalCard;
 }
 
-/** A person's answer to a pending request, written before the run that applies it starts. */
+/**
+ * An answer to a pending request, written before the run that applies it starts, or, when the run waits for the answer,
+ * before the call can run.
+ */
 export interface ApprovalResolvedEntry {
   /** The entry type name. @stable */
   type: "approval_resolved";
@@ -354,6 +359,75 @@ export interface ShadowCallEntry {
   inputHash: string;
 }
 
+/**
+ * Receipts were switched on or off. It says whether a turn or a code call that begins after this entry gets a receipt,
+ * so what ran before them gets none.
+ */
+export interface ReceiptsSwitchedEntry {
+  /** The entry type name. @stable */
+  type: "receipts_switched";
+  on: boolean;
+}
+
+/** A receipt was signed for a turn, a code call or a rerun outside the sandbox. The app's store keeps the receipt. */
+export interface ReceiptWrittenEntry {
+  /** The entry type name. @stable */
+  type: "receipt_written";
+  /** The receipt's `turnId`. */
+  turnId: string;
+  /** The last entry the receipt covers, so a crash can't lead to a second receipt for the same turn. */
+  lastEntryId: string;
+  receiptId: string;
+  /** `receiptHash()` of the receipt, which the session's next receipt names. */
+  hash: string;
+  /**
+   * False when the app's store has yet to take the receipt. `receipt_data` entries then hold it, and the harness tries
+   * again after each turn. Once the store has it, another entry with the same `receiptId` says `true`. A second entry
+   * that says `false` means that a purge emptied the log's copy, and that the app was told so.
+   */
+  stored: boolean;
+}
+
+/**
+ * One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed. A long text is
+ * cut into parts that follow each other in the log, because a store limits the size of an entry.
+ *
+ * - `about: "checks"`: what only the process that wrote the entry `subjectId` knew about it. For a
+ *   `permission_decision`: what its checks were given and found, and why the decision fell as it did. For a
+ *   `tool_result`: whether the tool ran. For a `turn_end`: an empty object, which shows that no crash ended the turn. It
+ *   is written before a turn waits for a person, when a receipt can't be written, and when a helper's run ends before
+ *   the turn that started it.
+ * - `about: "input"`: the input that the call `subjectId` ran with, after the app's code changed the model's.
+ * - `about: "receipt"`: the signed receipt with the id `subjectId`, which the app's store has yet to take.
+ */
+export interface ReceiptDataEntry {
+  /** The entry type name. @stable */
+  type: "receipt_data";
+  about: "checks" | "input" | "receipt";
+  subjectId: string;
+  /** Which part this is, from 0. */
+  part: number;
+  /** How many parts the text has. */
+  parts: number;
+  /** This part of the text. When every part is empty, the content couldn't be saved or was purged. */
+  json: string;
+}
+
+/**
+ * A purge deleted what the log held of one tool call, or would have, had there been anything. It says which call and
+ * nothing of its content, so that a process which still knows more of the call keeps that out of a later receipt. Only a
+ * session that had receipts switched on has such entries.
+ */
+export interface CallPurgedEntry {
+  /** The entry type name. @stable */
+  type: "call_purged";
+  /**
+   * The id of the entry that made the call: its `message_block` or `code_call`, or the first `approval_requested` of a
+   * rerun outside the sandbox. Unlike a call id, no other call has it.
+   */
+  callEntryId: string;
+}
+
 /** A record that the product owns. `name` is namespaced, such as `triage.record`. Outside the stable surface. */
 export interface ProductRecordEntry {
   /** The entry type name. @stable */
@@ -386,6 +460,10 @@ export type SessionEntry = EntryBase &
     | ApprovalResolvedEntry
     | DenialLockoutUnlockedEntry
     | ShadowCallEntry
+    | ReceiptsSwitchedEntry
+    | ReceiptWrittenEntry
+    | ReceiptDataEntry
+    | CallPurgedEntry
     | ProductRecordEntry
   );
 
@@ -412,6 +490,10 @@ export const SESSION_ENTRY_TYPES = [
   "approval_resolved",
   "denial_lockout_unlocked",
   "shadow_call",
+  "receipts_switched",
+  "receipt_written",
+  "receipt_data",
+  "call_purged",
   "product_record",
 ] as const satisfies readonly SessionEntry["type"][];
 

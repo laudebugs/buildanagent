@@ -181,7 +181,7 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     assert.ok(childHeader?.type === "session_header");
     assert.deepEqual(
       childHeader.parent,
-      { session: "s1", entryId: byStep.id },
+      { session: "s1", entryId: byStep.id, sessionId: "s1" },
       "a child's header names the session and the link that started it",
     );
     assert.deepEqual(childHeader.spawn, { stepId: "step:reader" });

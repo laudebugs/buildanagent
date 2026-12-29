@@ -26,7 +26,7 @@ import { blockingHandlerOf, isSigner } from "./pauses.js";
 import { type ProgressCheck, type ProgressPolicy, progressCheck, resolveProgress } from "./progress.js";
 import type { Context, DoneResult, RunResult } from "./result.js";
 import { resumeSetupOf } from "./resume.js";
-import { type DeliveryReceipt, SteeringQueue } from "./steering.js";
+import { type DeliveryReceipt, type SteeringOptions, SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
 import type { AnyTool } from "./tools/pipeline.js";
@@ -286,17 +286,18 @@ export interface Run<S = unknown> extends AsyncIterable<AgentEvent> {
    * `DeliveryReceipt` once the message is in the transcript, and the run emits a `steer_applied` event for it. It
    * rejects with an `SdkError` whose code is `undelivered_message` when the run ends first, and with
    * `invalid_run_options` for a blank message or a block that isn't text or an image. Steers are applied in the
-   * order they were sent.
+   * order they were sent. Pass `inputOrigin: "operator"` for a message that your app wrote and not the user.
    */
-  steer(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt>;
+  steer(message: string | readonly ContentBlock[], options?: SteeringOptions): Promise<DeliveryReceipt>;
   /**
    * Queues a user message that waits until the run would otherwise end. When the model has answered and no tool call
    * is left, the run applies every waiting follow-up as user messages and makes one more model call, so a follow-up
    * sent before the run ends extends it by one step. A steer that is waiting goes first. The run still ends, and the
    * follow-up rejects with `undelivered_message`, when another stop reason ends it: a `shouldStop` hook or progress
-   * policy that stops it, its output tool, an abort or `maxSteps`. The receipt works as for `steer()`.
+   * policy that stops it, its output tool, an abort or `maxSteps`. The receipt and the
+   * options work as for `steer()`.
    */
-  followUp(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt>;
+  followUp(message: string | readonly ContentBlock[], options?: SteeringOptions): Promise<DeliveryReceipt>;
 }
 
 function checkObserver(observer: unknown): void {
@@ -410,12 +411,12 @@ class RunHandle<S> implements Run<S> {
     return this.#bus.add(observer);
   }
 
-  steer(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt> {
-    return this.#steering.add("steer", message);
+  steer(message: string | readonly ContentBlock[], options?: SteeringOptions): Promise<DeliveryReceipt> {
+    return this.#steering.add("steer", message, options);
   }
 
-  followUp(message: string | readonly ContentBlock[]): Promise<DeliveryReceipt> {
-    return this.#steering.add("follow_up", message);
+  followUp(message: string | readonly ContentBlock[], options?: SteeringOptions): Promise<DeliveryReceipt> {
+    return this.#steering.add("follow_up", message, options);
   }
 
   [Symbol.asyncIterator](): AsyncIterator<AgentEvent> {

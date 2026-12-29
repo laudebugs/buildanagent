@@ -1,11 +1,13 @@
 // Resuming after a crash: a call with no result is settled by what it could have done, and a repeated write is
 // recognised by its effect key.
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { guardedWrite, memoryEffectStore, renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import { createModel, type Model } from "@buildanagent/gateway";
 import { isHarnessError } from "@buildanagent/harness";
 import { createHarness } from "@buildanagent/harness/server";
 import {
+  createApprovals,
   type EntryInput,
   effectScope,
   openSession,
@@ -17,7 +19,8 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { BACKENDS, type Backend, KEY } from "./session-helpers.js";
+import { calls, cutBefore, go, setUp } from "./receipt-harness.js";
+import { BACKENDS, type Backend, KEY, say } from "./session-helpers.js";
 
 const entriesOf = async (backend: Backend) => {
   const found: SessionEntry[] = [];
@@ -333,5 +336,126 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     assert.notEqual(effectScope(session, harness, "c1").branch, before);
     assert.ok(!(await entriesOf(backend)).some((entry) => entry.type === "turn_end" && entry.stopReason === "aborted"));
     await session.close();
+  });
+});
+
+test("an answer after a checkout into the middle of a turn doesn't record that turn as aborted", async () => {
+  const { session, plain } = await setUp([calls(["c1", "refund"]), say("Refunded.")]);
+  await go(session, plain);
+  const asked = (await session.path()).find((entry) => entry.type === "approval_requested");
+  assert.ok(asked?.type === "approval_requested");
+  await session.checkout(asked.id);
+  await createApprovals(plain).resolve(session, [{ requestId: asked.request.id, decision: "allow", by: "ada" }]);
+  const ends = (await session.path()).flatMap((entry) => (entry.type === "turn_end" ? [entry.stopReason] : []));
+  assert.deepEqual(ends, ["done"]);
+});
+
+// Some providers number the calls of each step from zero, so a later step's call can have the id of an earlier one.
+describe("a call whose id an earlier step used", () => {
+  const outcomesIn = (path: readonly SessionEntry[]) =>
+    path.flatMap((entry) => (entry.type === "tool_result" ? [[entry.callId, entry.tool, entry.outcome]] : []));
+
+  test("is listed while it waits, and runs when a person allows it beside another", async () => {
+    const steps = [calls(["call_0", "lookup"]), calls(["call_0", "refund"], ["call_1", "refund"]), say("Done.")];
+    const { session, plain, runs } = await setUp(steps);
+    await go(session, plain);
+    const approvals = createApprovals(plain);
+    const waiting = (await approvals.pending(session)).map(({ request }) => request);
+    assert.deepEqual(
+      waiting.map(({ callId }) => callId),
+      ["call_0", "call_1"],
+    );
+    await approvals.resolve(
+      session,
+      waiting.map(({ id }) => ({ requestId: id, decision: "allow", by: "ada" })),
+    );
+    assert.equal(runs.filter((run) => run.startsWith("refund:")).length, 2);
+    assert.deepEqual(
+      outcomesIn(await session.path()).filter(([, , outcome]) => outcome === "unknown"),
+      [],
+    );
+  });
+
+  /** Turn one asks about `call_0`, which a person allows. Turn two calls `tool` as `call_0` again. */
+  async function askedBefore(tool: string) {
+    const steps = [calls(["call_0", "refund"]), say("Refunded."), calls(["call_0", tool]), say("Done."), say("Hello.")];
+    const set = await setUp(steps);
+    await go(set.session, set.plain);
+    const approvals = createApprovals(set.plain);
+    const request = (await approvals.pending(set.session))[0]?.request;
+    assert.ok(request !== undefined);
+    const answer = { requestId: request.id, decision: "allow", by: "ada" } as const;
+    await approvals.resolve(set.session, [answer]);
+    return { ...set, approvals, answer };
+  }
+  const isNotPending = (error: unknown) => isHarnessError(error) && error.code === "approval_not_pending";
+
+  test.each([
+    ["the gate decided it", "refund", "permission_decision", 3],
+    ["its result was logged", "export", "tool_result", 2],
+  ] as const)(
+    "isn't covered by the earlier call's answer when a crash comes before %s",
+    async (_name, tool, type, nth) => {
+      const { session, plain, backend, runs, approvals, answer } = await askedBefore(tool);
+      await go(session, plain);
+      let seen = 0;
+      const isCut = (entry: SessionEntry) => entry.type === type && ++seen === nth;
+      const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
+      runs.length = 0;
+      assert.deepEqual(await approvals.pending(crashed), []);
+      await assert.rejects(approvals.resolve(crashed, [answer]), isNotPending);
+      await go(crashed, plain);
+      assert.deepEqual(runs, []);
+      assert.deepEqual(outcomesIn(await crashed.path()).at(-1), ["call_0", tool, "unknown"]);
+    },
+  );
+
+  test("isn't covered by the earlier call's answer while it runs", async () => {
+    const { session, plain, approvals } = await askedBefore("export");
+    let pendingAtRun: unknown;
+    const wrap: typeof plain.wrap = ({ definition }) => ({
+      ...definition,
+      async execute(...args: Parameters<typeof definition.execute>) {
+        while ((await session.path()).at(-1)?.type !== "permission_decision") await setImmediate();
+        pendingAtRun = await approvals.pending(session);
+        return definition.execute(...args);
+      },
+    });
+    await go(session, { ...plain, wrap });
+    assert.deepEqual(pendingAtRun, []);
+  });
+
+  test("isn't covered by the earlier call's answer while it waits for its own", async () => {
+    const { session, plain, runs, approvals, answer } = await askedBefore("refund");
+    await go(session, plain);
+    runs.length = 0;
+    const waiting = (await approvals.pending(session)).map(({ request }) => request.id);
+    assert.equal(waiting.length, 1);
+    assert.notEqual(waiting[0], answer.requestId);
+    const logged = (await session.path()).length;
+    await assert.rejects(approvals.resolve(session, [answer]), isNotPending);
+    assert.deepEqual([runs, (await session.path()).length], [[], logged]);
+  });
+
+  test.each([
+    ["it and the one beside it", 2, ["applied", "unknown", "unknown"]],
+    ["the one beside it", 3, ["applied", "applied", "unknown"]],
+  ])("gets its own result when a crash cut off %s", async (_name, cutAtResult, outcomes) => {
+    const steps = [calls(["call_0", "export"]), calls(["call_0", "export"], ["call_1", "export"]), say("Done.")];
+    const { session, plain, backend } = await setUp([...steps, say("Hello.")]);
+    await go(session, plain);
+    let results = 0;
+    const isCut = (entry: SessionEntry) => entry.type === "tool_result" && ++results === cutAtResult;
+    const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
+    await go(crashed, plain);
+    const settled = outcomesIn(await crashed.path());
+    assert.deepEqual(
+      settled.map(([callId]) => callId),
+      ["call_0", "call_0", "call_1"],
+    );
+    assert.deepEqual(
+      settled.map(([, , outcome]) => outcome),
+      outcomes,
+    );
   });
 });

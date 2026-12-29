@@ -21,7 +21,7 @@ import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { frozenCopy, thawedCopy } from "./freeze.js";
-import { tellPersonAsked } from "./gate-links.js";
+import { type ApprovalAnswer, tellAnswer, tellPersonAsked } from "./gate-links.js";
 import {
   checkConfirmDecision,
   checkDecision,
@@ -224,6 +224,19 @@ export async function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal)
     if (stop !== undefined) signal.removeEventListener("abort", stop);
   }
 }
+
+/** An answer with only the fields that an answer has, whatever else the handler's object holds. */
+const answerFor = (
+  { id: requestId }: SignedPendingRequest,
+  decision: ApprovalAnswer["decision"],
+  reason: string | undefined,
+  by: string | undefined,
+): ApprovalAnswer => ({
+  requestId,
+  decision,
+  ...(reason === undefined ? {} : { reason }),
+  ...(by === undefined ? {} : { by }),
+});
 
 /** Runs one run's interceptors. */
 export class HookRunner {
@@ -513,15 +526,23 @@ export class HookRunner {
       return refuse(APPROVALS.unverified, "the approval was refused (error)");
     }
     if (!check.ok) return refuse(APPROVALS.unverified, `the approval was refused (${check.cause})`);
-    const resolution = check.resolution;
+    // The check refused every resolution of an approval that isn't a decision.
+    const resolution = check.resolution as ApprovalAnswer;
+    const by = textOf(resolution.by);
+    const reason = textOf(resolution.reason);
+    try {
+      await tellAnswer(this.#hooks, answerFor(request, resolution.decision, reason, by));
+    } catch (error) {
+      return refuse(APPROVALS.handlerFailed, messageOf(error));
+    }
     // An unchanged input is the checked one the gate saw, which the pipeline runs as it is. A replacement is passed on,
     // as `#replacement()` checked it, because the person approved that value.
-    if ("decision" in resolution && resolution.decision === "allow") {
+    if (resolution.decision === "allow") {
       const allowed = unchanged ? {} : { input, isValidated: true };
       const mustCheckCard = needsCardCheck(request, this.#setup);
       if (recheck === undefined && !mustCheckCard) return allowed;
       // Every call of the step is answered before any runs, so policy and the card are checked when this call's turn comes.
-      const approved = { call: { ...call, input }, request, by: textOf(resolution.by) };
+      const approved = { call: { ...call, input }, request, by };
       const beforeRun = async () => {
         const refused = recheck === undefined ? undefined : await this.recheck(recheck, approved, definition);
         if (refused !== undefined) return refused;
@@ -535,8 +556,7 @@ export class HookRunner {
       };
       return { ...allowed, beforeRun };
     }
-    const reason = "reason" in resolution ? textOf(resolution.reason) : undefined;
-    return { blocked: denied(tool, reason, request.id, textOf(resolution.by)) };
+    return { blocked: denied(tool, reason, request.id, by) };
   }
 
   /**
