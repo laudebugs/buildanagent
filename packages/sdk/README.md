@@ -414,13 +414,13 @@ const onHandoffEnd: HandoffEndListener = ({ callId, ending }) => pages.giveBack(
 const started = run({ model, system, tools, signer, input: "Buy the cart.", onHandoffEnd });
 ```
 
-The `ending` is what `checkHandoff` found, `"cancelled"`, or `"not_asked"` when no person ever heard of the handoff. That happens when the request can't be signed, when an `afterToolCall` hook takes the handoff off the result, and when another call of the step throws a programmer error.
+The `ending` is what `checkHandoff` found, `"cancelled"`, or `"not_asked"` when no person ever heard of the handoff. That happens when the request can't be signed, when an `afterToolCall` hook replaces the handoff, and when another call of the step throws a programmer error.
 
 - **One run reports each ending once.** That includes a run you stop. The run calls the function even then, with a `signal` that has already fired, so do the work anyway.
 - **After a crash you can hear of one handoff twice.** The report comes before the call's result exists. If the process dies before you store that result, the handoff still waits in your stored context, and its next answer is reported too, perhaps with another ending. Write the function so that a second call does no harm.
-- **A failure changes nothing for the model.** A function that throws emits a `hook_error` with `hook: "onHandoffEnd"`.
+- **A failure changes nothing for the model.** A function that throws emits a `hook_error` with `hook: "onHandoffEnd"`. After an abort nobody waits for the function or hears that it failed, so catch its errors yourself.
 - **Set your own time limit.** The run waits for the function before the model goes on, and only an abort ends that wait.
-- **Some endings nobody can report.** The run can't see that you never resume a stored context, or that a tool threw after it handed a page over. Give the page back yourself in those cases.
+- **Some endings nobody can report.** The run can't see that you never resume a stored context, or that a tool threw after it handed a page over. It also reports nothing when it announces a handoff in `approval_request` and then rejects, for example because a hook returned a value it can't use. Give the page back yourself in those cases.
 
 One limit remains. Someone who can edit your stored context can rewrite a handoff as an approval, without its `handoff` details and its `outcome`. That request fails its check. If your app answers it with a report, the run ends with `request_unverified`. With any other answer, or none, a run without `app` data asks it again as an ordinary approval, and the tool runs a second time if a person allows it. So protect the store, and pass `app`: a run with app data stops at any request whose signature fails.
 

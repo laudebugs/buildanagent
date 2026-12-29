@@ -237,15 +237,16 @@ export async function settleFailedRun(
 }
 
 /**
- * Settles what a crash left open and returns whether it wrote anything. `closeTurns` is false when HEAD was moved by
- * a checkout, because a turn that has no end on the branch left behind was not interrupted. The app hears how each
- * handoff among the calls ended, with `endSettings`, before the call's result is written.
+ * Settles what a crash left open and returns whether it wrote anything. `headMoved` says that a checkout moved HEAD, so
+ * nothing on this path was interrupted: a turn with no end gets none, and the app hears of no handoff. One on the branch
+ * left behind may have been reported there, or still wait. Otherwise the app hears how each handoff among the calls
+ * ended, with `endSettings`, before the call's result is written.
  */
 export async function settleOpenCalls<H>(
   path: readonly SessionEntry[],
   harness: Harness<H>,
   write: WriteEntry,
-  closeTurns: boolean,
+  headMoved: boolean,
   endSettings: EndSettings<H>,
 ): Promise<boolean> {
   if (path.length === 0) return false;
@@ -256,7 +257,7 @@ export async function settleOpenCalls<H>(
     const runs = asked.get(call.callId);
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
     const interrupted = interruptedResult(harness, call.name);
-    const end = crashedHandoffEnd(path, call.callId);
+    const end = headMoved ? undefined : crashedHandoffEnd(path, call.callId);
     const failure = end === undefined ? undefined : await tellHandoffEnd(harness, end, endSettings);
     await write("tool", {
       type: "tool_result",
@@ -267,7 +268,7 @@ export async function settleOpenCalls<H>(
       ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }
-  const closed = closeTurns ? await closeTurn(path, write, dangling) : false;
+  const closed = headMoved ? false : await closeTurn(path, write, dangling);
   return dangling > 0 || calls.length > 0 || closed;
 }
 

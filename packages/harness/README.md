@@ -1655,9 +1655,17 @@ if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, 
 - **Code calls.** A call from `invokeTool()` has no turn that could wait, so its result is an error. The result keeps the outcome that the tool reported.
 - **How it ended.** Pass `onHandoffEnd` to `createHarness()` to hear how each handoff ended, [as in an SDK run](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person), for example to let the agent use the page again. A handoff from a code call ends `not_asked`.
 
-`onHandoffEnd` hears of an ending before the call's result is in the log. If the process dies in between, or the log can't be written, the handoff waits again, and its next answer is reported too. So the function must bear being called twice for one handoff. If a turn dies before it could wait for the person, the session's next turn reports the ending. It is `unknown`, or `cancelled` when the log holds a cancel. Nothing reports the end of a session that you give up, or of a handoff on a branch that you leave with a checkout.
+`onHandoffEnd` hears of an ending before the call's result is in the log. If the process dies in between, or the log can't be written, the handoff waits again, and its next answer is reported too. So the function must bear being called twice for one handoff. If a turn dies before it could wait for the person, the session's next turn reports the ending. It is `unknown`, or `cancelled` when the person's latest answer in the log is a cancel.
 
-When the function throws in a turn, the turn's observers get a `hook_error` event. A code call has no observers, and neither has a turn that died, so there the message goes to `details.error` of the logged result.
+Some endings nobody reports, so give the page back yourself in these cases:
+
+- You give a session up.
+- You leave a branch with a checkout while a handoff waits there.
+- The process dies before the handoff's request is in the log.
+
+Don't start a turn or an `invokeTool()` call on the same session in the function. A code call waits for the function, and the inner call waits for the code call, so neither ends. After a crash, a turn that you start there reports the same handoff again. Do that work once `runTurn()`, `resolve()` or `invokeTool()` has returned.
+
+When the function throws in a turn, the turn's observers get a `hook_error` event. A code call has no observers, and neither has a turn that died, so there the message goes to `details.error` of the logged result. It stays in the log, and `invokeTool()` returns it, so it must hold no secret. After an abort nobody waits for the function or hears that it failed, so catch its errors yourself.
 
 ### One answer can cover more than its call, and a quorum can ask for several
 

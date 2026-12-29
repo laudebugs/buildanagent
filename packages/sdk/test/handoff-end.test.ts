@@ -277,6 +277,47 @@ describe("a handoff that nobody is asked about", () => {
     assert.deepEqual(ends, [UNASKED]);
   });
 
+  test.each<[string, HandoffDetails, Interceptors]>([
+    ["whose request can't be signed", UNSIGNABLE, {}],
+    [
+      "that a hook replaces with a question",
+      BANK,
+      { afterToolCall: () => ({ pause: { kind: "clarification", question: "Which bank?" } }) },
+    ],
+    ["that a hook takes off", BANK, { afterToolCall: (() => ({ pause: undefined })) as never }],
+  ])(
+    "a handoff %s: the app hears of it before the call has a result or a new request",
+    async (_name, handoff, interceptors) => {
+      const log: string[] = [];
+      const { started } = start([tool("checkout", handingOver(handoff))], ["checkout"], {
+        interceptors,
+        observers: [(event) => void log.push(event.type)],
+        onHandoffEnd: async () => {
+          log.push("told");
+          await new Promise((resolve) => setImmediate(resolve));
+          log.push("unlocked");
+        },
+      });
+      await drive(started);
+      const settled = log.findIndex((entry) => entry === "tool_call_end" || entry === "approval_request");
+      assert.notEqual(settled, -1);
+      assert.deepEqual(
+        log.slice(0, settled).filter((entry) => entry === "told" || entry === "unlocked"),
+        ["told", "unlocked"],
+      );
+    },
+  );
+
+  test("the results of a step stay in the model's order while the app hears of one", async () => {
+    const tools = [tool("checkout", handingOver(BANK)), tool("look", { content: WAITING })];
+    const interceptors = { afterToolCall: () => ({ pause: undefined }) } as unknown as Interceptors;
+    const onHandoffEnd = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const { started } = start(tools, ["checkout", "look"], { interceptors, onHandoffEnd });
+    const { events } = await drive(started);
+    const ended = events.flatMap((event) => (event.type === "tool_call_end" ? [event.callId] : []));
+    assert.deepEqual(ended, ["c1", "c2"]);
+  });
+
   test("a handoff that an afterToolCall hook adds, whose request can't be signed", async () => {
     const { ends, onHandoffEnd } = listener();
     const interceptors: Interceptors = {

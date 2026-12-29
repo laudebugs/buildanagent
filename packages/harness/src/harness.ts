@@ -156,12 +156,18 @@ export interface HarnessOptions<H = unknown> {
    * `"unknown"`, `"cancelled"` or `"not_asked"`. It gets the host context as `app`. The report comes before the call's
    * result reaches the log. So when the process dies in between, the handoff waits again and its next answer is
    * reported too, and the function must bear being called twice. A turn that dies before it could wait for the person
-   * leaves its handoff to the next turn, which reports `"unknown"`, or `"cancelled"` after a logged cancel. A handoff
-   * from a code call is `"not_asked"`.
+   * leaves its handoff to the next turn, which reports `"unknown"`, or `"cancelled"` when the latest logged answer is a
+   * cancel. A handoff from a code call is `"not_asked"`.
+   *
+   * Don't start a turn or an `invokeTool()` call on the same session in the function. A code call waits for the
+   * function, and an inner call waits for that code call, so neither would end. A turn started there after a crash
+   * would report the same handoff again.
    *
    * A function that throws changes nothing for the model. Its error goes to a turn's observers as a `hook_error` event,
-   * and to `details.error` of the call's `tool_result` entry for a code call and for a turn that died. The harness sets
-   * no time limit, so set your own; an abort ends the wait. Nothing is reported for a session that you give up.
+   * and to `details.error` of the call's `tool_result` entry for a code call and for a turn that died. That entry stays
+   * in the log and `invokeTool()` returns it, so the error's message must hold no secret. The harness sets no time
+   * limit, so set your own. An abort ends the wait, and nobody hears of a failure after it, so catch your own errors.
+   * Nothing is reported for a session that you give up, or for a branch that you leave with a checkout.
    */
   readonly onHandoffEnd?: HandoffEndListener;
 }

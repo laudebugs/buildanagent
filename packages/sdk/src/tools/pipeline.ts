@@ -62,9 +62,9 @@ export interface PipelineContext {
   onUpdate?(callId: string, details: unknown): void;
   /**
    * Receives each call's result as soon as `runToolCalls` has it, so the run can record a write before a later call
-   * in the same message throws.
+   * in the same message throws. The next result is passed on once this one's promise has settled.
    */
-  onResult?(entry: ToolCallResult): void;
+  onResult?(entry: ToolCallResult): void | Promise<void>;
   /**
    * Receives each call the gate paused, with its signed request and the input that request signs, in model order and
    * only once every call of the message has been gated. A call its last check paused arrives when its turn to run comes.
@@ -501,12 +501,12 @@ function start(
  * Gives each checked call its result when a later call's check failed the step. None of them has executed in it, and none
  * will. A paused call gets a not-run result here too: the run is failing, so its pause is never reported or returned.
  */
-function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineContext): void {
+async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineContext): Promise<void> {
   for (const item of prepared) {
     if (item.kind !== "done" && ctx.hasRun?.(item.call)) continue;
     const result = item.kind === "done" ? item.result : notRun(item.call, item.tool, "sibling_failed");
     try {
-      ctx.onResult?.({ call: item.call, result });
+      await ctx.onResult?.({ call: item.call, result });
     } catch {
       // The step's own error is the one thrown, and the other calls still get their results.
     }
@@ -540,7 +540,7 @@ async function runCalls(
       prepared.push(await prepareCall(call, early(call), byName, ctx));
     }
   } catch (error) {
-    settleUnstarted(prepared, ctx);
+    await settleUnstarted(prepared, ctx);
     throw error;
   }
   // Reported only now, once every call has been gated, so a step that fails while its calls are checked never reports
@@ -585,7 +585,7 @@ async function deliver(
     const entry: ToolCallResult = { call: item.call, result: settled.value, ...replaced, ...ran };
     results.push(entry);
     try {
-      ctx.onResult?.(entry);
+      await ctx.onResult?.(entry);
     } catch (error) {
       failure ??= { error };
       batch.abort(error);

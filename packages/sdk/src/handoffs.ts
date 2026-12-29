@@ -55,7 +55,7 @@ export interface HandoffEnd {
    * After the report `finished`, what `checkHandoff` found: `"confirmed"`, `"not_done"` or `"unknown"`. Otherwise
    * `"cancelled"` when the person cancelled, and `"not_asked"` when no person ever heard of the handoff.
    */
-  readonly ending: Ending | "not_asked";
+  readonly ending: "confirmed" | "not_done" | "unknown" | "cancelled" | "not_asked";
 }
 
 /** What an `onHandoffEnd` function receives besides the ending. */
@@ -69,7 +69,8 @@ export interface HandoffEndDetails {
 /**
  * Hears how a handoff ended, for example to let the agent use the page again. It must bear being called twice for one
  * handoff: when the process dies before the result is stored, the handoff waits again, and its next answer is
- * reported too. Do the work even when `signal` has fired.
+ * reported too. Do the work even when `signal` has fired. Nobody waits for the function then or hears that it failed,
+ * so catch its errors yourself.
  */
 export type HandoffEndListener = (end: HandoffEnd, details: HandoffEndDetails) => void | Promise<void>;
 

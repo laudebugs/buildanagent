@@ -344,7 +344,7 @@ test("onResult receives each call's result before a later call throws", async ()
   const recorded: string[] = [];
   const broken = lookupOrder([], { name: "broken", execute: async () => ({ text: "done" }) as never });
   const message = assistant([call("lookup_order", { order: 1 }, "a"), call("broken", { order: 2 }, "b")]);
-  const ctx = pipelineContext({ onResult: ({ call }) => recorded.push(call.callId) });
+  const ctx = pipelineContext({ onResult: ({ call }) => void recorded.push(call.callId) });
   await assert.rejects(() => runToolCalls(message, [lookupOrder(), broken], ctx));
   assert.deepEqual(recorded, ["a"]);
 });

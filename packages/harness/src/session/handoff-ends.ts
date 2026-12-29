@@ -35,7 +35,9 @@ export async function tellHandoffEnd<H>(
   if (onHandoffEnd === undefined) return undefined;
   const abort = aborted(signal);
   try {
-    const told = onHandoffEnd(Object.freeze(structuredClone(end)), Object.freeze({ app: hostContext, signal }));
+    // A tool's own details may hold anything, such as a function, which `structuredClone()` refuses.
+    const copy = Object.freeze({ ...end, handoff: Object.freeze({ ...end.handoff }) });
+    const told = onHandoffEnd(copy, Object.freeze({ app: hostContext, signal }));
     await Promise.race([told, abort.fired]);
     return undefined;
   } catch (error) {
@@ -46,20 +48,33 @@ export async function tellHandoffEnd<H>(
 }
 
 /**
- * How the handoff of a call that a crash left open ended, or `undefined` when the call waits on none. The turn died
- * before it could wait, so what the person did is unknown, unless an answer in the log says that they cancelled.
+ * Whether a checkout moved HEAD between `entry` and the end of `path`. The `checkout` entry itself is on no path, so
+ * the sequence numbers skip it there.
+ */
+function headMovedAfter(path: readonly SessionEntry[], entry: SessionEntry): boolean {
+  const following = path.slice(path.indexOf(entry) + 1);
+  return following.some(({ seq }, index) => seq !== entry.seq + index + 1);
+}
+
+/**
+ * How the handoff of a call that a crash left open ended, or `undefined` when the call waits on none. It is `undefined`
+ * too for a handoff from before a checkout: on the branch left behind it has ended, or it still waits. The turn died
+ * before it could wait, so what the person did is unknown, unless their latest answer in the log says that they
+ * cancelled. An earlier answer doesn't count, because the handoff waited again after it.
  */
 export function crashedHandoffEnd(path: readonly SessionEntry[], callId: string): HandoffEnd | undefined {
-  const asked = path.findLast((entry) => entry.type === "approval_requested" && entry.request.callId === callId);
-  if (asked?.type !== "approval_requested" || asked.request.kind !== "handoff") return undefined;
-  const { id: requestId, tool, handoff } = asked.request;
-  const isCancelled = path.some(
-    (entry) =>
-      entry.type === "approval_resolved" &&
-      entry.resolution.requestId === requestId &&
-      "report" in entry.resolution &&
-      entry.resolution.report === "cancelled",
+  // An earlier step's call can have had the same id.
+  const start = path.findLastIndex(
+    (entry) => entry.type === "message_block" && entry.block.type === "tool_call" && entry.block.callId === callId,
   );
+  const sinceCall = path.slice(start + 1);
+  const asked = sinceCall.findLast((entry) => entry.type === "approval_requested" && entry.request.callId === callId);
+  if (asked?.type !== "approval_requested" || asked.request.kind !== "handoff") return undefined;
+  if (headMovedAfter(path, asked)) return undefined;
+  const { id: requestId, tool, handoff } = asked.request;
+  const answers = sinceCall.flatMap((entry) => (entry.type === "approval_resolved" ? [entry.resolution] : []));
+  const latest = answers.findLast((answer) => answer.requestId === requestId);
+  const isCancelled = latest !== undefined && "report" in latest && latest.report === "cancelled";
   const ending = isCancelled ? "cancelled" : "unknown";
   return { callId, tool, handoff: handoff as HandoffDetails, requestId, ending };
 }

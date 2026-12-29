@@ -1008,7 +1008,7 @@ async function runTurnOnce<H = unknown>(
     path,
     harness,
     (origin, body) => writer.write(origin, body as Body),
-    !session.headMoved(),
+    session.headMoved(),
     { hostContext: options.hostContext, signal },
   );
   if (wrote) path = await session.path();
