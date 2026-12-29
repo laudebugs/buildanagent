@@ -491,6 +491,10 @@ class ListedSitesBroker implements BrowserBroker {
     checkTimeout("secretsTimeoutMs", secretsTimeoutMs);
     checkTimeout("passwordsTimeoutMs", passwordsTimeoutMs);
     checkTimeout("shellStepTimeoutMs", shellStepTimeoutMs);
+    // A text such as "false" from the environment would count as true, and show what a person typed.
+    if (typeof startsWithEmptyWindow !== "boolean") {
+      throw new BrowserBoundaryError("invalid_option", "startsWithEmptyWindow must be true or false");
+    }
     this.#secretsTimeoutMs = secretsTimeoutMs;
     this.#passwords = passwords;
     this.#passwordsTimeoutMs = passwordsTimeoutMs;
@@ -918,7 +922,8 @@ class ListedSitesBroker implements BrowserBroker {
     if (view !== "none") return;
     const message =
       "A person took this page over and stopped before they were done, so you can't read it or act on it. You can " +
-      "open another page, open this one again, or hand it over again. If opening it again doesn't help, open the address that it moves to.";
+      "open another page, open this one again, or hand it over again. If opening it again doesn't help, open another " +
+      "page first, and then this one.";
     throw new BrowserBoundaryError("handoff_cancelled", message);
   }
 
@@ -1288,7 +1293,8 @@ class ListedSitesBroker implements BrowserBroker {
  * Puts a broker between an agent and a browser shell. Give the agent the broker, and never the shell. It throws
  * `invalid_sites` at once when a site isn't a host in the syntax of `BrowserSites`, and `invalid_timeout` when
  * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. A broken entry of
- * `loginCookies` throws `invalid_login_cookies`.
+ * `loginCookies` throws `invalid_login_cookies`, and a `startsWithEmptyWindow` that is neither true nor false throws
+ * `invalid_option`.
  *
  * Make only one broker for each window. A second one doesn't know which pages the first one handed over, and would read
  * them while a person works there.

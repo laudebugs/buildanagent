@@ -152,6 +152,131 @@ describe("reports that come while a call of the agent's opens a page", () => {
   });
 });
 
+describe("a page with several addresses that comes back", () => {
+  const FIRST = `${SHOP}/f`;
+  const SECOND = `${SHOP}/f/2`;
+
+  /** Views of a window that started empty, after a page had both addresses and another one opened. */
+  function viewsAfterBoth(): PageViews {
+    const views = new PageViews({ startsWithEmptyWindow: true });
+    views.note(FIRST, "loaded");
+    views.note(SECOND, "address_changed");
+    views.note(PAY, "loaded");
+    return views;
+  }
+
+  test.each([
+    ["none", FIRST, SECOND],
+    ["none", SECOND, FIRST],
+    ["withoutFields", FIRST, SECOND],
+    ["withoutFields", SECOND, FIRST],
+  ] as const)("a handoff that leaves %s of it at %s holds at %s too", async (left, shown, other) => {
+    const views = viewsAfterBoth();
+    comeBack(views, shown);
+    handOff(views, left);
+    await agentOpens(views, `${SHOP}/next`);
+    assert.equal(comeBack(views, other), left);
+    assert.equal(comeBack(views, PAY), "whole");
+  });
+
+  test("an address that it got after it had come back counts too", () => {
+    const views = viewsAfterBoth();
+    comeBack(views, SECOND);
+    views.note(`${SHOP}/f/3`, "address_changed");
+    comeBack(views, PAY);
+    comeBack(views, `${SHOP}/f/3`);
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "none");
+  });
+
+  test("two pages that shared an address both take the restriction, and a third one doesn't", () => {
+    const views = viewsAfterBoth();
+    views.note(FIRST, "loaded");
+    views.note(`${SHOP}/f/3`, "address_changed");
+    views.note(`${SHOP}/other`, "loaded");
+    comeBack(views, FIRST);
+    handOff(views, "none");
+    assert.equal(comeBack(views, `${SHOP}/f/3`), "none");
+    assert.equal(comeBack(views, SECOND), "none");
+    assert.equal(comeBack(views, `${SHOP}/other`), "whole");
+  });
+
+  test("a report that says nothing can be about the same page under a new address", () => {
+    const views = new PageViews({ startsWithEmptyWindow: true });
+    views.note(FIRST, "loaded");
+    views.note(SECOND, undefined);
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "none");
+  });
+
+  test("a page whose first address nobody saw can be the one that comes back at any address", () => {
+    const views = new PageViews({ startsWithEmptyWindow: false });
+    views.note(SECOND, "address_changed");
+    views.note(PAY, "loaded");
+    comeBack(views, FIRST);
+    handOff(views, "none");
+    assert.equal(comeBack(views, SECOND), "none");
+  });
+
+  test("fields that the window's late answer hid stay hidden at its other address", () => {
+    const views = viewsAfterBoth();
+    comeBack(views, SECOND);
+    views.hideFields();
+    views.note(`${SHOP}/next`, "loaded");
+    assert.equal(comeBack(views, FIRST), "withoutFields");
+  });
+
+  test("a page that gets a new address each time it comes back counts once for the limit", () => {
+    const views = viewsAfterBoth();
+    // Counted anew each time, its addresses would be twice the limit.
+    const rounds = Math.ceil(Math.sqrt(4 * MAX_REMEMBERED_ADDRESSES));
+    for (let round = 0; round < rounds; round += 1) {
+      comeBack(views, SECOND);
+      views.note(`${SHOP}/f/new/${round}`, "address_changed");
+      views.note(`${SHOP}/next`, "loaded");
+    }
+    comeBack(views, PAY);
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "whole");
+  });
+
+  test("a cancelled page closes another one only at the address that they share", () => {
+    const views = viewsAfterBoth();
+    views.note(FIRST, "loaded");
+    handOff(views, "none");
+    views.note(`${SHOP}/next`, "loaded");
+    assert.equal(comeBack(views, FIRST), "none");
+    assert.equal(comeBack(views, SECOND), "whole");
+  });
+
+  test.each([
+    ["one page with too many", 1, MAX_REMEMBERED_ADDRESSES + 1],
+    ["too many pages", MAX_REMEMBERED_ADDRESSES / 2, 2],
+  ])("above the limit, a restriction holds for every page that comes back, after %s", (_what, pages, addresses) => {
+    const views = viewsAfterBoth();
+    for (let page = 0; page < pages; page += 1) {
+      views.note(`${SHOP}/${page}`, "loaded");
+      for (let index = 1; index < addresses; index += 1) views.note(`${SHOP}/${page}/${index}`, "address_changed");
+    }
+    views.note(`${SHOP}/next`, "loaded");
+    assert.equal(comeBack(views, SECOND), "whole");
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "none");
+    assert.equal(comeBack(views, PAY), "none");
+  });
+
+  test("the same page opened many times stays within the limit", () => {
+    const views = viewsAfterBoth();
+    for (let count = 0; count < MAX_REMEMBERED_ADDRESSES; count += 1) {
+      views.note(FIRST, "loaded");
+      views.note(SECOND, "address_changed");
+    }
+    comeBack(views, PAY);
+    handOff(views, "none");
+    assert.equal(comeBack(views, FIRST), "whole");
+  });
+});
+
 describe("an address that nobody remembers any more", () => {
   test("one page with too many addresses keeps no more than the limit", () => {
     const views = viewsAt(`${SHOP}/scroll`);

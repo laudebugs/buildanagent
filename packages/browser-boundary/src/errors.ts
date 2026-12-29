@@ -17,8 +17,9 @@
  * handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff
  * given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
  * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:
- * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was
- * closed, before the call or while it ran.
+ * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `invalid_option`:
+ * `startsWithEmptyWindow` is neither true nor false. `broker_closed`: the broker was closed, before the call or while
+ * it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"
@@ -39,6 +40,7 @@ export type BrowserBoundaryErrorCode =
   | "invalid_login_cookies"
   | "invalid_sites"
   | "invalid_timeout"
+  | "invalid_option"
   | "broker_closed";
 
 // A registered symbol, so the guard still works when two copies of the package are bundled.

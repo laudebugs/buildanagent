@@ -7,13 +7,15 @@
  * 2. A cancel closes the profile. It opens again when a call of the agent's ends on a page that this call loaded, or
  *    when a person finishes a later handoff.
  * 3. A handoff changes the view of the pages that it showed, and of no other page. A cancel closes them, and a finish
- *    shows them without fields. A handoff that nobody was asked about hides fields and never loosens a view.
+ *    shows them without fields. A handoff that nobody was asked about hides their fields, and leaves a closed one closed.
  * 4. A page that comes back has the strictest view that any page at its address had when the profile left it. It is
  *    never looser than the view for pages that nobody knows: those from before the broker was made, and those that are
  *    forgotten here.
+ * 5. A page has all its addresses again when it comes back, so what happens to it then holds at each of them.
  */
 import type { PageChange } from "./adapter.js";
 import type { EndedHandoff } from "./handoff.js";
+import { type PageAddresses, PagesWithSeveralAddresses } from "./page-addresses.js";
 import { parseAddress } from "./sites.js";
 
 /** All of a page, everything but what its fields hold, or nothing. */
@@ -30,15 +32,14 @@ export const stricterOf = (one: AgentView, other: AgentView): AgentView =>
 const keyOf = (url: unknown): string | undefined => parseAddress(url)?.href;
 
 /** The view of a page after an ending, for a page that the handoff showed. */
-function viewAfter(ending: EndedHandoff["ending"], view: AgentView, viewBeforeHandoff: AgentView): AgentView {
+function viewAfter(ending: EndedHandoff["ending"], view: AgentView): AgentView {
   if (ending === "cancelled") return "none";
-  if (ending !== "not_asked") return "withoutFields";
-  return stricterOf(stricterOf(view, viewBeforeHandoff), "withoutFields");
+  return ending === "not_asked" ? stricterOf(view, "withoutFields") : "withoutFields";
 }
 
 /**
- * How many addresses are remembered for the shown page, for the pages that a handoff showed, and for the pages before.
- * A page can rewrite its own address without end.
+ * How many addresses are remembered for the shown page, for the pages that a handoff showed, for the pages before, and
+ * for the pages with several addresses. A page can rewrite its own address without end.
  */
 export const MAX_REMEMBERED_ADDRESSES = 10_000;
 
@@ -67,13 +68,6 @@ function restrict(views: ViewsByAddress, address: string | undefined, view: Agen
   }
 }
 
-/** A handoff that runs, as far as it matters for what the agent may read. */
-interface RunningHandoff {
-  readonly viewBefore: AgentView;
-  /** The pages that the profile left since the handoff began. Its ending decides about them too. */
-  readonly left: ViewsByAddress;
-}
-
 /** What `createBrowserBroker()` knows about the window. */
 export interface PageViewsOptions {
   /** Whether the window showed no page before the broker was made, so that no unknown page can come back. */
@@ -89,9 +83,18 @@ export class PageViews {
   readonly #whenLeft = new Map<string, AgentView>();
   /** Whether a person has cancelled, and neither the agent nor a person has opened the profile since. */
   #isClosed = false;
-  #handoff: RunningHandoff | undefined;
-  /** Every address of the shown page. With `undefined` in it, the page has more than these, and nobody knows them. */
+  /** During a handoff, the pages that the profile left since it began. Its ending decides about them too. */
+  #leftInHandoff: ViewsByAddress | undefined;
+  /**
+   * Every address that the shown page has had since it came. With `undefined` in it, the page has more than these, and
+   * nobody knows them.
+   */
   #addresses = new Set<string | undefined>([undefined]);
+  /** The remembered pages that the shown one can be, when it came back. */
+  #origins: readonly PageAddresses[] = [];
+  /** Whether something has restricted the shown page since it came. */
+  #isRestrictedSince = false;
+  readonly #pagesWithSeveral = new PagesWithSeveralAddresses(MAX_REMEMBERED_ADDRESSES);
   /** Counts the pages that the shell reported as loaded anew. */
   #loadCount = 0;
   /** The load that brought the shown page, or `undefined` when none did or a person may have typed there since. */
@@ -127,8 +130,11 @@ export class PageViews {
       this.#addAddress(url);
       return;
     }
-    this.#leave();
+    const addressesBefore = this.#leave();
     this.#addAddress(url);
+    this.#origins = change === "loaded" ? [] : this.#pagesWithSeveral.pagesAt(keyOf(url));
+    // Without a readable answer, the page can also be the one before, under a new address.
+    if (change !== "loaded" && change !== "brought_back") this.#origins = [...this.#origins, addressesBefore];
     if (change === "loaded") this.#loadCount += 1;
     this.#shownLoad = change === "loaded" ? { number: this.#loadCount, address: keyOf(url) } : undefined;
     this.#set(this.#viewOfNewPage(url, change));
@@ -136,23 +142,25 @@ export class PageViews {
 
   /** A person takes the profile over. A handoff that runs already goes on. */
   beginHandoff(): void {
-    this.#handoff ??= { viewBefore: this.#current, left: new Map() };
+    this.#leftInHandoff ??= new Map();
   }
 
   /** Sets the view after a handoff, for each page that it showed. */
   endHandoff(ending: EndedHandoff["ending"]): void {
-    if (this.#handoff === undefined) return;
-    const { viewBefore, left } = this.#handoff;
-    this.#handoff = undefined;
-    for (const [address, view] of left) this.#remember(address, viewAfter(ending, view, viewBefore));
+    if (this.#leftInHandoff === undefined) return;
+    const left = this.#leftInHandoff;
+    this.#leftInHandoff = undefined;
+    for (const [address, view] of left) this.#remember(address, viewAfter(ending, view));
     if (ending !== "not_asked") this.#isClosed = ending === "cancelled";
     this.#shownLoad = undefined;
-    this.#set(viewAfter(ending, this.#current, viewBefore));
+    this.#isRestrictedSince = true;
+    this.#set(viewAfter(ending, this.#current));
   }
 
   /** Hides what fields hold, unless the view is stricter already. */
   hideFields(): void {
     this.#shownLoad = undefined;
+    this.#isRestrictedSince = true;
     this.#set(stricterOf(this.#current, "withoutFields"));
   }
 
@@ -183,7 +191,7 @@ export class PageViews {
     return isOnlyLoad && (finalUrl === undefined || this.isShownAt(finalUrl));
   }
 
-  /** Whether the shown page has this address, or had it before it changed its address without a load. */
+  /** Whether the shown page has this address, or has had it since it came. */
   isShownAt(url: string): boolean {
     return this.#addresses.has(keyOf(url));
   }
@@ -221,7 +229,7 @@ export class PageViews {
   #viewWhenLeft(url: unknown): AgentView {
     const key = keyOf(url);
     const known = key === undefined ? undefined : this.#whenLeft.get(key);
-    const left = this.#handoff?.left;
+    const left = this.#leftInHandoff;
     const inHandoff = stricterOf(left?.get(key) ?? "whole", left?.get(undefined) ?? "whole");
     return stricterOf(stricterOf(known ?? "whole", this.#ofUnknown), inHandoff);
   }
@@ -239,13 +247,24 @@ export class PageViews {
     }
   }
 
-  /** Remembers the view of the page that the profile leaves. During a handoff, only its ending settles that view. */
-  #leave(): void {
-    for (const address of this.#addresses) {
-      if (this.#handoff === undefined) this.#remember(address, this.#current);
-      else restrict(this.#handoff.left, address, this.#current);
+  /**
+   * Remembers the view of the page that the profile leaves, and returns every address that it can have had. During a
+   * handoff, only its ending settles that view.
+   */
+  #leave(): PageAddresses {
+    const addresses = new Set([...this.#origins.flatMap((page) => [...page]), ...this.#addresses]);
+    // The view of a page that came back can be the one of another page at its address. So it spreads to the page's other
+    // addresses only when something has restricted the page since.
+    const viewElsewhere = this.#isRestrictedSince ? this.#current : "whole";
+    for (const address of addresses) {
+      const view = this.#addresses.has(address) ? this.#current : viewElsewhere;
+      if (this.#leftInHandoff === undefined) this.#remember(address, view);
+      else restrict(this.#leftInHandoff, address, view);
     }
+    this.#isRestrictedSince = false;
+    this.#pagesWithSeveral.keep(this.#origins, this.#addresses);
     this.#addresses.clear();
+    return addresses;
   }
 
   /** Remembers a view for when a page at this address comes back. The history can hold several pages with one address. */

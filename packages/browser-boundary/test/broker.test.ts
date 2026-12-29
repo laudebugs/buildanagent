@@ -1562,6 +1562,14 @@ describe("secretsTimeoutMs", () => {
 });
 
 describe("createBrowserBroker()", () => {
+  test.each(["false", "true", 1, 0, null, {}])("refuses startsWithEmptyWindow as %j", (startsWithEmptyWindow) => {
+    const options = { startsWithEmptyWindow: startsWithEmptyWindow as unknown as boolean };
+    assert.throws(
+      () => setUp({ options }),
+      (error) => isBrowserBoundaryError(error) && error.code === "invalid_option",
+    );
+  });
+
   test.each<[string, unknown]>([
     ["an address", { public: ["https://shop.example"], auth: [] }],
     ["a path", { public: [], auth: ["shop.example/cart"] }],

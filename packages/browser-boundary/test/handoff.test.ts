@@ -989,23 +989,62 @@ describe("the end of a handoff", () => {
       await rejects(read(broker), "handoff_cancelled");
     });
 
-    test("stays closed when the person came to it and nobody could be asked", async () => {
-      let hangs = false;
-      const { broker } = setUp({
+    test("is readable when nobody had cancelled it, also after a handoff that nobody was asked about", async () => {
+      let fails = false;
+      const { broker, shell } = setUp({
         change: (fake) => ({
           setHandoffState: async (state) => {
-            if (!hangs || state.obstacle === undefined) return fake.setHandoffState(state);
+            if (!fails || state.obstacle === undefined) return fake.setHandoffState(state);
             fake.goBack("auth");
             throw new Error("no window");
           },
         }),
       });
-      await open(broker, CART.url);
+      await open(broker, ORDERS.url);
       await handOverPage(broker);
       await end(broker, "cancelled");
-      hangs = true;
+      fails = true;
       await rejects(broker.handOver({ partition: "auth", handoffId: "c2" }), "shell_failed");
+      assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+      await personOpens(shell, LOGIN.url);
       await rejects(read(broker), "handoff_cancelled");
+    });
+
+    test("stays closed under another address that it had, also when it had come back before the cancel", async () => {
+      const second = `${SHOP}/orders/2`;
+      const page: FakePage = { ...ORDERS, changesAddressTo: second, obstacle: { kind: "payment" } };
+      const { broker, shell, report } = setUpWithReports({ pages: [page] });
+      await open(broker, page.url);
+      await open(broker, CART.url);
+      shell.goBack("auth");
+      assert.equal((await read(broker)).url, second);
+      await broker.handOver({ partition: "auth", handoffId: "c1" });
+      await end(broker, "cancelled");
+      await open(broker, NEXT.url);
+      report({ url: page.url, host: "shop.example", isHttps: true, partition: "auth", change: "brought_back" });
+      await rejects(read(broker), "handoff_cancelled");
+    });
+
+    test("a page that always moves on can be read once the agent has opened another page first", async () => {
+      const { broker } = setUp({ pages: [{ url: `${SHOP}/moving`, movesTo: ORDERS.url }] });
+      await handOverPage(broker);
+      await end(broker, "cancelled");
+      await open(broker, `${SHOP}/moving`);
+      const { message } = await rejects(read(broker), "handoff_cancelled");
+      assert.match(message, /open another page first, and then this one/);
+      await open(broker, CART.url);
+      await open(broker, `${SHOP}/moving`);
+      assert.equal((await read(broker)).url, ORDERS.url);
+    });
+
+    test("doesn't close the pages that a person loads once a later handoff is finished", async () => {
+      const { broker, shell } = setUp();
+      await handOverPage(broker);
+      await end(broker, "cancelled");
+      await broker.handOver({ partition: "auth", handoffId: "c2" });
+      await end(broker, "confirmed", "c2");
+      await personOpens(shell, ORDERS.url);
+      assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
     });
 
     test.each([
