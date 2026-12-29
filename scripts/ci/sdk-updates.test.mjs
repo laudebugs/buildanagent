@@ -32,6 +32,7 @@ import {
   releaseProblems,
   satisfies,
   updateProblems,
+  youngPackageProblems,
 } from "./sdk-updates.mjs";
 
 const NOW = Date.parse("2026-11-19T00:00:00Z");
@@ -1183,6 +1184,31 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
     assert.equal(asked, false, "a name that isn't a package's never reaches the registry");
   });
 
+  test("hands the age check every package main's lockfile lacks, and none it holds", () => {
+    const added = new Set();
+    assert.deepEqual(lockfileProblems(MAIN, honest(), "pi", bumps, new Map(), added), []);
+    assert.deepEqual([...added].sort(), ["@anthropic-ai/sdk@1.12.0", "pi-ai@1.6.0", "undici@8.12.4"]);
+  });
+
+  test("youngPackageProblems refuses a new package younger than seven days, or whose age it can't tell", async () => {
+    const now = Date.parse("2026-11-29T00:00:00Z");
+    const published = { left: "2026-11-22T00:00:00Z", right: "2026-11-22T00:00:01Z" };
+    const registry = async (name) => {
+      if (name === "down") throw new Error("npm registry: down: HTTP 503");
+      return { time: { "1.0.0": published[name] } };
+    };
+    const check = (...added) => youngPackageProblems(new Set(added), registry, now);
+    assert.deepEqual(await check("left@1.0.0"), []);
+    assert.deepEqual(await check("left@1.0.0", "right@1.0.0", "gone@1.0.0", "down@1.0.0"), [
+      "pnpm-lock.yaml: the new package right@1.0.0 is younger than 7 days",
+      "pnpm-lock.yaml: the registry gives no date for the new package gone@1.0.0",
+      "down@1.0.0: npm registry: down: HTTP 503",
+    ]);
+    assert.deepEqual(await check("a/../x@1.0.0"), [
+      "pnpm-lock.yaml: the new package a/../x@1.0.0 isn't a registry package and version",
+    ]);
+  });
+
   for (const [name, edit, message] of [
     [
       "hides a version change of a workspace tool's dependency behind the new hash",
@@ -1320,7 +1346,8 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const workflowText = readFileSync(path.join(root, ".github/workflows/sdk-updates.yml"), "utf8");
 const workflow = parse(workflowText);
-const { jobs } = workflow;
+// The job that reports a failed run calls a workflow of its own, which report-failed-run.test.mjs covers.
+const { "report-failure": _reportFailure, ...jobs } = workflow.jobs;
 
 describe("sdk-updates.yml", () => {
   test("only open-pr's last step reads a secret, a personal access token, and the run's own token only reads", () => {
@@ -1386,6 +1413,15 @@ describe("sdk-updates.yml", () => {
     const step = jobs.update.steps.find((s) => /sdk-updates\.mjs apply/.test(s.run ?? ""));
     assert.equal(step.run, 'node scripts/ci/sdk-updates.mjs apply "$HARNESS" "$BUMPS" > bumps.md');
     assert.equal(step.env.BUMPS, `\${{ matrix.bumps }}`);
+  });
+
+  test("the update job fills its store from main's lockfile first, and installs nothing younger than seven days", () => {
+    const runs = jobs.update.steps.map((step) => step.run ?? "");
+    const fetch = runs.indexOf("pnpm fetch --ignore-scripts");
+    const apply = runs.findIndex((run) => run.includes("sdk-updates.mjs apply"));
+    const install = runs.indexOf("pnpm install --no-frozen-lockfile --config.minimumReleaseAge=10080");
+    assert.ok(fetch !== -1 && fetch < apply, "fetches main's packages before it bumps a pin");
+    assert.ok(apply < install, "installs the bumped pins with pnpm's age limit, seven days in minutes");
   });
 
   test("runs only from main, and opens the other harnesses' pull requests when one harness's update fails", () => {

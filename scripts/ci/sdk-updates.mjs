@@ -13,8 +13,9 @@
 //   node scripts/ci/sdk-updates.mjs check <harness> <base> <head> <bumps>
 //                                                   checks that the commit <head> on <base> changes only what an
 //                                                   update of <harness> to the plan's <bumps> may, and prints what is
-//                                                   wrong; it reads the registry only for a workspace peer that moved
-//                                                   to a release no bump names
+//                                                   wrong; it reads the registry only for the age of each package the
+//                                                   update adds to the lockfile, and for a workspace peer that
+//                                                   moved to a release no bump names
 //
 // The script only reads the npm registry, edits package.json and reads git; it installs and runs nothing. It imports
 // only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
@@ -807,9 +808,10 @@ function importerShapeProblem(name, prior, entry) {
  * - New and changed entries must be plain lines, so no YAML construct can make them read differently to pnpm than to
  *   this check.
  * A workspace peer that moves to a release no bump names is added to `unbumped`, a Map from `name@version` to the
- * integrity the lockfile gives it, for releaseProblems to check against the registry.
+ * integrity the lockfile gives it, for releaseProblems to check against the registry. Each `name@version` that main's
+ * lockfile lacks is added to `added`, a Set, for youngPackageProblems.
  */
-export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map()) {
+export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map(), added = new Set()) {
   const file = "pnpm-lock.yaml";
   if (/[\t\r]/.test(after)) return [`${file}: holds a tab or a carriage return`];
   const top = (text) => splitAt(text.split("\n"), (line) => /^\S/.test(line));
@@ -839,6 +841,7 @@ export function lockfileProblems(before, after, harness, bumps = [], unbumped = 
     if (section === "importers") continue;
     for (const [name, entry] of newEntries) {
       const prior = oldEntries.get(name);
+      if (section === "packages" && !prior) added.add(name);
       if (prior && entry.key === prior.key && entry.body === prior.body) continue;
       const read = section === "snapshots" ? snapshotDependencies(entry.body) : undefined;
       if (prior && section === "packages") problems.push(`${file}: changes packages ${name}`);
@@ -949,6 +952,38 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
   return problems;
 }
 
+/**
+ * Refuses each package in `added`, from lockfileProblems, that is younger than MIN_AGE_DAYS or whose age the registry
+ * doesn't tell. The plan holds only the bumps to that age, and pnpm's own limit runs in the job that the new releases'
+ * code could tamper with, so this check covers the packages they bring along. `registry(name)` returns the package's
+ * registry document.
+ */
+export async function youngPackageProblems(added, registry, now = Date.now()) {
+  const problems = [];
+  for (const base of added) {
+    const [name, version] = [nameOf(base), versionOf(base)];
+    // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
+    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+      problems.push(`pnpm-lock.yaml: the new package ${base} isn't a registry package and version`);
+      continue;
+    }
+    let doc;
+    try {
+      doc = await registry(name);
+    } catch (error) {
+      problems.push(`${base}: ${error?.message ?? error}`);
+      continue;
+    }
+    const published = Date.parse(doc?.time?.[version] ?? "");
+    if (Number.isNaN(published)) {
+      problems.push(`pnpm-lock.yaml: the registry gives no date for the new package ${base}`);
+    } else if (now - published < MIN_AGE_DAYS * 86_400_000) {
+      problems.push(`pnpm-lock.yaml: the new package ${base} is younger than ${MIN_AGE_DAYS} days`);
+    }
+  }
+  return problems;
+}
+
 /** Reads the change from `base` to `head` in the git checkout at `root` and returns every problem with it. */
 async function checkUpdate(root, harness, base, head, bumpsText) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -968,11 +1003,14 @@ async function checkUpdate(root, harness, base, head, bumpsText) {
   problems.push(...manifestProblems(show(base, manifest), show(head, manifest), bumps).map((p) => `${manifest}: ${p}`));
   if (changed.has("pnpm-lock.yaml")) {
     const unbumped = new Map();
-    problems.push(
-      ...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps, unbumped),
-    );
+    const added = new Set();
+    const [before, after] = [show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml")];
+    problems.push(...lockfileProblems(before, after, harness, bumps, unbumped, added));
     // Only a lockfile that passes needs the registry, so a refused patch makes no request.
-    if (problems.length === 0) problems.push(...(await releaseProblems(unbumped, registryEntry)));
+    if (problems.length === 0) {
+      problems.push(...(await releaseProblems(unbumped, registryEntry)));
+      problems.push(...(await youngPackageProblems(added, registryEntry)));
+    }
   }
   return problems;
 }

@@ -1,0 +1,45 @@
+# Tells the owner that a scheduled run failed: opens a GitHub issue for the workflow, or updates the one that is open.
+# Two scheduled workflows once failed for four weeks before anyone noticed (docs/plans/ci.md §3j).
+#
+# A scheduled workflow calls this one as its last job when another of its jobs failed. The token may write issues and
+# nothing else, and the job checks out nothing and runs only gh, so no package's code can reach it. The issue is public,
+# so it links to the run and names no finding, such as a vulnerable package. It stays open until a person closes it.
+name: report-failed-run
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  report:
+    name: Open or update the issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue, or update the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          export TITLE="Scheduled run failed: $WORKFLOW"
+          body="The scheduled workflow \`$WORKFLOW\` failed. Latest failed run, $(date -u +%F): $RUN_URL
+
+          Later failures update this issue instead of opening another. Close it once the cause is fixed."
+          # Anyone can open an issue with this title, so only one that this token's own account opened counts.
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE and .pull_request == null) | .number')
+          if [ -n "$numbers" ]; then
+            # The newest one, if there are several; the API lists it first.
+            number=${numbers%%$'\n'*}
+            gh api --method PATCH "repos/$REPO/issues/$number" -f body="$body" --silent
+            echo "Updated issue $number."
+          else
+            gh api --method POST "repos/$REPO/issues" -f title="$TITLE" -f body="$body" --silent
+            echo "Opened an issue."
+          fi

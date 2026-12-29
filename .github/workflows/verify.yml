@@ -1,5 +1,6 @@
-# Nightly and on demand: regenerate every harness's results against the pinned packages and the
-# upstream docs, and fail when a result changes (upstream drift) or a high-severity alert appears.
+# Nightly and on demand: regenerate every harness's results against the pinned packages and the upstream docs, and fail
+# when a result got worse or a high-severity alert appears. A new upstream release or docs that only moved are printed
+# and pass (scripts/ci/results-worse.mjs). A failed nightly run opens or updates a GitHub issue.
 name: verify
 
 on:
@@ -29,7 +30,7 @@ jobs:
       # The Claude docs mirror is gitignored (license), so fetch it before verifying.
       - run: pnpm -C verify/claude-agent-sdk run fetch-docs
       - run: pnpm verify
-      - name: Results match the committed run
+      - name: No result is worse than the committed run
         run: node scripts/ci/results-drift.mjs
       - name: Show the drift
         if: failure()
@@ -41,6 +42,26 @@ jobs:
           name: verify-results
           path: verify/*/results/
           retention-days: 14
-      - name: No high-severity dependency alerts
-        if: always()
-        run: pnpm audit --audit-level high
+
+  # A job of its own, so that neither result hides the other: the run shows which of the two failed.
+  audit:
+    name: No high-severity dependency alerts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1 # pnpm's version comes from packageManager
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Reads the lockfile alone, so nothing is installed.
+      - run: pnpm audit --audit-level high
+
+  report-failure:
+    needs: [verify, audit]
+    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-failed-run.yml

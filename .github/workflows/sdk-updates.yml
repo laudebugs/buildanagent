@@ -67,6 +67,10 @@ jobs:
           # by later runs on main.
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # pnpm prefers the versions its store already holds. Filled from main's lockfile, the store keeps packages this
+      # update has nothing to do with where main has them, and the check in open-pr refuses an update that moves those.
+      - name: Fill the store from main's lockfile
+        run: pnpm fetch --ignore-scripts
       - name: Bump the harness's pins
         env:
           HARNESS: ${{ matrix.harness }}
@@ -75,7 +79,8 @@ jobs:
       - name: Install the new releases
         id: install
         continue-on-error: true
-        run: pnpm install --no-frozen-lockfile
+        # Seven days, in minutes: the packages the new releases bring along keep to the same age rule as the pins.
+        run: pnpm install --no-frozen-lockfile --config.minimumReleaseAge=10080
       - name: Fetch the Claude docs mirror (gitignored)
         if: matrix.harness == 'claude-agent-sdk'
         run: pnpm -C verify/claude-agent-sdk run fetch-docs
@@ -111,8 +116,8 @@ jobs:
             echo
             echo "- \`pnpm install\`: **$INSTALL**"
             echo "- \`pnpm -C verify/$HARNESS run verify\`: **$VERIFY**"
-            case "$DRIFT" in success) drift=none ;; skipped) drift="not run" ;; *) drift=yes ;; esac
-            echo "- Results drift against the committed run: **$drift**"
+            case "$DRIFT" in success) drift=no ;; skipped) drift="not run" ;; *) drift=yes ;; esac
+            echo "- Results worse than the committed run: **$drift**"
             echo
             echo '```'
             tail -n 40 drift.txt
@@ -212,3 +217,10 @@ jobs:
           else
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
           fi
+
+  report-failure:
+    needs: [plan, update, open-pr]
+    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-failed-run.yml
