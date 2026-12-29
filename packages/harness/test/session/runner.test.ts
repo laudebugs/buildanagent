@@ -353,6 +353,22 @@ describe.each(BACKENDS)("%s", (_name, make) => {
         steer.block.type === "text" &&
         steer.block.text === "also check 2",
     );
+    assert.equal(steer.origin, "user");
+    await session.close();
+  });
+  test("a steer that the app marked as its own is written with the origin operator", async () => {
+    const backend = make();
+    const { model } = scripted([{ content: [{ type: "text", text: "ok" }] }]);
+    const { harness } = harnessOf(model);
+    const session = await open(backend);
+    await runTurn(session, harness, {
+      input: "go",
+      onRun: (started) => started.steer("The store closes in an hour.", { inputOrigin: "operator" }),
+    });
+    const steer = (await entriesOf(backend.store)).find(
+      (entry) => entry.type === "message_block" && entry.delivery === "steer",
+    );
+    assert.equal(steer?.origin, "operator");
     await session.close();
   });
   test("a permission decision follows the message that made the call and precedes its result", async () => {

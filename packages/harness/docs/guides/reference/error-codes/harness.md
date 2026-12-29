@@ -2,7 +2,7 @@
 
 Every code that @buildanagent/harness sets on a HarnessError: what happened, why and how to fix it.
 
-`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 63 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
+`@buildanagent/harness` throws a `HarnessError` and sets `code` to one of these 65 values. Read `error.code` to tell the causes apart, and test for the class with `isHarnessError()`, which also works across two copies of the package. The [table of all error codes](https://docs.buildanagent.fyi/reference/error-codes.md) lists every package.
 
 ## `sandbox_unavailable`
 
@@ -71,11 +71,11 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 ## `sandbox_secret_unresolved`
 
-**What happened.** A hosted backend refused to start a sandbox because a secret its egress rules name does not exist.
+**What happened.** A hosted backend refused to start or resume a sandbox because a secret its egress rules name does not exist or cannot be reached by its name.
 
-**Why.** An egress rule names a credential whose secret is not set on the backend. Starting the sandbox would send requests without the credential, so the backend starts none. The error is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
+**Why.** An egress rule names a credential whose secret is not set on the backend. On E2B, the secret may instead have been created with `randomizedPlaceholder`, and its name then does not resolve to it. Starting the sandbox would send requests without the credential, so the backend starts none. The error is a `SandboxSecretUnresolvedError`; the message names the secret and the credential. When E2B does not say which kind a secret is, the backend starts the sandbox and warns instead.
 
-**Fix.** Create the secret on the backend under the name the message gives, then start the sandbox again.
+**Fix.** Create the secret on the backend under the name the message gives, then start the sandbox again. If the message says that an E2B secret has a randomized placeholder, destroy the secret first and create it again without `randomizedPlaceholder`, because E2B can't change that on an existing secret.
 
 ## `egress_denied`
 
@@ -354,11 +354,11 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 ## `approver_name_reserved`
 
-**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written. `resolve()` throws this error. For an answer that `blockingApprovals()` gets, the turn goes on without the call, and a `hook_error` event holds the message.
 
 **Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
 
-**Fix.** Set `by` to the id of the person who answered.
+**Fix.** Set `by` to the id of the person who answered. If your app uses the name `policy` for something of its own, pick another name for it.
 
 ## `approval_refused`
 
@@ -621,5 +621,21 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 **Why.** The event is not a wake, or it is a wake that arrived too early. `deliverWake()` subtracts this host's clock time from the time the wake asks for, and refuses the wake when the result is more than `maxEarlyMs`, which is 70 seconds unless you set another.
 
 **Fix.** Pass only the wake events your scheduler sent. Check this host's clock against the scheduler's, and raise `maxEarlyMs` if your scheduler delivers earlier than 70 seconds on purpose.
+
+## `receipt_timeout`
+
+**What happened.** A function in your `receipts` setting gave no answer, and the turn went on without it. No turn throws this error; `receipts.onError` gets it. The message names the function: `store`, `secrets` or `signer`.
+
+**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped and no time was left.
+
+**Fix.** The session's next turn tries again. If `secrets` gave no answer, the process can end before then, and the receipt then lacks a changed input or reads `lost` for the checks. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
+
+## `receipt_purged`
+
+**What happened.** Your store never gets a receipt that it had refused or not confirmed. No turn throws this error; `receipts.onError` gets it once. The message names the receipt's id and its `turnId`, and nothing of what was deleted.
+
+**Why.** The session log kept the signed receipt for another try. Then a purge deleted the data of a call that the receipt may hold, so it emptied that copy too.
+
+**Fix.** Nothing needs fixing, and the action itself still happened. The series shows a gap where the receipt was. If you kept the receipt from an earlier `onError`, or your store took it after all, delete it there too.
 
 Next, see [the harness API reference](https://docs.buildanagent.fyi/reference/harness.md).

@@ -7,7 +7,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 ## Docs
 
 - [Install the alpha with `pnpm add @buildanagent/harness@alpha`](README.md#install-the-alpha-with-pnpm-add-buildanagentharnessalpha)
-- [The session log holds twenty-two entry types](README.md#the-session-log-holds-twenty-two-entry-types)
+- [The session log holds twenty-six entry types](README.md#the-session-log-holds-twenty-six-entry-types)
 - [A sandbox says what it stops, and the host decides what it may touch](README.md#a-sandbox-says-what-it-stops-and-the-host-decides-what-it-may-touch)
 - [A denied command becomes a signed request, and an approved one reruns once](README.md#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once)
 - [The srt backend confines each command with Anthropic's OS sandbox](README.md#the-srt-backend-confines-each-command-with-anthropics-os-sandbox)
@@ -75,6 +75,10 @@ The sections of README.md, the guides in docs/ and every public export, generate
   - [Code runs a side effect through the same pipeline and pause as the model, with no model call](README.md#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call)
   - [The key ring is a 0600 file outside the log and the sandbox](README.md#the-key-ring-is-a-0600-file-outside-the-log-and-the-sandbox)
   - [A read-only secret can hold the key ring instead](README.md#a-read-only-secret-can-hold-the-key-ring-instead)
+- [A receipt shows what a turn did, and outlives the log](README.md#a-receipt-shows-what-a-turn-did-and-outlives-the-log)
+  - [What gets a receipt, and when](README.md#what-gets-a-receipt-and-when)
+  - [What a receipt says](README.md#what-a-receipt-says)
+  - [When a receipt is missing or can't be stored](README.md#when-a-receipt-is-missing-or-cant-be-stored)
 - [Every removable component has one ablation switch and one header hash](README.md#every-removable-component-has-one-ablation-switch-and-one-header-hash)
 - [One portability suite tests all eight target seams](README.md#one-portability-suite-tests-all-eight-target-seams)
 - [On Cloudflare, one Durable Object holds the log, the lock, the wakes and the sockets](README.md#on-cloudflare-one-durable-object-holds-the-log-the-lock-the-wakes-and-the-sockets)
@@ -134,6 +138,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `ApprovalPolicy`: re-exported from `@buildanagent/protocol`.
 - `interface Approvals`: The approvals of one harness.
 - `interface ApprovalsOptions`: The options of `createApprovals()`.
+- `CallPurgedEntry`: re-exported from `@buildanagent/protocol`.
 - `type CantTellReason`: Why the logs can't settle a claim: - `no_proof`: the app names no tool that proves the action.
 - `interface CheckConfig`: The parts of the workspace that decide what a check does, as text: the config file, the bodies of the `package.json` scripts discovery names and the resolved checks run (with their `pre` and `post` hooks), and the `Makefile` `test` rule.
 - `CheckoutEntry`: re-exported from `@buildanagent/protocol`.
@@ -227,6 +232,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type QuorumVerdict`: What a quorum policy says about one request: its answers are enough, not yet, a refusal, or too old.
 - `readSessionLogs()`: Reads the log of a session and of all its helpers.
 - `interface ReadSessionLogsOptions`: The options of `readSessionLogs()`.
+- `ReceiptDataEntry`: re-exported from `@buildanagent/protocol`.
+- `ReceiptsSwitchedEntry`: re-exported from `@buildanagent/protocol`.
+- `ReceiptWrittenEntry`: re-exported from `@buildanagent/protocol`.
 - `rerunFrom()`: Re-runs from an entry: HEAD moves to `entryId` with a `checkout` entry, and a new turn follows it as a new branch of the same log.
 - `resolveChecks()`: Finds what checks the task.
 - `interface ResolvedChecks`: The checks to run, and whether the project named them or the harness found them.
@@ -446,7 +454,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `class SandboxDeniedError`: Thrown when the policy refuses a file read or write.
 - `interface SandboxPolicy`: What a sandbox may touch.
 - `class SandboxPolicyMismatchError`: Thrown when the policy a backend read back from what it applied differs from the policy it was asked for, after `provision()` or a resume.
-- `class SandboxSecretUnresolvedError`: Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist.
+- `class SandboxSecretUnresolvedError`: Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist, or exists but can't be reached by its name.
 - `type SandboxStop`: What a backend claims to stop.
 - `type SandboxTier`: How strongly a backend confines a process.
 - `class SandboxUnavailableError`: Thrown by `provision()` when a backend can't start, such as a missing binary.
@@ -502,6 +510,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface E2BSandboxPaginator`: A page of listed sandboxes.
 - `interface E2BSdk`: The SDK the backend runs on: `{ Sandbox, Secret }` from `e2b`, or a fake with the same shape.
 - `interface E2BSecretApi`: The `Secret` class's static methods the backend calls.
+- `interface E2BSecretInfo`: What `Secret.getInfo()` reports about a secret, as far as the backend reads it.
 - `interface E2BSecretReference`: One secret a compiled policy names.
 
 ## Exports from `@buildanagent/harness/sandbox/vercel`
@@ -715,6 +724,8 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `inProcessTransport()`: Connects a new client to `dispatcher`, bound to `options.identity` when one is given.
 - `interface NodeInput`: A Node `Readable` as the transport reads it, such as `process.stdin`.
 - `interface NodeOutput`: A Node `Writable` as the transport writes to it, such as `process.stdout`.
+- `interface ReceiptFailure`: What went wrong with a receipt.
+- `interface ReceiptSettings`: How a harness writes receipts.
 - `interface RequestOptions`: What `InProcessClient.request()` takes besides the method and its params.
 - `class RpcFailure`: A command the server answered with an error.
 - `type StdioInput`: The bytes the transport reads: a Node `Readable` such as `process.stdin`, or a Web `ReadableStream`.

@@ -10,7 +10,9 @@ import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
 import type { RegisteredTool } from "../tools/types.js";
-import { crashedResumes } from "./rebuild.js";
+import { crashedHandoffEnd, type EndSettings, tellAppOfEnd } from "./handoff-ends.js";
+import { latestOpenCalls, type OpenCall, openCallsOf } from "./open-calls.js";
+import { crashedApprovals } from "./rebuild.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<SessionEntry, "id" | "parentId" | "timestamp" | "origin" | "seq">;
@@ -103,15 +105,14 @@ export function outcomeOfRuns({ latest, appliedEarlier }: CallRuns): OutcomeKind
  * whose person let it run again before a crash has no latest outcome, because that run may have done something else.
  */
 export function askedCallRuns(path: readonly SessionEntry[]): Map<string, CallRuns> {
-  const crashed = crashedResumes(path);
+  const crashed = crashedApprovals(path);
   const runs = new Map<string, CallRuns>();
-  for (const entry of path) {
-    if (entry.type === "tool_result") runs.delete(entry.callId);
-    if (entry.type !== "approval_requested") continue;
-    const { request, outcome } = entry;
-    runs.set(request.callId, {
-      latest: crashed.has(request.id) ? undefined : outcome,
-      appliedEarlier: outcome === "applied" || runs.get(request.callId)?.appliedEarlier === true,
+  for (const { callId, requests } of latestOpenCalls(path)) {
+    const last = requests.at(-1);
+    if (last === undefined) continue;
+    runs.set(callId, {
+      latest: crashed.has(last.request.id) ? undefined : last.outcome,
+      appliedEarlier: requests.some(({ outcome }) => outcome === "applied"),
     });
   }
   return runs;
@@ -145,48 +146,25 @@ async function endDanglingMessages<H>(
   return dangling.size;
 }
 
-const PAUSES = new Set(["awaiting_approval", "awaiting_handoff", "clarification_requested"]);
-
 /**
  * The calls the path's assistant blocks make that no `tool_result` answers, in the order the model made them. A turn
  * that ended waiting for an approval or an answer leaves its calls open on purpose, so they are left out unless
  * `includePaused` is set.
  */
-export function unansweredCalls(
-  path: readonly SessionEntry[],
-  includePaused = false,
-): { callId: string; name: string }[] {
-  const answered = new Set(path.flatMap((entry) => (entry.type === "tool_result" ? [entry.callId] : [])));
+export function unansweredCalls(path: readonly SessionEntry[], includePaused = false): OpenCall[] {
   // A paused call whose resume started and died counts as a crash: the approved call may have run.
-  const crashed = crashedResumes(path);
-  const requestOf = new Map(
-    path.flatMap((entry) =>
-      entry.type === "approval_requested" ? [[entry.request.callId, entry.request.id] as const] : [],
-    ),
-  );
-  const calls: { callId: string; name: string; turn: number }[] = [];
-  const paused = new Set<number>();
-  let turn = -1;
-  for (const entry of path) {
-    if (entry.type === "turn_start") turn += 1;
-    else if (entry.type === "turn_end" && PAUSES.has(entry.stopReason)) paused.add(turn);
-    else if (entry.type === "message_block" && entry.role === "assistant" && entry.block.type === "tool_call") {
-      if (!answered.has(entry.block.callId)) calls.push({ callId: entry.block.callId, name: entry.block.name, turn });
-    }
-  }
-  return calls.filter(
-    (call) => includePaused || !paused.has(call.turn) || crashed.has(requestOf.get(call.callId) ?? ""),
+  const crashed = crashedApprovals(path);
+  return openCallsOf(path).filter(
+    ({ isPaused, requests }) => includePaused || !isPaused || crashed.has(requests.at(-1)?.request.id ?? ""),
   );
 }
 
-/** The unanswered calls whose tools ran, by id: a tool runs before it asks a question or hands over to a person. */
+/** Whether the call's tool ran: a tool runs before it asks a question or hands over to a person. */
+const hasAskedItself = ({ requests }: OpenCall): boolean => requests.some(({ request }) => request.kind !== "approval");
+
+/** The unanswered calls whose tools ran, by id. */
 export function callsThatRan(path: readonly SessionEntry[]): Set<string> {
-  const ran = new Set<string>();
-  for (const entry of path) {
-    if (entry.type === "tool_result") ran.delete(entry.callId);
-    if (entry.type === "approval_requested" && entry.request.kind !== "approval") ran.add(entry.request.callId);
-  }
-  return ran;
+  return new Set(latestOpenCalls(path).flatMap((call) => (hasAskedItself(call) ? [call.callId] : [])));
 }
 
 /**
@@ -194,20 +172,26 @@ export function callsThatRan(path: readonly SessionEntry[]): Set<string> {
  * earlier turn is left out, unless a person has answered it. One that the failed run itself asked about doesn't wait,
  * because that run never paused.
  */
-function callsNeverRun(path: readonly SessionEntry[]): { callId: string; name: string }[] {
-  const failedRun = path.findLastIndex((entry) => entry.type === "turn_start");
+function callsNeverRun(path: readonly SessionEntry[]): OpenCall[] {
+  const beforeRun = new Set(
+    path.slice(
+      0,
+      Math.max(
+        0,
+        path.findLastIndex(({ type }) => type === "turn_start"),
+      ),
+    ),
+  );
   const answered = new Set(
     path.flatMap((entry) =>
       entry.type === "approval_resolved" && entry.quorum !== "pending" ? [entry.resolution.requestId] : [],
     ),
   );
-  const waiting = new Map<string, boolean>();
-  for (const [index, entry] of path.entries()) {
-    if (entry.type !== "approval_requested") continue;
-    waiting.set(entry.request.callId, index < failedRun && !answered.has(entry.request.id));
-  }
-  const ran = callsThatRan(path);
-  return unansweredCalls(path, true).filter(({ callId }) => !ran.has(callId) && waiting.get(callId) !== true);
+  return openCallsOf(path).filter((call) => {
+    const asked = call.requests.at(-1);
+    const isWaiting = asked !== undefined && beforeRun.has(asked) && !answered.has(asked.request.id);
+    return !isWaiting && !hasAskedItself(call);
+  });
 }
 
 /**
@@ -235,36 +219,84 @@ export async function settleFailedRun(
   await closeTurn(path, write, 0);
 }
 
-/**
- * Settles what a crash left open and returns whether it wrote anything. `closeTurns` is false when HEAD was moved by
- * a checkout, because a turn that has no end on the branch left behind was not interrupted.
- */
-export async function settleOpenCalls<H>(
-  path: readonly SessionEntry[],
-  harness: Harness<H>,
-  write: WriteEntry,
-  closeTurns: boolean,
-): Promise<boolean> {
+/** What settling a crash needs besides the log. */
+export interface Settling<H> {
+  readonly harness: Harness<H>;
+  readonly write: WriteEntry;
+  /**
+   * Whether a checkout moved HEAD, so nothing on this path counts as interrupted: a turn with no end gets none, and the
+   * app hears of no handoff. One on the branch left behind has ended there, or still waits.
+   */
+  readonly headMoved: boolean;
+  readonly endSettings: EndSettings<H>;
+}
+
+/** Settles what a crash left open and returns whether it wrote anything. */
+export async function settleOpenCalls<H>(path: readonly SessionEntry[], settling: Settling<H>): Promise<boolean> {
+  const { harness, write, headMoved } = settling;
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
-  const asked = askedCallRuns(path);
   const dangling = await endDanglingMessages(path, harness, write);
+  await writeInterrupted(calls, path, settling);
+  const closed = headMoved ? false : await closeTurn(path, write, dangling);
+  return dangling > 0 || calls.length > 0 || closed;
+}
+
+/**
+ * Settles the calls of the last message that a crash cut off beside one that still waits, such as a call that a person
+ * had allowed, and returns whether there were any. They may have run, so they aren't run again. `waiting` holds the ids
+ * of the waiting requests.
+ */
+export async function settleCutOffCalls<H>(
+  path: readonly SessionEntry[],
+  waiting: ReadonlySet<string>,
+  settling: Settling<H>,
+): Promise<boolean> {
+  const last = path.findLast((entry) => entry.type === "message_block" && entry.role === "assistant");
+  if (last?.type !== "message_block") return false;
+  const waitingCalls = new Set(
+    path.flatMap((entry) =>
+      entry.type === "approval_requested" && waiting.has(entry.request.id) ? [entry.request.callId] : [],
+    ),
+  );
+  // A call of an earlier message may still wait, when a turn with a history of its own came after it.
+  const sinceLastMessage = path.slice(
+    path.findIndex((entry) => entry.type === "message_block" && entry.messageId === last.messageId),
+  );
+  const cutOff = unansweredCalls(sinceLastMessage, true).filter(({ callId }) => !waitingCalls.has(callId));
+  await writeInterrupted(cutOff, path, settling);
+  return cutOff.length > 0;
+}
+
+/**
+ * Gives each call the result of one that a crash cut off. The app hears how a handoff among them ended before the
+ * call's result is written, so another crash can't lose the report.
+ */
+async function writeInterrupted<H>(
+  calls: readonly OpenCall[],
+  path: readonly SessionEntry[],
+  { harness, write, headMoved, endSettings }: Settling<H>,
+): Promise<void> {
+  const asked = askedCallRuns(path);
   for (const call of calls) {
     const runs = asked.get(call.callId);
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
+    const interrupted = interruptedResult(harness, call.name);
+    const end = headMoved ? undefined : crashedHandoffEnd(path, call);
+    const failure = end === undefined ? undefined : await tellAppOfEnd(harness, end, endSettings);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,
       tool: call.name,
-      ...interruptedResult(harness, call.name),
+      ...interrupted,
+      ...(failure === undefined ? {} : { details: { ...(interrupted.details as object | undefined), ...failure } }),
       ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }
-  const closed = closeTurns ? await closeTurn(path, write, dangling) : false;
-  return dangling > 0 || calls.length > 0 || closed;
 }
 
-async function closeTurn(path: readonly SessionEntry[], write: WriteEntry, justEnded: number): Promise<boolean> {
+/** Gives the last turn an end as an aborted one, unless it has one, and returns whether it wrote that. */
+export async function closeTurn(path: readonly SessionEntry[], write: WriteEntry, justEnded: number): Promise<boolean> {
   const start = path.findLast((entry) => entry.type === "turn_start");
   if (start?.type !== "turn_start") return false;
   const after = path.slice(path.indexOf(start));

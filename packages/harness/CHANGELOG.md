@@ -1,5 +1,61 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.70
+
+### Minor Changes
+
+- ed0caac: An app can now hear how each handoff ended, for example to let the agent use a page again that a person had taken over. Pass `onHandoffEnd` to `run()`, `continueRun()`, `createHarness()` or `runCli()`. It gets the handoff's id, the call, the tool, what the tool handed over, and the ending: `confirmed`, `not_done`, `unknown`, `cancelled`, or `not_asked` when no person ever heard of the handoff.
+  
+  Each handoff has an id of its own, in every run and session, unless your own id generator (`idGenerator`, or `newId` in the harness) repeats one. A tool reads it from the new `ctx.handoffId()`, the signed request has it as its `id`, and `onHandoffEnd` gets it as `handoffId`. Code that builds a `ToolContext` itself, such as a test, must add the function.
+  
+  A run reports each handoff once, also when you stop it or when another call fails. After a crash the function can hear of one handoff twice, so write it so that a second call does no harm. A function that throws changes nothing that the model reads. A run emits `hook_error`. A code call, or a turn that died, puts the message in the logged result's `details.error`.
+
+### Patch Changes
+
+- Updated dependencies [ed0caac]
+  - @buildanagent/sdk@0.1.0-alpha.70
+  - @buildanagent/protocol@0.1.0-alpha.70
+  - @buildanagent/agent-safety@0.1.0-alpha.70
+  - @buildanagent/gateway@0.1.0-alpha.70
+
+## 0.1.0-alpha.69
+
+### Minor Changes
+
+- e6a38eb: With `blockingApprovals()`, a session's log now holds each answer too, and not only the question. This holds for every session, also one without receipts. The answer is an `approval_resolved` entry, the one that `resolve()` writes, and it is written before the call can run. A receipt then shows who allowed or refused the call. If the log can't take the answer, the call doesn't run.
+  
+  **What changes after a crash.** A call that was allowed before the crash no longer waits, because it may have run. If the tool may change something, the next turn reads that the outcome is unknown. If another call of the step still waits, the resume that answers that one reads it. Before, the request waited again, and a second yes could have run the call twice.
+  
+  **What the denial lockout counts.** Refusals given to `blockingApprovals()` now count towards it. Only a person's answers count: one whose `by` starts with `classifier:` no longer adds a denial or starts the count over, wherever it was given.
+  
+  **Don't sign an answer with `policy`.** That name stands for the harness's own rules, so an answer with `by: "policy"` is now refused, as `resolve()` does. The log doesn't get the answer, the call doesn't run, and a `hook_error` event says why. If your app uses this name with `blockingApprovals()` today, pick another one.
+- e6a38eb: Add signed receipts to the harness. With `createHarness({ receipts: { signer, store, secrets, onError } })`, each turn that may have changed something outside or had a call refused gets a signed record in a store of your own. So does each such call of your own code, and each command that a person was asked to let run again outside the sandbox. After a crash, the session's next turn writes the missing receipt.
+  
+  When `store` refuses a receipt, the session's later turns pass the same one to it again. The harness waits up to `receipts.timeoutMs` for each answer of `store`, `secrets` and the signer, 5 seconds by default. If you purge a call while the store has yet to take its receipt, that receipt is deleted too, and `onError` gets the code `receipt_purged`. In a session with receipts, `purgeSession()` notes in the log which calls it purged, so that no later receipt shows what was deleted.
+  
+  **Update every process that opens a session before you turn receipts on.** The log gains four entry types, `receipts_switched`, `receipt_written`, `receipt_data` and `call_purged`, and older versions refuse a log that holds them with `session_corrupt`. Without the setting, the harness writes none of them.
+  
+  **Update every program that checks receipts before the one that signs them.** `signReceipt()` now writes version 2, which can mark a text or picture of the goal with `writtenBy: "app"`, for a text that your app wrote and not a person. `verifyReceipt()` checks versions 1 and 2, and one from before this release answers `unsupported_version` for version 2.
+  
+  `run.steer()` and `run.followUp()` take `{ inputOrigin: "operator" }`, which marks the text as your app's in the session log and in the receipt. Without it, the text counts as the user's.
+  
+  `session_header` of a helper's session names the parent by its id in `parent.sessionId`.
+
+### Patch Changes
+
+- e6a38eb: Fixed: some providers number the calls of each step from zero, so a later step's call can have the id of an earlier one. A call like that is now handled like any other:
+  
+  - While it waits for a person, `pending()` lists it. Before, it was left out, so nobody could answer it.
+  - After a crash cut it off, the next turn gives it a result. If the call may have changed something, that result says that the outcome is unknown. Before, the call got no result at all.
+  - An answer for the whole session or run covers later calls only once its own call has run. A later call with the same id no longer counts as that call.
+  - When a run fails before the call starts, its result says that it never ran. Before, a question that an earlier call with the same id had left open could make it read as unknown.
+- Updated dependencies [e6a38eb]
+- Updated dependencies [e6a38eb]
+  - @buildanagent/protocol@0.1.0-alpha.69
+  - @buildanagent/sdk@0.1.0-alpha.69
+  - @buildanagent/agent-safety@0.1.0-alpha.69
+  - @buildanagent/gateway@0.1.0-alpha.69
+
 ## 0.1.0-alpha.68
 
 ### Minor Changes

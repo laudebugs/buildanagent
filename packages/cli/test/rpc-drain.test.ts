@@ -92,7 +92,8 @@ describe("the client's output", () => {
         release = resolve;
       });
     });
-    const ids = range(50_000);
+    // Enough to overflow the stack if the output called itself for each message.
+    const ids = range(20_000);
     const written = ids.map((id) => output.write(message(id)));
     assert.deepEqual(seen, [0], "the others wait for the first");
     release();

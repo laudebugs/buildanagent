@@ -5,12 +5,15 @@ import {
   compareClaims,
   type EntryInput,
   openSession,
+  purgeSession,
   readSessionLogs,
   type Session,
 } from "@buildanagent/harness/session";
+import { blockingApprovals } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import { calls, go, setUp } from "./receipt-harness.js";
 import { PROOFS_WITH_TARGETS, placed, turnEnd, turnStart } from "./say-do-fixture.js";
-import { type Backend, counter, KEY, memoryBackend, NOW, seed } from "./session-helpers.js";
+import { type Backend, counter, KEY, memoryBackend, NOW, say, seed } from "./session-helpers.js";
 
 const ORDERED = { action: "order", target: "jacket", done: true };
 
@@ -144,4 +147,24 @@ describe("readSessionLogs()", () => {
       (error) => isHarnessError(error) && error.code === "session_corrupt",
     );
   });
+});
+
+test("a log with receipts, answers given on the spot and a purge's marks shows what became of each call", async () => {
+  const steps = [calls(["c1", "export"], ["c2", "refund"], ["c3", "refund"]), say("Done.")];
+  const { session, harness, backend } = await setUp(steps);
+  const answers = (["allow", "deny"] as const).values();
+  const interceptors = blockingApprovals(({ id }) => ({ requestId: id, decision: answers.next().value ?? "deny" }));
+  await go(session, { ...harness, interceptors });
+  const start = (await session.path()).find((entry) => entry.type === "turn_start");
+  await session.close();
+  const statesNow = async () => statesIn(await compare(backend));
+  // `refund` reports no outcome, so nobody can tell what the allowed one did.
+  assert.deepEqual(await statesNow(), ["done", "no_outcome", "denied"]);
+  const runId = start?.type === "turn_start" ? start.runId : "";
+  await purgeSession({ ...backend, key: KEY, marks: [{ runId, callId: "c1", tool: "export" }] });
+  const entries = (await readSessionLogs({ ...backend, key: KEY })).session.entries;
+  assert.equal(entries.filter(({ type }) => type === "call_purged").length, 1);
+  assert.deepEqual(await statesNow(), ["done", "no_outcome", "denied"]);
+  const [exported] = (await compare(backend)).actions;
+  assert.equal(exported?.isInputUncertain, true);
 });

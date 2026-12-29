@@ -2,12 +2,13 @@
  * What the SDK tells this package besides its public API. The symbols are registered under names that the SDK's
  * `gate-links.ts` and `pauses.ts` hold too, because the packages share only public exports.
  */
-import type { GateDecision, Interceptors, SignedPendingRequest } from "@buildanagent/sdk";
+import type { GateDecision, Interceptors, Resolution, SignedPendingRequest } from "@buildanagent/sdk";
 
 const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
 const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
+const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -36,6 +37,15 @@ export function isFromConfirm(recheck: unknown): boolean {
 /** `hooks` for a resumed run, with the ids of the waiting calls whose tools ran in an earlier turn. */
 export function withCallsThatRan(hooks: Interceptors, callIds: ReadonlySet<string>): Interceptors {
   const linked = { ...hooks, [CALLS_THAT_RAN]: callIds };
+  return linked;
+}
+
+/**
+ * `hooks` with a function that the SDK awaits with each answer that `blockingApprovals()` got, once it has checked that
+ * the answer fits its request and before the call can run. When the function rejects, the call doesn't run.
+ */
+export function withOnAnswer(hooks: Interceptors, onAnswer: (answer: Resolution) => Promise<void>): Interceptors {
+  const linked = { ...hooks, [ON_ANSWER]: onAnswer };
   return linked;
 }
 

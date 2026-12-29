@@ -69,7 +69,9 @@ export type HarnessErrorCode =
   | "invalid_scheduler_options"
   | "invalid_aws_options"
   | "aws_write_incomplete"
-  | "invalid_wake_event";
+  | "invalid_wake_event"
+  | "receipt_timeout"
+  | "receipt_purged";
 
 // A registered symbol, so the guard still works when two copies of the package are bundled.
 const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
@@ -82,8 +84,9 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * neither a missing file nor a denial. `sandbox_policy_mismatch`: the policy a backend read back after it provisioned or
  * resumed a sandbox differs from the one requested (`SandboxPolicyMismatchError`). `sandbox_unsupported`: a sandbox was
  * asked to resume, snapshot or pause on a backend that lacks the capability (`SandboxUnsupportedError`).
- * `sandbox_secret_unresolved`: a hosted backend found that a secret its egress rules name doesn't exist, so it refused to
- * provision a sandbox whose requests would go out without the credential (`SandboxSecretUnresolvedError`).
+ * `sandbox_secret_unresolved`: a hosted backend found that a secret its egress rules name doesn't exist or can't be
+ * reached by its name, so it refused to start or resume a sandbox whose requests would go out without the credential
+ * (`SandboxSecretUnresolvedError`).
  * `egress_secret_unresolved`: a credential an egress route names could not be read, or is not usable as a header
  * value, so the sandbox was not provisioned; the error names the credential, never its value.
  * `unsafe_sandbox_not_acknowledged`: `noneSandbox()` was called without `unsafe:
@@ -138,7 +141,10 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * `invalid_aws_options`: an AWS adapter was given no SDK client, or a table, schedule group, ARN or secret id it can't
  * use. `aws_write_incomplete`: DynamoDB left part of the DynamoDB store's batch write unprocessed after every retry, so
  * its append committed nothing. `invalid_wake_event`: `deliverWake()` or `parseWakeEvent()` was given an event that is
- * not a wake, or a wake that arrived far earlier than any schedule fires.
+ * not a wake, or a wake that arrived far earlier than any schedule fires. `receipt_timeout`: a function in the
+ * harness's `receipts` setting gave no answer before `timeoutMs` ran out, or the turn was stopped and no time was left.
+ * `receipt_purged`: a purge emptied the session log's copy of a receipt that `receipts.store` had yet to take. No turn
+ * throws these two; they go to `receipts.onError`.
  */
 export class HarnessError extends Error {
   override readonly name: string = "HarnessError";

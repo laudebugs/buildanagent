@@ -7,6 +7,7 @@
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Clock } from "@buildanagent/sdk/testing";
 import { HarnessError } from "../errors.js";
+import { isClassifier } from "../permissions/needs-persons-yes.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
 import type { PendingApproval } from "./rebuild.js";
@@ -15,6 +16,15 @@ const DEFAULT_MAX_CONSECUTIVE_DENIALS = 3;
 
 /** Who the harness signs its own refusals and expiries as. They don't count towards the denial lockout. */
 export const POLICY_APPROVER = "policy";
+
+/** Throws for an answer that is signed with the name the harness keeps for its own refusals. */
+export function refuseReservedApprover({ by }: { readonly by?: string }): void {
+  if (by !== POLICY_APPROVER) return;
+  throw new HarnessError(
+    "approver_name_reserved",
+    `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
+  );
+}
 
 /** The call a request asks about, as `DenialLockoutOptions.denialCaseId` receives it. */
 export interface DenialCaseCall {
@@ -126,8 +136,8 @@ class GroupedAnswers {
 
 /**
  * How many times in a row a person denied each case on `path`. The quorum policy's own refusals and expiries don't
- * count, an answer to a clarification or a handoff is neither a denial nor an approval, and an approval or an unlock
- * starts over.
+ * count, a classifier's answers count neither way, an answer to a clarification or a handoff is neither a denial nor an
+ * approval, and an approval or an unlock starts over.
  */
 function consecutiveDenials(
   path: readonly SessionEntry[],
@@ -139,6 +149,7 @@ function consecutiveDenials(
   const countAnswer = (entry: ApprovalResolved) => {
     const caseId = caseOfRequest.get(entry.resolution.requestId);
     if (caseId === undefined || entry.resolution.by === POLICY_APPROVER || !("decision" in entry.resolution)) return;
+    if (isClassifier(entry.resolution.by)) return;
     // An allow is recorded too, because it also tells where one `resolve()` ends and the next begins.
     const isRepeat = grouped.recordAndCheckRepeat(entry, caseId);
     if (entry.resolution.decision === "allow") denials.delete(caseId);

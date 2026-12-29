@@ -25,7 +25,7 @@ import {
   type SandboxFactory,
   sandboxConformanceCases,
 } from "@buildanagent/harness/testing";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { bytes, FakeE2B, type FakeE2BOptions } from "./fake-e2b.js";
 
 // The E2B backend against an in-process fake of the SDK (fake-e2b.ts), which plays E2B's firewall and egress proxy as
@@ -238,7 +238,7 @@ test("an egress route becomes a rule on its host whose header is the secret's pl
   assert.deepEqual(network?.rules, {
     "api.github.com": [{ transform: { headers: { authorization: `Bearer ${"$"}{e2b.secrets.github_token}` } } }],
   });
-  assert.deepEqual(fake.log.exists, ["github_token"]);
+  assert.deepEqual(fake.log.secretInfos, ["github_token"], "one request per secret");
   assert.equal(await reaches(sandbox, "https://api.github.com/user"), true);
   const received = fake.log.received.at(-1);
   assert.equal(
@@ -287,6 +287,87 @@ test("a secret that doesn't exist fails provisioning with a typed error naming i
   assert.deepEqual(fake.held(), []);
 });
 
+test("a secret with a randomized placeholder fails provisioning and says how to replace it, because its name fills nothing", async () => {
+  const { fake, client } = setup(
+    { secrets: { github_token: SECRET_VALUE }, randomizedSecrets: ["github_token"] },
+    { egress: githubPolicy, unscopedInjection: true },
+  );
+  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+  assert.ok(error instanceof SandboxSecretUnresolvedError);
+  assert.equal(error.secret, "github_token");
+  assert.match(error.message, /"github_token".*GITHUB_TOKEN.*destroy it.*without randomizedPlaceholder/);
+  assert.equal(fake.log.creates.length, 0);
+});
+
+test("a secret whose kind E2B doesn't report is accepted, with a warning each time a sandbox starts", async () => {
+  const warnings: string[] = [];
+  const { client } = setup(
+    { secrets: { github_token: SECRET_VALUE }, placeholderKindUnreported: true },
+    { egress: githubPolicy, unscopedInjection: true, warn: (message) => warnings.push(message) },
+  );
+  const policy = policyFor(githubAllow);
+  const sandbox = await client.provision({ root: ROOT }, policy);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0] ?? "", /"github_token".*GITHUB_TOKEN.*without the credential/);
+  assert.ok(!warnings[0]?.includes(SECRET_VALUE));
+  await pauseSandbox(client, sandbox);
+  const resumed = await resumeSandbox(client, sandbox.id ?? "", policy);
+  assert.equal(warnings.length, 2);
+  await resumed.dispose();
+});
+
+test("the backend warns on the console without a warn option, and says nothing about a secret of a known kind", async () => {
+  const written = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    for (const [placeholderKindUnreported, calls] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const { client } = setup(
+        { secrets: { github_token: SECRET_VALUE }, placeholderKindUnreported },
+        { egress: githubPolicy, unscopedInjection: true },
+      );
+      await (await client.provision({ root: ROOT }, policyFor(githubAllow))).dispose();
+      assert.equal(written.mock.calls.length, calls);
+    }
+  } finally {
+    written.mockRestore();
+  }
+});
+
+test("any answer about a secret's kind but true and false warns, null included", async () => {
+  const warnings: string[] = [];
+  const fake = new FakeE2B({ secrets: { github_token: SECRET_VALUE } });
+  const getInfo = async () => ({ randomizedPlaceholder: null as unknown as undefined });
+  const sdk = { ...fake.sdk, Secret: { ...fake.sdk.Secret, getInfo } };
+  const warn = (message: string) => warnings.push(message);
+  const client = e2bSandbox({ sdk, egress: githubPolicy, unscopedInjection: true, warn });
+  await (await client.provision({ root: ROOT }, policyFor(githubAllow))).dispose();
+  assert.equal(warnings.length, 1);
+});
+
+test("a custom sdk that answers with no object is refused as unavailable, and creates nothing", async () => {
+  for (const answer of [undefined, null, "github_token"]) {
+    const fake = new FakeE2B({ secrets: { github_token: SECRET_VALUE } });
+    const getInfo = async () => answer as unknown as { randomizedPlaceholder: boolean };
+    const sdk = { ...fake.sdk, Secret: { ...fake.sdk.Secret, getInfo } };
+    const client = e2bSandbox({ sdk, egress: githubPolicy, unscopedInjection: true });
+    const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+    assert.ok(error instanceof SandboxUnavailableError, String(answer));
+    assert.equal(fake.log.creates.length, 0);
+  }
+});
+
+test("a secrets API that can't answer fails provisioning as unavailable, and creates nothing", async () => {
+  const { fake, client } = setup(
+    { secrets: { github_token: SECRET_VALUE }, secretInfoFails: true },
+    { egress: githubPolicy, unscopedInjection: true },
+  );
+  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+  assert.ok(error instanceof SandboxUnavailableError);
+  assert.equal(fake.log.creates.length, 0);
+});
+
 test("without the check, E2B would have sent the request with the header silently dropped", async () => {
   // This plays what the check prevents: the fake's proxy forwards the request and drops the unresolved header, the
   // sandbox's own header of that name included, as E2B's secrets page documents.
@@ -303,13 +384,13 @@ test("without the check, E2B would have sent the request with the header silentl
   );
 });
 
-test("a secrets API that can't answer fails provisioning as unavailable, and creates nothing", async () => {
-  const { fake, client } = setup(
-    { existsFails: true, secrets: { github_token: SECRET_VALUE } },
-    { egress: githubPolicy, unscopedInjection: true },
-  );
-  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+test("a custom sdk without Secret.getInfo is refused as unavailable, and creates nothing", async () => {
+  const fake = new FakeE2B();
+  const { getInfo: _getInfo, ...Secret } = fake.sdk.Secret;
+  const client = e2bSandbox({ sdk: { ...fake.sdk, Secret } as unknown as NonNullable<E2BSandboxOptions["sdk"]> });
+  const error = await rejection(client.provision({ root: ROOT }, policyFor([])));
   assert.ok(error instanceof SandboxUnavailableError);
+  assert.match(error.message, /Secret\.getInfo/);
   assert.equal(fake.log.creates.length, 0);
 });
 
@@ -516,6 +597,22 @@ test("a paused sandbox that is disposed is killed, and a resume reattaches only 
   assert.equal(fake.vms.get(sandbox.id ?? "")?.state, "paused");
   await sandbox.dispose();
   assert.deepEqual(fake.held(), []);
+});
+
+test("a resume whose secret was replaced by one with a randomized placeholder doesn't wake the sandbox", async () => {
+  const options = { egress: githubPolicy, unscopedInjection: true };
+  const randomizedSecrets: string[] = [];
+  const { fake, client } = setup({ secrets: { github_token: SECRET_VALUE }, randomizedSecrets }, options);
+  const policy = policyFor(githubAllow);
+  const sandbox = await client.provision({ root: ROOT }, policy);
+  await pauseSandbox(client, sandbox);
+  randomizedSecrets.push("github_token");
+  const error = await rejection(resumeSandbox(client, sandbox.id ?? "", policy));
+  assert.ok(error instanceof SandboxSecretUnresolvedError);
+  assert.match(error.message, /randomized placeholder/);
+  assert.deepEqual(fake.log.connects, []);
+  assert.equal(fake.vms.get(sandbox.id ?? "")?.state, "paused");
+  await sandbox.dispose();
 });
 
 test("a resume of a sandbox with no recorded workspace throws without waking it", async () => {
@@ -808,7 +905,7 @@ test("by default a sandbox holds no credential: no egress option, or one with no
   for (const clientOptions of [{}, { egress: { allow: ["allowed.test"], routes: [] } }]) {
     const { fake, client } = setup({ secrets: { github_token: SECRET_VALUE } }, clientOptions);
     const sandbox = await client.provision({ root: ROOT }, policyFor(["allowed.test"]));
-    assert.deepEqual(fake.log.exists, [], "the secrets API was called");
+    assert.deepEqual(fake.log.secretInfos, [], "the secrets API was called");
     const network = fake.log.creates[0]?.opts.network;
     assert.equal(network?.rules, undefined);
     assert.ok(!JSON.stringify(fake.log.creates).includes("e2b.secrets"), "a placeholder was sent");

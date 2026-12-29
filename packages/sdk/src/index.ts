@@ -27,7 +27,13 @@ export {
   type ResolutionRejectionCause,
   type WarningCode,
 } from "./events.js";
-export type { HandoffCheck, HandoffCheckDetails } from "./handoffs.js";
+export type {
+  HandoffCheck,
+  HandoffCheckDetails,
+  HandoffEnd,
+  HandoffEndDetails,
+  HandoffEndListener,
+} from "./handoffs.js";
 export type {
   CallOptions,
   ConfirmAsk,
@@ -85,7 +91,7 @@ export {
   run,
   runOrThrow,
 } from "./run.js";
-export type { DeliveryKind, DeliveryReceipt } from "./steering.js";
+export type { DeliveryKind, DeliveryReceipt, SteeringOptions } from "./steering.js";
 export {
   type ClarificationToolOptions,
   clarificationTool,
