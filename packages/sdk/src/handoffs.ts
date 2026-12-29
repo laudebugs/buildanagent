@@ -1,8 +1,8 @@
 /**
  * What a run does with a person's report on a handoff. The report says only "finished" or "cancelled", so after a
- * "finished" the app's `checkHandoff` function says what really happened. After a report, every ending except its
- * "confirmed" gives the model an error result. The app's `onHandoffEnd` function hears of each ending from here, also
- * of one that nobody was asked about, so that it can stop holding the page back from the agent.
+ * "finished" the app's `checkHandoff` function says what really happened. After a report, every ending except
+ * `checkHandoff`'s "confirmed" gives the model an error result. The app's `onHandoffEnd` function hears of each ending
+ * from here, also of one that nobody was asked about, so that it can stop holding the page back from the agent.
  */
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
@@ -57,7 +57,8 @@ export interface HandoffEnd {
   readonly handoff: HandoffDetails;
   /**
    * After the report `finished`, what `checkHandoff` found: `"confirmed"`, `"not_done"` or `"unknown"`. Otherwise
-   * `"cancelled"` when the person cancelled, and `"not_asked"` when no person ever heard of the handoff.
+   * `"cancelled"` when the person cancelled, and `"not_asked"` when no person ever heard of the handoff. It is
+   * `"unknown"` also when a harness turn died before it could wait for the person.
    */
   readonly ending: "confirmed" | "not_done" | "unknown" | "cancelled" | "not_asked";
 }
@@ -66,15 +67,18 @@ export interface HandoffEnd {
 export interface HandoffEndDetails {
   /** The run's `app` data, or `undefined` without any. */
   readonly app: unknown;
-  /** Fires when the run is aborted, which ends its wait. It has fired already when an abort ended the handoff. */
+  /**
+   * Fires when the run is aborted, which ends the run's wait for the function. It has fired already when an abort ended
+   * the handoff.
+   */
   readonly signal: AbortSignal;
 }
 
 /**
- * Hears how a handoff ended, for example to let the agent use the page again. It must bear being called twice for one
- * handoff: when the process dies before the result is stored, the handoff waits again, and its next answer is
- * reported too. Do the work even when `signal` has fired. Nobody waits for the function then or hears that it failed,
- * so catch its errors yourself.
+ * Hears how a handoff ended, for example to let the agent use the page again. It can be called twice for one handoff,
+ * so write it so that a second call does no harm: when the process dies after an answer and before the result is
+ * stored, the handoff waits again, and its next answer is reported too. Do the work even when `signal` has fired.
+ * Nobody waits for the function then or hears that it failed, so catch its errors yourself.
  */
 export type HandoffEndListener = (end: HandoffEnd, details: HandoffEndDetails) => void | Promise<void>;
 

@@ -48,7 +48,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 - When the address to open outside holds a known secret, the signed request leaves it out, and only the shell gets it to show it to the person.
 - A page over `http` that names an obstacle can't be handed over, and the agent reads why.
 
-**Proposed by the builder:** the broker supplies the app's `checkHandoff` and `onHandoffEnd`. The app stores the names of the cookies from before a handoff with its other data about the session, because the broker forgets them at a restart.
+**Proposed by the builder:** the broker supplies the functions that the app passes as `checkHandoff` and `onHandoffEnd`. The app stores the names of the cookies from before a handoff with its other data about the session, because the broker forgets them at a restart.
 
 ## Scope
 

@@ -65,7 +65,7 @@ A tool can hand the browser to a person, and the app then holds the page back fr
 | Another call of the step throws a programmer error | `not_asked`, once, and the run still rejects with that error |
 | An `afterToolCall` hook takes the handoff off the result | `not_asked`, once |
 | The run is stopped before or during `checkHandoff` | `unknown`, once |
-| The function throws | A `hook_error`, and the model reads the same text |
+| The function throws | A `hook_error`, and the model reads what it would read without the error |
 | The function never answers, and the run is stopped | The run ends |
 | A call from the host's own code hands off | `not_asked`, once |
 | The process dies between the answer and the logged result | The handoff waits again, and its next answer is reported too |
@@ -108,12 +108,12 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 
 **Owner decision** (2026-12-28): one new function reports every ending to the app: confirmed, not done, unknown, cancelled and never asked.
 
-**Owner decision** (2026-12-28): every handover gets a unique number of its own. The tool sees it when it hands the page over, and the app sees it again in `HandoffEnd`.
+**Owner decision** (2026-12-28): every handoff gets a unique id of its own. The tool sees it when it hands the page over, and the app sees it again in `HandoffEnd`.
 
 **What was built:**
 
 - `run()`, `continueRun()`, `createHarness()` and `runCli()` take the function. It gets the handoff's id, the call id, the tool, the handoff's details and the ending. It also gets the host's data as `app` and a `signal`.
-- The run tells the app before the call has a result. A crash in between leaves the handoff waiting, so its next answer is reported too. The docs say that the function must bear being called twice.
+- The run tells the app before the call has a result. A crash in between leaves the handoff waiting, so its next answer is reported too. The docs say to write the function so that a second call does no harm.
 - The pipeline notes a handoff as soon as its tool returns, before the result is checked. When nobody will be asked, the run reports the handoff before it records the call's result. When a step throws, it reports the noted handoffs that are left.
 - The handoff's id is the id of its signed request, made before the request: when the tool first asks `ctx.handoffId()` for it. So no format changed, and a request from an older log has one too.
 - A code call reports `not_asked`. When a process died before the asking turn had ended, the next turn settles that call, and it now reports the ending as well.
@@ -123,7 +123,7 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 **Choices by the builder, which the owner was not asked about:**
 
 - The function follows the rule of `checkHandoff` for time: the run sets no limit, and an abort ends the wait. It is called after an abort too, with a signal that has already fired.
-- A handoff that an `afterToolCall` hook replaces counts as `not_asked`. The harness's hooks can replace one and can't take it off, because `composeInterceptors()` drops an undefined field.
+- A handoff that an `afterToolCall` hook takes off the result or turns into a question counts as `not_asked`. The harness's hooks can turn one into a question and can't take it off, because `composeInterceptors()` drops an undefined field.
 - When the asking turn died, the ending is `unknown`, or `cancelled` if the person's latest answer in the log is a cancel.
 - After any checkout, also one to the current head, the next turn reports no handoff from before it. An answer to it is still reported. On a branch left behind, that one has ended or still waits. The entries that the turn reads look the same in both cases. The docs name the rule.
 - `ctx.handoffId()` is a function, so a call that never asks takes no id from the app's `idGenerator`. `HandoffEnd` has `handoffId` and no `requestId`, because the two would be the same.
@@ -132,7 +132,7 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 - With `not_asked`, `handoff` may be missing or malformed, as the tool returned it. The TSDoc says so.
 - No capability string was added, because a remote client never sees the function.
 
-**Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
+**Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run. In the SDK, `hook-runner.ts`, `tools/types.ts`, `reference-loop.ts` and `readme-globals.ts` changed too.
 
 **Tests:** 39 SDK cases, 27 session cases and 1 CLI case. Undoing each of 43 parts of the change made a test fail, three of them only after a test was made stricter.
 
@@ -153,5 +153,5 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a4`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -191,9 +191,10 @@ export interface RunOptions<S = unknown, A = unknown> {
   /**
    * Makes the run's id, then the id of each pending request the run signs. A request id that repeats the run's id or
    * an earlier request's id is replaced by `crypto.randomUUID()`, so a generator that always returns one id still
-   * pauses every call; return a fresh id on every call to keep request ids deterministic. The id of a handoff's
-   * request is made while the tool runs, if the tool reads `ctx.handoffId()`. An app that tells the handoffs of several
-   * runs apart needs a generator that never repeats an id across them. Defaults to `crypto.randomUUID()`.
+   * pauses every call; return a fresh id on every call to keep request ids deterministic. The id of a handoff is
+   * made when its tool first reads `ctx.handoffId()`, and otherwise when the handoff is signed or reported as
+   * `"not_asked"`. An app that tells the handoffs of several runs apart needs a generator that never repeats an id
+   * across them. Defaults to `crypto.randomUUID()`.
    */
   readonly idGenerator?: () => string;
   /**
@@ -227,13 +228,13 @@ export interface RunOptions<S = unknown, A = unknown> {
    */
   readonly checkHandoff?: HandoffCheck;
   /**
-   * Hears how each handoff ended, so that an app that holds a page back from the agent can stop doing so: after a
-   * person's report, with what `checkHandoff` found or `"cancelled"`, and with `"not_asked"` when no person ever heard
-   * of the handoff, for example because its request could not be signed. The run calls it once for each handoff that
-   * ends in it, an aborted run included, and waits for it before the model goes on. A handoff that still waits when a
-   * run ends has not ended. A function that throws emits `hook_error` and changes nothing that the model reads. The
-   * run sets no time limit, so set your own; an abort ends the wait. After a crash the function can hear of one handoff
-   * twice. Nothing is reported for a paused context that you never resume.
+   * Hears how each handoff ended, so that an app can stop holding the page back from the agent. After a person's report
+   * it gets what `checkHandoff` found, or `"cancelled"`. It gets `"not_asked"` when no person ever heard of the
+   * handoff, for example because its request could not be signed. The run calls it once for each handoff that ends in
+   * it, an aborted run included, and waits for it before the model goes on. A handoff that still waits when a run ends
+   * has not ended. A function that throws emits `hook_error` and changes nothing that the model reads. The run sets no
+   * time limit, so set your own; an abort ends the wait. After a crash the function can hear of one handoff twice.
+   * Nothing is reported for a paused context that you never resume.
    */
   readonly onHandoffEnd?: HandoffEndListener;
 }
