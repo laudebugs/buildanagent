@@ -10,7 +10,7 @@ import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
 import type { RegisteredTool } from "../tools/types.js";
-import { crashedHandoffEnd, type EndSettings, tellHandoffEnd } from "./handoff-ends.js";
+import { crashedHandoffEnd, type EndSettings, tellAppOfEnd } from "./handoff-ends.js";
 import { latestOpenCalls, type OpenCall, openCallsOf } from "./open-calls.js";
 import { crashedApprovals } from "./rebuild.js";
 
@@ -283,7 +283,7 @@ async function writeInterrupted<H>(
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
     const interrupted = interruptedResult(harness, call.name);
     const end = headMoved ? undefined : crashedHandoffEnd(path, call);
-    const failure = end === undefined ? undefined : await tellHandoffEnd(harness, end, endSettings);
+    const failure = end === undefined ? undefined : await tellAppOfEnd(harness, end, endSettings);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,

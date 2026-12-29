@@ -575,7 +575,7 @@ async function endUnaskedHandoff(state: LoopState, call: ToolCall): Promise<void
  * Records the result of a call that no person is asked about. The app hears first of a handoff the call returned:
  * observers may store the result, and a crash after that would lose the report.
  */
-async function recordEndedCall(state: LoopState, entry: ToolCallResult): Promise<void> {
+async function endUnaskedHandoffThenRecord(state: LoopState, entry: ToolCallResult): Promise<void> {
   await endUnaskedHandoff(state, entry.call);
   recordResult(state, entry);
 }
@@ -598,7 +598,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     onPause: (paused) => holdPause(state, paused),
     onResult: async (entry) => {
       if (needsPerson(entry.result)) asks.push(entry);
-      else await recordEndedCall(state, entry);
+      else await endUnaskedHandoffThenRecord(state, entry);
     },
   };
 }
@@ -629,7 +629,8 @@ async function askPerson(
   const replaced = new Map<ToolCallResult, ToolCallResult>();
   for (const entry of asks) {
     const { pause, outcome: reported } = entry.result;
-    // A hook can put a question in a handoff's place. The question's request is stored too, so the app hears first.
+    // A hook can replace a handoff with a question. That handoff has ended, so the app hears of it before the
+    // question's request is announced.
     if (pause?.kind !== "handoff") await endUnaskedHandoff(state, entry.call);
     const outcome =
       pause?.kind === "handoff"
@@ -640,7 +641,7 @@ async function askPerson(
       if (pause?.kind === "handoff") state.unasked.delete(entry.call);
     } else if ("blocked" in outcome) {
       const blocked = { call: entry.call, result: withOutcomeOf(entry, outcome.blocked) };
-      await recordEndedCall(state, blocked);
+      await endUnaskedHandoffThenRecord(state, blocked);
       replaced.set(entry, blocked);
     }
   }

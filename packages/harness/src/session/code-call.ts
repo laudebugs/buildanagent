@@ -28,7 +28,7 @@ import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
-import { type EndSettings, tellHandoffEnd } from "./handoff-ends.js";
+import { type EndSettings, tellAppOfEnd } from "./handoff-ends.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { policySessionFor } from "./receipt-memory.js";
 import { type ReceiptSaver, receiptSaverFor, savingInputs } from "./receipt-saving.js";
@@ -300,7 +300,7 @@ function thrownResult(tool: RegisteredTool, error: unknown): ToolResult<unknown>
  * could wait for the person. The error keeps the outcome that the tool reported, because the tool already ran. The app
  * hears that nobody was asked.
  */
-async function withoutHandoff<H>(
+async function refuseHandoffAndTellApp<H>(
   harness: Harness<H>,
   { handoffId, callId, tool }: { readonly callId: string; readonly tool: string; handoffId(): string },
   result: ToolResult<unknown>,
@@ -308,7 +308,7 @@ async function withoutHandoff<H>(
 ): Promise<ToolResult<unknown>> {
   if (result?.pause?.kind !== "handoff") return result;
   const end = { handoffId: handoffId(), callId, tool, handoff: result.pause.handoff, ending: "not_asked" } as const;
-  const failure = await tellHandoffEnd(harness, end, settings);
+  const failure = await tellAppOfEnd(harness, end, settings);
   const text =
     `Tool "${tool}" asked a person to take over, but a call from the host's own code can't wait for that, so nobody ` +
     "was asked. Check what the call already did before you try again.";
@@ -354,9 +354,9 @@ async function runTool<H>(
   try {
     const definition = wrap === undefined ? tool.definition : wrap(tool, options.hostContext as H);
     const returned = await definition.execute(call.input, ctx);
-    const named = { callId: call.callId, tool: tool.canonicalName, handoffId: ctx.handoffId };
+    const handedOverCall = { callId: call.callId, tool: tool.canonicalName, handoffId: ctx.handoffId };
     const endSettings = { hostContext: options.hostContext, signal: ctx.signal };
-    const result = withOutcome(await withoutHandoff(harness, named, returned, endSettings));
+    const result = withOutcome(await refuseHandoffAndTellApp(harness, handedOverCall, returned, endSettings));
     ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
     ran = { result: thrownResult(tool, error), outcome: mayHaveWritten(tool) ? "unknown" : undefined };

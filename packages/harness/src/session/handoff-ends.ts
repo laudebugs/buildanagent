@@ -13,8 +13,8 @@ export interface EndSettings<H> {
   readonly signal: AbortSignal;
 }
 
-/** Resolves once `signal` has fired. */
-function aborted(signal: AbortSignal): { readonly fired: Promise<void>; release(): void } {
+/** Returns a promise that resolves once `signal` has fired, and a `release` that removes the listener. */
+function watchForAbort(signal: AbortSignal): { readonly fired: Promise<void>; release(): void } {
   let onAbort = () => {};
   const fired = new Promise<void>((resolve) => {
     onAbort = resolve;
@@ -28,15 +28,16 @@ function aborted(signal: AbortSignal): { readonly fired: Promise<void>; release(
  * Calls the harness's `onHandoffEnd` as a run does: also after an abort, and waiting until `signal` fires. Resolves to
  * the `details` that the call's logged result gets when the function failed, because no observer hears of it here.
  */
-export async function tellHandoffEnd<H>(
+export async function tellAppOfEnd<H>(
   { onHandoffEnd }: Harness<H>,
   end: HandoffEnd,
   { hostContext, signal }: EndSettings<H>,
 ): Promise<{ readonly error: string } | undefined> {
   if (onHandoffEnd === undefined) return undefined;
-  const abort = aborted(signal);
+  const abort = watchForAbort(signal);
   try {
-    // A tool's own details may hold anything, such as a function, which `structuredClone()` refuses.
+    // The fields of `HandoffDetails` are texts, so one level is enough. `structuredClone()` would refuse what a tool may
+    // have added, such as a function, and the app would hear nothing.
     const copy = Object.freeze({ ...end, handoff: Object.freeze({ ...end.handoff }) });
     const told = onHandoffEnd(copy, Object.freeze({ app: hostContext, signal }));
     await Promise.race([told, abort.fired]);
