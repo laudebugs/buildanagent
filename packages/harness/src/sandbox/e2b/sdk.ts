@@ -129,15 +129,16 @@ export interface E2BSandboxApi {
 
 /** What `Secret.getInfo()` reports about a secret, as far as the backend reads it. */
 export interface E2BSecretInfo {
-  /** Whether the secret resolves only through a random placeholder, never through its name. */
+  /** Whether the secret resolves only through a random placeholder, never its name. Missing when E2B doesn't say. */
   readonly randomizedPlaceholder?: boolean | undefined;
 }
 
 /** The `Secret` class's static methods the backend calls. None of them reads or sends a secret's value. */
 export interface E2BSecretApi {
-  /** Whether a secret with this name or id exists in the project. */
-  exists(secret: string, opts?: E2BConnectionOptions): Promise<boolean>;
-  /** Reports a secret's metadata, without its placeholder when `includePlaceholder` is `false`. */
+  /**
+   * Reports a secret's metadata by its name or id, without its placeholder when `includePlaceholder` is `false`. Rejects
+   * with an error named `SecretNotFoundError` when the project has no such secret.
+   */
   getInfo(secret: string, opts?: E2BConnectionOptions & { includePlaceholder?: boolean }): Promise<E2BSecretInfo>;
   /** The placeholder E2B's egress proxy replaces with the secret's value, outside the sandbox. */
   fill(secret: string): string;

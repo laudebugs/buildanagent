@@ -42,7 +42,8 @@ export interface FakeE2BLog {
   readonly runs: { sandboxId: string; cmd: string; envs: Record<string, string> }[];
   readonly writes: { sandboxId: string; path: string; data: Uint8Array }[];
   readonly kills: string[];
-  readonly exists: string[];
+  /** The names whose metadata the backend asked for. */
+  readonly secretInfos: string[];
   readonly connects: string[];
   readonly lists: number;
   readonly received: ReceivedRequest[];
@@ -62,8 +63,8 @@ export interface FakeE2BOptions {
   readonly reported?: (applied: unknown) => unknown;
   /** `before`: `create()` rejects and makes nothing. `after`: it makes the sandbox, then rejects, as a lost reply would. */
   readonly createFails?: "before" | "after";
-  /** `Secret.exists()` rejects, as when the API is down. */
-  readonly existsFails?: boolean;
+  /** `Secret.getInfo()` leaves out whether a secret has a randomized placeholder, as E2B may. */
+  readonly secretModeUnreported?: boolean;
   /** `Secret.getInfo()` rejects, as when the API is down. */
   readonly secretInfoFails?: boolean;
   /** How many `Sandbox.kill()` calls reject before one succeeds. */
@@ -195,7 +196,7 @@ export class FakeE2B {
     runs: [],
     writes: [],
     kills: [],
-    exists: [],
+    secretInfos: [],
     connects: [],
     lists: 0,
     received: [],
@@ -226,15 +227,12 @@ export class FakeE2B {
         },
       },
       Secret: {
-        exists: async (name) => {
-          (this.log.exists as string[]).push(name);
-          if (options.existsFails) throw sdkError("SecretError", "the secrets API is unavailable");
-          return this.secrets.has(name.toLowerCase());
-        },
         getInfo: async (name, opts) => {
+          this.log.secretInfos.push(name);
           assert.equal(opts?.includePlaceholder, false, "the backend must not ask for a placeholder");
           if (options.secretInfoFails) throw sdkError("SecretError", "the secrets API is unavailable");
           if (!this.secrets.has(name.toLowerCase())) throw sdkError("SecretNotFoundError", "no such secret");
+          if (options.secretModeUnreported) return {};
           return { randomizedPlaceholder: options.randomizedSecrets?.includes(name.toLowerCase()) ?? false };
         },
         fill: (name) => {

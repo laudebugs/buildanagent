@@ -65,9 +65,9 @@
 
 **What happened.** A hosted backend refused to start a sandbox because a secret its egress rules name does not exist or cannot be reached by its name.
 
-**Why.** An egress rule names a credential whose secret is not set on the backend. On E2B, the secret may instead have been created with `randomizedPlaceholder`, and its name then does not resolve to it. Starting the sandbox would send requests without the credential, so the backend starts none. The error is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
+**Why.** An egress rule names a credential whose secret is not set on the backend. On E2B, the secret may instead have been created with `randomizedPlaceholder`, and its name then does not resolve to it. The backend also refuses a secret when E2B does not say whether it has a randomized placeholder. Starting the sandbox would send requests without the credential, so the backend starts none. The error is a `SandboxSecretUnresolvedError`; the message names the secret and the credential.
 
-**Fix.** Create the secret on the backend under the name the message gives, on E2B without `randomizedPlaceholder`, then start the sandbox again.
+**Fix.** Create the secret on the backend under the name the message gives, then start the sandbox again. If the message says that an E2B secret has a randomized placeholder, destroy the secret first and create it again without `randomizedPlaceholder`, because E2B can't change that on an existing secret.
 
 ## `egress_denied`
 

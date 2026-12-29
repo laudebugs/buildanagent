@@ -45,7 +45,14 @@ import {
   networkFromInfo,
   plainNetwork,
 } from "./network.js";
-import type { E2BCommandHandle, E2BConnectionOptions, E2BSandboxInfo, E2BSandboxInstance, E2BSdk } from "./sdk.js";
+import type {
+  E2BCommandHandle,
+  E2BConnectionOptions,
+  E2BSandboxInfo,
+  E2BSandboxInstance,
+  E2BSdk,
+  E2BSecretInfo,
+} from "./sdk.js";
 
 export {
   compileE2BEgress,
@@ -250,6 +257,10 @@ const isNotFound = (error: unknown): boolean => {
   const name = (error as { name?: unknown } | null)?.name;
   return name === "FileNotFoundError" || name === "NotFoundError";
 };
+
+/** Whether the SDK's error says that the project has no such secret. */
+const isSecretNotFound = (error: unknown): boolean =>
+  (error as { name?: unknown } | null)?.name === "SecretNotFoundError";
 
 /** How a command ended: on its own, by a failure of the SDK, at its timeout, by its signal, or by a dispose or pause. */
 type Outcome =
@@ -599,11 +610,10 @@ async function loadSdk(option: E2BSandboxOptions["sdk"]): Promise<E2BSdk> {
   const { Sandbox: api, Secret: secrets } = (sdk ?? {}) as Partial<E2BSdk>;
   if (
     typeof api?.create !== "function" ||
-    typeof secrets?.exists !== "function" ||
-    typeof secrets.getInfo !== "function" ||
+    typeof secrets?.getInfo !== "function" ||
     typeof secrets.fill !== "function"
   ) {
-    throw unavailable("the sdk option has no Sandbox.create, Secret.exists, Secret.getInfo or Secret.fill");
+    throw unavailable("the sdk option has no Sandbox.create, Secret.getInfo or Secret.fill");
   }
   return { Sandbox: api, Secret: secrets };
 }
@@ -663,30 +673,27 @@ class E2BClient implements E2BSandboxClient {
   }
 
   /**
-   * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or whose name doesn't resolve to it.
+   * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or that its name may not resolve to.
    * Nothing reads a value.
    */
   private async checkSecrets({ sdk }: Context, compiled: E2BCompiledEgress): Promise<void> {
     for (const { secret, credential } of compiled.secrets) {
-      let exists: boolean;
-      let randomized = false;
+      let info: E2BSecretInfo;
       try {
-        exists = await sdk.Secret.exists(secret, this.connection);
-        if (exists === true) {
-          // A randomized placeholder is as sensitive as a credential, so the backend asks E2B to leave it out.
-          const info = await sdk.Secret.getInfo(secret, { ...this.connection, includePlaceholder: false });
-          randomized = info.randomizedPlaceholder === true;
-        }
+        // A randomized placeholder is as sensitive as a credential, so the backend asks E2B to leave it out.
+        info = await sdk.Secret.getInfo(secret, { ...this.connection, includePlaceholder: false });
       } catch (error) {
+        if (isSecretNotFound(error)) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
         throw unavailable("E2B could not say whether a secret the egress rules name can be used", error);
       }
-      if (exists !== true) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
-      if (randomized) {
-        // The rules hold the secret's name, and E2B resolves such a secret only through its random placeholder.
-        const problem =
-          "has a randomized placeholder, which its name does not resolve to (create it without randomizedPlaceholder)";
-        throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
-      }
+      // The rules hold the secret's name, and E2B resolves a secret with a randomized placeholder only through that. Like
+      // the SDK's own `Secret.fill(info)`, the backend trusts the name only when E2B says the placeholder isn't random.
+      if (info.randomizedPlaceholder === false) continue;
+      const problem =
+        info.randomizedPlaceholder === true
+          ? "has a randomized placeholder, which its name does not resolve to (destroy it and create it again without randomizedPlaceholder)"
+          : "may not resolve through its name, because E2B did not say whether it has a randomized placeholder";
+      throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
     }
   }
 
