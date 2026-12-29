@@ -33,6 +33,8 @@ Some providers use a tool call id again. Our code then took a new write for an e
 - Every repeat gets a new id, also one of an id from an earlier message.
 - An app that uses only the SDK and shortens long conversations can pass the earlier ids as a new option.
 - For ids from earlier messages, the app hears about it once per run.
+- `CAPABILITIES` names the behaviour.
+- The case after a crash, described under Limits, stays open here. `Z19` plans real protection.
 
 ## Scope
 
@@ -118,7 +120,6 @@ pnpm test
 ## Risks and open questions
 
 - **The live run is still open.** Offline tests show what we send, but not whether each provider accepts it. The script checks Anthropic without and with thinking, OpenAI, Mistral and Google's compatible endpoint. It needs a key for each, and two short paid requests per check.
-- **For the owner:** should `CAPABILITIES` name this behaviour, for example as `unique_call_ids_v1`? A program that talks to the SDK from outside could then rely on it. It is public API, so nothing was added.
 
 ## Definition of done
 
@@ -138,6 +139,7 @@ The SDK's loop settles a call's id when the stream ends the call's block, before
 
 - **SDK:** `CallIds` holds the used ids of a run, and `ResponseCallIds` settles the ids of one response by block. The final message takes the ids that its blocks got. A message that an `afterModelCall` hook puts in place goes through the same step.
 - **Option:** `usedCallIds` on `run()` and `continueRun()`. A run adds the ids of its own transcript, from calls and from results.
+- **Capability:** `unique_call_ids_v1`.
 - **Warning:** a `warning` event with `code: "call_id_changed"`, `tool`, `callId`, `givenCallId` and `reason`.
 - **Harness:** a turn, a resume and an overflow retry each pass every call id of the session's path, back through the files it was forked from, and of the other branches of its file.
 - **Changed tests:** eleven tests of the harness made a shared id through a live run, which no longer happens. Those about reading such a log now write one as an earlier version did, with `withSharedIds()`. Those about a live turn now check that each call has its own id.
@@ -153,7 +155,7 @@ The SDK's loop settles a call's id when the stream ends the call's block, before
 
 **Limits:**
 
-- **After a crash, a repeated write can go out twice without a business key.** The process dies after a write went out and before its result is in the log. The next turn tells the model that the outcome is unknown and that it must check first. If the model calls again instead, that is a new write. This already held for providers with unique ids. With a provider that counts from zero, the second call could before match the first by chance, and was then skipped. A business key prevents it, and the README says so.
+- **After a crash, a repeated write can go out twice without a business key.** The process dies after a write went out and before its result is in the log. The next turn tells the model that the outcome is unknown and that it must check first. If the model calls again instead, that is a new write. This already held for providers with unique ids. With a provider that counts from zero, the second call could before match the first by chance, and was then skipped. A business key prevents it, and the README says so. `Z19` plans protection without one.
 - An app that uses the SDK without the harness, shortens its history and doesn't pass `usedCallIds` can still have a write skipped.
 - Helpers whose tools build the effect key with the parent's session can still share ids. The README says to pass the helper's own session.
 - A `guardedWrite()` under another agent SDK gets that SDK's ids. The agent-safety README says so.

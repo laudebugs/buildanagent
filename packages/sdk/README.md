@@ -214,7 +214,7 @@ The hash changes whenever one of those values changes, even in a patch release, 
 
 ### `CAPABILITIES` tells a peer what it can rely on
 
-A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists sixteen:
+A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists seventeen:
 
 - **`abort_v1`**: `run.abort()` and the `signal` option stop a run, which ends `aborted`.
 - **`steering_v1`**: `run.steer()` and `run.followUp()` queue messages with delivery receipts, and `steer_applied` reports each one.
@@ -232,6 +232,7 @@ A program versioned apart from the SDK, such as a harness that talks to the agen
 - **`raw_events_v1`**: `includeRaw` makes the run emit the provider's own stream events as `raw` events.
 - **`before_model_call_stop_v1`**: `beforeModelCall` may return `{ stop }`, which ends the run `stopped` before that call.
 - **`interactive_handoff_v1`**: a tool can hand the browser to a person, which ends the run `awaiting_handoff`, and `checkHandoff` says what happened.
+- **`unique_call_ids_v1`**: a tool call whose id is empty, or already used in the transcript or `usedCallIds`, gets a new one.
 
 A test fails when this list and `CAPABILITIES` disagree.
 
