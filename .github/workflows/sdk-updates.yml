@@ -33,6 +33,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
+      # Written by sdk-updates.mjs: false when it had to leave a harness out.
+      complete: ${{ steps.plan.outputs.complete }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -46,6 +48,22 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           if [ "$matrix" = '{"include":[]}' ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
           echo "$matrix"
+
+  # Fails the run when the plan had to leave a harness out, as on a registry error, so that report-run tells the owner.
+  # It is a job of its own because a failed plan job would hold back the other harnesses' updates.
+  every-harness-planned:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if the plan left a harness out
+        env:
+          COMPLETE: ${{ needs.plan.outputs.complete }}
+        run: |
+          if [ "$COMPLETE" != "true" ]; then
+            echo "::error::The plan left out at least one harness. The plan job's log names each one and why."
+            exit 1
+          fi
 
   update:
     needs: plan
@@ -132,6 +150,13 @@ jobs:
             update.patch
             summary.md
           retention-days: 7
+      # The upload above still lets open-pr propose the update. An install that failed is no finding about the new
+      # releases, unlike a failed verify, so the run counts as failed.
+      - name: Fail if the new releases couldn't be installed
+        if: steps.install.outcome != 'success'
+        run: |
+          echo "::error::pnpm install failed, so the new releases weren't verified."
+          exit 1
 
   open-pr:
     needs: [plan, update]
@@ -167,9 +192,8 @@ jobs:
           set -euo pipefail
           patch="$RUNNER_TEMP/update/update.patch"
           if [ ! -s "$patch" ]; then
-            echo "No change to propose for $HARNESS."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::The update of $HARNESS changed nothing, although the plan found a newer release."
+            exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -189,9 +213,8 @@ jobs:
             echo
             cat "$RUNNER_TEMP/update/summary.md"
           } > "$RUNNER_TEMP/body.md"
-          { echo "changed=true"; echo "base=$base"; } >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Commit through the API and open or update the pull request
-        if: steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.SDK_UPDATES_TOKEN || secrets.RELEASE_PR_TOKEN }}
           REPO: ${{ github.repository }}
@@ -219,10 +242,15 @@ jobs:
           fi
 
   report-run:
-    needs: [plan, update, open-pr]
-    if: ${{ always() && github.event_name == 'schedule' }}
+    needs: [plan, every-harness-planned, update, open-pr]
+    # Only the first attempt: a person who runs an old run again could otherwise close the issue of a newer one.
+    if: ${{ always() && github.event_name == 'schedule' && github.run_attempt == 1 }}
     permissions:
       issues: write
     uses: ./.github/workflows/report-scheduled-run.yml
     with:
-      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      # A success closes the issue, so it must be proven: every job succeeded, or the complete plan found no update.
+      failed: >-
+        ${{ !(needs.plan.result == 'success' && needs.every-harness-planned.result == 'success' &&
+        (needs.plan.outputs.any == 'false' ||
+        (needs.update.result == 'success' && needs.open-pr.result == 'success'))) }}

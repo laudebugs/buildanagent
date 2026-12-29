@@ -295,13 +295,22 @@ describe("planMatrix", () => {
   };
 
   test("leaves a harness that fails out of the matrix with an error, and plans the others", async () => {
-    const { matrix, log, allFailed } = await planMatrix(["ok", "broken", "unmapped"], load, registry, NOW);
+    const { matrix, log, complete, allFailed } = await planMatrix(["ok", "broken", "unmapped"], load, registry, NOW);
     assert.deepEqual(matrix, { include: [{ harness: "ok", bumps: "main@1.1.0" }] });
     assert.deepEqual(log, [
       "::error::verify/broken: npm registry: down: HTTP 503",
       "::error::verify/unmapped: names no package for unmapped",
     ]);
+    assert.equal(complete, false);
     assert.equal(allFailed, false);
+  });
+
+  test("is complete when every harness could be planned, with or without an update", async () => {
+    const current = { manifest: { dependencies: { main: "1.1.0" } }, main: "main" };
+    const loadBoth = (harness) => (harness === "current" ? current : pinning("main"));
+    const { matrix, complete } = await planMatrix(["ok", "current"], loadBoth, registry, NOW);
+    assert.deepEqual(matrix, { include: [{ harness: "ok", bumps: "main@1.1.0" }] });
+    assert.equal(complete, true);
   });
 
   test("registry text and error messages can't start a workflow command of their own", async () => {
@@ -1404,9 +1413,34 @@ describe("sdk-updates.yml", () => {
     ]);
     assert.equal(job.env.BUMPS, `\${{ matrix.bumps }}`, "the check compares the patch with the plan's bumps");
     assert.doesNotMatch(push.run, /summary\.md|SUMMARY/, "the pull request's body is the one the commit step wrote");
-    assert.equal(push.if, "steps.commit.outputs.changed == 'true'");
+    assert.equal(push.if, undefined, "runs whenever the check passed");
     assert.doesNotMatch(push.run, /git push|x-access-token|gh pr merge|--auto/);
     assert.ok(push.run.indexOf("version-commit.mjs") < push.run.indexOf("gh pr list"));
+  });
+
+  test("a harness left out of the plan fails a job that no pull request waits for", () => {
+    const job = jobs["every-harness-planned"];
+    assert.equal(job.needs, "plan");
+    assert.equal(job.if, undefined);
+    assert.equal(jobs.plan.outputs.complete, `\${{ steps.plan.outputs.complete }}`);
+    const [step] = job.steps;
+    assert.deepEqual(step.env, { COMPLETE: `\${{ needs.plan.outputs.complete }}` });
+    const statusFor = (complete) =>
+      spawnSync("bash", ["-e", "-c", step.run], { env: { PATH: process.env.PATH, COMPLETE: complete } }).status;
+    assert.equal(statusFor("true"), 0);
+    assert.equal(statusFor("false"), 1);
+    assert.equal(statusFor(""), 1, "a missing answer is no proof");
+    for (const name of ["update", "open-pr"]) {
+      assert.ok(![jobs[name].needs].flat().includes("every-harness-planned"), name);
+    }
+  });
+
+  test("a failed install fails the update job, but only after its patch is uploaded for the pull request", () => {
+    const { steps } = jobs.update;
+    const last = steps.at(-1);
+    assert.equal(last.if, "steps.install.outcome != 'success'");
+    assert.match(last.run, /exit 1/);
+    assert.match(steps.at(-2).uses, /^actions\/upload-artifact@/);
   });
 
   test("the update job writes the plan's bumps rather than asking the registry again", () => {
@@ -1455,6 +1489,59 @@ describe("sdk-updates.yml", () => {
       "version-commit.mjs",
       "version-pr.mjs",
     ]);
+  });
+});
+
+// Runs the plan job's own step with the repository's harnesses, against a stand-in fetch.
+describe("sdk-updates.yml's plan step, run for real", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sdk-updates-plan-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  // Every version the harnesses pin, by package, as a registry that holds no newer release.
+  const pinned = {};
+  for (const harness of readdirSync(path.join(root, "verify"))) {
+    const { dependencies } = JSON.parse(readFileSync(path.join(root, "verify", harness, "package.json"), "utf8"));
+    for (const [name, version] of Object.entries(dependencies)) {
+      pinned[name] ??= { versions: {}, time: {} };
+      pinned[name].versions[version] = {};
+      pinned[name].time[version] = OLD_TIME;
+    }
+  }
+
+  /** Runs the step while the registry fails for each package whose name matches `down`. Returns its run and outputs. */
+  function runPlan(down) {
+    const fakeFetch = path.join(dir, "fetch.mjs");
+    writeFileSync(
+      fakeFetch,
+      `const pinned = ${JSON.stringify(pinned)};
+      globalThis.fetch = async (url) => {
+        const name = decodeURIComponent(new URL(url).pathname.slice(1));
+        return ${down}.test(name) ? { ok: false, status: 503 } : { ok: true, json: async () => pinned[name] };
+      };`,
+    );
+    const output = path.join(dir, "output");
+    writeFileSync(output, "");
+    const step = jobs.plan.steps.find((s) => s.id === "plan");
+    const env = { PATH: process.env.PATH, NODE_OPTIONS: `--import=${fakeFetch}`, GITHUB_OUTPUT: output };
+    const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: root, env, encoding: "utf8" });
+    return { run, outputs: readFileSync(output, "utf8").trim().split("\n") };
+  }
+
+  test("says that the plan is complete when the registry answers for every harness", () => {
+    const { run, outputs } = runPlan(/^$/);
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(outputs, ["complete=true", 'matrix={"include":[]}', "any=false"]);
+  });
+
+  test("passes and says that the plan is incomplete when one harness fails", () => {
+    const { run, outputs } = runPlan(/@google\/adk$/);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /::error::verify\/google-adk: /);
+    assert.deepEqual(outputs, ["complete=false", 'matrix={"include":[]}', "any=false"]);
+  });
+
+  test("fails when no harness could be planned", () => {
+    assert.equal(runPlan(/./).run.status, 1);
   });
 });
 
@@ -1535,7 +1622,7 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     );
   };
 
-  // Runs open-pr's commit step in a fresh clone of main, then its token step when the commit step says there is a change.
+  // Runs open-pr's commit step in a fresh clone of main, then its token step when the commit step passed.
   function runOpenPr(repo, extraEnv = {}) {
     const clone = path.join(repo.dir, `pr-${Math.random().toString(36).slice(2)}`);
     repo.git(repo.dir, "clone", "-q", "-b", "main", repo.remote, clone);
@@ -1560,7 +1647,7 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
         .filter(Boolean)
         .map((line) => line.split(/=(.*)/s).slice(0, 2)),
     );
-    if (commitRun.status !== 0 || outputs.changed !== "true") return { commit: commitRun, outputs, gh: [], clone };
+    if (commitRun.status !== 0) return { commit: commitRun, outputs, gh: [], clone };
     const pushRun = spawnSync("bash", ["-e", "-c", push.run], {
       cwd: clone,
       env: {
@@ -1736,12 +1823,21 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     assert.deepEqual(run.gh, []);
   });
 
-  test("an empty patch opens nothing", () => {
+  test("opens the pull request after a failed install too, whose patch leaves the lockfile as it was", () => {
+    const repo = setup();
+    artifact(repo, ({ write }) => write("verify/pi/package.json", manifest("1.1.0")));
+    const run = runOpenPr(repo);
+    assert.equal(run.commit.status, 0, run.commit.stderr);
+    assert.equal(run.push.status, 0, run.push.stderr);
+    assert.ok(run.gh.some((call) => call.startsWith("pr create ")));
+  });
+
+  test("an empty patch fails the job, because the plan found an update", () => {
     const repo = setup();
     artifact(repo, () => {});
     const run = runOpenPr(repo);
-    assert.equal(run.commit.status, 0, run.commit.stderr);
-    assert.equal(run.outputs.changed, "false");
+    assert.equal(run.commit.status, 1);
+    assert.match(run.commit.stdout, /::error::The update of pi changed nothing/);
     assert.deepEqual(run.gh, []);
   });
 });

@@ -1,6 +1,6 @@
 // Offline checks for report-scheduled-run.yml, which opens or updates an issue when a scheduled run fails and closes it
-// when one succeeds, and for the jobs of verify.yml and sdk-updates.yml that call it. The step runs under bash against a stand-in gh, so nothing
-// touches the network. Run with `node --test scripts/ci/*.test.mjs`.
+// when one succeeds, and for the jobs of verify.yml and sdk-updates.yml that call it. The step runs under bash against a
+// stand-in gh, so nothing touches the network. Run with `node --test scripts/ci/*.test.mjs`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -123,22 +123,54 @@ describe("report-scheduled-run.yml", () => {
   });
 });
 
+/**
+ * Whether `name`'s report job would report a failed run, given each job's result and the plan job's `any` output. The
+ * operators of a workflow expression that this condition uses read the same in JavaScript.
+ */
+function reportsFailure(name, results, any) {
+  const expression = read(name).jobs["report-run"].with.failed.replace(/^\$\{\{(.*)\}\}$/s, "$1");
+  const script = expression.replace(/needs\.([\w-]+)\./g, 'needs["$1"].');
+  const needs = Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result, outputs: { any } }]));
+  return new Function("needs", `return ${script};`)(needs);
+}
+
 for (const name of ["verify.yml", "sdk-updates.yml"]) {
-  test(`${name} reports every scheduled run, and as failed whichever of its jobs failed`, () => {
-    const { "report-run": job, ...others } = read(name).jobs;
+  const { "report-run": job, ...others } = read(name).jobs;
+  const allSucceeded = Object.fromEntries(Object.keys(others).map((other) => [other, "success"]));
+
+  test(`${name} reports every scheduled run, and none that a person started or ran again`, () => {
     assert.deepEqual(job.needs, Object.keys(others));
-    // A run started by hand neither opens nor closes an issue.
-    assert.equal(job.if, `\${{ always() && github.event_name == 'schedule' }}`);
-    // A job that runs into its time limit counts as cancelled.
-    assert.equal(
-      job.with.failed,
-      `\${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}`,
-    );
+    // A run's later attempts keep its event, so an old run that someone runs again could otherwise close a newer issue.
+    assert.equal(job.if, `\${{ always() && github.event_name == 'schedule' && github.run_attempt == 1 }}`);
     assert.deepEqual(job.permissions, { issues: "write" });
     assert.equal(job.uses, "./.github/workflows/report-scheduled-run.yml");
     assert.equal(job.secrets, undefined);
   });
+
+  test(`${name} reports a success only when every job succeeded`, () => {
+    assert.equal(reportsFailure(name, allSucceeded, "true"), false);
+    for (const other of Object.keys(others)) {
+      // A job that runs into its time limit counts as cancelled.
+      for (const result of ["failure", "cancelled", "skipped"]) {
+        assert.equal(reportsFailure(name, { ...allSucceeded, [other]: result }, "true"), true, `${other}: ${result}`);
+      }
+    }
+  });
 }
+
+test("sdk-updates.yml reports a success when the plan finds no update, so the jobs after it are skipped", () => {
+  const nothingToUpdate = {
+    plan: "success",
+    "every-harness-planned": "success",
+    update: "skipped",
+    "open-pr": "skipped",
+  };
+  assert.equal(reportsFailure("sdk-updates.yml", nothingToUpdate, "false"), false);
+  const harnessLeftOut = { ...nothingToUpdate, "every-harness-planned": "failure" };
+  assert.equal(reportsFailure("sdk-updates.yml", harnessLeftOut, "false"), true);
+  const planFailed = { ...nothingToUpdate, plan: "failure", "every-harness-planned": "skipped" };
+  assert.equal(reportsFailure("sdk-updates.yml", planFailed, undefined), true);
+});
 
 test("verify.yml checks the results and the alerts in jobs that don't wait for each other", () => {
   const { verify, audit } = read("verify.yml").jobs;

@@ -11,7 +11,7 @@ on:
   workflow_call:
     inputs:
       failed:
-        description: Whether any of the run's jobs failed or ran out of time.
+        description: Whether the run failed. False only when each of its jobs succeeded or rightly had nothing to do.
         type: boolean
         required: true
 

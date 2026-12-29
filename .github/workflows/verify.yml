@@ -62,9 +62,11 @@ jobs:
 
   report-run:
     needs: [verify, audit]
-    if: ${{ always() && github.event_name == 'schedule' }}
+    # Only the first attempt: a person who runs an old run again could otherwise close the issue of a newer one.
+    if: ${{ always() && github.event_name == 'schedule' && github.run_attempt == 1 }}
     permissions:
       issues: write
     uses: ./.github/workflows/report-scheduled-run.yml
     with:
-      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      # A success closes the issue, so it must be proven: a skipped or cancelled job counts as failed.
+      failed: ${{ !(needs.verify.result == 'success' && needs.audit.result == 'success') }}

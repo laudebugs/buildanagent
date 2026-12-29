@@ -21,7 +21,7 @@
 // only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
 // sdk-updates.yml runs `check` in the job that later holds the token able to write the update branch.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseRawDiff } from "./version-pr.mjs";
 
@@ -1071,7 +1071,8 @@ const logLine = (command, harness, message) => commandLine(command, `verify/${ha
 /**
  * Plans every harness in `names`. `load(harness)` returns its `{ manifest, main }`. A harness whose plan throws, as on
  * a registry error, gets an `::error::` line and is left out, so the others' updates still reach the matrix. Returns
- * the matrix, the lines for the job log, and whether every harness failed.
+ * the matrix, the lines for the job log, whether the plan is complete (no harness failed) and whether every harness
+ * failed.
  */
 export async function planMatrix(names, load, registry, now = Date.now()) {
   const include = [];
@@ -1094,7 +1095,7 @@ export async function planMatrix(names, load, registry, now = Date.now()) {
     const { bumps } = planned;
     if (bumps.length > 0) include.push({ harness, bumps: bumps.map((b) => `${b.name}@${b.to}`).join(" ") });
   }
-  return { matrix: { include }, log, allFailed: failed > 0 && failed === names.length };
+  return { matrix: { include }, log, complete: failed === 0, allFailed: failed > 0 && failed === names.length };
 }
 
 async function plan() {
@@ -1102,12 +1103,14 @@ async function plan() {
     manifest: JSON.parse(readFileSync(manifestPath(harness), "utf8")),
     main: mainPackage(harness),
   });
-  const { matrix, log, allFailed } = await planMatrix(harnesses(), load, registryEntry);
+  const { matrix, log, complete, allFailed } = await planMatrix(harnesses(), load, registryEntry);
   // stdout carries only the matrix the workflow reads, so the log goes to stderr.
   for (const line of log) process.stderr.write(`${line}\n`);
   process.stdout.write(`${JSON.stringify(matrix)}\n`);
   // sdk-updates.yml runs `matrix=$(… plan)` under bash -e, so a non-zero exit would drop every harness's update. The
-  // plan therefore fails only when no harness could be planned, and otherwise leaves each failure as an annotation.
+  // plan therefore fails only when no harness could be planned. When some couldn't, it says so in the step's
+  // `complete` output, and the workflow's every-harness-planned job fails the run.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
   if (allFailed) process.exitCode = 1;
 }
 
