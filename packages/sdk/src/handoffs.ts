@@ -62,7 +62,7 @@ export interface HandoffEnd {
 export interface HandoffEndDetails {
   /** The run's `app` data, or `undefined` without any. */
   readonly app: unknown;
-  /** Fires when the run is aborted, and has fired already when an abort ended the handoff. The run then stops waiting. */
+  /** Fires when the run is aborted, which ends its wait. It has fired already when an abort ended the handoff. */
   readonly signal: AbortSignal;
 }
 

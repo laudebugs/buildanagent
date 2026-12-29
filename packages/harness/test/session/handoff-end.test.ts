@@ -1,5 +1,5 @@
-// The app hears how each handoff of a session ended through onHandoffEnd: in a resumed turn, from a code call, and after
-// a crash, which may repeat a report and never loses one.
+// The app hears how each handoff of a session ended through onHandoffEnd: in a resumed turn, from a code call, and
+// after a crash, which may repeat a report and never loses one.
 import assert from "node:assert/strict";
 import type { HarnessOptions } from "@buildanagent/harness/server";
 import { createApprovals, openSession, runTurn, type Session, type SessionEntry } from "@buildanagent/harness/session";
@@ -34,7 +34,7 @@ async function requestIdOf(session: Session): Promise<string> {
   return waits.request.id;
 }
 
-/** A new session whose log is `session`'s up to and without the first entry that `isLost` picks, as a crash leaves it. */
+/** A new session whose log ends right before the first entry of `session` that `isLost` picks, as after a crash. */
 async function crashedBefore(session: Session, isLost: (entry: SessionEntry) => boolean): Promise<Session> {
   const path = await session.path();
   const end = path.findIndex(isLost);
@@ -99,7 +99,7 @@ describe("a turn that resumes", () => {
 });
 
 describe("a process that dies", () => {
-  test("between the report and the logged result: the handoff waits again, and its next answer is reported too", async () => {
+  test("between the report and the logged result: the handoff waits again, and the next answer is reported", async () => {
     const { ends, onHandoffEnd } = listener();
     const { session, harness, requestId } = await waiting({ onHandoffEnd, checkHandoff: async () => "confirmed" });
     await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }]);
@@ -124,7 +124,7 @@ describe("a process that dies", () => {
     await restarted.close();
   });
 
-  test("before the asking turn has ended, and again after a logged cancel: the next turn reports the cancel", async () => {
+  test("before the asking turn has ended, and again after a logged cancel: the next turn reports it", async () => {
     const { ends, onHandoffEnd } = listener();
     const { session, requestId } = await waiting();
     const first = await crashedBefore(session, ({ type }) => type === "turn_end");
