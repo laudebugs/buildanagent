@@ -250,8 +250,8 @@ export interface BrowserShellAdapter {
    * without an `obstacle` ends it. Each profile has at most one handoff, and a new state replaces the one before. The
    * page stays as it is: this method loads nothing. It resolves once the window shows the change.
    *
-   * A call can come while an earlier one for the same profile still runs. The states apply in the order of the calls,
-   * so the last one stays. The same state can come twice.
+   * A call can come while an earlier one for the same profile still runs. The shell applies the states in the order
+   * of the calls, so the last one stays. The same state can come twice.
    */
   readonly setHandoffState: (state: HandoffState) => Promise<void>;
 

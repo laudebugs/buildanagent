@@ -188,13 +188,11 @@ Give two functions of the broker to your harness, or to your agent's run in the 
 
 Both find the profile by the handoff's id, which is also the id of the signed request. So one broker can serve several sessions.
 
+If nobody will ever answer, call `releaseHandoff(handoffId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
+
 Make only one broker for each window. A second one doesn't know which pages the first one handed over, and it would read them while the person types.
 
-The window may take 30 seconds for each step of a handoff, such as a look at the page. Change the limit with `shellStepTimeoutMs`, which holds for fills too. After that, `checkHandoff` answers `unknown`. It has up to two steps, so it can take 60 seconds. `handOver`, `onHandoffEnd`, `releaseHandoff` and `restoreHandoffs` fail with `shell_failed`. Two reads are exceptions. When the cookie can't be read in time before the handoff, the handoff goes on, and the sign-in ends `unknown`. When the page can't be read in time after a restart, the window gets no address for the step.
-
-If `handOver` fails or you stop it, the agent may use the page again, but reads nothing that its fields hold. A slow window can still show the handoff afterwards. The broker then tells it again that the turn is over.
-
-#### What each obstacle needs
+What came of the step depends on the obstacle:
 
 | Obstacle | Handed over in `public` | `confirmed` when |
 | --- | --- | --- |
@@ -202,9 +200,19 @@ If `handOver` fails or you stop it, the agent may use the page again, but reads 
 | `captcha` | Yes | The page no longer asks for one |
 | `payment` | No | Never: the result is always `unknown`, because only the shop can confirm it |
 
-In `public`, the agent reads that it should open the page in `auth`. A page also can't be handed over when it names no obstacle, has no `https`, or has no site of its own. The same holds when a known secret stands in the name of its site, or when the address it asks to open has a `*` for a host. It then fails with `handoff_not_possible`, and nothing is locked.
+For a sign-in or a payment in `public`, `handOver` fails with `auth_partition_required`, and the agent reads that it should open the page in `auth`.
 
-For a sign-in, name the cookie that means "signed in" on each site:
+Some pages can't be handed over in either profile. `handOver` then fails with `handoff_not_possible`, and nothing is locked. Such a page:
+
+- names no obstacle;
+- has no `https`, or no site of its own;
+- has a known secret in the name of its site;
+- asks to open an address with a `*` for a host;
+- changes while it is handed over.
+
+#### Name the cookie that means "signed in"
+
+`checkHandoff` confirms a sign-in only by a cookie, so name one for each site:
 
 ```ts
 import { createBrowserBroker } from "@buildanagent/browser-boundary";
@@ -214,25 +222,52 @@ const loginCookies = { "shop.example": "sid" };
 const broker = createBrowserBroker({ shell, sites, secrets: () => [], loginCookies });
 ```
 
-Choose a cookie that a visitor gets only by signing in. If the cookie is missing, the sign-in is `not_done`. If it was there before, the result is `unknown`, because an expired sign-in can leave one behind. The result is `unknown` too for a site without an entry, for a page off your list, and when the shell fails.
+Choose a cookie that a visitor gets only by signing in, and that the host of the sign-in page gets. If `accounts.shop.example` signs people in and only `shop.example` gets the cookie, no sign-in is ever confirmed.
 
 An entry can hold a wildcard, such as `*.shop.example`. When several entries cover a site, the most specific one counts: an exact host before a wildcard, and a longer wildcard before a shorter one.
 
-The person can end on another listed site. The broker then checks the cookie for the site that asked for the sign-in. A new cookie confirms the sign-in, unless the page still asks for a sign-in step or a human check. Some sites set their cookie before they ask for a second code. Anything else is `unknown`. So name a cookie that the host of the sign-in page gets. If `accounts.shop.example` signs people in and only `shop.example` gets the cookie, no sign-in is ever confirmed. A human check that ends on another site is `unknown` too.
+The person can end on another listed site. The broker still checks the cookie of the site that asked for the sign-in:
 
-#### What the agent may do afterwards
+| When the person says "finished" | On the sign-in's site | On another listed site |
+| --- | --- | --- |
+| The page asks for a sign-in step or a human check | `not_done` | `unknown` |
+| The page asks for neither, and the cookie is new | `confirmed` | `confirmed` |
+| The page asks for neither, and the cookie is missing | `not_done` | `unknown` |
+| The page asks for neither, and the cookie was there before | `unknown` | `unknown` |
 
-After "finished", the agent can read the page again, but no snapshot holds what a field holds. So a card number that the person typed stays hidden there. Once the window reports that a page has loaded anew, the agent reads fields again, whoever caused the load. A page that only changes its address keeps its fields, so they stay hidden.
+A page that still asks comes first, because some sites set their cookie before they ask for a second code. A cookie from before proves nothing, because an expired sign-in can leave one behind. The result is also `unknown` for a page off your list, and when the shell fails. For a site without an entry, it is `unknown` once the page asks for neither. A human check that ends on another site is `unknown` too.
 
-A browser can bring back a page later, for example when the person goes back, with the typed text still in its fields. Such a page has the same restriction again as when the profile left it. A page that the person cancelled is closed again then, also when the agent had opened its address anew. The broker knows pages by their address, so of two pages with one address the stricter restriction counts.
+#### What the agent may read afterwards
 
-The broker remembers 10,000 addresses for each profile. Of the pages it forgets, the agent reads no field contents. If it must forget a cancelled page, every page that comes back from an address it doesn't know is closed.
+| What happened | What the agent reads |
+| --- | --- |
+| The handoff ended `confirmed`, `not_done` or `unknown` | The page, without what its fields hold |
+| It ended `not_asked`, or `handOver` failed or was stopped after it had locked the profile | The same, but a page that a person had cancelled earlier stays closed |
+| It ended `cancelled` | Nothing. Reading the page or acting on it fails with `handoff_cancelled` |
+| A page loads anew, whoever caused it | The whole page. After a cancel, only a page that the agent's own call loaded |
+| The page changes only its address | What it could read before |
+| The browser brings back a page | What it could read when the profile left that page. So a cancelled page is closed again |
+
+After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed, and the agent must open a page again.
 
 **Only field contents are hidden.** What a person typed can still reach the agent in two ways: a page can repeat it as text, such as an order summary with the address, and a form can put it into the page's own address. Neither is removed unless your `secrets` function names it.
 
-After "cancelled", the agent can't read the page or act on it, and gets `handoff_cancelled`. It can open another page, open the same address again, or hand the page over again. A page opens the profile only if its call succeeds and the window then still shows that page. For the drawer, it is enough that the call succeeds and a page has loaded.
+The broker knows pages by their address. When it has seen two pages with one address, the stricter restriction counts for both. It remembers 10,000 addresses for each profile. When the browser brings back a page whose address the broker has forgotten, the agent reads no field contents. If the broker must forget a cancelled page, every page that comes back from an address it doesn't know is closed.
 
-If nobody will ever answer, call `releaseHandoff(handoffId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
+#### The window has 30 seconds for each step
+
+A step is a look at the page, a read of its cookies, or a change of what the window tells the person. Change the limit with `shellStepTimeoutMs`, which holds for fills too. After that:
+
+- **`checkHandoff`** answers `unknown`. It has up to two steps, so it can take 60 seconds.
+- **`handOver`** fails with `shell_failed`. If it had locked the profile, the profile opens again.
+- **`onHandoffEnd` and `releaseHandoff`** fail with `shell_failed`, but the profile is open already.
+- **`restoreHandoffs`** fails with `shell_failed`, and the profiles stay locked.
+
+Two reads fail no call. When the cookies can't be read before a handoff, the handoff goes on, and the sign-in ends `unknown`. When the page can't be read after a restart, the window gets no address for the step.
+
+A slow window can show a handoff that has failed by then. The broker tells it again that the turn is over, and hides what fields hold until a page loads anew.
+
+If the window can't end a handoff, it may go on asking the person to type, although the agent can use the profile. Once a page has loaded anew, the agent reads what they type. So when `onHandoffEnd` or `releaseHandoff` fails, tell the person that their turn is over.
 
 #### An address with a secret goes only to the window
 
@@ -246,7 +281,7 @@ A new broker knows no handoff. Store `hadLoginCookie` with the handoff's id. Tak
 await broker.restoreHandoffs(waiting);
 ```
 
-The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a sign-in stays `unknown`. When the details hold no address, the broker looks at the page once and gives the window the address it asks for now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
+The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a sign-in stays `unknown`. When the details hold no address, the broker looks at the page once. If the page still asks for the same step on the same site, the window gets the address that it names now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
 
 Pass only handoffs that still wait. If you restore one that has already ended, its profile stays locked until you call `releaseHandoff` with its id.
 
@@ -282,8 +317,8 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
 | `shell_failed` | The shell rejected a call, took too long for a step of a fill or a handoff, or its answer to `navigate` is broken |
 | `profile_handed_over` | A person works in this profile now, or took it over while the call ran |
-| `handoff_cancelled` | A person took the page over and left it unfinished, so the agent must open a page first |
-| `handoff_not_possible` | The page names no obstacle, has no `https` or no site of its own, names a secret or a site that can't be opened, or changed meanwhile |
+| `handoff_cancelled` | A person took the page over and left it unfinished, so the agent must open a page or hand this one over again |
+| `handoff_not_possible` | The page can't be handed over, for example because it names no obstacle or has no `https`, or it changed meanwhile |
 | `invalid_handoff` | A handoff has no id, or one that already waits, or a handoff to restore can't be used |
 | `invalid_login_cookies` | An entry of `loginCookies` names no host or no cookie |
 | `invalid_sites` | A list of sites is missing or malformed |
@@ -316,6 +351,10 @@ A shell also gives itself a short name in `kind`. The contract has no method yet
 
 The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects. It also comes before any snapshot of the new page, or the agent can read what a person typed there.
 
+For steps, a late or missing report is harmless. A step may stop working too soon, but none opens what the page doesn't ask for now. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
+
+`navigate` loads the page anew each time, also when the profile shows that address already or only the fragment differs. The broker relies on that: after a handoff, a page that the agent opened holds nothing that the person typed.
+
 A page can also change its own history without a load. Report that when the address changes, a new fragment included. When the address stays the same, report nothing.
 
 `change` says what happened, and the broker decides by it what the agent may read after a handoff:
@@ -324,9 +363,7 @@ A page can also change its own history without a load. Report that when the addr
 - **`brought_back`**: the browser brought back a page that the profile had left, or put typed text back after a reload.
 - **`address_changed`**: the same page stays, and only its address is another one.
 
-When you can't tell whether a page was loaded anew or brought back, report `brought_back`. A wrong `loaded` shows the agent what a person typed. You must always be able to tell `address_changed` from the other two, because the broker then keeps the restriction of the page before.
-
-If a shell breaks this rule, a step may stop working too soon, but none opens what the page doesn't ask for now. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
+When you can't tell whether a page was loaded anew or brought back, report `brought_back`. A wrong `loaded` shows the agent what a person typed. You must always be able to tell `address_changed` from the other two, because no guess is safe there. A wrong `address_changed` gives a page that came back the restriction of the page before it, and a wrong `brought_back` can lift the restriction of the page that stayed.
 
 ### An obstacle is something that only a person can do
 
@@ -347,8 +384,6 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 A call can come while an earlier one for the same profile still runs. Apply them in the order they came, so that the last one stays. The broker can also send the same state twice.
 
 The obstacle's `externalUrl` is the real address and can hold a secret. Show it to the person, and write it to no log.
-
-`navigate` loads the page anew each time, also when the profile shows that address already or only the fragment differs. The broker relies on that: after a handoff, a page that the agent opened holds nothing that the person typed.
 
 ### A snapshot still holds the page's secrets
 

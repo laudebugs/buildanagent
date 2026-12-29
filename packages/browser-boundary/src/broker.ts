@@ -87,8 +87,9 @@ export interface BrowserBrokerOptions {
   readonly passwordsTimeoutMs?: number;
   /**
    * How long the shell may take for each step of a fill or a handoff, as a whole number of milliseconds from 1 to
-   * 2147483647. The default is 30000. After that, the call fails with `shell_failed`, except that `checkHandoff()`
-   * answers `unknown`, and the shell's signal tells it to stop.
+   * 2147483647. The default is 30000. After that, the shell's signal tells it to stop, and the call fails with
+   * `shell_failed`. `checkHandoff()` answers `unknown` instead. Two reads fail no call: the one of the cookies before a
+   * handoff, and the one of the page while a handoff is restored.
    *
    * The steps of a fill are the two looks at the page and the typing. After a look, nothing was typed. After the
    * typing, the password may have reached the page all the same, or may reach it later. The next fill then starts.
@@ -211,10 +212,11 @@ export interface BrowserBroker {
    * the person, and the profile is locked: every other call that uses it fails with `profile_handed_over`, and so does
    * each one that still runs. The other profile stays free. Your tool returns the `details` as its pause.
    *
-   * It rejects with `handoff_not_possible` when the page names no obstacle, has no `https` or no site of its
-   * own, or changes meanwhile. It does too when the name of the site holds a known secret. In
-   * `public`, only a `captcha` is handed over, and anything else fails with `auth_partition_required`. After a
-   * rejection, nothing is locked.
+   * It rejects with `handoff_not_possible` when the page names no obstacle, has no `https` or no site of its own, or
+   * changes meanwhile. It does too when the name of the site holds a known secret, or the address that the page asks to
+   * open has a `*` for a host. In `public`, only a `captcha` is handed over, and anything else fails with
+   * `auth_partition_required`. After a rejection, nothing is locked. If the profile was locked before the rejection,
+   * the agent reads the page without what its fields hold.
    *
    * The details go into a signed request and into logs. So they leave out an address that holds a known secret, and
    * one of more than 2,048 characters. Only the window gets it then.
@@ -226,8 +228,9 @@ export interface BrowserBroker {
    *
    * A sign-in, a second code and a sign-in through another company are `confirmed` when the page asks for none of them
    * any more, and the site's cookie from `loginCookies` is there and wasn't before. They are `not_done` while the page
-   * asks for one of them or for a `captcha`, or when the cookie is missing. They are `unknown` when the cookie was
-   * there before, or when nobody can tell. A `captcha` is `confirmed` once the page no longer asks for one.
+   * asks for one of them or for a `captcha`, and when it asks for neither and the cookie is missing. They are `unknown`
+   * when the cookie was there before, or when nobody can tell. A `captcha` is `confirmed` once the page no longer asks
+   * for one.
    *
    * When the profile shows another listed site by then, a new cookie still confirms a sign-in, unless that page asks
    * for a sign-in step or a `captcha`. Everything else is `unknown` there. A payment is always `unknown`, because only
@@ -240,9 +243,10 @@ export interface BrowserBroker {
    * longer waits changes nothing.
    *
    * After `cancelled`, the agent can't read the page or act on it. It can open another page or the same address again,
-   * and the call must succeed and end on the shown page. If the browser goes back to a page that nobody had closed, the
-   * agent can read that one too. After every other ending it can, but no snapshot holds what a field holds until the
-   * shell reports that a page has loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
+   * and the profile opens only if that call loaded the page that the window shows when it ends. If the browser goes
+   * back to a page that nobody had closed, the agent can read that one too. After every other ending, the agent can
+   * read the page and act on it, but no snapshot holds what a field holds until the shell reports that a page has
+   * loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
    *
    * When the browser brings back a page that the profile had left, the page has the restriction again that it had then.
    * A cancelled page is closed again then, also when the agent had opened its address anew. A new address without a
@@ -251,9 +255,8 @@ export interface BrowserBroker {
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
    * Locks the profiles again after a restart, and shows the handoffs in the window. Pass each handoff that still waits.
-   * If the details hold no address, the broker looks at the page once. While it is still on the handoff's site, the
-   * window gets the address that it asks for now.
-   * It opens no page, so bring the page back first.
+   * If the details hold no address, the broker looks at the page once. If the page still asks for the same step on the
+   * same site, the window gets the address that it names now. The broker opens no page, so bring the page back first.
    *
    * It rejects with `invalid_handoff`, and locks nothing, when an entry is broken or a profile would get two handoffs.
    * When the shell fails, it rejects with `shell_failed`, and the profiles stay locked.

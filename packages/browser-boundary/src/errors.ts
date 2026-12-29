@@ -13,12 +13,12 @@
  * sign-in is anything but a list of cookie names. `shell_failed`: the shell rejected a call, took too long for a step
  * of a fill or a handoff, or its answer to `navigate()` breaks the contract. `profile_handed_over`: a person works in
  * this profile now, or took it over while the call ran. `handoff_cancelled`: a person took the page over and left it
- * unfinished, so the agent must open a page first. `handoff_not_possible`: the page can't be handed over, for example
- * because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff given to
- * `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry. `invalid_sites`: the
- * lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`: `secretsTimeoutMs`,
- * `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was closed, before the
- * call or while it ran.
+ * unfinished, so the agent must open a page or hand this one over again. `handoff_not_possible`: the page can't be
+ * handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff
+ * given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
+ * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:
+ * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was
+ * closed, before the call or while it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"

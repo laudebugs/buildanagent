@@ -168,8 +168,8 @@ const mostSpecificFirst = ({ site: one }: LoginCookie, { site: other }: LoginCoo
   Number(one.withSubdomains) - Number(other.withSubdomains) || other.host.length - one.host.length;
 
 /**
- * Reads the app's cookie names, the most specific site first. Throws `invalid_login_cookies` for an entry without a site
- * or a cookie's name.
+ * Reads the app's cookie names, the most specific site first. Throws `invalid_login_cookies` for an entry without a
+ * site or a cookie's name.
  */
 export function parseLoginCookies(loginCookies: Readonly<Record<string, string>>): readonly LoginCookie[] {
   const entries = Object.entries(loginCookies).map(([host, name]: [string, unknown]) => {
