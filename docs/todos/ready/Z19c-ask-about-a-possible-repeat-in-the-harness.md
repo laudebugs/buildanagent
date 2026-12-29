@@ -69,7 +69,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 - [ ] Write a failing test for each edge case.
 - [ ] Add the entry and the field, and find the open writes.
-- [ ] Switch the guard on, with the question and the refusal.
+- [ ] Switch the guard on, with the question and the refusal, and name `repeat_protection_v1` among a session's capabilities (`src/capabilities.ts` leaves it out until then).
 - [ ] Cover `invokeTool()`, the server and the CLI.
 - [ ] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
 

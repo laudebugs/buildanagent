@@ -88,7 +88,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - [x] Once #654 is on `main`, hook the two checks into the pipeline.
 - [x] Carry `openWrites` over a pause.
 - [x] Keep the guard off inside the harness.
-- [ ] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
+- [x] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -118,10 +118,10 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 ## Acceptance criteria
 
-- [ ] In one run, no write without a business key goes out twice after an unknown or partial outcome unless a person, a look-up or its own mark allows it.
-- [ ] What the model reads about a retry is true in the run.
-- [ ] A run with no open write sends the same events and results as before.
-- [ ] In the harness, nothing changes yet.
+- [x] In one run, no write without a business key goes out twice after an unknown or partial outcome unless a person, a look-up or its own mark allows it.
+- [x] What the model reads about a retry is true in the run.
+- [x] A run with no open write sends the same events and results as before.
+- [x] In the harness, nothing changes yet.
 
 ## Tests
 
@@ -161,3 +161,34 @@ Two calls that run at the same time are both under way before either outcome is 
 - [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z19a`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Implementation Record
+
+Within a run, the SDK keeps the calls whose write may have gone out, and checks each later call of the same tool against them. The owner's decisions are those in Context.
+
+**What was built:**
+
+- **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, or that reports `unknown` or `partial`, leaves an open write.
+- **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
+- **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed. If the run refuses the yes, because the approval card changed, they are open again.
+- **First key:** `ctx.callId` is the first call's id for an identical `same_key` retry, and `ctx.ownCallId` is always the call's own. `nestedRunDepth()` names a nested run after the call's own id.
+- **Pause:** `context.openWrites` keeps the open writes, and `continueRun()` checks their shape. A changed `repeatOf` no longer verifies, and the call asks again.
+- **Harness:** `withoutRepeatCheck()` switches the check off for every run of the harness until `Z19c`. A session's log and the server leave `repeat_protection_v1` out until then.
+
+**Choices by the builder that a user could notice:**
+
+1. An error result without an `outcome` doesn't leave an open write. Only a throw, `unknown` or `partial` does.
+2. When the gate asks about the call too, its reason comes first and the repeat's reason on a new line.
+3. A question that can't be signed, or whose card can't be built, is reported as `refused`.
+4. A call that a person already allowed and that then needs a second question asks again, also without `interactive`.
+5. `interactive: true` refuses an `app` without a canonical JSON form at once, as a gate does.
+6. The app hears of a failed `lookUp` or `safeToRepeat` through a `hook_error` event.
+7. After a no, the model reads one more sentence: "It is still not settled whether an earlier send_email call took effect."
+8. The types `OpenWrite` and `WriteRepeatAction` are exported.
+
+**Limits:**
+
+- Two calls that run at the same time both run.
+- `context.openWrites` exists only for a paused run. A run that ended for another reason and goes on with `continueRun()` starts without them.
+- Two identical `same_key` retries that run at the same time both get the first key, so the write takes effect once.
+- The sentence for `same_key` is true within a run of the SDK. In the harness it becomes true with `Z19d`.

@@ -18,4 +18,4 @@ An identical retry of a call whose outcome allows `same_key` now runs under the 
 
 A run reports each held call with a `write_repeat` event, a paused run keeps its open writes in `context.openWrites`, and `CAPABILITIES` lists `repeat_protection_v1`. `DEFAULTS_HASH` changes, because the model reads new texts. If you build a `ToolContext` yourself, for example in a test, add `ownCallId`.
 
-Requests signed before this release still verify. The harness doesn't hold repeated writes yet.
+Requests signed before this release still verify. The harness doesn't hold repeated writes yet, so its sessions and its server don't list `repeat_protection_v1`.
