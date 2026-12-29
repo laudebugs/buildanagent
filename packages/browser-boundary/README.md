@@ -146,7 +146,7 @@ Give `passwords` to the broker, and give the agent neither `save` nor `remove`. 
 - **Let only one process save and remove.** The store puts its own calls in order, but not those of another process. When two processes change one handle at the same time, a password can stay under a handle that looks unknown. Two processes that save one handle at the same time can both succeed and still leave it without a password. Save it again then.
 - **On Linux, a Secret Service must run**, such as GNOME Keyring or KWallet. Without one, `createKeychainSecretStore()` fails, and nothing is stored anywhere else.
 
-When the keychain fails a call, or the store can't use what it finds there, the call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, `code` can be missing: once the broker has read a password, it copies only the name and the message.
+When the keychain fails a call, or the store can't use what it finds there, the call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, it keeps the `code`, unless a known secret is part of it.
 
 #### What the keychain doesn't protect
 
@@ -178,7 +178,7 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy with only the name and the message: for a step whose address held a known secret, and after every failure once the broker has read a password.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy: for a step whose address held a known secret, and after every failure once the broker has read a password. The copy has only the name, the message and the `code`. It keeps a `code` only when it is one word of up to 40 letters and underscores, and no known secret is part of it.
 
 | Code | What happened |
 | --- | --- |
