@@ -96,6 +96,7 @@ async function dispatch(argv: readonly string[], options: CliOptions): Promise<n
       ...(options.tools === undefined ? {} : { tools: options.tools }),
       ...(options.rules === undefined ? {} : { rules: options.rules }),
       ...(options.checkHandoff === undefined ? {} : { checkHandoff: options.checkHandoff }),
+      ...(options.onHandoffEnd === undefined ? {} : { onHandoffEnd: options.onHandoffEnd }),
       ...(flags.budgetUsd === undefined ? {} : { budgetUsd: flags.budgetUsd }),
       ...(flags.otlpEndpoint === undefined ? {} : { otlpEndpoint: flags.otlpEndpoint }),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
