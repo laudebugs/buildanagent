@@ -1,10 +1,10 @@
 # Security and Browser Boundary Plan (Round Z)
 
-- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z3b` is done: `createChecks()` lets checks judge a call before it runs, and a check that can't decide asks a person. `Z14` is done: a call that a person approved is decided again right before it runs, and it uses up nothing of a lease's daily limit. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request. `Z4a2` is done: a tool in an SDK run pauses with one, and the app's `checkHandoff` function says what happened. `Z4a3` is done: a harness session waits for one, a client gets `handoff/request`, and the CLI asks at the terminal. `Z4b1` is done: the contract for browser shells, a fake shell and a conformance suite, in a package that `Z4b5` publishes. `Z4b2` is done: the broker, which opens only listed sites and removes known secrets from snapshots. `Z7c1` is done: the logged `tool_result` holds what the call did, when that is known. `Z7c2` is done: a comparison of a reply's claims with the session's log and its helpers' logs, which nothing calls yet. `Z7b1` is done: a signed receipt and its offline checks. `Z7b2` is done: the harness writes receipts for a session's turns, code calls and reruns into a store that the app gives. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. On 2026-12-27 the owner added `Z7c5` and `Z4b4`, and split the publishing of the browser package off as `Z4b5`. On 2026-12-28 the owner added `Z14`, a second decision after a blocking approval, and `Z4b6`, ready-made browser tools. `Z15`, added for a fault found while `Z14` was built, will end an aborted run whose gate never answers. The split todos list the choices that are still open.
+- **Status:** In progress (plan and todos ready, 2026-12-24; updated after verified CEF 156 macOS ARM64 spike). `Z1` is done: web rules, signed leases and a local file store for lease counts and revocations. `Z2` is done: approval cards that hold only checked host fields, and the lockout after three denials. `Z13` is done: a lease is checked again right before each call it covers. `Z3a` is done: a runner for check programs in a restricted Node process. `Z3b` is done: `createChecks()` lets checks judge a call before it runs, and a check that can't decide asks a person. `Z14` is done: a call that a person approved is decided again right before it runs, and it uses up nothing of a lease's daily limit. `Z7a` is done: an Ed25519 signer for leases, which receipts will use too, and a half that can only check. `Z3c` is done: warnings on the approval card, and a check of the card against its source. `Z4a1` is done: a signed handoff request. `Z4a2` is done: a tool in an SDK run pauses with one, and the app's `checkHandoff` function says what happened. `Z4a3` is done: a harness session waits for one, a client gets `handoff/request`, and the CLI asks at the terminal. `Z4b1` is done: the contract for browser shells, a fake shell and a conformance suite, in a package that `Z4b5` publishes. `Z4b2` is done: the broker, which opens only listed sites and removes known secrets from snapshots. `Z4b3` is done: the broker fills in a password without showing it, only on its exact site, also in frames. `Z7c1` is done: the logged `tool_result` holds what the call did, when that is known. `Z7c2` is done: a comparison of a reply's claims with the session's log and its helpers' logs, which nothing calls yet. `Z7b1` is done: a signed receipt and its offline checks. `Z7b2` is done: the harness writes receipts for a session's turns, code calls and reruns into a store that the app gives. Lease stores for the cloud are `Z9`, `Z10` and `Z11`. On 2026-12-26 the owner settled the main choices in `Z3`, `Z4` and `Z7`, which were then split into 18 todos, and added `Z13`. On 2026-12-27 the owner added `Z7c5` and `Z4b4`, and split the publishing of the browser package off as `Z4b5`. On 2026-12-28 the owner added `Z14`, a second decision after a blocking approval, and `Z4b6`, ready-made browser tools. On the same day `Z4b3` was split, and `Z4b7` took the handoff at an obstacle. `Z15`, added for a fault found while `Z14` was built, will end an aborted run whose gate never answers. The split todos list the choices that are still open.
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) · [0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z14`, `Z15`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4b6`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z14`, `Z15`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4b6`, `Z4b7`, `Z4c1`, `Z4c2`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -37,6 +37,8 @@ A live macOS ARM64 spike verified **CEF 156 (`Chromium 156.0.8078.149`)** loadin
 2. **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero `electron` runtime dependency) for legacy spikes and offline tests, using `openExternal` where a named obstacle needs the person's own browser.
 3. **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`) — Optional / Secondary:** Zero-bundle shell inside the user's installed Chrome browser for users who prefer an extension over a standalone desktop window.
 
+Since 2026-12-28, fills don't use `Input.insertText`. The shell sets the value of the field it checked ([ADR 0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md)).
+
 The owner settled these choices for the core on 2026-12-26:
 - **Handoff.** It is a third signed kind of pause. The person says finished or cancelled, the broker verifies a login, and a payment stays unknown until the shop confirms it. Only an obstacle that the shell names hands over.
 - **Passwords.** A new, small `SecretStore` binds each password to its exact site. `@napi-rs/keyring` is an optional peer dependency, and Linux needs Secret Service.
@@ -61,6 +63,8 @@ On 2026-12-28 the owner settled the broker:
 - **Closing.** Every running call ends with an error, and nothing reaches the agent afterwards.
 - **A 403.** `navigate()` fails, and the agent may still read the page's text.
 - **Errors.** Codes are lower case. When a shell fails, the agent reads a fixed sentence, and the app gets the original error. The error for a blocked page names its host, cleaned of known secrets, and says that the page chose the name.
+- **Passwords.** The site of a password is `https`, the full host name and the port together, with no wildcard. A form in a frame gets a password only if the form's own site is the password's site, and the page and every frame around it are on the `auth` list. Waiting for the password store has a limit of 60 seconds, which an app can change, and after it nothing is typed. Two fills at once run one after the other, and a stopped one holds up nothing. Each look at the page and the typing have a limit of 30 seconds, which an app can change too. A password store must stop when it is told to. If a page changes the password as it is typed, the shell empties the field and reports an error. A stored password with a line break is refused, and a very short one is allowed with a warning in the docs. Known secrets are removed from the names of cookies too.
+- **Handing over.** A profile is locked from the moment the agent hands its page over until the person answers, and again after a restart. The other profile stays open. Our code reports a cancel by itself. The agent may then open another page or hand over again. A sign-in is confirmed when the page no longer asks and the app's cookie is new. A secret in the address stays out of the signed request, and an `http` page is never handed over. `Z4b7` builds this.
 - **Tools.** Ready-made browser tools for the agent are a todo of their own, `Z4b6`.
 
 ### SB4. Deterministic semantic verification and fail-closed abstention (Accepted, ADR 0065)
@@ -104,15 +108,16 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z4a3` | The handoff pause in the harness, the server and the CLI | `Z4a2` | M |
 | `Z4b1` | `@buildanagent/browser-boundary`: the `BrowserShellAdapter` contract, a fake shell and the conformance suite | `Z1` | M |
 | `Z4b2` | The broker with its list of sites, and the snapshot scrubber | `Z4b1` | M |
-| `Z4b3` | `SecretStore`, password fills bound to the exact site, login check, and the handoff at a named obstacle | `Z4a3`, `Z4b2` | M |
-| `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2`, `Z4b3` | M |
+| `Z4b3` | `SecretStore`, password fills bound to the exact site, and forms inside frames | `Z4b2` | M |
+| `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2`, `Z4b7` | M |
 | `Z4b5` | Publish `@buildanagent/browser-boundary` to npm as the seventh package | `Z4b1` | S |
-| `Z4b6` | Ready-made browser tools for the agent, such as "open page" and "look at page" | `Z4b3`, `Z4b4` | M |
+| `Z4b6` | Ready-made browser tools for the agent, such as "open page" and "look at page" | `Z4b3`, `Z4b4`, `Z4b7` | M |
+| `Z4b7` | The handoff at a named obstacle, its lock, and the login check | `Z4a3`, `Z4b2`, `Z4b3` | M |
 | `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b3` | S |
 | `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b2` | M |
-| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b3`, `Z4c2` | M |
+| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b7`, `Z4c2` | M |
 | `Z6b` | Reusable cross-platform C++ CEF 156 Hybrid Views host shell (`hybrid_shell.cc`, `CMakeLists.txt`, `main_mac.mm`, `main_win.cc`, `main_linux.cc`, Unix socket / named pipe IPC, fail-closed `OnBeforeResourceLoad`, CI & packaging) | `Z6` | L (split before it starts) |
-| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b3`, `Z4c2` | M |
+| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b7`, `Z4c2` | M |
 
 ### Phase 3: Live Say-Do truthfulness and tamper-evident receipts
 
@@ -145,10 +150,10 @@ Z13, Z3b ──────► Z14
 Z14 ───────────► Z15
 Z4a1 ──────────► Z4a2 ──► Z4a3
 Z4b1 ──────────► Z4b2, Z4b5
-Z4a3, Z4b2 ────► Z4b3 ──► Z4b4, Z4c1
-Z4b3, Z4b4 ────► Z4b6
+Z4b2 ──────────► Z4b3 ──► Z4c1
+Z4a3, Z4b3 ────► Z4b7 ──► Z4b4 ──► Z4b6
 Z2, Z4b2 ──────► Z4c2
-Z4b3, Z4c2 ────► Z5, Z6
+Z4b7, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b
 Z7a ───────────► Z7b1
 Z7c1 ──────────► Z7c2 ──► Z7c3 ──► Z7c4

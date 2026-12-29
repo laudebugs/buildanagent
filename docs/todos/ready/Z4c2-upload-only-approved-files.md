@@ -29,6 +29,12 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 - The file must match the `artifactSha256` on the approved card.
 - The broker checks a private copy and uploads that copy.
 
+**What the owner decided on 2026-12-28:**
+
+- An approved file may go into a form in a frame. The approval card names the site that really gets the file, and the page and every frame around the form must be on the `auth` list, as for passwords.
+
+Since `Z4b3`, an upload names the site of the field's own frame and every site around it, and the shell compares them all.
+
 ## Scope
 
 **In scope:**
@@ -74,6 +80,9 @@ Stop an agent from sending the wrong file to a website. A person approves a card
 | The file is swapped after the check | The approved copy is uploaded |
 | The path is a symbolic link to another file | The copy holds that file's bytes, which don't match the card |
 | A path to `~/.ssh/id_rsa` | Refused, because no card holds its fingerprint |
+| A form in a frame whose site is the one on the card, on a listed page | The file is uploaded |
+| A form in a frame from a site that the card doesn't name | Refused, and the shell is never called |
+| A form in a frame, with a site around it off the list | Refused, and the shell is never called |
 | An upload in the `public` partition | `auth_partition_required` |
 | The upload fails | The copy is deleted |
 

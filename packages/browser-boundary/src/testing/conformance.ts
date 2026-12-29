@@ -15,7 +15,9 @@ import {
 } from "../adapter.js";
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
-import type { FakePage } from "./fake-shell.js";
+import { rejectionOf, textIn } from "./checks.js";
+import type { FakeFrame, FakePage } from "./fake-shell.js";
+import { memorySecretStore } from "./memory-secret-store.js";
 
 /**
  * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
@@ -73,6 +75,11 @@ const SHOP = "https://shop.example";
 /** A host that starts with the shop's name and belongs to someone else. */
 const COPYCAT = "https://shop.example.evil.test";
 const SECRET_TEXT = "correct-horse-battery-staple";
+/** How much of the text a page takes that cuts it. */
+const CUT_LENGTH = 17;
+/** Two more shops, whose pages and frames can hold the first shop's sign-in form in a frame. */
+const MALL = "https://mall.example";
+const PARTNER = "https://partner.example";
 const COOKIE_VALUE = "opaque-session-value";
 
 const SIGN_IN_PAGE = signInPageOf(SHOP);
@@ -110,33 +117,6 @@ async function readUntil<T>(read: () => T | Promise<T>, isExpected: (reading: T)
     reading = await read();
   }
   return reading;
-}
-
-/** What a call rejected with, or `undefined` when it resolved. */
-async function rejectionOf(call: Promise<unknown>): Promise<{ readonly reason: unknown } | undefined> {
-  try {
-    await call;
-    return undefined;
-  } catch (reason) {
-    return { reason };
-  }
-}
-
-/**
- * Every text that logging `value` in full could show: its own fields at any depth, symbol keys and the entries of a Map
- * or a Set included, and an error's cause and stack too.
- */
-function textIn(value: unknown, seen = new Set<unknown>()): string {
-  if (typeof value !== "object" || value === null) return String(value);
-  if (seen.has(value)) return "";
-  seen.add(value);
-  const keys = Reflect.ownKeys(value);
-  const parts: unknown[] = [...keys, ...keys.map((key) => (value as Readonly<Record<PropertyKey, unknown>>)[key])];
-  if (value instanceof Map) parts.push(...value.keys(), ...value.values());
-  if (value instanceof Set) parts.push(...value);
-  // An error's message can come from its class, as a DOMException's does, so it is no field of its own.
-  const ownText = value instanceof Error ? String(value) : "";
-  return [ownText, ...parts.map((part) => textIn(part, seen))].join("\n");
 }
 
 /** Checks that a rejection, if there is one, holds no text that a case gave the shell to type. */
@@ -464,6 +444,67 @@ async function keepsElementOrder(underTest: ShellUnderTest): Promise<void> {
   check(places.join() === inOrder.join(), "the elements are not in the page's order");
 }
 
+/** A frame with the sign-in form of `site`. */
+function signInFrameOf(site: string): FakeFrame {
+  const { url, nodes, fileFields } = signInPageOf(site);
+  return { url, nodes, fileFields };
+}
+
+/** A frame of `site` that only holds other frames. */
+const frameAround = (site: string, ...frames: readonly FakeFrame[]): FakeFrame => ({ url: `${site}/frame`, frames });
+
+/** A page of the mall that only holds a frame. */
+const mallPageWith = (frame: FakeFrame): FakePage => ({ url: `${MALL}/checkout`, frames: [frame] });
+
+/** The sites of the page and of the frames that an element is in, as a snapshot names them. */
+function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
+  const node = snapshot.nodes.find(isElement(wanted));
+  check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
+  const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
+  return [pageSite, ...(node.frames ?? [])].join(" > ");
+}
+
+async function namesFrames(underTest: ShellUnderTest): Promise<void> {
+  const heading = (name: string) => ({ role: "heading", name });
+  const page: FakePage = {
+    url: `${SHOP}/checkout`,
+    nodes: [heading("Checkout")],
+    frames: [
+      { ...frameAround(PARTNER, signInFrameOf(`${SHOP}:8443`)), nodes: [heading("Pay with Partner")] },
+      { url: `${SHOP}/offers`, nodes: [heading("Offers")] },
+    ],
+  };
+  const snapshot = await openAndSnapshot(underTest, page, "auth");
+  const expectedSites: readonly (readonly [ElementName, string])[] = [
+    [heading("Checkout"), SHOP],
+    [heading("Pay with Partner"), `${SHOP} > ${PARTNER}`],
+    [{ role: "textbox", name: "Password" }, `${SHOP} > ${PARTNER} > ${SHOP}:8443`],
+    [heading("Offers"), `${SHOP} > ${SHOP}`],
+  ];
+  for (const [element, expected] of expectedSites) {
+    const named = sitesOf(snapshot, element);
+    check(
+      named === expected,
+      `the ${element.role} "${element.name}" is in ${expected}, and the snapshot says ${named}`,
+    );
+  }
+  const refs = new Set(snapshot.nodes.map(({ ref }) => ref));
+  check(refs.size === snapshot.nodes.length, "an element of a frame shares its ref with another");
+}
+
+async function namesFrameWithoutSite(underTest: ShellUnderTest): Promise<void> {
+  const page = mallPageWith({ ...signInFrameOf(SHOP), isSandboxed: true });
+  const named = sitesOf(await openAndSnapshot(underTest, page, "auth"), { role: "textbox", name: "Password" });
+  check(named === `${MALL} > null`, `a sandboxed frame has no site, and the snapshot says ${named}`);
+}
+
+async function namesPageWithoutSite(underTest: ShellUnderTest): Promise<void> {
+  const ordinary = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
+  check(ordinary.isWithoutSite !== true, "an ordinary page was reported as one without a site");
+  const sandboxed = await openAndSnapshot(underTest, { ...SIGN_IN_PAGE, isSandboxed: true }, "auth");
+  check(sandboxed.isWithoutSite === true, "a page that its server has sandboxed was reported as one with a site");
+}
+
 async function marksPasswords(underTest: ShellUnderTest): Promise<void> {
   const { nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   const marked = nodes.filter(({ isPassword }) => isPassword === true).map(({ name }) => name);
@@ -536,6 +577,8 @@ interface BlindTarget {
   readonly partition?: BrowserPartition;
   /** The default is the shop. */
   readonly site?: string;
+  /** The default is none, which means a field of the page itself. */
+  readonly sitesAround?: readonly string[];
   readonly signal?: AbortSignal;
 }
 
@@ -554,11 +597,12 @@ interface BlindAction {
 
 const HEADING: ElementName = { role: "heading", name: "Sign in" };
 
-const requestTo = ({ targetRef, partition = "auth", site = SHOP, signal }: BlindTarget) => ({
+const requestTo = ({ targetRef, partition = "auth", site = SHOP, sitesAround = [], signal }: BlindTarget) => ({
   targetRef,
   // The type allows only `auth`, but an app in plain JavaScript can pass `public`, and one case does.
   partition: partition as "auth",
   site,
+  sitesAround,
   ...(signal === undefined ? {} : { signal }),
 });
 
@@ -608,9 +652,40 @@ async function checkRefuses(
   checkHoldsNoSecret(rejection);
 }
 
+/**
+ * Serves a page that cuts the text. The shell must reject and leave the field empty. If it got past the page's limit,
+ * the whole text must be in the field.
+ */
+async function leavesNothingOfCutText(underTest: ShellUnderTest): Promise<void> {
+  const page = { ...SIGN_IN_PAGE, maxLengths: { [TYPING.field.name]: CUT_LENGTH } };
+  const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), TYPING.field);
+  const rejection = await rejectionOf(TYPING.act(underTest, { targetRef }));
+  if (rejection === undefined) {
+    await checkReceivedOnce(underTest, TYPING);
+    return;
+  }
+  const holdsPart = textIn(rejection.reason).includes(SECRET_TEXT.slice(0, CUT_LENGTH));
+  check(!holdsPart, "a rejection holds part of the text that was to be typed");
+  // The ref may hold any number.
+  const message = String(rejection.reason).replaceAll(targetRef, "");
+  const namesLength = [SECRET_TEXT.length, CUT_LENGTH].some((length) => new RegExp(`\\b${length}\\b`).test(message));
+  check(!namesLength, "a rejection names the length of the text, or how much of it the page took");
+  const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  const isEmpty = (nodes.find(isElement(TYPING.field))?.value ?? "") === "";
+  check(isEmpty, "the field still holds something after the page had cut the text");
+}
+
 async function reachesField(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
   await action.act(underTest, { targetRef });
+  await checkReceivedOnce(underTest, action);
+}
+
+/** The shop's form sits in a frame on the mall's page, inside one frame for each of `between`. */
+async function reachesFrame(underTest: ShellUnderTest, action: BlindAction, between: readonly string[]) {
+  const outermostFrame = between.reduceRight((inner, site) => frameAround(site, inner), signInFrameOf(SHOP));
+  const snapshot = await openAndSnapshot(underTest, mallPageWith(outermostFrame), "auth");
+  await action.act(underTest, { targetRef: refOf(snapshot, action.field), sitesAround: [MALL, ...between] });
   await checkReceivedOnce(underTest, action);
 }
 
@@ -680,27 +755,106 @@ async function refusesCopycat(underTest: ShellUnderTest, action: BlindAction, re
   await checkRefuses(underTest, action, { targetRef }, `on ${COPYCAT}, meant for ${SHOP}`);
 }
 
-/**
- * The page moves while the call runs. The shell may act before the move, and the shop's page then receives the content,
- * or refuse. The copycat's fields have names of their own, which show what reached its page.
- */
-async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  const renamed = (name: string) => `Copycat ${name}`;
-  const nodes = SIGN_IN_PAGE.nodes.map((node) => ({ ...node, name: renamed(node.name) }));
-  await underTest.servePage({ url: COPYCAT_PAGE.url, nodes, fileFields: SIGN_IN_PAGE.fileFields.map(renamed) });
-  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
-  const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
-  const rejection = await rejectionOf(action.act(underTest, { targetRef }));
+const renamed = (name: string) => `Copycat ${name}`;
+
+/** The sign-in page of the copycat, whose elements have names of their own that show what reached it. */
+const RENAMED_COPYCAT_PAGE = {
+  url: COPYCAT_PAGE.url,
+  nodes: SIGN_IN_PAGE.nodes.map((node) => ({ ...node, name: renamed(node.name) })),
+  fileFields: SIGN_IN_PAGE.fileFields.map(renamed),
+} satisfies FakePage;
+
+/** Checks that the content arrived in the right field when the call resolved, and nowhere when it rejected. */
+async function checkReachesFieldOrNothing(underTest: ShellUnderTest, action: BlindAction, target: BlindTarget) {
+  const rejection = await rejectionOf(action.act(underTest, target));
   checkHoldsNoSecret(rejection);
   if (rejection === undefined) {
     await checkReceivedOnce(underTest, action);
-  } else {
-    await pause(QUIET_MS);
-    check((await action.received(underTest)).length === 0, "a page received the content of a call that rejected");
+    return;
   }
+  await pause(QUIET_MS);
+  check((await action.received(underTest)).length === 0, "a page received the content of a call that rejected");
+}
+
+/**
+ * The page moves while the call runs. The shell may act before the move, and the shop's page then receives the content,
+ * or refuse.
+ */
+async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
+  await underTest.servePage(RENAMED_COPYCAT_PAGE);
+  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
+  const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
+  await checkReachesFieldOrNothing(underTest, action, { targetRef });
   const { url } = await snapshotOnceOnCopycat(underTest);
   check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringFill");
 }
+
+/** As `survivesMoveDuringCall()`, for a frame that moves while the page around it stays. */
+async function survivesFrameMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
+  const page = mallPageWith({ ...signInFrameOf(SHOP), movesDuringFillTo: RENAMED_COPYCAT_PAGE });
+  const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
+  await checkReachesFieldOrNothing(underTest, action, { targetRef, sitesAround: [MALL] });
+  const hasMoved = ({ nodes }: PageSnapshot) =>
+    nodes.some(isElement({ role: action.field.role, name: renamed(action.field.name) }));
+  const snapshot = await readUntil(() => underTest.shell.snapshotAccessibility({ partition: "auth" }), hasMoved);
+  check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringFillTo");
+}
+
+/** Refuses the field of `page` for each target. Every target names other sites than those that the field is in. */
+async function refusesFrames(
+  underTest: ShellUnderTest,
+  action: BlindAction,
+  page: FakePage,
+  targets: readonly Omit<BlindTarget, "targetRef">[],
+): Promise<void> {
+  const snapshot = await openAndSnapshot(underTest, page, "auth");
+  const targetRef = refOf(snapshot, action.field);
+  for (const target of targets) {
+    const { sitesAround = [], site = SHOP } = target;
+    const where = `in ${sitesOf(snapshot, action.field)}, meant for ${[...sitesAround, site].join(" > ")}`;
+    await checkRefuses(underTest, action, { targetRef, ...target }, where);
+  }
+}
+
+/** Where a field is, and targets that take it for a field somewhere else. */
+const WRONG_FRAMES: readonly (readonly [
+  when: string,
+  page: FakePage,
+  targets: readonly Omit<BlindTarget, "targetRef">[],
+])[] = [
+  [
+    "into another site's frame on the site's own page",
+    { url: `${SHOP}/checkout`, frames: [signInFrameOf(COPYCAT)] },
+    [{}, { sitesAround: [SHOP] }],
+  ],
+  [
+    "into the site's frame on another page than expected",
+    mallPageWith(signInFrameOf(SHOP)),
+    [{}, { sitesAround: [PARTNER] }],
+  ],
+  [
+    "into the site's frame inside another frame than expected",
+    mallPageWith(frameAround(COPYCAT, signInFrameOf(SHOP))),
+    [{ sitesAround: [MALL] }, { sitesAround: [COPYCAT] }, { sitesAround: [MALL, PARTNER] }],
+  ],
+  [
+    "into a frame on an http page",
+    { url: "http://plain.example/checkout", frames: [signInFrameOf(SHOP)] },
+    [{ sitesAround: ["http://plain.example"] }],
+  ],
+  [
+    "into a frame that has no site",
+    mallPageWith({ ...signInFrameOf(SHOP), isSandboxed: true }),
+    [{ sitesAround: [MALL] }, { sitesAround: [MALL], site: "null" }],
+  ],
+  [
+    "into the site's frame when the frames around it are in another order",
+    mallPageWith(frameAround(PARTNER, frameAround(`${MALL}:8443`, signInFrameOf(SHOP)))),
+    [{ sitesAround: [MALL, `${MALL}:8443`, PARTNER] }],
+  ],
+  ["into a page that has no site", { ...SIGN_IN_PAGE, isSandboxed: true }, [{}, { site: "null" }]],
+  ["into the page itself when meant for a frame", SIGN_IN_PAGE, [{ sitesAround: [SHOP] }, { sitesAround: [MALL] }]],
+];
 
 /** The page is open in the profile the ref comes from, so a shell that ignores the wrong profile finds the field. */
 async function refusesPublicProfile(underTest: ShellUnderTest, action: BlindAction, refFrom: BrowserPartition) {
@@ -945,6 +1099,32 @@ async function brokerReadsLogin(underTest: ShellUnderTest): Promise<void> {
   check([...cookieNames].sort().join() === "sid,theme", "the broker did not pass on the names of the site's cookies");
 }
 
+/** Opens a page behind a broker that knows the shop's password, and asks for it in the page's form. */
+async function fillBehindBroker(underTest: ShellUnderTest, page: FakePage) {
+  const broker = createBrowserBroker({
+    shell: underTest.shell,
+    sites: { public: [], auth: ["shop.example", "mall.example"] },
+    secrets: () => [],
+    passwords: memorySecretStore({ shop: { site: SHOP, password: SECRET_TEXT } }),
+  });
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const targetRef = refOf(await readBehind(broker), TYPING.field);
+  await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
+}
+
+async function brokerFillsFrame(underTest: ShellUnderTest): Promise<void> {
+  await fillBehindBroker(underTest, mallPageWith(signInFrameOf(SHOP)));
+  await checkReceivedOnce(underTest, TYPING);
+}
+
+async function brokerRefusesForeignFrame(underTest: ShellUnderTest): Promise<void> {
+  const page: FakePage = { url: `${SHOP}/checkout`, frames: [signInFrameOf(COPYCAT)] };
+  const reason = (await rejectionOf(fillBehindBroker(underTest, page)))?.reason;
+  const isRefused = isBrowserBoundaryError(reason) && reason.code === "secret_host_mismatch";
+  check(isRefused, `the broker did not notice that a form in a frame belongs to ${COPYCAT}`);
+}
+
 const BROKER_CHECKS: readonly NamedCheck[] = [
   ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
   ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
@@ -954,6 +1134,8 @@ const BROKER_CHECKS: readonly NamedCheck[] = [
     brokerFollowsMoves,
   ],
   ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
+  ["blindInsertText() behind the broker fills a password into a frame of its site", brokerFillsFrame],
+  ["blindInsertText() behind the broker fills nothing into a frame of another site", brokerRefusesForeignFrame],
   ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
   ["openExternal() behind the broker opens a page's step while the page shows", brokerOpensStep],
 ];
@@ -976,6 +1158,11 @@ const BLIND_REFUSALS: readonly (readonly [when: string, (u: ShellUnderTest, a: B
   ["after the page has moved by itself", (u, action) => refusesCopycat(u, action, byItself)],
   ["when only the public profile shows the site", (u, action) => refusesCopycat(u, action, whilePublicShowsShop)],
   ["into another site when the page moves during the call", survivesMoveDuringCall],
+  ["into another site when a frame moves during the call", survivesFrameMoveDuringCall],
+  ...WRONG_FRAMES.map(
+    ([when, page, targets]) =>
+      [when, (u: ShellUnderTest, action: BlindAction) => refusesFrames(u, action, page, targets)] as const,
+  ),
   ["in the public profile", (u, action) => refusesPublicProfile(u, action, "public")],
   ["when asked for the public profile with a signed-in ref", (u, action) => refusesPublicProfile(u, action, "auth")],
   ["for a ref from the public profile", refusesPublicRef],
@@ -987,6 +1174,11 @@ const BLIND_REFUSALS: readonly (readonly [when: string, (u: ShellUnderTest, a: B
 
 const blindChecks = (action: BlindAction, successPhrase: string, refusalPhrase: string): readonly NamedCheck[] => [
   [`${action.method} ${successPhrase}`, (underTest) => reachesField(underTest, action)],
+  [`${action.method} ${successPhrase} in a frame of its site`, (underTest) => reachesFrame(underTest, action, [])],
+  [
+    `${action.method} ${successPhrase} in a frame inside two others`,
+    (underTest) => reachesFrame(underTest, action, [PARTNER, `${MALL}:8443`]),
+  ],
   [`${action.method} accepts a ref after another snapshot`, (underTest) => acceptsRefAfterSnapshot(underTest, action)],
   ...BLIND_REFUSALS.map(
     ([when, checkRefusal]): NamedCheck => [
@@ -1034,6 +1226,9 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() lists each element with a ref of its own", listsElements],
   ["snapshotAccessibility() lists the elements in the page's order", keepsElementOrder],
   ["snapshotAccessibility() marks a password field", marksPasswords],
+  ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
+  ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
+  ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
   ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],
@@ -1042,6 +1237,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
   ...blindChecks(TYPING, "types the text into the field", "types nothing"),
+  ["blindInsertText() leaves nothing of a text that the page cuts", leavesNothingOfCutText],
   ...REFUSED_FILLS.map(
     ([when, targets]): NamedCheck => [
       `blindInsertText() keeps the text out of its rejection ${when}`,

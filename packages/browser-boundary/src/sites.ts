@@ -52,6 +52,15 @@ export function parseAddress(address: unknown): URL | undefined {
   return typeof address === "string" && URL.canParse(address) ? new URL(address) : undefined;
 }
 
+/**
+ * Whether a text is an `https` origin, written exactly as `URL.origin` writes it. A URL may hold `*`, a site may not.
+ */
+export function isHttpsOrigin(site: unknown): site is string {
+  if (typeof site !== "string" || !URL.canParse(site)) return false;
+  const { protocol, origin } = new URL(site);
+  return protocol === "https:" && origin === site && !origin.includes("*");
+}
+
 function coversUrl({ host, withSubdomains, port }: HostPattern, url: URL): boolean {
   const other = canonicalHost(url.hostname);
   // The dot counts, so `evilshop.example` is not below `shop.example`.

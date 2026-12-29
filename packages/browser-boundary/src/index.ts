@@ -24,7 +24,10 @@ export {
   type BrowserBroker,
   type BrowserBrokerOptions,
   createBrowserBroker,
+  type PasswordFill,
   type WithheldPage,
 } from "./broker.js";
 export { BrowserBoundaryError, type BrowserBoundaryErrorCode, isBrowserBoundaryError } from "./errors.js";
+/** The store that the broker reads passwords from. */
+export type { SecretStore, StoredPassword } from "./secret-store.js";
 export type { BrowserSites } from "./sites.js";

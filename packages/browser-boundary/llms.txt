@@ -10,6 +10,7 @@ The sections of README.md and every public export, generated from this package's
   - [A page off the list never reaches the agent](README.md#a-page-off-the-list-never-reaches-the-agent)
   - [The agent opens a page's step by its number](README.md#the-agent-opens-a-pages-step-by-its-number)
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
+  - [The agent can fill in a password without seeing it](README.md#the-agent-can-fill-in-a-password-without-seeing-it)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
 - [A shell implements one interface](README.md#a-shell-implements-one-interface)
@@ -30,7 +31,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
-- `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell or the app's own `secrets` function fails.
+- `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell, the app's `secrets` function or its password store fails.
 - `type BrowserBoundaryErrorCode`: Why a `BrowserBoundaryError` was thrown.
 - `interface BrowserBroker`: A browser window as an agent may use it.
 - `interface BrowserBrokerOptions`: What `createBrowserBroker()` needs.
@@ -46,19 +47,27 @@ The sections of README.md and every public export, generated from this package's
 - `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that only a person can take.
 - `type ObstacleKind`: What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the visitor is human (`captcha`), or a sign-in through another company (`oauth`).
 - `interface PageSnapshot`: A page as a list of its elements.
+- `interface PasswordFill`: The password to fill in, and the field for it.
+- `interface SecretStore`: An app's store for the passwords of websites, each under a handle such as `shop`.
 - `interface SessionReadySignal`: What a shell can say about a sign-in.
 - `interface SnapshotNode`: One element of a page.
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
+- `interface StoredPassword`: A password with the one site that may get it.
 - `interface VerifiedOrigin`: The address of a page that a profile now shows, as the browser itself reports it and never the page.
 - `interface WithheldPage`: What `navigate()` returns when the page opened and the app's secrets can't be read.
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 
+- `interface FakeFrame`: A frame inside a page or inside another frame, with elements of its own.
 - `interface FakePage`: One page, by its address, as a test scripts it.
 - `fakeShell()`: Makes a shell that opens the pages a test scripts, and records each text it typed, each file it uploaded and each address it opened outside.
 - `interface FakeShell`: A `BrowserShellAdapter` that a test scripts and then reads back.
 - `interface FakeShellOptions`: The options of `fakeShell()`.
+- `memorySecretStore()`: Makes a `SecretStore` that holds `entries` by their handles, such as `{ shop: { site: "https://shop.example", password: "made-up" } }`.
 - `runShellConformance()`: Runs every case once and reports which passed and which failed, with the reason.
+- `interface SecretStoreCase`: One password store case.
+- `secretStoreConformanceCases()`: The password store cases, for a test runner of your choice.
+- `type SecretStoreFactory`: Makes a fresh password store that holds `entries` by their handles.
 - `interface ShellCase`: One browser shell case.
 - `shellConformanceCases()`: The cases, for a test runner of your choice.
 - `interface ShellConformanceReport`: What `runShellConformance()` reports.

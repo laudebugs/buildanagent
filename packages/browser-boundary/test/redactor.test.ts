@@ -60,3 +60,11 @@ test("a password field keeps its mark and loses its value, and an ordinary field
     { ref: "e2", role: "textbox", name: "Email", value: "ada@example.com", isPassword: false },
   ]);
 });
+
+test("the sites of the frames around an element are cleaned too", () => {
+  const nodes = [{ ref: "e1", role: "textbox", name: "Note", frames: ["https://hunter2.example", "null"] }];
+  assert.deepEqual(redactSnapshot({ ...EVERY_FIELD_FILLED, nodes }, ["hunter2"]).nodes[0]?.frames, [
+    "https://[REDACTED].example",
+    "null",
+  ]);
+});

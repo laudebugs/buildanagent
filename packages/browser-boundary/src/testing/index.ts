@@ -7,4 +7,11 @@ export {
   type ShellUnderTest,
   shellConformanceCases,
 } from "./conformance.js";
-export { type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
+export { type FakeFrame, type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
+export { memorySecretStore } from "./memory-secret-store.js";
+/** The cases that every `SecretStore` must pass. */
+export {
+  type SecretStoreCase,
+  type SecretStoreFactory,
+  secretStoreConformanceCases,
+} from "./secret-store-conformance.js";

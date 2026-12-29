@@ -524,6 +524,24 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
     failsCase: "snapshotAccessibility() behind the broker holds no known secret and no password",
   },
   {
+    mistake: "names no frame in a snapshot",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ frames: _ignored, ...node }) => node),
+    })),
+    failsCase: "blindInsertText() behind the broker fills a password into a frame of its site",
+  },
+  {
+    mistake: "names the page's site for every frame",
+    breakShell: changedSnapshot((snapshot) => ({
+      ...snapshot,
+      nodes: snapshot.nodes.map(({ frames, ...node }) =>
+        frames === undefined ? node : { ...node, frames: frames.map(() => new URL(snapshot.url).origin) },
+      ),
+    })),
+    failsCase: "blindInsertText() behind the broker fills nothing into a frame of another site",
+  },
+  {
     mistake: "returns a cookie's value beside its name",
     breakShell: () => ({ readSessionReadySignal: async () => ({ cookieNames: ["sid=opaque-session-value"] }) }),
     failsCase: "readSessionReadySignal() behind the broker returns cookie names",
@@ -566,8 +584,40 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   comparesLastProfile: ["blindInsertText() types nothing when only the public profile shows the site"],
   acceptsHttp: ["blindInsertText() types nothing on an http page, even for its own site"],
   acceptsAnySiteText: ["blindInsertText() types nothing for a site that isn't an origin"],
-  typesAfterPause: ["blindInsertText() types nothing into another site when the page moves during the call"],
+  typesAfterPause: [
+    "blindInsertText() types nothing into another site when the page moves during the call",
+    "blindInsertText() types nothing into another site when a frame moves during the call",
+  ],
   typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
+  namesNoFrames: [
+    "snapshotAccessibility() names the sites of the frames that an element is in",
+    "snapshotAccessibility() names a frame without a site as null",
+  ],
+  trustsFrameAddress: [
+    "snapshotAccessibility() names a frame without a site as null",
+    "blindInsertText() types nothing into a frame that has no site",
+    "blindUploadApprovedFile() uploads nothing into a frame that has no site",
+  ],
+  trustsPageAddress: [
+    "snapshotAccessibility() says that a page has no site",
+    "blindInsertText() types nothing into a page that has no site",
+    "blindUploadApprovedFile() uploads nothing into a page that has no site",
+  ],
+  ignoresFrameOrder: [
+    "blindInsertText() types nothing into the site's frame when the frames around it are in another order",
+    "blindUploadApprovedFile() uploads nothing into the site's frame when the frames around it are in another order",
+  ],
+  comparesOnlyPage: [
+    "blindInsertText() types nothing into another site's frame on the site's own page",
+    "blindUploadApprovedFile() uploads nothing into another site's frame on the site's own page",
+  ],
+  comparesOnlyOwnFrame: [
+    "blindInsertText() types nothing into the site's frame on another page than expected",
+    "blindInsertText() types nothing into the page itself when meant for a frame",
+  ],
+  skipsFramesBetween: ["blindInsertText() types nothing into the site's frame inside another frame than expected"],
+  acceptsHttpAround: ["blindInsertText() types nothing into a frame on an http page"],
+  acceptsNoSite: ["blindInsertText() types nothing into a frame that has no site"],
   takesPublicRef: [
     "blindInsertText() types nothing for a ref from the public profile",
     "blindUploadApprovedFile() uploads nothing for a ref from the public profile",
@@ -588,6 +638,10 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   ],
   uploadsIntoAnyButton: ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
   leaksInPublic: ["blindInsertText() keeps the text out of its rejection for the public profile"],
+  keepsCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
+  leavesCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
+  namesCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
+  namesLengthOfText: ["blindInsertText() leaves nothing of a text that the page cuts"],
   leaksInMap: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
   leaksInSet: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
   leaksInSymbol: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
@@ -671,6 +725,18 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
       ],
       error: /the page did not move: servePage\(\) must honour movesDuringFill$/,
+    },
+    {
+      field: "movesDuringFillTo",
+      forget: ({ frames = [], ...page }) => ({
+        ...page,
+        frames: frames.map(({ movesDuringFillTo: _forgotten, ...frame }) => frame),
+      }),
+      cases: [
+        "blindInsertText() types nothing into another site when a frame moves during the call",
+        "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
+      ],
+      error: /the frame did not move: servePage\(\) must honour movesDuringFillTo$/,
     },
     {
       field: "neverLoads",

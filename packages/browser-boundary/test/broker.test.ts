@@ -601,7 +601,10 @@ describe("snapshotAccessibility()", () => {
     const { broker, shell, calls } = setUp({ options: { secrets: secrets as BrowserBrokerOptions["secrets"] } });
     await shell.navigate({ partition: "auth", url: CART.url });
     const error = await rejects(readAuth(broker), "snapshot_not_cleaned");
-    assert.equal(error.message, "The app's secrets can't be read, so nothing of a page is shown and no step opens.");
+    assert.equal(
+      error.message,
+      "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+    );
     assert.ok(error.cause instanceof Error, "the app can't find out why");
     assert.deepEqual(calls, []);
   });
@@ -1265,7 +1268,10 @@ describe("openStep()", () => {
       const { broker, calls } = await setUpSecondLook((snapshot) => snapshot, { secrets });
       isLocked = true;
       const { message } = await rejects(broker.openStep(1), "snapshot_not_cleaned");
-      assert.equal(message, "The app's secrets can't be read, so nothing of a page is shown and no step opens.");
+      assert.equal(
+        message,
+        "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+      );
       assert.deepEqual(calls, []);
     });
 
@@ -1382,6 +1388,22 @@ describe("readSessionReadySignal()", () => {
       assert.deepEqual(calls, []);
     },
   );
+
+  test("removes the app's secrets from the names, because the site chooses them", async () => {
+    const cookies = { [PASSWORD]: "1", [`id-${PASSWORD}`]: "2", sid: "3" };
+    const { broker } = setUp({ pages: [{ ...CART, cookies }], options: { secrets: () => [PASSWORD] } });
+    await openAuth(broker, CART.url);
+    const { cookieNames } = await broker.readSessionReadySignal("shop.example");
+    assert.deepEqual([...cookieNames].sort(), ["[REDACTED]", "id-[REDACTED]", "sid"]);
+  });
+
+  test("fails as a snapshot does when the app's secrets can't be read", async () => {
+    const crash = new Error("the vault is locked");
+    const { broker, calls } = setUp({ options: { secrets: () => Promise.reject(crash) } });
+    const { cause } = await rejects(broker.readSessionReadySignal("shop.example"), "snapshot_not_cleaned");
+    assert.equal(cause, crash);
+    assert.deepEqual(calls, []);
+  });
 
   test("gives the shell the host in one spelling, with a port that the list names", async () => {
     const hosts: string[] = [];
