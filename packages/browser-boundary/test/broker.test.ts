@@ -603,7 +603,7 @@ describe("snapshotAccessibility()", () => {
     const error = await rejects(readAuth(broker), "snapshot_not_cleaned");
     assert.equal(
       error.message,
-      "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+      "The app's secrets can't be read, so you can't read a page, hand it over, open a step or see names of cookies.",
     );
     assert.ok(error.cause instanceof Error, "the app can't find out why");
     assert.deepEqual(calls, []);
@@ -1270,7 +1270,7 @@ describe("openStep()", () => {
       const { message } = await rejects(broker.openStep(1), "snapshot_not_cleaned");
       assert.equal(
         message,
-        "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+        "The app's secrets can't be read, so you can't read a page, hand it over, open a step or see names of cookies.",
       );
       assert.deepEqual(calls, []);
     });

@@ -40,6 +40,12 @@ export function redactNavigateResult(result: NavigateResult, secrets: readonly s
   };
 }
 
+/** A copy of a snapshot without what its fields hold, which a person can have typed. */
+export const withoutFieldContents = (snapshot: PageSnapshot): PageSnapshot => ({
+  ...snapshot,
+  nodes: snapshot.nodes.map(({ value: _typed, ...node }) => node),
+});
+
 function textsOf({ url, nodes, obstacle }: PageSnapshot): readonly string[] {
   const nodeTexts = nodes.flatMap(({ ref, role, name, value, frames = [] }) => [ref, role, name, value, ...frames]);
   return [url, obstacle?.externalUrl, ...nodeTexts].filter((text) => text !== undefined);

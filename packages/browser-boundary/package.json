@@ -68,6 +68,8 @@
     "@buildanagent/agent-safety": "workspace:*"
   },
   "devDependencies": {
-    "@buildanagent/gateway": "workspace:*"
+    "@buildanagent/gateway": "workspace:*",
+    "@buildanagent/harness": "workspace:*",
+    "@buildanagent/sdk": "workspace:*"
   }
 }
