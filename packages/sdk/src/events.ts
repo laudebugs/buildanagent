@@ -30,8 +30,15 @@ export interface ModelCallRequest {
 /**
  * Why a `warning` event fired. `max_steps`: the run reached `maxSteps` and stopped. `model_warning`: the model call
  * reported something that did not stop it, such as an option the provider would reject and the adapter dropped.
+ * `call_id_changed`: a tool call got a new id, because the model's was empty or already used.
  */
-export type WarningCode = "max_steps" | "model_warning";
+export type WarningCode = "max_steps" | "model_warning" | "call_id_changed";
+
+/**
+ * Why a tool call got a new id. `same_message`: another call of the message has the id the model gave. `earlier_message`:
+ * a call of an earlier message used it. `missing`: the model gave none.
+ */
+export type CallIdChangeReason = "same_message" | "earlier_message" | "missing";
 
 /**
  * Why `continueRun()` refused a resolution or a stored request: one of `verifyResolution()`'s causes, `replayed` when
@@ -165,7 +172,22 @@ export type AgentEventBody =
    * pause could not be signed is blocked, and a rejected `sleep` ends the wait before a turn retry early.
    */
   | { readonly type: "hook_error"; readonly hook: string; readonly error: string }
-  | { readonly type: "warning"; readonly code: WarningCode; readonly detail: string }
+  | { readonly type: "warning"; readonly code: Exclude<WarningCode, "call_id_changed">; readonly detail: string }
+  /**
+   * The SDK gave a call of `tool` the id `callId`, because `givenCallId`, the one the model gave, was empty or already
+   * used. Every other event, the transcript and the next request hold only `callId`, while the provider's own logs and a
+   * `raw` event show `givenCallId`. It comes before any event that names the call. A run reports each repeat within one
+   * message, but only its first `earlier_message` and its first `missing` one.
+   */
+  | {
+      readonly type: "warning";
+      readonly code: "call_id_changed";
+      readonly detail: string;
+      readonly tool: string;
+      readonly callId: string;
+      readonly givenCallId: string;
+      readonly reason: CallIdChangeReason;
+    }
   | { readonly type: "error"; readonly error: RunError }
   | { readonly type: "abort"; readonly reason?: string };
 

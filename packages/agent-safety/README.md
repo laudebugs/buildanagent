@@ -135,7 +135,7 @@ Two settled outcomes are not final. A `not_applied` outcome that allows a `same_
 
 ## Declare a business key for every tool that sends, submits, pays or deletes
 
-`effectKey()` hashes the scope into the key that `run` receives. With a business key, the hash covers only the tenant and that key. A regenerated turn, a new session and a forked branch then all map to the same effect, and one tenant is one user, so the same refund or email is blocked across all of that user's sessions. Without a business key, the hash covers the tenant, session, branch and tool call id, and a regenerated turn's fresh call id starts a fresh write, even after an `unknown` outcome. These tools therefore need a business key:
+`effectKey()` hashes the scope into the key that `run` receives. With a business key, the hash covers only the tenant and that key. A regenerated turn, a new session and a forked branch then all map to the same effect, and one tenant is one user, so the same refund or email is blocked across all of that user's sessions. Without a business key, the hash covers the tenant, session, branch and tool call id, and a regenerated turn's fresh call id starts a fresh write, even after an `unknown` outcome. The reverse can happen too: some providers use a call id again in a later message, and the second write is then skipped as a repeat of the first. Our SDK gives such a call a new id, but other agent SDKs may not. These tools therefore need a business key:
 
 - **Send:** an email, a chat message or a reply, keyed by the thread and draft, such as `email:{threadId}:{draftId}`.
 - **Submit:** a job application or a form, keyed by what it is for, such as `apply:{jobId}`.

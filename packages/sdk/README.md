@@ -177,7 +177,7 @@ The events come in two layers. The delta layer streams each content block by its
 - **`steer_applied`** reports a queued steer or follow-up that entered the transcript, with its receipt.
 - **`approval_request`** reports a call that waits for a person, with its signed `request` and the `input` that request signs: a call a gate paused, a tool's question or a handoff. That call gets no `tool_call_end`. In a resumed run, **`resolution_rejected`** reports a request or resolution that failed its check, with the cause.
 - **`hook_error`** reports an interceptor, an observer or a `checkHandoff` function that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
-- **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap or a model warning.
+- **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap, a model warning or [a tool call that got a new id](#a-tool-call-gets-a-new-id-when-its-own-is-already-used).
 - **`raw`** carries one event of the provider's own stream, and only a run started with `includeRaw: true` emits it, as [the next section](#includeraw-adds-the-providers-own-events) explains.
 - **`error`** and **`abort`** report a failed call and an abort request.
 - **`agent_settled`** fires once nothing is running any more, retries and tools included. **`run_end`** follows it and carries the result.
@@ -189,6 +189,22 @@ The events come in two layers. The delta layer streams each content block by its
 Pass `includeRaw: true` to `run()` or `continueRun()` when you need a field the normalized events drop, such as the provider's response id. Each model call then asks the gateway for its raw events, and the run emits each one as a `raw` event between that call's `model_call_start` and `model_call_end`, before the delta events it produced. `event.event` is the gateway's payload unchanged: for the Anthropic and OpenAI Chat adapters, one server-sent event as `{ event, data }` with `data` unparsed ([the gateway's raw events](../gateway/README.md#set-includeraw-to-see-the-providers-own-events)). Its shape is the provider's, outside the SDK's versioning.
 
 The option is off by default, and the run's `includeRaw` alone decides: an `includeRaw` in `modelOptions` or in a `beforeModelCall` patch is ignored. With it off, the run asks for no raw events and emits none. Raw events never enter the transcript, the interceptors, the result or the OpenTelemetry spans. They change no other event either, so a gateway retry still happens after them; the raw events before a `retry` belong to the attempt it supersedes. A raw event holds the model's output and provider metadata, so keep raw events out of your logs.
+
+### A tool call gets a new id when its own is already used
+
+Every call of a conversation needs an id of its own, because results, approvals and the effect key of a write without a business key go by it. Most providers send unique ids. Some servers count from zero again in each message, give two calls of one message the same id, or send none. The run then gives the call a new id of nine letters and digits, a form that fits the id rules we know of Anthropic, OpenAI and Mistral. Its events, hooks and transcript, and the next request, hold only the new id.
+
+A `warning` event with `code: "call_id_changed"` tells your app. It carries the `tool`, the new `callId`, the `givenCallId` that the model sent, and a `reason`:
+
+- **`same_message`**: another call of the message has the id. The run warns for each such call.
+- **`earlier_message`**: a call of an earlier message used the id. The run warns once, however many follow.
+- **`missing`**: the model sent an empty id. The run warns once here too.
+
+The provider's own dashboard and the run's `raw` events still show the given id, so keep the warning if you compare them with your log.
+
+A run knows the ids in its own transcript. If you shorten a long conversation, or start a run without its history, pass the ids of all earlier calls as `usedCallIds` to `run()` or `continueRun()`. Otherwise a new write can get the id of an old one, and the safety package's guard then skips it when it has no business key. The harness passes them for you.
+
+A call that waits for a person keeps its id when `continueRun()` resumes it.
 
 ## `run_start` records which release and which defaults ran
 

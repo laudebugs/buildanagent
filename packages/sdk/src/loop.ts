@@ -29,6 +29,7 @@ import {
 } from "@buildanagent/gateway";
 import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
+import { CallIds, type ResponseCallIds } from "./call-ids.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { callsThatRanOf } from "./gate-links.js";
@@ -107,6 +108,8 @@ export interface LoopSetup {
   readonly checkHandoff?: HandoffCheck;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
+  /** The call ids used earlier in the conversation that `history` may lack. */
+  readonly usedCallIds: readonly string[];
   /** Makes each pending request's id. */
   readonly nextId: () => string;
   /** The waiting calls of the context a `continueRun()` resumes, and their resolutions. */
@@ -151,6 +154,7 @@ class LoopState {
   readonly added: Message[];
   readonly drain: Drain;
   readonly hooks: HookRunner;
+  readonly callIds: CallIds;
   readonly #wire: ReadonlyMap<AnyTool, WireTool>;
   /** The tools the latest request sent; the tool calls of its response may run only these. */
   active: readonly AnyTool[] = [];
@@ -181,6 +185,9 @@ class LoopState {
     this.messages = [...setup.history, ...setup.input];
     this.added = [...setup.input];
     this.#wire = new Map(setup.tools.map((tool) => [tool, toWireTool(tool)]));
+    this.callIds = new CallIds(setup.usedCallIds, (change, detail) =>
+      this.send({ type: "warning", code: "call_id_changed", detail, ...change }),
+    );
     this.hooks = new HookRunner({
       interceptors: setup.interceptors,
       runId: setup.runId,
@@ -221,11 +228,11 @@ function dumpedOptions(options: CallOptions): DumpedOptions {
 }
 
 /** Re-emits one model event as a run event, and returns the final message once the terminal event arrives. */
-function forward(state: LoopState, event: GatewayEvent): AssistantMessage | undefined {
+function forward(state: LoopState, event: GatewayEvent, callIds: ResponseCallIds): AssistantMessage | undefined {
   switch (event.type) {
     case "done":
     case "error":
-      return event.message;
+      return callIds.ofMessage(event.message);
     case "start":
       return undefined;
     case "raw":
@@ -254,7 +261,7 @@ function forward(state: LoopState, event: GatewayEvent): AssistantMessage | unde
       state.send({ type: event.type, index: event.index, delta: event.delta });
       return undefined;
     default:
-      state.send({ type: event.type, index: event.index, block: event.block });
+      state.send({ type: event.type, index: event.index, block: callIds.ofBlock(event.index, event.block) });
       return undefined;
   }
 }
@@ -328,9 +335,10 @@ async function streamRequest(state: LoopState, request: Request): Promise<Assist
   const { model, context } = request;
   const options = sentOptions(state, request.options);
   state.send({ type: "model_call_start", request: { model: model.ref, context, options: dumpedOptions(options) } });
+  const callIds = state.callIds.after(state.messages);
   let message: AssistantMessage | undefined;
   for await (const event of model.stream(context, { ...options, signal: state.setup.signal })) {
-    message = forward(state, event) ?? message;
+    message = forward(state, event, callIds) ?? message;
   }
   if (message === undefined) {
     throw new SdkError("invalid_model_stream", "the model's stream ended without a done or error event");
@@ -413,6 +421,8 @@ async function accept(state: LoopState, original: AssistantMessage): Promise<Ass
     }
     throw error;
   }
+  // A hook's own message may hold calls whose ids no stream has settled.
+  if (message !== original) message = state.callIds.after(state.messages).ofMessage(message);
   record(state, message);
   return message;
 }

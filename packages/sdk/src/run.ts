@@ -196,6 +196,15 @@ export interface RunOptions<S = unknown, A = unknown> {
    */
   readonly idGenerator?: () => string;
   /**
+   * The ids of tool calls made earlier in the conversation. The run gives a call a new id when the model's is among
+   * these or in the transcript, so no two calls of a conversation share one. Some providers use an id again in a later
+   * message, and a `guardedWrite()` without a business key would take the second call for the first and skip it. Pass
+   * the ids when you shorten the transcript or start a run without it, and keep them where you keep the conversation.
+   * Defaults to none: a run always knows the ids in its own transcript. A `warning` event with `code:
+   * "call_id_changed"` says when an id was replaced.
+   */
+  readonly usedCallIds?: readonly string[];
+  /**
    * Signs the pending request a run writes when a `beforeToolCall` gate returns `ask`. The default,
    * `ephemeralSigner()`, holds a random key that lives only in this process, so only this process can verify its
    * pauses: on a serverless host, or anywhere a pause may resume in another process, pass `hmacSigner()` over a key
@@ -612,6 +621,15 @@ function includeRawOf(options: RunOptions<unknown>): boolean {
   return includeRaw;
 }
 
+/** Checks `usedCallIds`, which is empty unless set. */
+function usedCallIdsOf(options: RunOptions<unknown>): readonly string[] {
+  const usedCallIds: unknown = options.usedCallIds === undefined ? [] : options.usedCallIds;
+  if (!Array.isArray(usedCallIds) || !usedCallIds.every((id) => typeof id === "string")) {
+    throw new SdkError("invalid_run_options", "usedCallIds must be a list of tool call ids, each a string");
+  }
+  return usedCallIds;
+}
+
 /** The run's signer, or the process's own by default. */
 function signerOf(options: Pick<RunOptions<unknown>, "signer">): ApprovalSigner {
   const signer = options.signer ?? ephemeralSigner();
@@ -663,6 +681,7 @@ function setupOf(
   return {
     runId: nextId(),
     nextId,
+    usedCallIds: usedCallIdsOf(options),
     signer,
     model: options.model,
     system: context.system,

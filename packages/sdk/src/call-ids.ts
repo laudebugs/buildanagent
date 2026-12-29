@@ -1,0 +1,140 @@
+/**
+ * Gives every tool call of a run an id of its own. Some providers and local servers give two calls of one message the
+ * same id, count from zero again in each message, or send no id. Events, gates, approvals, logs and effect keys all go
+ * by the id, so a second call with a known one could be taken for the first. The loop asks here as soon as the model's
+ * stream names a call, so nothing after it ever sees the id the call lost.
+ */
+import type { AssistantMessage, ContentBlock, Message } from "@buildanagent/gateway";
+import type { CallIdChangeReason } from "./events.js";
+
+type ToolCallBlock = Extract<ContentBlock, { type: "tool_call" }>;
+
+/** A call whose id was replaced. */
+export interface CallIdChange {
+  readonly tool: string;
+  readonly givenCallId: string;
+  readonly callId: string;
+  readonly reason: CallIdChangeReason;
+}
+
+// Nine letters and digits is the one form every provider accepts: Mistral takes nothing else, and OpenAI's and
+// Anthropic's rules allow it.
+const ID_LENGTH = 9;
+const ID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/** A nine-character id made from `text`: a 64-bit FNV-1a hash, so the same text always gives the same id. */
+function shortHash(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (let at = 0; at < text.length; at += 1) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(at))) * 0x100000001b3n);
+  }
+  let id = "";
+  for (let n = 0; n < ID_LENGTH; n += 1) {
+    id += ID_CHARS[Number(hash % 62n)];
+    hash /= 62n;
+  }
+  return id;
+}
+
+/** The ids that `messages` use, for a call or for its result, whose call a shortened transcript may have lost. */
+function idsIn(messages: readonly Message[]): string[] {
+  return messages.flatMap((message) => {
+    if (message.role === "tool") return [message.callId];
+    return message.content.flatMap((block) => (block.type === "tool_call" ? [block.callId] : []));
+  });
+}
+
+const isMissing = (id: string): boolean => id.trim() === "";
+
+/** The calls of one response. Each call's id is settled once, when its block ends or when the final message holds it. */
+export class ResponseCallIds {
+  readonly #before: ReadonlySet<string>;
+  /** Every id that a call of this response came with or got. */
+  readonly #inMessage = new Set<string>();
+  readonly #streamed = new Map<number, { readonly given: string; readonly id: string }>();
+  readonly #onChange: (change: CallIdChange) => void;
+
+  /** `before` holds the ids used before this response. `onChange` hears of each call whose id is replaced. */
+  constructor(before: ReadonlySet<string>, onChange: (change: CallIdChange) => void) {
+    this.#before = before;
+    this.#onChange = onChange;
+  }
+
+  /** The block that ended at `index` of the stream, with the id its call goes by. */
+  ofBlock(index: number, block: ContentBlock): ContentBlock {
+    if (block.type !== "tool_call") return block;
+    const id = this.#settle(block);
+    this.#streamed.set(index, { given: block.callId, id });
+    return withId(block, id);
+  }
+
+  /** The final message, whose calls keep the ids that their blocks got. */
+  ofMessage(message: AssistantMessage): AssistantMessage {
+    // The message lists its blocks in the order of their stream indexes, whatever order they ended in.
+    const streamed = [...this.#streamed].sort(([a], [b]) => a - b).map(([, call]) => call);
+    const content = message.content.map((block) => {
+      if (block.type !== "tool_call") return block;
+      const at = streamed.findIndex(({ given }) => given === block.callId);
+      const [known] = at === -1 ? [] : streamed.splice(at, 1);
+      return withId(block, known?.id ?? this.#settle(block));
+    });
+    return content.every((block, at) => block === message.content[at]) ? message : { ...message, content };
+  }
+
+  #settle({ callId: given, name: tool }: ToolCallBlock): string {
+    const reason = this.#reasonToReplace(given);
+    const id = reason === undefined ? given : this.#newId(given);
+    this.#inMessage.add(given).add(id);
+    if (reason !== undefined) this.#onChange({ tool, givenCallId: given, callId: id, reason });
+    return id;
+  }
+
+  #reasonToReplace(given: string): CallIdChangeReason | undefined {
+    if (isMissing(given)) return "missing";
+    if (this.#inMessage.has(given)) return "same_message";
+    return this.#before.has(given) ? "earlier_message" : undefined;
+  }
+
+  #newId(given: string): string {
+    for (let use = 2; ; use += 1) {
+      const id = shortHash(`${given}\n${use}`);
+      if (!this.#before.has(id) && !this.#inMessage.has(id)) return id;
+    }
+  }
+}
+
+const withId = (block: ToolCallBlock, callId: string): ToolCallBlock =>
+  callId === block.callId ? block : { ...block, callId };
+
+const WHY: Readonly<Record<CallIdChangeReason, string>> = {
+  same_message: "another call of the same message has it",
+  earlier_message: "an earlier message used it; further ones like it in this run aren't reported",
+  missing: "it is empty; further ones like it in this run aren't reported",
+};
+
+/** The call ids of one run, and what the app hears of the ones that were replaced. */
+export class CallIds {
+  readonly #used: readonly string[];
+  readonly #warn: (change: CallIdChange, detail: string) => void;
+  readonly #told = new Set<CallIdChangeReason>();
+
+  /** `used` holds the ids that the app knows of and the transcript may lack. */
+  constructor(used: readonly string[], warn: (change: CallIdChange, detail: string) => void) {
+    this.#used = used;
+    this.#warn = warn;
+  }
+
+  /** The ids of the response that follows `messages`. */
+  after(messages: readonly Message[]): ResponseCallIds {
+    return new ResponseCallIds(new Set([...this.#used, ...idsIn(messages)]), (change) => this.#report(change));
+  }
+
+  #report(change: CallIdChange): void {
+    const { tool, givenCallId, callId, reason } = change;
+    // A server that counts from zero in every message would otherwise warn at almost every step.
+    if (reason !== "same_message" && this.#told.has(reason)) return;
+    this.#told.add(reason);
+    const given = JSON.stringify(givenCallId);
+    this.#warn(change, `the ${tool} call's id ${given} was replaced with "${callId}", because ${WHY[reason]}`);
+  }
+}

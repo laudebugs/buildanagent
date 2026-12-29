@@ -1,0 +1,76 @@
+// Asks a model for two tool calls in one message, gives the second the first one's id as a faulty provider would, and
+// lets the run go on. The SDK then replaces the second id, so the next request carries an id the provider never gave.
+// `call-ids-live.ts` runs it against real providers, and `test/repeated-id-check.test.ts` runs it offline.
+import { createModel, type ModelAdapter, type ModelMiddleware } from "@buildanagent/gateway";
+import { defineTool, run } from "@buildanagent/sdk";
+
+/** `accepted`: the provider answered the request with the new id. `not_tried`: the model's first message didn't fit. */
+export type RepeatedIdResult =
+  | { readonly status: "accepted"; readonly callIds: readonly string[] }
+  | { readonly status: "not_tried"; readonly detail: string }
+  | { readonly status: "refused"; readonly detail: string };
+
+/** Gives every call of a message the id of its first one. */
+const oneIdPerMessage: ModelMiddleware = {
+  async *wrapStream({ next }) {
+    let first: string | undefined;
+    for await (const event of next()) {
+      if (event.type === "tool_input_end" && event.block.type === "tool_call") {
+        first ??= event.block.callId;
+        yield { ...event, block: { ...event.block, callId: first } };
+      } else if (event.type === "done") {
+        const { message } = event;
+        const callId = message.content.find((block) => block.type === "tool_call")?.callId ?? "";
+        const content = message.content.map((block) => (block.type === "tool_call" ? { ...block, callId } : block));
+        yield { ...event, message: { ...message, content } };
+      } else {
+        yield event;
+      }
+    }
+  },
+};
+
+const weather = defineTool({
+  name: "weather",
+  description: "Returns the weather in one city.",
+  inputSchema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+  execute: async ({ city }: { city: string }) => ({ content: [{ type: "text", text: `${city}: sunny` }] }),
+});
+
+/**
+ * Makes the two requests, with no retries, so a run costs at most two short answers. With `thinks`, the first message
+ * must hold thinking as well, which the second request then sends back beside the new id.
+ */
+export async function checkRepeatedId(adapter: ModelAdapter, id: string, thinks: boolean): Promise<RepeatedIdResult> {
+  const model = createModel({
+    adapter,
+    id,
+    retries: 0,
+    middleware: [oneIdPerMessage],
+    // Without a catalog entry, the adapter asks for no thinking.
+    ...(thinks ? {} : { catalog: { models: [] } }),
+  });
+  const { result } = run({
+    model,
+    system:
+      "Call the weather tool once for each city, with all calls in one message. Then answer in one short sentence.",
+    input: "What is the weather in Oslo and in Lima?",
+    tools: [weather],
+    maxSteps: 2,
+    modelOptions: { maxOutputTokens: 2000 },
+  });
+  const { messages, ...ended } = await result;
+  const callIds = messages.flatMap((message) => (message.role === "tool" ? [message.callId] : []));
+  if (callIds.length < 2) {
+    const why = ended.stopReason === "error" ? ended.error.message : `it ended with ${ended.stopReason}`;
+    return { status: "not_tried", detail: `the model made ${callIds.length} calls in its first message; ${why}` };
+  }
+  const hasThinking = messages.some((m) => m.role === "assistant" && m.content.some((b) => b.type === "reasoning"));
+  if (thinks && !hasThinking)
+    return { status: "not_tried", detail: "the model answered without thinking; run it again" };
+  if (ended.stopReason === "error") {
+    const { status, message } = ended.error;
+    return { status: "refused", detail: `${status ?? "no status"}: ${message}` };
+  }
+  return { status: "accepted", callIds };
+}

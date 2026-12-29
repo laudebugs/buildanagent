@@ -73,6 +73,7 @@ import {
 import type { Session } from "./session.js";
 import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
+import { usedCallIds } from "./used-call-ids.js";
 
 /** One call to a `client_request` tool, as `TurnOptions.clientTool` receives it. */
 export interface ClientToolCall {
@@ -982,8 +983,14 @@ type RunSettings<H> = Pick<
   | "onContextFill"
 >;
 
-function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, history: readonly Message[]) {
+async function sharedRunOptions<H>(
+  session: Session,
+  harness: Harness<H>,
+  options: RunSettings<H>,
+  history: readonly Message[] = [],
+) {
   return {
+    usedCallIds: await usedCallIds(session),
     ...(history.length === 0 ? {} : { history }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.newId === undefined ? {} : { idGenerator: options.newId }),
@@ -1216,7 +1223,7 @@ async function runTurnOnce<H = unknown>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(options, harness, history),
+    ...(await sharedRunOptions(session, harness, options, history)),
   });
   options.onRun?.(handle);
   return settleTurn(handle, plumbing, session);
@@ -1412,7 +1419,7 @@ async function resumeSignedTurn<H>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(options, harness, []),
+    ...(await sharedRunOptions(session, harness, options)),
   });
   options.onRun?.(handle);
   return settleTurn(handle, plumbing, session);
@@ -1443,6 +1450,7 @@ async function retryAfterOverflow<H>(
   // The retry has what the first attempt left of `maxSteps`; with none left there is nothing to retry into.
   const stepsLeft = options.maxSteps === undefined ? undefined : options.maxSteps - first.steps;
   if (stepsLeft !== undefined && stepsLeft < 1) return first;
+  const settings = stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft };
   const plumbing = turnPlumbing(session, harness, options);
   const { signal, newId, writer, outcomes, saver } = plumbing;
   // The first run has ended: a steer sent now waits for the retry's run.
@@ -1482,7 +1490,7 @@ async function retryAfterOverflow<H>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft }, harness, []),
+    ...(await sharedRunOptions(session, harness, settings)),
   });
   options.onRun?.(handle);
   const retried = await settleTurn(handle, plumbing, session);
