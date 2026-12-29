@@ -12,7 +12,7 @@
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z4b3` was split on 2026-12-28: it kept the passwords, and the handoff came here. `Z4b2` supplies the broker, and `Z4a3` lets a session wait for a person and carries the app's handoff function.
+**Dependency note:** `Z4b3` was split on 2026-12-28: it kept the passwords, and the handoff came here. `Z4b2` supplies the broker, `Z4a3` lets a session wait for a person, and `Z4a4` tells the app how each handoff ended.
 
 ## Goal
 
@@ -46,21 +46,28 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 - After a restart the profile is locked again: the app gives the broker the handoffs that still wait.
 - When the address to open outside holds a known secret, the signed request leaves it out, and only the shell gets it to show it to the person.
 - A page over `http` that names an obstacle can't be handed over, and the agent reads why.
+- The SDK reports every ending of a handoff, and the profile opens again by itself (`Z4a4`).
+- After "finished", the agent reads the page without the contents of any field, until the page loads again.
+- In the `public` profile, a sign-in, a second code or a payment isn't handed over. The agent reads that it should open the page in the `auth` profile. "Prove you're human" can still be handed over there.
+- The app names one cookie per site that means "signed in". For a restart it keeps only whether that cookie was there before. A site without an entry gives `unknown`.
+- After a cancel, the agent may open the same address again, freshly loaded. A reload by the page itself doesn't count.
+- When the address held a secret and the program restarted, our code looks at the page once and shows the agent nothing. It gives the window the page's current address if the page still asks.
 
-**Proposed by the builder:** the report of a cancel reaches the app in a new function next to `checkHandoff`, and the broker supplies both. The app stores the names of the cookies from before a handoff with its other data about the session, because the broker forgets them at a restart.
+**Proposed by the builder and accepted by the coordinator:** the broker supplies both `checkHandoff` and `onHandoffEnd`, and matches an answer to its handoff by call id. A call that already runs in the profile ends with an error when the handover starts, and the agent reads what may have happened.
 
 ## Scope
 
 **In scope:**
 
 - Turn a named obstacle into the signed handoff pause, and refuse every page read and action in that profile until the person answers, with no timeout.
-- Report a cancel from the SDK and the harness to the app, and let the broker supply the function for it.
+- Let the broker supply the `onHandoffEnd` function, which opens the profile again.
 - Lock a profile again after a restart, for the handoffs that the app names.
 - After a login, check the shell's signal for that site, in the app's handoff function. Report a payment as unknown. Compare the names of the cookies inside the broker, as the shell gives them. The names that `readSessionReadySignal()` returns are cleaned of known secrets since `Z4b3`, so a cleaned one could match the wrong name.
 - Add to the contract the method that shows a handoff.
 
 **Out of scope** (name the todo that covers it):
 
+- The report of an ending through the SDK, the harness and the CLI (`Z4a4`).
 - Password fills (`Z4b3`), and clicks and ordinary text (`Z4b4`).
 - Confirming a payment on a shop's page: that belongs to the app.
 - The window the person sees (`Z5`, `Z6`).
@@ -72,14 +79,13 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 | `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
 | `packages/browser-boundary/src/broker.ts` | The lock during a handoff, and the login check |
 | `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, and its cases |
-| `packages/sdk/src/handoffs.ts`, `packages/harness/src/session/approvals.ts` | The report of a cancel to the app |
 | `packages/browser-boundary/test/handoff.test.ts` | (new) Tests, one with a harness session |
 
 ## Steps
 
 - [ ] Connect the obstacle to the pause and lock the page while it waits, tests first.
 - [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
-- [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) for the SDK and the harness, and one for this package once `Z4b5` has published it.
+- [ ] Add tests, TSDoc and the README. This package needs a changeset only once `Z4b5` has published it.
 
 ## Edge cases (must be covered)
 
@@ -94,7 +100,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 | The session is given up for good | The app tells the broker, and the profile opens again |
 | The app's cookie was there before the sign-in | `unknown` |
 | The process restarts during a handoff | The profile is locked again once the app names the handoff |
-| The process restarts during a sign-in | `unknown`, unless the app kept the names of the cookies from before |
+| The process restarts during a sign-in | `unknown`, unless the app kept whether its cookie was there before |
 | The address to open outside holds a known secret | The signed request holds no address, and the shell gets the real one |
 | A page over `http` names an obstacle | No handoff, and the agent reads why |
 | The shell disconnects during a handoff | Never counted as finished |
