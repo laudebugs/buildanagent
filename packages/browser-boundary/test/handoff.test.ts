@@ -759,7 +759,7 @@ describe("after a restart", () => {
   test.each([
     ["no list", undefined],
     ["an empty entry", [null]],
-    ["no call id", [{ details: LOGIN_DETAILS }]],
+    ["no handoff id", [{ details: LOGIN_DETAILS }]],
     ["no details", [{ handoffId: "c1" }]],
     ["an unknown profile", [{ handoffId: "c1", details: { ...LOGIN_DETAILS, partition: "other" } }]],
     ["an unknown obstacle", [{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "riddle" } }]],

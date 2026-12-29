@@ -146,5 +146,5 @@ export function parseLoginCookies(loginCookies: Readonly<Record<string, string>>
 }
 
 /** The cookie that means "signed in" on a site, from the first entry that covers it. */
-export const loginCookieOf = (site: string, loginCookies: readonly LoginCookie[]): string | undefined =>
+export const loginCookieNameOf = (site: string, loginCookies: readonly LoginCookie[]): string | undefined =>
   loginCookies.find((entry) => isListed(new URL(site), [entry.site]))?.name;

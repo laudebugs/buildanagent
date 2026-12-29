@@ -305,10 +305,7 @@ class ScriptedShell implements FakeShell {
     return moves;
   }
 
-  /**
-   * Opens a page. Unless something else has opened in between, the page then changes its address and each page that it
-   * moves to by itself opens.
-   */
+  /** Opens a page. It then changes its address and follows its moves, until something else opens in the profile. */
   private openWithMoves(partition: BrowserPartition, page: FakePage): OpenPage {
     const moves = this.movesAfter(this.asServed(partition, page));
     const first = this.open(partition, page);

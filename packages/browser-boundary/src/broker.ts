@@ -30,7 +30,7 @@ import {
   invalidHandoff,
   isSignIn,
   type LoginCookie,
-  loginCookieOf,
+  loginCookieNameOf,
   parseLoginCookies,
   readWaitingHandoffs,
   storedObstacle,
@@ -539,7 +539,7 @@ class ListedSitesBroker implements BrowserBroker {
     this.#run({ signal, partition }, async (stop) => {
       const profile = this.#profileOf(partition);
       // The view of the page before the look counts, because a new page can open meanwhile.
-      const view = this.#requireView(profile);
+      const view = this.#requireNotLeft(profile);
       const secrets = await this.#readSecrets(stop);
       this.#requireReadable(profile.showing?.blocked, partition, secrets);
       const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }) };
@@ -559,7 +559,7 @@ class ListedSitesBroker implements BrowserBroker {
           const message = "A password goes only into the auth profile, so nothing was typed.";
           throw new BrowserBoundaryError("auth_partition_required", message);
         }
-        this.#requireView(this.#profiles.auth);
+        this.#requireNotLeft(this.#profiles.auth);
         await this.#afterEarlierFills(stop, async () => {
           const storeLimit = new SharedTimeLimit(this.#passwordsTimeoutMs);
           const site = await storeLimit.run(stop, (storeSignal) => this.#siteOfPassword(handle, storeSignal));
@@ -614,7 +614,7 @@ class ListedSitesBroker implements BrowserBroker {
       },
       async (stop) => {
         const { partition, url } = this.#stepOf(stepNumber);
-        this.#requireView(this.#profiles[partition]);
+        this.#requireNotLeft(this.#profiles[partition]);
         // The secrets come first, because a store can take long and the look must be as fresh as possible.
         const secrets = await this.#readSecrets(stop);
         // The shell can put the address into its own error.
@@ -631,9 +631,11 @@ class ListedSitesBroker implements BrowserBroker {
   };
 
   readonly handOver = async ({ partition, handoffId, signal }: HandoffTarget): Promise<Handover> =>
+    // `#lock()` ends every call that names its profile, and this one must survive its own lock. So it names none, and
+    // `#requireFreeForHandoff()` checks instead.
     this.#run({ signal }, async (stop) => {
       const profile = this.#profileOf(partition);
-      this.#requireNoHandoff(partition, handoffId);
+      this.#requireFreeForHandoff(partition, handoffId);
       const secrets = await this.#readSecrets(stop);
       this.#requireReadable(profile.showing?.blocked, partition, secrets);
       const shown = profile.showing;
@@ -649,7 +651,7 @@ class ListedSitesBroker implements BrowserBroker {
         throw new BrowserBoundaryError("handoff_not_possible", message);
       }
       // Another call can have handed the profile over by now. Nothing may wait from here until the profile is locked.
-      this.#requireNoHandoff(partition, handoffId);
+      this.#requireFreeForHandoff(partition, handoffId);
       const handover: Handover = { details, ...(hadLoginCookie === undefined ? {} : { hadLoginCookie }) };
       this.#lock(profile, { ...handover, handoffId, obstacle });
       try {
@@ -876,14 +878,14 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /** Throws while a person works in the profile, and for an id that is missing or already waits. */
-  #requireNoHandoff(partition: BrowserPartition, handoffId: unknown): void {
+  #requireFreeForHandoff(partition: BrowserPartition, handoffId: unknown): void {
     this.#requireUnlocked(partition);
     if (typeof handoffId !== "string" || handoffId === "") throw invalidHandoff("a handoff needs an id of its own");
     if (this.#profileOfHandoff(handoffId) !== undefined) throw invalidHandoff("a handoff with this id waits already");
   }
 
   /** What the agent may read of the shown page. Throws `handoff_cancelled` when a person left it unfinished. */
-  #requireView({ view }: Profile): Exclude<AgentView, "none"> {
+  #requireNotLeft({ view }: Profile): Exclude<AgentView, "none"> {
     if (view !== "none") return view;
     const message =
       "A person took this page over and stopped before they were done, so you can't read it or act on it. You can " +
@@ -911,9 +913,12 @@ class ListedSitesBroker implements BrowserBroker {
     const waiting = Object.values(this.#profiles).flatMap(({ handoff }) => handoff ?? []);
     const isSame = (one: Handoff, other: Handoff) =>
       one.handoffId === other.handoffId && one.details.partition === other.details.partition;
-    const all = [...waiting.filter((old) => !handoffs.some((handoff) => isSame(old, handoff))), ...handoffs];
+    const waitingAfter = [...waiting.filter((old) => !handoffs.some((handoff) => isSame(old, handoff))), ...handoffs];
     const hasDistinct = (values: readonly string[]) => new Set(values).size === values.length;
-    if (hasDistinct(all.map(({ handoffId }) => handoffId)) && hasDistinct(all.map(({ details }) => details.partition)))
+    if (
+      hasDistinct(waitingAfter.map(({ handoffId }) => handoffId)) &&
+      hasDistinct(waitingAfter.map(({ details }) => details.partition))
+    )
       return;
     throw invalidHandoff("each waiting handoff needs an id and a profile of its own");
   }
@@ -976,11 +981,11 @@ class ListedSitesBroker implements BrowserBroker {
    * compares the names as the shell gives them, because a cleaned one could match the wrong name.
    */
   async #hasLoginCookie(site: string, stop: AbortSignal): Promise<boolean | undefined> {
-    const loginCookie = loginCookieOf(site, this.#loginCookies);
-    if (loginCookie === undefined) return undefined;
+    const cookieName = loginCookieNameOf(site, this.#loginCookies);
+    if (cookieName === undefined) return undefined;
     const { host } = new URL(site);
     const read = () => this.#shell.readSessionReadySignal(host, { signal: stop });
-    return readLoginSignal(await this.#callShell(stop, read)).cookieNames.includes(loginCookie);
+    return readLoginSignal(await this.#callShell(stop, read)).cookieNames.includes(cookieName);
   }
 
   /** Reads an address that the agent asked for, and throws `egress_host_blocked` when the profile may not show it. */
