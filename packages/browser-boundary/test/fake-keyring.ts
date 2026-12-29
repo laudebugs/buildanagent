@@ -20,17 +20,20 @@ export class FakeKeychain {
   /** Whether names that differ only in case are the same, as in the Windows Credential Manager. */
   ignoresCase = false;
   readonly #failures: { kind: Method; service: string; error: unknown }[] = [];
-  #prompt: Promise<void> | undefined;
+  #prompt: { readonly only: Partial<KeychainCall>; readonly answered: Promise<void> } | undefined;
 
   /** Makes the next call of this kind on `service` fail. */
   fail(kind: Method, service: string, error: unknown): void {
     this.#failures.push({ kind, service, error });
   }
 
-  /** Every call waits from now on, as while a system prompt is open. Returns the function that answers it. */
-  openPrompt(): () => void {
+  /**
+   * Every call waits from now on, as while a system prompt is open, or only the calls that `only` describes. Returns the
+   * function that answers the prompt.
+   */
+  openPrompt(only: Partial<KeychainCall> = {}): () => void {
     const { promise, resolve } = Promise.withResolvers<void>();
-    this.#prompt = promise;
+    this.#prompt = { only, answered: promise };
     return () => {
       this.#prompt = undefined;
       resolve();
@@ -53,7 +56,8 @@ export class FakeKeychain {
 
   async call<Result>(kind: Method, service: string, work: () => Result): Promise<Result> {
     this.calls.push({ kind, service });
-    await this.#prompt;
+    const { only, answered } = this.#prompt ?? {};
+    if ((only?.kind ?? kind) === kind && (only?.service ?? service) === service) await answered;
     const index = this.#failures.findIndex((failure) => failure.kind === kind && failure.service === service);
     if (index >= 0) throw this.#failures.splice(index, 1)[0]?.error;
     return work();

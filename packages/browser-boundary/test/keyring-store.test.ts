@@ -13,6 +13,7 @@ import { FakeKeychain, fakeKeyringModule, libraryError } from "./fake-keyring.js
 
 let keychain = new FakeKeychain();
 vi.mock("@napi-rs/keyring", () => fakeKeyringModule(() => keychain));
+vi.mock("@napi-rs/keyring/package.json", () => ({ default: { version: "2.1.3" } }));
 
 const SERVICE = "Test Agent";
 const SITES = "Test Agent (sites)";
@@ -107,9 +108,16 @@ describe("making the store", () => {
     assert.deepEqual(callsMade(), []);
   });
 
-  test("names the package to install when it can't be loaded", async () => {
-    vi.doMock("@napi-rs/keyring", () => {
-      throw new Error("Cannot find package");
+  test.each([
+    ["the package can't be loaded", "@napi-rs/keyring", undefined],
+    ["the package isn't installed", "@napi-rs/keyring/package.json", undefined],
+    // Before 2.1.0, the library had no Linux option, and used the kernel's store without a word.
+    ["the package is an older one", "@napi-rs/keyring/package.json", { default: { version: "2.0.0" } }],
+    ["the package is a newer one", "@napi-rs/keyring/package.json", { default: { version: "2.1.4" } }],
+  ])("names the exact version to install when %s", async (_name, path, module) => {
+    vi.doMock(path, () => {
+      if (module === undefined) throw new Error("Cannot find package");
+      return module;
     });
     vi.resetModules();
     try {
@@ -117,15 +125,17 @@ describe("making the store", () => {
       await assert.rejects(fresh.createKeychainSecretStore({ service: SERVICE }), {
         name: "KeychainError",
         code: "library_missing",
-        message: /npm install @napi-rs\/keyring@2\.1\.3/,
+        message: /npm install --save-exact @napi-rs\/keyring@2\.1\.3/,
       });
+      assert.deepEqual(keychain.options, []);
     } finally {
       vi.doMock("@napi-rs/keyring", () => fakeKeyringModule(() => keychain));
+      vi.doMock("@napi-rs/keyring/package.json", () => ({ default: { version: "2.1.3" } }));
       vi.resetModules();
     }
   });
 
-  test.each(["", "  ", undefined])("refuses %j as the service name", async (service) => {
+  test.each(["", "  ", undefined, SITES, "Test Agent (SITES)"])("refuses %j as the service name", async (service) => {
     await assert.rejects(createKeychainSecretStore({ service: service as string }), TypeError);
   });
 });
@@ -157,6 +167,38 @@ describe("saving", () => {
     assert.deepEqual(callsMade(), []);
   });
 
+  test("refuses an entry that Windows couldn't store, on every system, and leaves the old one intact", async () => {
+    const store = await storeWithToys();
+    const tooLong = { ...MALL, password: "x".repeat(1280) };
+    await assert.rejects(
+      store.save("toys", tooLong),
+      (error) => error instanceof TypeError && /long/.test(error.message),
+    );
+    assert.deepEqual(callsMade(), []);
+    assert.deepEqual(await store.readPassword("toys"), TOYS);
+  });
+
+  test("stores an entry of exactly 1280 characters, and none that is longer", async () => {
+    const store = await storeWithToys();
+    const rest = (keychain.textOf(SERVICE, "toys") as string).length - TOYS.password.length;
+    const longest = { ...TOYS, password: "x".repeat(1280 - rest) };
+    await store.save("toys", longest);
+    assert.equal(keychain.textOf(SERVICE, "toys")?.length, 1280);
+    assert.deepEqual(await store.readPassword("toys"), longest);
+    await assert.rejects(store.save("toys", { ...TOYS, password: `${longest.password}x` }), TypeError);
+  });
+
+  test("keeps the entry as it was when the save was called, not as the app changed it later", async () => {
+    const store = await makeStore();
+    const answer = keychain.openPrompt();
+    const entry = { ...TOYS };
+    const save = store.save("toys", entry);
+    entry.password = MALL.password;
+    answer();
+    await save;
+    assert.deepEqual(await store.readPassword("toys"), TOYS);
+  });
+
   test("leaves no password behind when a first save fails halfway", async () => {
     const store = await makeStore();
     keychain.fail("set", SERVICE, libraryError("NoStorageAccess"));
@@ -173,6 +215,21 @@ describe("saving", () => {
     assert.match(message, /save\(\)/);
     await store.save("toys", MALL);
     assert.deepEqual(await store.readPassword("toys"), MALL);
+  });
+
+  test("gives no old password when a changed one for the same site was saved only halfway", async () => {
+    const store = await storeWithToys();
+    keychain.fail("set", SERVICE, libraryError("NoStorageAccess"));
+    await rejectsWith("keychain_refused", store.save("toys", { ...TOYS, password: MALL.password }));
+    const { message } = await rejectsWith("save_incomplete", store.readPassword("toys"));
+    assert.match(message, /save\(\)/);
+  });
+
+  test("keeps the old password when a save fails before it wrote anything", async () => {
+    const store = await storeWithToys();
+    keychain.fail("set", SITES, libraryError("NoStorageAccess"));
+    await rejectsWith("keychain_refused", store.save("toys", MALL));
+    assert.deepEqual(await store.readPassword("toys"), TOYS);
   });
 
   test.each([TOYS.site, MALL.site])("types nothing into %s after a second save failed halfway", async (origin) => {
@@ -260,7 +317,8 @@ describe("an entry that something else changed", () => {
     "null",
     "{}",
     JSON.stringify({ handle: "toys" }),
-    JSON.stringify({ handle: "toys", site: "http://toys.example" }),
+    JSON.stringify({ handle: "toys", site: "http://toys.example", saveId: "1" }),
+    JSON.stringify({ handle: "toys", site: TOYS.site }),
   ])("is refused when the site can't be read: %s", async (text) => {
     const store = await storeWithToys();
     keychain.put(SITES, "toys", text);
@@ -272,7 +330,9 @@ describe("an entry that something else changed", () => {
   test.each([
     TOYS.password,
     JSON.stringify({ handle: "toys", site: TOYS.site }),
-    JSON.stringify({ handle: "toys", site: TOYS.site, password: "" }),
+    JSON.stringify({ handle: "toys", site: TOYS.site, saveId: "1", password: "" }),
+    JSON.stringify({ handle: "toys", site: TOYS.site, password: TOYS.password }),
+    JSON.stringify({ handle: "Toys", site: TOYS.site, saveId: "1", password: TOYS.password }),
   ])("is refused when the password's entry can't be read", async (text) => {
     const store = await storeWithToys();
     keychain.put(SERVICE, "toys", text);
@@ -281,14 +341,48 @@ describe("an entry that something else changed", () => {
   });
 });
 
+describe("a handle that is too long for Windows", () => {
+  // 257 characters, which take 514 bytes.
+  const LONG = "é".repeat(257);
+
+  test("is unknown without a keychain call, and can't be saved", async () => {
+    const store = await makeStore();
+    assert.equal(await store.siteOf(LONG), undefined);
+    assert.equal(await store.readPassword(LONG), undefined);
+    await store.remove(LONG);
+    await assert.rejects(store.save(LONG, TOYS), TypeError);
+    assert.deepEqual(callsMade(), []);
+  });
+
+  test("is one byte longer than the longest that can be saved", async () => {
+    const store = await makeStore();
+    const longest = `${"é".repeat(256)}x`;
+    await store.save(longest, TOYS);
+    assert.deepEqual(await store.readPassword(longest), TOYS);
+  });
+});
+
 describe("a keychain that ignores upper and lower case", () => {
+  test.each([
+    ["is gone", () => keychain.entries.delete(keychain.keyOf(SITES, "toys"))],
+    ["can't be read", () => keychain.put(SITES, "toys", "no JSON")],
+  ])("changes no password of another handle whose site entry %s", async (_name, damage) => {
+    keychain.ignoresCase = true;
+    const store = await storeWithToys();
+    damage();
+    const before = keychain.textOf(SERVICE, "toys");
+    await rejectsWith("handle_taken", store.save("Toys", MALL));
+    await rejectsWith("handle_taken", store.remove("Toys"));
+    assert.equal(keychain.textOf(SERVICE, "toys"), before);
+  });
+
   test("doesn't give one handle the password of another, and replaces or deletes none", async () => {
     keychain.ignoresCase = true;
     const store = await storeWithToys();
     assert.equal(await store.siteOf("Toys"), undefined);
     assert.equal(await store.readPassword("Toys"), undefined);
     await rejectsWith("handle_taken", store.save("Toys", MALL));
-    await store.remove("Toys");
+    await rejectsWith("handle_taken", store.remove("Toys"));
     assert.deepEqual(await store.readPassword("toys"), TOYS);
   });
 });
@@ -299,8 +393,10 @@ describe("a failing keychain", () => {
     const text = `denied for "toys" at ${TOYS.site}: ${TOYS.password}`;
     keychain.fail("get", SERVICE, libraryError("NoStorageAccess", text));
     await rejectsWith("keychain_refused", store.readPassword("toys"));
+    // A Mac reports a prompt that the person cancelled like this.
     keychain.fail("get", SERVICE, libraryError("PlatformFailure", text));
-    assert.match((await rejectsWith("keychain_failed", store.readPassword("toys"))).message, /PlatformFailure/);
+    const { message } = await rejectsWith("keychain_failed", store.readPassword("toys"));
+    assert.match(message, /PlatformFailure.*locked.*refused/);
     keychain.fail("get", SERVICE, libraryError(text, text));
     await rejectsWith("keychain_failed", store.readPassword("toys"));
     keychain.fail("get", SERVICE, undefined);
@@ -379,6 +475,34 @@ describe("a call that is stopped", () => {
   });
 });
 
+describe("a call that is stopped between its two changes", () => {
+  test("leaves a save that gives no password", async () => {
+    const store = await storeWithToys();
+    const answer = keychain.openPrompt({ kind: "set", service: SITES });
+    const stop = new AbortController();
+    const save = store.save("toys", { ...TOYS, password: MALL.password }, { signal: stop.signal });
+    await settle();
+    stop.abort(new Error("stopped"));
+    await assert.rejects(save, /stopped/);
+    answer();
+    await rejectsWith("save_incomplete", store.readPassword("toys"));
+    assert.ok(!callsMade().includes(`set ${SERVICE}`));
+  });
+
+  test("leaves a removal that keeps the handle known and no password", async () => {
+    const store = await storeWithToys();
+    const answer = keychain.openPrompt({ kind: "delete", service: SERVICE });
+    const stop = new AbortController();
+    const removal = store.remove("toys", { signal: stop.signal });
+    await settle();
+    stop.abort(new Error("stopped"));
+    await assert.rejects(removal, /stopped/);
+    answer();
+    assert.equal(await store.siteOf("toys"), TOYS.site);
+    assert.equal(keychain.textOf(SERVICE, "toys"), undefined);
+  });
+});
+
 test("two stores in one process take turns", async () => {
   const [store, other] = [await storeWithToys(), await createKeychainSecretStore({ service: "Other Agent" })];
   const answer = keychain.openPrompt();
@@ -390,6 +514,12 @@ test("two stores in one process take turns", async () => {
 });
 
 describe("a prompt that nobody answers", () => {
+  test("leaves no timer behind once a call got its turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await storeWithToys();
+    assert.equal(vi.getTimerCount(), 0);
+  });
+
   test("ends a waiting call without a signal after a minute, with an error that says why", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const store = await storeWithToys();

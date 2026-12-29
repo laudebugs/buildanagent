@@ -12,6 +12,7 @@ const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.
 
 const ALLOWED_PACKAGES = ["@buildanagent/agent-safety", "@buildanagent/agent-safety/secrets"];
 const KEYCHAIN_LIBRARY = "@napi-rs/keyring";
+const KEYCHAIN_LIBRARY_PATHS = [KEYCHAIN_LIBRARY, `${KEYCHAIN_LIBRARY}/package.json`];
 
 const importsOf = (file: string): string[] =>
   [...readFileSync(join(src, file), "utf8").matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map(
@@ -22,7 +23,7 @@ test("no source file imports anything but this package and the safety package", 
   const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
   assert.ok(files.includes("adapter.ts"));
   for (const file of files) {
-    const allowed = file === "keyring-store.ts" ? [...ALLOWED_PACKAGES, KEYCHAIN_LIBRARY] : ALLOWED_PACKAGES;
+    const allowed = file === "keyring-store.ts" ? [...ALLOWED_PACKAGES, ...KEYCHAIN_LIBRARY_PATHS] : ALLOWED_PACKAGES;
     for (const specifier of importsOf(file)) {
       assert.ok(/^\.\.?\//.test(specifier) || allowed.includes(specifier), `${file} imports ${specifier}`);
     }
