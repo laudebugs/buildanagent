@@ -1,5 +1,15 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.72
+
+### Patch Changes
+
+- efd7093: A client that opens a very long session with an early `fromSeq` now gets the old entries sooner. Opening a session of 50,000 entries this way now takes the server less than half the processor time, so its other clients wait less too.
+- @buildanagent/agent-safety@0.1.0-alpha.72
+  - @buildanagent/gateway@0.1.0-alpha.72
+  - @buildanagent/protocol@0.1.0-alpha.72
+  - @buildanagent/sdk@0.1.0-alpha.72
+
 ## 0.1.0-alpha.71
 
 ### Minor Changes
