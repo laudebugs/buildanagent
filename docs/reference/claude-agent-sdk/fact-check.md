@@ -1,6 +1,6 @@
 # The Claude Agent SDK docs match the package: a four-tier fact-check
 
-A developer who copies an example from SDK docs needs it to compile and run against the release they installed. To test that promise, I checked all 32 pages under `code.claude.com/docs/en/agent-sdk/`, fetched on 2026-11-18, against `@anthropic-ai/claude-agent-sdk@0.3.327` and its bundled CLI. Four automated tiers did the checking: type-checks, mock-model runs, an API-surface diff and behavioral tests. All of them live in [`verify/claude-agent-sdk/`](../../../verify/claude-agent-sdk/), with raw output in `verify/claude-agent-sdk/results/`. The docs passed. Across 385 TypeScript blocks, no complete example contradicts the package's types, and every behavior we tested matched its description. The problems I found are small: one misleading SDK error, one racy example, examples that need placeholder values, reference gaps, and an isolation leak through inherited environment variables.
+A developer who copies an example from SDK docs needs it to compile and run against the release they installed. To test that promise, I checked all 32 pages under `code.claude.com/docs/en/agent-sdk/`, fetched on 2026-12-29, against `@anthropic-ai/claude-agent-sdk@0.3.355` and its bundled CLI. The first round, in November 2026, checked 0.3.327; [the update note](#update-to-03355-2026-12-29) lists what changed. Four automated tiers did the checking: type-checks, mock-model runs, an API-surface diff and behavioral tests. All of them live in [`verify/claude-agent-sdk/`](../../../verify/claude-agent-sdk/), with raw output in `verify/claude-agent-sdk/results/`. The docs passed. Across 391 TypeScript blocks, no complete example contradicts the package's types, and every behavior we tested matched its description. The problems I found are small: one racy example, examples that need placeholder values, reference gaps, and an isolation leak through inherited environment variables.
 
 ## Reproduce the checks in two commands
 
@@ -13,25 +13,25 @@ pnpm run verify           # extract -> type-check -> run docs examples -> API di
 
 ## Tier 1: every TypeScript block compiles, apart from intentional fragments
 
-I compiled each of the 385 ```` ```typescript ```` blocks from 27 pages on its own, against the pinned package, with `tsc` 7 in strict mode. A script then sorted the errors into kinds (`scripts/typecheck-examples.mjs`). Only one block failed for an API reason, and that failure comes from the platform rather than the docs:
+I compiled each of the 391 ```` ```typescript ```` blocks from 28 pages on its own, against the pinned package, with `tsc` 7 in strict mode. A script then sorted the errors into kinds (`scripts/typecheck-examples.mjs`). Only one block failed for an API reason, and that failure comes from the platform rather than the docs:
 
 | Status | Blocks | Meaning |
 |---|---|---|
-| pass | 232 | Compiles cleanly; 93 of these import the SDK |
-| fragment | 121 | Uses names defined elsewhere on its page; no API errors |
+| pass | 235 | Compiles cleanly; 95 of these import the SDK |
+| fragment | 123 | Uses names defined elsewhere on its page; no API errors |
 | signature | 13 | Reference-style signatures without bodies, from `typescript.md` |
 | documented-removed | 11 | `typescript-v2-preview.md` shows `unstable_v2_*` APIs that it says 0.3.142 removed, and the package agrees |
-| syntax | 7 | Intentional partial snippets, such as a `return` outside a function |
-| api-mismatch | 1 | `typescript.md:31` imports the macOS binary package `@anthropic-ai/claude-agent-sdk-darwin-arm64/claude`, which Linux installs omit |
+| syntax | 8 | Intentional partial snippets, such as a `return` outside a function |
+| api-mismatch | 1 | `typescript.md:39` imports the macOS binary package `@anthropic-ai/claude-agent-sdk-darwin-arm64/claude`, which Linux installs omit |
 
-## Tier 2: 69 of 87 complete examples run against the mock API
+## Tier 2: 70 of 88 complete examples run against the mock API
 
-I ran every block that looked complete and passed Tier 1, 87 in all, with the real SDK and its bundled CLI (`scripts/run-examples.mjs`). `ANTHROPIC_BASE_URL` pointed each run at the mock API, a local mock of the Anthropic Messages API (`scripts/mock-anthropic.mjs`). Each block also got a fresh temp `cwd`, files from `fixtures/`, an allowlisted environment and a 60-second timeout. In three blocks, the harness replaced placeholder paths such as `/path/to/repo` with the temp directory. The 18 runs that fell short failed for reasons outside the docs' control:
+I ran every block that looked complete and passed Tier 1, 88 in all, with the real SDK and its bundled CLI (`scripts/run-examples.mjs`). `ANTHROPIC_BASE_URL` pointed each run at the mock API, a local mock of the Anthropic Messages API (`scripts/mock-anthropic.mjs`). Each block also got a fresh temp `cwd`, files from `fixtures/`, an allowlisted environment and a 60-second timeout. In four blocks, the harness replaced placeholder paths such as `/path/to/repo` with the temp directory. The 18 runs that fell short failed for reasons outside the docs' control:
 
 | Outcome | Count | Notes |
 |---|---|---|
-| ran | 69 | Exited 0 after at least one model request |
-| exited-no-model-call | 8 | Define tools without calling `query()` (6), resume the placeholder session id `"..."` (1), or enable the sandbox on a host without bubblewrap (1). That last block (`typescript.md:6129`) stops with "Sandbox required but unavailable", as its comment predicts, because `failIfUnavailable` defaults to true |
+| ran | 70 | Exited 0 after at least one model request |
+| exited-no-model-call | 8 | Define tools without calling `query()` (6), resume the placeholder session id `"..."` (1), or enable the sandbox on a host without bubblewrap (1). That last block (`typescript.md:6372`) stops with "Sandbox required but unavailable", as its comment predicts, because `failIfUnavailable` defaults to true |
 | skipped | 6 | Need an external MCP server process or a remote URL (5), or Bedrock or Vertex (1) |
 | error | 4 | `hosting__03` and `hosting__04` reference `declare const` placeholders; `sessions__03` resumes `"..."`; `streaming-vs-single-mode__03` has a race (finding F3) |
 
@@ -39,25 +39,25 @@ This tier has one deliberate limit. The mock API calls custom `mcp__*` tools, `T
 
 ## Tier 3: the reference omits some exports but contradicts none
 
-A script compares `typescript.md` with `sdk.d.ts` and `sdk-tools.d.ts` (`scripts/factcheck-api.mjs`). In every surface it checks, the package contains everything the docs describe, and the differences run one way: the package has more.
+A script compares `typescript.md` with `sdk.d.ts` and `sdk-tools.d.ts` (`scripts/factcheck-api.mjs`). In every surface it checks, the package contains everything the docs describe, apart from entries the docs themselves mark as removed or as belonging elsewhere. The differences run one way: the package has more.
 
 | Surface | Docs | Package | Differences |
 |---|---|---|---|
 | Permission modes | 6 | 6 | None |
-| Hook events | 33 | 33 | None |
-| `SDKMessage` members | 39 | 40 | The reference omits `SDKSessionWritesLostMessage`, which fires when a full disk loses transcript writes |
-| `Options` fields | 66 | 70 | The reference omits 5 fields (below). The docs list `outputStyle` but correctly mark it "Not an `Options` field" |
-| Exported functions | 13 | 21 | The reference omits 8 functions (below) |
-| Built-in tool input schemas | 40 | 44 | Names differ by convention: docs `Edit`, `Read` and `Write` map to `FileEdit*`, `FileRead*` and `FileWrite*` types. The docs keep entries for the removed `REPL` and `TaskOutput` tools, with removal notes that match the package. The reference omits 6 schemas: `ClaudeDesign`, `OfferChromeSetup`, `ProposeGoal`, `ProposeSkills`, `ReadNotifications` and `SendFeedback` |
+| Hook events | 34 | 35 | The reference omits `PreSkillShellCommand`, which fires before a skill or command runs a shell command written in its text |
+| `SDKMessage` members | 40 | 40 | None |
+| `Options` fields | 68 | 72 | The reference omits 5 fields (below). The docs list `outputStyle` but correctly mark it "Not an `Options` field" |
+| Exported functions | 13 | 25 | The reference omits 12 functions (below) |
+| Built-in tool input schemas | 40 | 42 | Names differ by convention: docs `Edit`, `Read` and `Write` map to `FileEdit*`, `FileRead*` and `FileWrite*` types. The docs keep entries for the removed `REPL` and `TaskOutput` tools, with removal notes that match the package. The reference omits 4 schemas: `OfferChromeSetup`, `ProposeGoal`, `ProposeSkills` and `ReadNotifications` |
 
 **The five omitted `Options` serve niche or multi-client setups.** The package documents each one in JSDoc:
-- `mcpServersDelivery` and `pluginDelivery` take `'argv' | 'initialize'`. A future release plans to deprecate the `argv` default for MCP servers, with a `DeprecationWarning`.
+- `mcpServersDelivery` and `pluginDelivery` take `'argv' | 'initialize'`. For MCP servers the default is `'initialize'` since 0.3.333, a breaking change for apps that start their own Claude Code older than 2.1.326 ([changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md)).
 - `onUserDialog`, `supportedDialogKinds` and `perTaskStopAffordance` handle dialogs and background-task stopping when several clients share a session.
 
-**The eight omitted functions cover sessions and alpha features:**
+**The twelve omitted functions cover sessions and alpha features:**
 - `archiveSession`, `unarchiveSession` and `deleteSession` manage sessions; only `session-storage.md` mentions `deleteSession`.
 - `getSubagentMessages`, `listSubagents` and `foldSessionSummary` appear in `session-storage.md` but not in the reference.
-- `importSessionToStore` and `filterEscalatingDefaultMode` carry `@alpha` tags.
+- `importSessionToStore`, `filterEscalatingDefaultMode`, `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats` carry `@alpha` tags.
 
 ## Tier 4: every behavioral claim we tested held
 
@@ -81,15 +81,15 @@ Seven programs in `verify/claude-agent-sdk/examples/` assert documented behavior
 | Tool search runs by default behind an `ANTHROPIC_BASE_URL` gateway and defers MCP tools behind `ToolSearch` (tool-search) | mock API behavior | ✅ MCP tools stayed out of the initial list until `ToolSearch select:` loaded them |
 | `hosting.md` claims about resources, `SessionStore` and limitations | — | Checked by reading only; see `docs/research/fact-check-2026-11-18.md` |
 
-## Five findings: one SDK error, one racy example, two doc gaps and one isolation lesson
+## Five findings: one fixed SDK error, one racy example, two doc gaps and one isolation lesson
 
-**F1. A missing `cwd` produces a misleading SDK error.** With `cwd: "/does/not/exist"`, `query()` throws: *"Claude Code native binary at … exists but failed to launch. This usually means the binary does not match this system's libc…"*. The real cause is the missing directory, and `troubleshooting.md` doesn't cover it. Until the SDK fixes the message, check that `cwd` exists before calling `query()`.
+**F1. A missing `cwd` produced a misleading SDK error, and 0.3.355 names the real cause.** With `cwd: "/does/not/exist"`, `query()` in 0.3.327 threw: *"Claude Code native binary at … exists but failed to launch. This usually means the binary does not match this system's libc…"*. The real cause was the missing directory. In 0.3.355 the message starts the same way but ends: *"The spawn failed (ENOENT) because its working directory does not exist: /does/not/exist. Check options.cwd."* `troubleshooting.md` now lists this cause too.
 
-**F2. Placeholder values make complete-looking examples fail at runtime.** Several runnable-looking blocks work only after you replace values such as `/path/to/repo`, `/work/session-a`, the session id `"..."` or `declare const prompt`. The docs present these blocks as templates, which is reasonable, but a straight copy and paste fails, sometimes with F1's misleading error.
+**F2. Placeholder values make complete-looking examples fail at runtime.** Several runnable-looking blocks work only after you replace values such as `/path/to/repo`, `/work/session-a`, the session id `"..."` or `declare const prompt`. The docs present these blocks as templates, which is reasonable, but a straight copy and paste fails, sometimes with F1's error.
 
-**F3. The interrupt example crashes when the model answers quickly.** In `streaming-vs-single-mode.md:231`, a `setTimeout` calls `interrupt()` three seconds after `init`. When the conversation finishes first, `interrupt()` rejects with `Query closed before response received`. Because the async timer callback has no `try`, that rejection goes unhandled and crashes the process. Wrapping the call in `try`/`catch`, or skipping it once the result arrives, fixes the example.
+**F3. The interrupt example crashes when the model answers quickly.** In `streaming-vs-single-mode.md:239`, a `setTimeout` calls `interrupt()` three seconds after `init`. When the conversation finishes first, `interrupt()` rejects with `Query closed before response received`. Because the async timer callback has no `try`, that rejection goes unhandled and crashes the process. Wrapping the call in `try`/`catch`, or skipping it once the result arrives, fixes the example.
 
-**F4. The reference omits 20 items the package exports.** Tier 3 lists them: 8 functions, 5 options, 1 message type and 6 tool schemas. Most carry `@alpha` tags or serve niche setups.
+**F4. The reference omits 22 items the package exports.** Tier 3 lists them: 12 functions, 5 options, 4 tool schemas and 1 hook event. Most carry `@alpha` tags or serve niche setups.
 
 **F5. Inherited environment variables leak host configuration into the CLI.** The first harness passed `process.env` to each run. On this cloud host, the spawned CLI then offered the host's extra deferred tools, such as `ListPlugins` and `SuggestConnectors`, even with a private `CLAUDE_CONFIG_DIR` and `settingSources: []`, and it called the host's agent-proxy endpoint. After the runner switched to an allowlisted environment (`PATH`, a temp `HOME`, `TMPDIR`, `LANG` and the mock settings), those tools and that request disappeared, and the host has no managed-settings file. The inherited environment was therefore the cause. Production deployments should build the CLI's `env` from an allowlist and audit `init.tools`.
 
@@ -112,10 +112,29 @@ The weekly update job moved the harness's `@anthropic-ai/sdk` from `0.129.0` to 
 - **The API-surface diff is unchanged.** `factcheck-api.json` differs only by its `checkedAt` time.
 - **Nothing in the reference, skill or manual cites the peer's version or its types.** The manual's fact-check logs name `sdk.d.ts` for `claude-agent-sdk` only, which did not change.
 
+## Update to 0.3.355 (2026-12-29)
+
+The weekly update job moved the harness from `@anthropic-ai/claude-agent-sdk` 0.3.330 to 0.3.355 and from `@anthropic-ai/sdk` 1.12.0 to 1.24.0 (PR #590). Every example still passes, and no doc block got a new error. The job's Linux run wrote the committed results. I fetched the docs again and repeated the run on macOS. The two runs differ in one doc block: the sandbox example runs on macOS, while the Linux host lacks bubblewrap.
+
+| Claim | Verdict | Source |
+|---|---|---|
+| The options `askWhenAutoModeCannotCheck` and `settingsDelivery` and the hook event `Interrupt`, which Claude's docs name and 0.3.330 lacks, exist in 0.3.355 | ✅ | `sdk.d.ts`: `Options` and `HOOK_EVENTS`; changelog 0.3.339, 0.3.345 and 0.3.335; `results/factcheck-api.json` |
+| The package adds the hook event `PreSkillShellCommand` and the functions `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats`; the reference documents none of them | ✅ | `results/factcheck-api.json`; changelog 0.3.332 for the hook |
+| The tool schemas `ClaudeDesign` and `SendFeedback` left the package | ✅ | Changelog 0.3.339 and 0.3.347; `sdk-tools.d.ts` |
+| The reference now lists `SDKSessionWritesLostMessage`, which it omitted before | ✏️ | `typescript.md`, "SDKSessionWritesLostMessage" |
+| `mcpServersDelivery` defaults to `'initialize'` | ✏️ | Changelog 0.3.333; `sdk.d.ts`, `@default 'initialize'` |
+| The error for a missing `cwd` names the directory (F1) | ✏️ | A probe with `cwd: "/does/not/exist"` on 0.3.355; the changelog doesn't mention the change |
+| Patch releases can include breaking changes, so read the changelog before each update (guide §2) | ✏️ | `hosting.md`; the guide said to take patch releases freely |
+| `auto`, `plan` and `bypassPermissions` mode can approve an `always_ask` call before `canUseTool` runs (guide §7) | ✏️ | `permissions.md`, step 3; `typescript.md`, "Permission modes that can approve an `always_ask` call" |
+| The SDK also reaches Claude through Microsoft Foundry (guide §1) | ✏️ | `quickstart.md` |
+| The TypeScript package ships a session-store conformance suite, `runSessionStoreConformance` in `@anthropic-ai/claude-agent-sdk/testing`, tagged `@alpha` | ✏️ | `testing.d.ts`; changelog 0.3.345; `session-storage.md` |
+| The CLI rejects a draft 2020-12 schema and exits with code 1 (guide §9) | ✅ | A probe with `z.toJSONSchema()`'s default output on 0.3.355 |
+| The transcripts changed only in their version fields and in the model id, `claude-opus-5-5` to `claude-opus-5-6`: our examples name no model, and the bundled CLI's default moved | ✅ | `git diff` of `results/transcripts/`; the changelog for 0.3.354 calls Opus 5.6 "the new default" on Google Cloud's Agent Platform |
+
 ## TypeScript parity
 
-Anthropic ships the SDK in TypeScript and Python, and the [TypeScript gap report](../../comparison/typescript-gaps.md#claude-agent-sdk-typescript-leads-python-and-trails-it-in-two-small-places) compares 0.3.327 with Python `claude-agent-sdk` 0.2.183 at tag `v0.2.183`. TypeScript is the richer package: it declares 33 hook events against Python's 10, plus runtime controls such as `applyFlagSettings` and options such as `persistSession` that the docs mark TypeScript-only. Python leads in two small places. It ships a session-store conformance suite in the package, where TypeScript users copy one from the examples, and it can run the CLI as another OS user, which TypeScript leaves to `spawnClaudeCodeProcess`. Neither Python-only item touches the agent loop.
+Anthropic ships the SDK in TypeScript and Python, and the [TypeScript gap report](../../comparison/typescript-gaps.md#claude-agent-sdk-typescript-leads-python-and-trails-it-in-one-small-place) compares 0.3.355 with Python `claude-agent-sdk` 0.2.203. TypeScript is the richer package: it declares 35 hook events against Python's 10, plus runtime controls such as `applyFlagSettings` and options such as `persistSession` that the docs mark TypeScript-only. Python leads in one small place: it can run the CLI as another OS user, which TypeScript leaves to `spawnClaudeCodeProcess`. That item doesn't touch the agent loop.
 
 ## Verdict: trust the examples, and test the edges yourself
 
-The Claude Agent SDK docs hold up under automated checking. Their TypeScript examples compile against the release they describe, and their descriptions of the agent loop, the permission order, structured output and sessions match what the package does. A team can build on the examples directly, provided it substitutes the placeholder values (F2), wraps `interrupt()` in `try` (F3), and validates `cwd` itself (F1). For features beyond the reference, such as session archiving and multi-client dialogs, read `sdk.d.ts` and rerun `npm run verify` after every SDK upgrade.
+The Claude Agent SDK docs hold up under automated checking. Their TypeScript examples compile against the release they describe, and their descriptions of the agent loop, the permission order, structured output and sessions match what the package does. A team can build on the examples directly, provided it substitutes the placeholder values (F2) and wraps `interrupt()` in `try` (F3). For features beyond the reference, such as session archiving and multi-client dialogs, read `sdk.d.ts` and rerun `npm run verify` after every SDK upgrade.
