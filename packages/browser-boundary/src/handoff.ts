@@ -137,7 +137,8 @@ export function parseLoginCookies(loginCookies: Readonly<Record<string, string>>
     const site = parseHostPattern(host);
     const isName = typeof name === "string" && /^[^\s=;]+$/.test(name);
     if (site === undefined || !isName) {
-      const problem = `loginCookies must name a host such as "shop.example" and its cookie, not ${JSON.stringify(host)}`;
+      const entry = JSON.stringify(host);
+      const problem = `the entry ${entry} of loginCookies must name a host such as "shop.example" and a cookie's name`;
       throw new BrowserBoundaryError("invalid_login_cookies", problem);
     }
     return { site, name };

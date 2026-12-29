@@ -229,7 +229,7 @@ export interface BrowserBroker {
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
    * Locks the profiles again after a restart, and shows the handoffs in the window. Pass each handoff that still waits.
-   * If the details hold no address, the broker looks at the page once, and gives the window the address it asks for now.
+   * If the details hold no address, the broker looks at the page once, and gives the window the one it asks for now.
    * It opens no page, so bring the page back first.
    *
    * It rejects with `invalid_handoff`, and locks nothing, when an entry is broken or a profile would get two handoffs.
@@ -873,7 +873,7 @@ class ListedSitesBroker implements BrowserBroker {
     if (this.#profileOf(partition).handoff !== undefined) throw handedOver(partition);
   }
 
-  /** Throws while a person works in the profile, and for a call that can't hand over because it names no id of its own. */
+  /** Throws while a person works in the profile, and for a call that names no id of its own. */
   #requireNoHandoff(partition: BrowserPartition, callId: unknown): void {
     this.#requireUnlocked(partition);
     if (typeof callId !== "string" || callId === "") throw invalidHandoff("a handoff needs the id of its call");
@@ -902,7 +902,7 @@ class ListedSitesBroker implements BrowserBroker {
     return Object.values(this.#profiles).find(({ handoff }) => handoff !== undefined && handoff.callId === callId);
   }
 
-  /** Throws `invalid_handoff` unless each handoff has a call and a profile of its own. One that waits may come again. */
+  /** Throws `invalid_handoff` unless each handoff has its own call and profile. One that waits may come again. */
   #requireDistinct(handoffs: readonly Handoff[]): void {
     const waiting = Object.values(this.#profiles).flatMap(({ handoff }) => handoff ?? []);
     const isSame = (one: Handoff, other: Handoff) =>
