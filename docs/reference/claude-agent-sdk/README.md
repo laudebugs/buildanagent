@@ -7,7 +7,7 @@ TypeScript reference for `@anthropic-ai/claude-agent-sdk`, pinned to **0.3.355**
 | [guide.md](guide.md) | Our reference: architecture, install, the loop, options, tools, MCP, permissions, hooks, structured output, sessions, subagents, production checklist, and a step-by-step "build an agent" walkthrough |
 | [fact-check.md](fact-check.md) | How accurate the upstream docs are: type-checks of all 391 TS blocks, mock-model runs, an API-surface diff and behavioral tests |
 | `source/` | Mirror of the 32 upstream pages as Markdown. **Not committed:** the docs are © Anthropic and not openly licensed. Regenerate it below |
-| [../../../verify/claude-agent-sdk/](../../../verify/claude-agent-sdk/) | Verification harness, mock Anthropic API, and our 7 verified examples |
+| [../../../verify/claude-agent-sdk/](../../../verify/claude-agent-sdk/) | Verification harness, mock Anthropic API, and our 10 verified examples |
 
 ## Regenerate the mirror and re-verify
 

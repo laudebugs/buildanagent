@@ -61,7 +61,7 @@ A script compares `typescript.md` with `sdk.d.ts` and `sdk-tools.d.ts` (`scripts
 
 ## Tier 4: every behavioral claim we tested held
 
-Seven programs in `verify/claude-agent-sdk/examples/` assert documented behavior against the mock API, and all seven pass:
+Ten programs in `verify/claude-agent-sdk/examples/` assert documented behavior against the mock API, and all ten pass:
 
 | Claim (doc page) | Test | Result |
 |---|---|---|
@@ -78,7 +78,9 @@ Seven programs in `verify/claude-agent-sdk/examples/` assert documented behavior
 | The SDK validates schemas as draft-07 and rejects Zod's default 2020-12 output (structured-outputs) | 05, first draft | ✅ The CLI exits 1 with `--json-schema is not a valid JSON Schema` |
 | `resume` keeps the session id and sends the earlier turns (sessions) | 06 | ✅ |
 | `tools: []` removes the built-in tools (custom-tools) | 07 | ✅ |
-| Tool search runs by default behind an `ANTHROPIC_BASE_URL` gateway and defers MCP tools behind `ToolSearch` (tool-search) | mock API behavior | ✅ MCP tools stayed out of the initial list until `ToolSearch select:` loaded them |
+| Tool search runs by default behind an `ANTHROPIC_BASE_URL` gateway and defers MCP tools behind `ToolSearch` (tool-search) | 08 | ✅ MCP tools stayed out of the initial list until `ToolSearch select:` loaded them |
+| A skill's name and description are in the first request, and its body arrives after the `Skill` tool runs (skills) | 09 | ✅ |
+| A call that no rule allows never runs, and `permission_denials` in the result records it (agent-loop, permissions) | 10 | ✅ The model reads the refusal as an error result |
 | `hosting.md` claims about resources, `SessionStore` and limitations | — | Checked by reading only; see `docs/research/fact-check-2026-11-18.md` |
 
 ## Five findings: one fixed SDK error, one racy example, two doc gaps and one isolation lesson
@@ -114,26 +116,28 @@ The weekly update job moved the harness's `@anthropic-ai/sdk` from `0.129.0` to 
 
 ## Update to 0.3.355 (2026-12-29)
 
-The weekly update job moved the harness from `@anthropic-ai/claude-agent-sdk` 0.3.330 to 0.3.355 and from `@anthropic-ai/sdk` 1.12.0 to 1.24.0 (PR #590). Every example still passes, and no doc block got a new error. The job's Linux run wrote the committed results. I fetched the docs again and repeated the run on macOS. The two runs differ in one doc block: the sandbox example runs on macOS, while the Linux host lacks bubblewrap.
+The move to 0.3.355 broke no example, but nine statements in our docs needed correcting (✏️ below), besides the counts in the tiers above. The weekly update job moved the harness from `@anthropic-ai/claude-agent-sdk` 0.3.330 to 0.3.355 and from `@anthropic-ai/sdk` 1.12.0 to 1.24.0 (PR #590). The type-check shows two new missing-name errors, both in fragments that use types defined elsewhere on `typescript.md`. The job's Linux run wrote the committed results. I fetched the docs again and repeated the run on macOS. The two runs differ in one doc block: the sandbox example runs on macOS, while the Linux host lacks bubblewrap.
 
 | Claim | Verdict | Source |
 |---|---|---|
-| The options `askWhenAutoModeCannotCheck` and `settingsDelivery` and the hook event `Interrupt`, which Claude's docs name and 0.3.330 lacks, exist in 0.3.355 | ✅ | `sdk.d.ts`: `Options` and `HOOK_EVENTS`; changelog 0.3.339, 0.3.345 and 0.3.335; `results/factcheck-api.json` |
+| 0.3.355 has three items that Claude's docs name and 0.3.330 lacks: the hook event `Interrupt` (since 0.3.335) and the options `askWhenAutoModeCannotCheck` (0.3.339) and `settingsDelivery` (0.3.345) | ✅ | `sdk.d.ts`: `Options` and `HOOK_EVENTS`; the changelog; `results/factcheck-api.json` |
 | The package adds the hook event `PreSkillShellCommand` and the functions `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats`; the reference documents none of them | ✅ | `results/factcheck-api.json`; changelog 0.3.332 for the hook |
 | The tool schemas `ClaudeDesign` and `SendFeedback` left the package | ✅ | Changelog 0.3.339 and 0.3.347; `sdk-tools.d.ts` |
 | The reference now lists `SDKSessionWritesLostMessage`, which it omitted before | ✏️ | `typescript.md`, "SDKSessionWritesLostMessage" |
 | `mcpServersDelivery` defaults to `'initialize'` | ✏️ | Changelog 0.3.333; `sdk.d.ts`, `@default 'initialize'` |
 | The error for a missing `cwd` names the directory (F1) | ✏️ | A probe with `cwd: "/does/not/exist"` on 0.3.355; the changelog doesn't mention the change |
 | Patch releases can include breaking changes, so read the changelog before each update (guide §2) | ✏️ | `hosting.md`; the guide said to take patch releases freely |
-| `auto`, `plan` and `bypassPermissions` mode can approve an `always_ask` call before `canUseTool` runs (guide §7) | ✏️ | `permissions.md`, step 3; `typescript.md`, "Permission modes that can approve an `always_ask` call" |
+| Three modes can approve an `always_ask` call before `canUseTool` runs, each on its own condition: `auto` through its classifier, `plan` for a `readOnlyHint: true` tool while its auto-mode review is on, and `bypassPermissions` only where `CLAUDE_CODE_REMOTE` is `true`. `destructiveHint: true` keeps the callback in `auto` and `plan` (guide §7) | ✏️ | `permissions.md`, step 3; `typescript.md`, "Permission modes that can approve an `always_ask` call" |
 | The SDK also reaches Claude through Microsoft Foundry (guide §1) | ✏️ | `quickstart.md` |
 | The TypeScript package ships a session-store conformance suite, `runSessionStoreConformance` in `@anthropic-ai/claude-agent-sdk/testing`, tagged `@alpha` | ✏️ | `testing.d.ts`; changelog 0.3.345; `session-storage.md` |
+| Only TypeScript has a `persistSession` option; Python reaches the same result with `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` in `env` (TypeScript parity) | ✏️ | `session-storage.md`, "The Python SDK has no equivalent option"; `sessions.md`. We used to say the docs mark the option TypeScript-only |
+| Ten examples, not seven, back the **[verified]** claims (guide §16, Tier 4) | ✏️ | `verify/claude-agent-sdk/examples/`; `results/run-examples.json` |
 | The CLI rejects a draft 2020-12 schema and exits with code 1 (guide §9) | ✅ | A probe with `z.toJSONSchema()`'s default output on 0.3.355 |
 | The transcripts changed only in their version fields and in the model id, `claude-opus-5-5` to `claude-opus-5-6`: our examples name no model, and the bundled CLI's default moved | ✅ | `git diff` of `results/transcripts/`; the changelog for 0.3.354 calls Opus 5.6 "the new default" on Google Cloud's Agent Platform |
 
 ## TypeScript parity
 
-Anthropic ships the SDK in TypeScript and Python, and the [TypeScript gap report](../../comparison/typescript-gaps.md#claude-agent-sdk-typescript-leads-python-and-trails-it-in-one-small-place) compares 0.3.355 with Python `claude-agent-sdk` 0.2.203. TypeScript is the richer package: it declares 35 hook events against Python's 10, plus runtime controls such as `applyFlagSettings` and options such as `persistSession` that the docs mark TypeScript-only. Python leads in one small place: it can run the CLI as another OS user, which TypeScript leaves to `spawnClaudeCodeProcess`. That item doesn't touch the agent loop.
+Anthropic ships the SDK in TypeScript and Python, and the [TypeScript gap report](../../comparison/typescript-gaps.md#claude-agent-sdk-typescript-leads-python-and-trails-it-in-one-small-place) compares 0.3.355 with Python `claude-agent-sdk` 0.2.203. TypeScript is the richer package: it declares 35 hook events against Python's 10, plus runtime controls such as `applyFlagSettings`, which the docs mark TypeScript-only, and a `persistSession` option, for which Python needs an environment variable. Python leads in one small place: it can run the CLI as another OS user, which TypeScript leaves to `spawnClaudeCodeProcess`. That item doesn't touch the agent loop.
 
 ## Verdict: trust the examples, and test the edges yourself
 

@@ -70,7 +70,7 @@ Beyond these core types, `SDKMessage` is a 40-member union. The union also inclu
 
 ## 4. About 30 of the 72 options cover everyday agents
 
-`Options` has 72 top-level fields. `sdk.d.ts` declares all 72, and `typescript.md#options` lists 67 of them. Most agents need only these, grouped by concern:
+`sdk.d.ts` declares 72 top-level `Options` fields, and `typescript.md#options` lists 67 of them. Most agents need only these, grouped by concern:
 
 | Concern | Options |
 |---|---|
@@ -136,7 +136,7 @@ At runtime, four `Query` methods manage those servers: `mcpServerStatus()`, `rec
 Claude Code checks every tool call against six steps, in this order (`permissions.md`):
 1. **Hooks.** A `PreToolUse` hook can deny the call. Its `allow`, however, leaves steps 2 and 3 in force. **[verified: 03d, 03e]**
 2. **Deny rules** come from `disallowedTools` and settings. A match ends the check, even in `bypassPermissions`, and `canUseTool` never runs. **[verified: 03c]**
-3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`, with one exception: in `auto`, `plan` or `bypassPermissions` mode, a call to an `always_ask` tool can be approved before your callback runs.
+3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`. Three modes can approve an `always_ask` call before your callback runs: `auto`, through its classifier; `plan`, for a tool marked `readOnlyHint: true` while auto mode is available and its plan-mode review is on; and `bypassPermissions`, only where `CLAUDE_CODE_REMOTE` is `true`, as in a cloud session. In `auto` and `plan`, set `destructiveHint: true` on the tool to keep the callback. In a cloud session, run in `default` or `acceptEdits` mode instead (`typescript.md`).
 4. **The permission mode** applies next: `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` or `auto`. `sdk.d.ts` lists the same six.
 5. **Allow rules** come from `allowedTools` and settings. A match approves the call, so `canUseTool` never sees it. **[verified: 03b]**
 6. **`canUseTool`** decides whatever is left. **[verified: 03a]** In `dontAsk` mode, this step denies instead. **[verified: 03f]**
@@ -266,7 +266,7 @@ The capstone [`07-triage-agent.ts`](../../../verify/claude-agent-sdk/examples/07
 pnpm install && pnpm --filter @buildanagent/verify-claude-agent-sdk test
 ```
 
-## 16. Seven runnable examples back every [verified] claim
+## 16. Ten runnable examples back every [verified] claim
 
 | File | Demonstrates |
 |---|---|
@@ -277,6 +277,9 @@ pnpm install && pnpm --filter @buildanagent/verify-claude-agent-sdk test
 | `05-structured-output.ts` | `outputFormat` with a draft-07 Zod schema, the `StructuredOutput` tool |
 | `06-resume-session.ts` | Capturing `session_id`; `resume` keeps the id and the history |
 | `07-triage-agent.ts` | The capstone, combining all of the above |
+| `08-deferred-tools.ts` | Tool search: definitions stay out of the first request until `ToolSearch` loads one, and `alwaysLoad` sends them up front |
+| `09-skills.ts` | A skill's name and description in the first request, and its body only after the `Skill` tool runs |
+| `10-refusals-are-recorded.ts` | `permission_denials` in the result, and the refusal the model reads as an error result |
 
 ## Conclusion: configure the loop, then lock it down
 
