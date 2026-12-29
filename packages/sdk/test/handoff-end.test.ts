@@ -222,7 +222,7 @@ describe("a handoff that nobody is asked about", () => {
     assert.deepEqual(withoutIds(ends), [{ ...UNASKED, handoff: missing }]);
   });
 
-  test("a handoff whose id the app's idGenerator can't make: the call is blocked, and the app hears of it", async () => {
+  test("a handoff whose id the idGenerator can't make: the call is blocked, and the app hears of it", async () => {
     const { ends, onHandoffEnd } = listener();
     let made = 0;
     const idGenerator = () => {

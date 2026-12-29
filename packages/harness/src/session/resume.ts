@@ -269,8 +269,8 @@ export async function settleCutOffCalls<H>(
 }
 
 /**
- * Gives each call the result of one that a crash cut off. The app hears how a handoff among them ended before the call's
- * result is written, so another crash can't lose the report.
+ * Gives each call the result of one that a crash cut off. The app hears how a handoff among them ended before the
+ * call's result is written, so another crash can't lose the report.
  */
 async function writeInterrupted<H>(
   calls: readonly OpenCall[],

@@ -36,8 +36,8 @@ export async function tellAppOfEnd<H>(
   if (onHandoffEnd === undefined) return undefined;
   const abort = watchForAbort(signal);
   try {
-    // The fields of `HandoffDetails` are texts, so one level is enough. `structuredClone()` would refuse what a tool may
-    // have added, such as a function, and the app would hear nothing.
+    // The fields of `HandoffDetails` are texts, so one level is enough. `structuredClone()` would refuse what a tool
+    // may have added, such as a function, and the app would hear nothing.
     const copy = Object.freeze({ ...end, handoff: Object.freeze({ ...end.handoff }) });
     const told = onHandoffEnd(copy, Object.freeze({ app: hostContext, signal }));
     await Promise.race([told, abort.fired]);

@@ -99,7 +99,7 @@ describe("a turn that resumes", () => {
 });
 
 describe("a process that dies", () => {
-  test("between the report and the logged result: the handoff waits again, and the next answer is reported", async () => {
+  test("between the report and the logged result: it waits again, and the next answer is reported", async () => {
     const { ends, onHandoffEnd } = listener();
     const { session, harness, requestId } = await waiting({ onHandoffEnd, checkHandoff: async () => "confirmed" });
     await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }]);
