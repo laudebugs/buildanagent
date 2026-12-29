@@ -119,7 +119,7 @@ export interface LoopSetup {
   readonly resume?: ResumeSetup;
 }
 
-/** Sends one event; the run adds the `EventBase` fields. */
+/** Sends one event and returns its `seq`; the run adds the `EventBase` fields. */
 export type Emit = (body: AgentEventBody, stepIndex: number) => number;
 
 /**

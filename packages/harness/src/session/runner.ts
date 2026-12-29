@@ -587,7 +587,8 @@ class EventRecorder {
     try {
       messageId = this.#newId();
     } catch (error) {
-      // Without its id the message can't be logged, so its calls must not run.
+      // Without its id the message can't be logged, so its calls must not run. Caught here and not only in `handle()`,
+      // because the gate calls this too.
       this.#writer.fail(error);
       return;
     }
@@ -607,7 +608,7 @@ class EventRecorder {
   /** Handles an event without waiting for the store, so the observer is never behind and the SDK never drops it. */
   handle(event: AgentEvent): void {
     try {
-      this.#handle(event);
+      this.#recordAfterPending(event);
     } catch (error) {
       // The log now lacks what the event said, as after a write that failed.
       this.#writer.fail(error);
@@ -630,7 +631,8 @@ class EventRecorder {
     return new Promise((resolve) => this.#waiting.push({ seq, resolve }));
   }
 
-  #handle(event: AgentEvent): void {
+  /** Records the held-back message, unless this event says that a retry replaced it, and then the event. */
+  #recordAfterPending(event: AgentEvent): void {
     if (event.type === "retry" && event.layer === "turn" && this.#pending !== undefined) {
       // The call's message is superseded and not in the transcript, but the provider billed it.
       const superseded = this.#pending;
@@ -826,6 +828,7 @@ function loggingFirst(
     await writer.write("user", { type: "approval_resolved", resolution });
   });
   return withBeforeExecute(withLoggedAnswers, async ({ callId, input, lastSeq, signal }) => {
+    // The recorder hears of the call, queues its message, and the store saves it.
     await recorder.handled(lastSeq);
     recorder.flush();
     try {

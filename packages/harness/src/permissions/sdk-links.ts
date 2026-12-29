@@ -50,7 +50,7 @@ export function withOnAnswer(hooks: Interceptors, onAnswer: (answer: Resolution)
   return linked;
 }
 
-/** A call whose tool is about to run, as the SDK describes it. */
+/** A call whose tool is about to run. The SDK's `gate-links.ts` declares the same shape, so change both together. */
 export interface UpcomingCall {
   readonly callId: string;
   /** The input that the tool gets. */

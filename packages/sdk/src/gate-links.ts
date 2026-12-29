@@ -80,7 +80,7 @@ export async function tellAnswer(hooks: Interceptors, answer: ApprovalAnswer): P
   await (hooks as { readonly [ON_ANSWER]?: (answer: ApprovalAnswer) => Promise<void> })[ON_ANSWER]?.(answer);
 }
 
-/** A call whose tool is about to run. */
+/** A call whose tool is about to run. The harness's `sdk-links.ts` declares the same shape, so change both together. */
 export interface UpcomingCall {
   readonly callId: string;
   /** The input that the tool gets. */
