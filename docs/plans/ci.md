@@ -37,7 +37,7 @@ The owner set the dependency policy on 2026-11-18. Pins must be at least one wee
 
 X2 works through every open alert, and keeps doing so as alerts arrive:
 1. **Find the package.** Map the alert to the harness in `verify/<sdk>/package.json`, or to the root `package.json`, that pulls the package in, directly or transitively.
-2. **Upgrade.** Upgrade to the latest release that fixes it. For a transitive dependency, bump the direct dependency that brings it in. Only if no such release exists, add a `pnpm.overrides` entry with a comment that names the alert.
+2. **Upgrade.** Upgrade to the latest release that fixes it. For a transitive dependency, bump the direct dependency that brings it in. Only if no such release exists, add a `pnpm.overrides` entry with a comment that names the alert. The owner allowed one exception on 2026-12-28: an override may close a hole at once although a fixed parent exists, if the parent's update follows and the comment names the parent's first fixed release.
 3. **Re-verify.** Run `pnpm check`, `pnpm typecheck`, `pnpm test` and the affected harness's `pnpm run verify`. Record any change in doc-example results in that SDK's fact-check, because the reference states its pinned version.
 4. **Record unfixable alerts.** If no fixed release exists, record the alert as accepted in the README of the harness or app that brings the package in, with the reason it is not exposed. For a harness, the reason is the offline setup: mock models, no network, an allowlisted environment.
 
