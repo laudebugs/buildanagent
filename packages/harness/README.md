@@ -941,6 +941,8 @@ A run never touches your store of [receipts](#a-receipt-shows-what-a-turn-did-an
 
 **No tool runs before the log holds its call.** Right before a tool runs, the turn waits until the log has saved the model's message with the call, any answer that approved it, and the results it already has. If one of those writes fails, for example because the disk is full, the tool doesn't run and `runTurn()` throws the store's error. It works the same with and without a permission pipeline. Each tool therefore waits for your store before it starts. When calls run one after another, no further tool runs once a result can't be saved. Calls that already run side by side finish.
 
+**In a step that runs one call at a time, a question or a handoff holds back the calls after it.** They don't run, and the log holds a "not run" result for each. The model can make them again after the answer. The [SDK's README](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#in-a-step-that-runs-one-call-at-a-time-a-question-holds-back-the-calls-after-it) says which steps these are.
+
 Results are saved in the order of the calls. So while an earlier, slower call still runs, a call that waited for its `resourceKey` starts without waiting for the results behind the slower one.
 
 **Stopping a turn before your `wrap` starts the tool keeps the tool from running.** The call then counts as not run, whatever `wrap` returns, and `afterToolCall` isn't called. The same holds when receipts are on and an input that your code changed can't be saved. Know three limits:

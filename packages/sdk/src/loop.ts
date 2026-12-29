@@ -45,6 +45,7 @@ import type { Clock } from "./testing/determinism.js";
 import { toWireTool } from "./tools/define.js";
 import {
   type AnyTool,
+  needsPerson,
   type PausedCall,
   type PipelineContext,
   runToolCalls,
@@ -559,15 +560,6 @@ function pendingFields({ pending, pendingInputs, pendingCards }: Extract<Outcome
     pendingInputs: { ...pendingInputs },
     ...(Object.keys(pendingCards).length === 0 ? {} : { pendingCards: { ...pendingCards } }),
   };
-}
-
-/**
- * True for a result that pauses its call instead of reaching the model. A handoff always does, because a tool that stops
- * at a login rightly reports that nothing was applied. A question on an error result is dropped.
- */
-function needsPerson({ pause, isError }: ToolResult): boolean {
-  if (pause?.kind === "handoff") return true;
-  return pause !== undefined && isError !== true;
 }
 
 /**

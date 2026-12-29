@@ -64,6 +64,9 @@ export const SDK_DEFAULTS = deepFreeze({
       run_aborted: 'Tool "{tool}" was not run, because the run was cancelled.',
       sibling_failed:
         'Tool "{tool}" was not run, because another call in the same step failed with an error in the tool itself.',
+      person_asked:
+        'Tool "{tool}" was not run, because an earlier call in the same step asked for a person. Once you have that ' +
+        "call's result, call it again if it is still needed.",
       response_error:
         'Tool "{tool}" was not run, because the response ended with an error before it was complete. Re-issue the ' +
         "call if it is still needed.",
@@ -166,7 +169,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "412b7c3b3c2422f876a212abcba69f763dfc3b83a8d81b74063d6cff801cf151";
+export const DEFAULTS_HASH = "431b8b5fbd90af4c91d2b05969b45524098867dc732df7e5e571679a4de332a2";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

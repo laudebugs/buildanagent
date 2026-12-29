@@ -249,6 +249,15 @@ function checkResult(tool: string, result: unknown): ToolResult {
   return result as ToolResult;
 }
 
+/**
+ * True for a result that pauses its call instead of reaching the model. A handoff always does, because a tool that stops
+ * at a login rightly reports that nothing was applied. A question on an error result is dropped.
+ */
+export function needsPerson({ pause, isError }: ToolResult): boolean {
+  if (pause?.kind === "handoff") return true;
+  return pause !== undefined && isError !== true;
+}
+
 /** Tells the run about a handoff in `result`, which may be any value that a tool returned. */
 function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): void {
   const pause = (result as Partial<ToolResult> | null | undefined)?.pause;
@@ -506,6 +515,7 @@ function start(
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
+  let hasAskedPerson = false;
   const run = async (item: Ready) => {
     // The run may fail to record a result, and then no further call may start. So this call first waits until every
     // result before the first unfinished call is passed on. Later results can't be passed on yet, and it doesn't wait
@@ -513,7 +523,11 @@ function start(
     const firstUnfinished = prepared.findIndex((other) => unfinished.has(other));
     if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
     try {
-      return await runReady(item, ctx, batch);
+      // The model planned this call without the person's answer, so it decides about the call again once it has that.
+      if (sequential && hasAskedPerson && !batch.signal.aborted) return notRun(item.call, item.tool, "person_asked");
+      const result = await runReady(item, ctx, batch);
+      if (result !== undefined && needsPerson(result)) hasAskedPerson = true;
+      return result;
     } finally {
       unfinished.delete(item);
     }
@@ -557,7 +571,8 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
  * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
  * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
- * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. A call the gate paused
+ * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. In a step that runs one
+ * call at a time, a call whose result asks for a person keeps the later ones from running. A call the gate paused
  * gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated. A call its
  * last check held is left out too.
  *

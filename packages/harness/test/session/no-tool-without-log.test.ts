@@ -597,6 +597,42 @@ test("after a save that failed, the next turn records the call's outcome as unkn
   assert.equal(result.outcome, "unknown");
 });
 
+describe("a question in a step that runs one call at a time", () => {
+  /** The payment `c1` asks the person something, and `c2` comes after it. */
+  const asking = (beforeAppend?: Options["beforeAppend"]) =>
+    shop({
+      isSequential: true,
+      steps: [pay("c1", "c2"), pay("c3"), say("Done.")],
+      interceptors: {
+        afterToolCall: ({ callId }) =>
+          callId === "c1" ? { pause: { kind: "clarification", question: "Which card?" } } : undefined,
+      },
+      ...(beforeAppend === undefined ? {} : { beforeAppend }),
+    });
+
+  test("keeps the next call from running, also after the answer, and the log says so once", async () => {
+    const { turn, harness, session, paid } = await asking();
+    assert.equal((await turn()).stopReason, "clarification_requested");
+    assert.deepEqual(paid, ["c1"]);
+    const approvals = createApprovals(harness);
+    const [waiting] = await approvals.pending(session);
+    await approvals.resolve(session, [{ requestId: waiting?.request.id ?? "", answer: "The blue one.", by: "ada" }]);
+    assert.deepEqual(paid, ["c1", "c3"], "only the call that the model made after the answer ran");
+    const results = (await session.path()).filter(holdsResult("c2"));
+    assert.equal(results.length, 1);
+    const [result] = results;
+    assert.ok(result?.type === "tool_result");
+    const { failure } = result.details as { failure: { kind: string; reason: string } };
+    assert.deepEqual([failure.kind, failure.reason, result.outcome], ["not_run", "person_asked", undefined]);
+  });
+
+  test("keeps the next call from running when the question can't be saved", async () => {
+    const { turn, paid } = await asking(diskFullAt(isType("approval_requested")));
+    await assert.rejects(turn(), /^Error: disk full$/);
+    assert.deepEqual(paid, ["c1"]);
+  });
+});
+
 test("after an approval, a call in a later step doesn't run when its message can't be saved", async () => {
   const asksFirst: Interceptors = {
     beforeToolCall: ({ callId }) => ({ decision: callId === "c1" ? "ask" : "allow" }),
