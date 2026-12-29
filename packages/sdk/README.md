@@ -84,7 +84,7 @@ const result = await runOrThrow(run({ model, system, input }));
 
 ### Continue a conversation with `continueRun()`
 
-`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history` to `run()` with the new input. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
+`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. It also holds `openWrites` when [a write isn't settled](#a-call-that-may-repeat-a-write-is-held). Store the whole context, not only its messages. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history` to `run()` with the new input. `run()` takes only messages, so it starts without the open writes. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
 
 ### Abort a run with `run.abort()` or a signal
 
@@ -635,7 +635,7 @@ Each failing field appears as its JSON Pointer path, so the model knows exactly 
 - **`repair`** receives invalid input and its issues, and returns fixed input to validate again, or `undefined` to report the failure.
 - **`formatError`** builds the model's content for a failed call in place of the default text.
 - **`redactErrors: true`** shows the model a fixed line when `execute` throws, and keeps the thrown message in the result's `details`. Use it when error messages may hold secrets, such as connection strings.
-- **`isError: true`** on your own result marks a failure you report yourself, such as an order that doesn't exist.
+- **`isError: true`** on your own result marks a failure you report yourself, such as an order that doesn't exist. A tool that writes should add an `outcome`, because [its next call is held](#a-call-that-may-repeat-a-write-is-held) otherwise.
 
 The model also sees an error for a tool name that doesn't exist, with the list of real ones. A response that stopped at its output limit runs none of its tool calls, because their arguments may be cut short; the model is asked to send each call again. A response that ended in an error or was aborted runs none of its calls either, and once the run is cancelled no further call starts.
 
@@ -663,7 +663,15 @@ The model reads the outcome first, as a sentence and as JSON, and then your cont
 
 ### A call that may repeat a write is held
 
-A tool sends an email, the connection drops, and nobody knows whether the email went out. If the model calls the tool again, the person may get two. The run therefore holds the next call of that tool, whatever its input, until the first one is settled. A write counts as open when its tool throws, reports `unknown` or reports `partial`.
+A tool sends an email, the connection drops, and nobody knows whether the email went out. If the model calls the tool again, the person may get two. The run therefore holds the next call of that tool, whatever its input, until the first one is settled.
+
+A write is a call of a tool that declares `effect: { kind: "write" }`. It counts as open in three cases:
+
+- The tool reports an `unknown` or a `partial` outcome.
+- The tool throws.
+- The tool returns `isError: true` without an `outcome`. "Request failed" doesn't say whether the email went out.
+
+**Return a `not_applied` outcome when nothing was changed**, for example because the address was rejected. The next call then runs at once. A call that failed before its tool ran, such as one with invalid input or one that a gate denied, leaves nothing open.
 
 What happens to the held call depends on what the tool and your app offer, in this order:
 
@@ -686,9 +694,9 @@ Each step emits a `write_repeat` event with the call's `callId`, the `tool`, the
 
 The protection has three limits:
 
-- **It covers one run.** A pause keeps the open writes in `context.openWrites`, and `continueRun()` reads them from there. Any other new run starts without them. Use a business key for a write that must not repeat across runs.
+- **It covers a run and the runs that continue it.** Every result keeps the open writes in `context.openWrites`, also after an error, an abort or the step limit. Store the whole `context`, and go on with `continueRun()`. A new `run()` starts without them, even with the old messages as `history`. Use a business key for a write that must never repeat.
 - **It doesn't hold calls that run at the same time.** Neither outcome is known yet, so both run. Set `executionMode: "sequential"` to have the second one held.
-- **It needs `effect`.** A tool that writes without declaring it isn't protected.
+- **It needs `effect`.** A tool without it counts as read-only, so a tool that writes without declaring it isn't protected.
 
 ## End the run with `outputTool()`, or ask with `clarificationTool()`
 

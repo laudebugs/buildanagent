@@ -20,7 +20,7 @@ After a write whose outcome nobody knows, the SDK no longer lets the next call o
 
 ## Context
 
-An **open write** is a call of a tool with `effect: { kind: "write" }` whose outcome is `unknown` or `partial`, and which nothing has settled yet. A tool with an `effect.businessKey` or the mark `safeToRepeat: true` leaves none.
+An **open write** is a call of a tool with `effect: { kind: "write" }` whose outcome is `unknown` or `partial`, and which nothing has settled yet. A call that throws, or that returns `isError: true` without an outcome, counts as `unknown`. A tool with an `effect.businessKey` or the mark `safeToRepeat: true` leaves none.
 
 **The case:** a tool that writes has no business key. Its request goes out, and the tool throws, reports `unknown`, or is aborted. The model calls the tool again. The new call has its own id and so its own effect key, and the write goes out a second time.
 
@@ -45,6 +45,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - **Without the harness,** the protection holds within one run. The docs advise a business key across runs.
 - **A look-up may take 30 seconds,** adjustable per tool.
 - **When the SDK can ask:** the app says so with the run option `interactive`. Without it, the SDK asks only where the app already asks people: with `blockingApprovals()`, or when its own rules ask about that call.
+- **A plain error result** of a tool that declares a write counts as unknown, unless the tool says `not_applied`.
+- **Open writes stay in the context of every result,** not only when a run pauses.
 - **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat`, the capability `repeat_protection_v1`, `Context.openWrites`, `RepeatedCall`, and the reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`. A request signs its `repeatOf`, and requests without it stay valid.
 
 ## Scope
@@ -55,7 +57,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - `lookUp`, `lookUpTimeoutMs` and `safeToRepeat` on `ToolEffect`, checked by `defineTool()`.
 - `ownCallId` on `ToolContext`. For a retry that reuses the first key, `callId` is the first call's id.
 - `repeatOf` on the signed request, in `agent-safety` and in the SDK's copy.
-- `openWrites` on `Context`, so that a pause and `continueRun()` keep them.
+- `openWrites` on `Context` of every result, so that `continueRun()` keeps them.
 - `interactive` on `RunOptions`.
 - The `write_repeat` event, the sentences and the capability.
 - An internal link that keeps the guard off inside the harness until `Z19c`.
@@ -95,6 +97,10 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | Input | Expected |
 | --- | --- |
 | The write times out, and the model repeats it in the same run | Look up, else ask, else refuse |
+| The write returns `isError: true` without an outcome | As for `unknown` |
+| The call failed before its tool ran: invalid input, a denial, an unknown tool | Nothing is open |
+| The run ends after an error, an abort or `max_steps`, and `continueRun()` goes on | The next call is held |
+| Two identical `same_key` retries run at the same time | Both get the first key, and the write goes out once |
 | The outcome allows a `same_key` retry, and the input is the same | The call runs with the first call's key, without a question |
 | The outcome allows a `same_key` retry, and the input differs | Look up, else ask, else refuse |
 | A `partial` write is repeated, also with `retry: "never"` | As for `unknown`, and the question says that part went out |
@@ -168,16 +174,16 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 
 **What was built:**
 
-- **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, or that reports `unknown` or `partial`, leaves an open write.
+- **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, that returns `isError: true` without an outcome, or that reports `unknown` or `partial` leaves an open write. A tool declares a write with `effect: { kind: "write" }`, and one without `effect` counts as read-only.
 - **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
 - **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed. If the run refuses the yes, because the approval card changed, they are open again.
 - **First key:** `ctx.callId` is the first call's id for an identical `same_key` retry, and `ctx.ownCallId` is always the call's own. `nestedRunDepth()` names a nested run after the call's own id.
-- **Pause:** `context.openWrites` keeps the open writes, and `continueRun()` checks their shape. A changed `repeatOf` no longer verifies, and the call asks again.
+- **Context:** `context.openWrites` keeps the open writes of every result, and `continueRun()` checks their shape. A changed `repeatOf` no longer verifies, and the call asks again.
 - **Harness:** `withoutRepeatCheck()` switches the check off for every run of the harness until `Z19c`. A session's log and the server leave `repeat_protection_v1` out until then.
 
 **Choices by the builder that a user could notice:**
 
-1. An error result without an `outcome` doesn't leave an open write. Only a throw, `unknown` or `partial` does.
+1. The tool's own result decides whether a write is open. An `afterToolCall` patch of `isError` changes nothing about it.
 2. When the gate asks about the call too, its reason comes first and the repeat's reason on a new line.
 3. A question that can't be signed, or whose card can't be built, is reported as `refused`.
 4. A call that a person already allowed and that then needs a second question asks again, also without `interactive`.
@@ -189,6 +195,6 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 **Limits:**
 
 - Two calls that run at the same time both run.
-- `context.openWrites` exists only for a paused run. A run that ended for another reason and goes on with `continueRun()` starts without them.
+- Only `continueRun()` takes `context.openWrites`. A new `run()` starts without them, also with the old messages as `history`. A run whose `result` rejects gives no context.
 - Two identical `same_key` retries that run at the same time both get the first key, so the write takes effect once.
 - The sentence for `same_key` is true within a run of the SDK. In the harness it becomes true with `Z19d`.
