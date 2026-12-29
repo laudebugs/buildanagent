@@ -14,7 +14,7 @@
 
 ## Goal
 
-Give apps a password store where the system itself asks the person before every read, for example with a fingerprint. The store from `Z4c1` can't do that. There, only the app's approval rules decide whether the person is asked, and another script under the same Node program may be able to read the entries.
+Give apps a password store where the system itself asks the person before every read, for example with a fingerprint. The store from `Z4c1` can't do that. With that store, only the app's approval rules decide whether the person is asked, and on a Mac another script under the same Node program may be able to read the entries.
 
 ## Context
 

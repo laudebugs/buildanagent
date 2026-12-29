@@ -11,25 +11,28 @@ import { answerUntilAborted } from "./abort.js";
 import { problemOf, readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
 import { isHttpsOrigin } from "./sites.js";
 
-/**
- * Why a keychain call failed. `library_missing`: `@napi-rs/keyring` isn't installed in the version that this package
- * needs, or can't be loaded. `keychain_unavailable`: this computer has no keychain that the library can use.
- * `keychain_refused`: the keychain is locked, or the person or the system refused access. `keychain_failed`: the
- * keychain gave another error, whose code is in the message. A Mac reports a cancelled prompt like this too, with the
- * code `PlatformFailure`. `prompt_open`: an earlier call still waits for the keychain. `entry_unreadable`: something
- * else changed the entry. `sites_differ`: a save with another site stopped halfway. `save_incomplete`: a save with the
- * same site stopped halfway. `handle_taken`: the keychain finds another handle's entry under this one, such as "shop"
- * for "Shop" on Windows.
- */
+/** Why a keychain call failed. */
 export type KeychainErrorCode =
+  /** `@napi-rs/keyring` isn't installed in the version that this package needs, or can't be loaded. */
   | "library_missing"
+  /** This computer has no keychain that the library can use. */
   | "keychain_unavailable"
+  /** The keychain is locked, or the person or the system refused access. */
   | "keychain_refused"
+  /**
+   * The keychain gave another error, whose code is in the message. A Mac reports a cancelled prompt like this too, with
+   * the code `PlatformFailure`.
+   */
   | "keychain_failed"
+  /** An earlier call still waits for the keychain. */
   | "prompt_open"
+  /** Something else changed the entry, and it can't be read. */
   | "entry_unreadable"
+  /** A save with another site stopped halfway. */
   | "sites_differ"
+  /** A save with the same site stopped halfway. */
   | "save_incomplete"
+  /** The keychain finds another handle's entry under this one, such as "shop" for "Shop" on Windows. */
   | "handle_taken";
 
 /** Thrown when the keychain store can't do what it was asked. It never holds a password, a site or a handle. */
@@ -47,8 +50,8 @@ export class KeychainError extends Error {
 export interface KeychainSecretStoreOptions {
   /**
    * The name under which the person sees the passwords in their keychain, such as the app's own name. The sites are
-   * next to it, under the same name with ` (sites)` at the end, so the name itself can't end like that. Entries saved
-   * under one name aren't found under another.
+   * next to the passwords, under the same name with ` (sites)` at the end, so the name itself can't end like that.
+   * Entries saved under one name aren't found under another.
    */
   readonly service: string;
 }
@@ -67,15 +70,16 @@ interface CallOptions {
 export interface KeychainSecretStore extends SecretStore {
   /**
    * Saves a password under a handle, and replaces what was there, the site included. Rejects with a `TypeError` for a
-   * password that no page could be given, for a site that is no `https` origin, and for an entry that is too long for
-   * Windows, on every system. The same holds for a handle that is empty, holds a NUL character or takes more than 513
-   * bytes, which the other methods treat as unknown. Then nothing has changed. If a save stops between its two entries,
-   * the handle gives no password until a later save succeeds.
+   * password that is empty or holds a line break, for a site that is no `https` origin, and for an entry that is too
+   * long for Windows, on every system. The same holds for a handle that is empty, holds a NUL character or takes more
+   * than 513 bytes, which the other methods treat as unknown. Then nothing has changed. If a save stops between its two
+   * entries, the handle gives no password until a later save succeeds.
    */
   readonly save: (handle: string, entry: StoredPassword, options?: CallOptions) => Promise<void>;
   /**
-   * Deletes the password and the site of a handle, and does nothing for an unknown one or one that `save()` refuses.
-   * Rejects with `handle_taken` when the keychain finds another handle's entry. After any other error, call it again.
+   * Deletes the password and the site of a handle. Does nothing when the keychain holds neither entry, or when the
+   * handle is one that `save()` refuses. Rejects with `handle_taken` when the keychain finds another handle's entry.
+   * After any other error, call it again.
    */
   readonly remove: (handle: string, options?: CallOptions) => Promise<void>;
 }
@@ -95,7 +99,7 @@ const SITES_SUFFIX = " (sites)";
 
 const MAX_WAIT_WITHOUT_SIGNAL_MS = 60_000;
 
-const SAVE_AGAIN = "Save it again with save().";
+const SAVE_AGAIN = "Save the password again with save().";
 const AFTER_FAILED_SAVE = `The handle may give no password now. ${SAVE_AGAIN}`;
 const AFTER_FAILED_REMOVE = "The password may still be there. Call remove() again.";
 
@@ -309,7 +313,9 @@ class KeyringStore implements KeychainSecretStore {
     const siteText = JSON.stringify({ handle, site: entry.site, saveId });
     const passwordText = JSON.stringify({ handle, site: entry.site, saveId, password: entry.password });
     if (passwordText.length > MAX_ENTRY_LENGTH) {
-      throw new TypeError("the handle, the site and the password are too long together for a keychain entry");
+      throw new TypeError(
+        `the handle, the site and the password are too long together (at most ${MAX_ENTRY_LENGTH} characters as stored)`,
+      );
     }
     await turns.run(signal, async () => {
       const calls = new KeychainCalls(signal, AFTER_FAILED_SAVE);
@@ -393,7 +399,7 @@ async function loadEntryClass(): Promise<EntryClass> {
  */
 export async function createKeychainSecretStore({ service }: KeychainSecretStoreOptions): Promise<KeychainSecretStore> {
   if (typeof service !== "string" || service.trim() === "" || service.includes("\0")) {
-    throw new TypeError("service must be the name under which the keychain shows the entries");
+    throw new TypeError("service must be a name that is not empty and holds no NUL character");
   }
   // Windows ignores the case of a name.
   if (service.toLowerCase().endsWith(SITES_SUFFIX)) {

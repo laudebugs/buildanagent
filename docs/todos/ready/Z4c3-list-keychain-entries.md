@@ -18,7 +18,7 @@ Let an app show which passwords it has saved, for example on a settings screen w
 
 ## Context
 
-- `packages/browser-boundary/src/keyring-store.ts` (from `Z4c1`): each handle has two entries. The one under `<service> (sites)` holds the handle and the site as JSON, and no password.
+- `packages/browser-boundary/src/keyring-store.ts` (from `Z4c1`): each handle has two entries. The one under `<service> (sites)` holds the handle, the site and the save's id as JSON, and no password.
 - `@napi-rs/keyring` 2.1.3 has `findCredentials(service)`, which returns the content of every entry under a service name. It takes no Linux option, unlike a single entry, where `{ linux: { store: "secret-service" } }` keeps the library away from the kernel's store.
 - From the library's source, not tried:
   - On Linux the function connects only to the Secret Service, so it can't reach the kernel's store. It asks for the content of locked entries without unlocking them, so one locked entry probably makes the whole list fail, without a prompt.

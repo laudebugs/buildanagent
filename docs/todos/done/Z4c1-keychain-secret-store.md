@@ -10,7 +10,7 @@
 | Branch | `todo/Z4c1-keychain-secret-store` |
 | PR title | `feat(browser-boundary): add a keychain store for site passwords` |
 | Size | S (under 200 changed lines) |
-| PR | — |
+| PR | [#640](https://github.com/laudebugs/buildanagent/pull/640) |
 
 **Dependency note:** `Z4b3` defines `SecretStore`. Uploads moved to `Z4c2`: the two share no code, and one is a new native dependency that deserves its own review.
 
@@ -105,7 +105,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 ## Acceptance criteria
 
 - [x] The portable entry never imports the library.
-- [ ] CI passes on a machine with no keychain.
+- [x] CI passes on a machine with no keychain.
 - [x] A test shows that the Linux option is always set.
 
 ## Tests
@@ -139,11 +139,11 @@ If the library's behaviour differs from its README, ask the owner before working
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4c1`)
 - [x] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4c1`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
 
 ## Implementation Record
 
