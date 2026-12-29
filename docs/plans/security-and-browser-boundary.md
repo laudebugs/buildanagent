@@ -37,6 +37,8 @@ A live macOS ARM64 spike verified **CEF 156 (`Chromium 156.0.8078.149`)** loadin
 2. **Electron compatibility adapter (`Z6`):** Thin structural delegate wrapper (zero `electron` runtime dependency) for legacy spikes and offline tests, using `openExternal` where a named obstacle needs the person's own browser.
 3. **Real Chrome / Chromium Side Panel + Native Messaging (`Z5`) — Optional / Secondary:** Zero-bundle shell inside the user's installed Chrome browser for users who prefer an extension over a standalone desktop window.
 
+Since 2026-12-28, fills don't use `Input.insertText`. The shell sets the value of the field it checked ([ADR 0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md)).
+
 The owner settled these choices for the core on 2026-12-26:
 - **Handoff.** It is a third signed kind of pause. The person says finished or cancelled, the broker verifies a login, and a payment stays unknown until the shop confirms it. Only an obstacle that the shell names hands over.
 - **Passwords.** A new, small `SecretStore` binds each password to its exact site. `@napi-rs/keyring` is an optional peer dependency, and Linux needs Secret Service.

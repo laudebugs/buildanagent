@@ -46,6 +46,7 @@ Let the agent sign in without ever seeing a password. Each password is bound to 
 - Each look at the page inside a fill has the same limit. After it, the agent reads that nothing was typed, and the next fill gets its turn.
 - A password store must stop when it is told to. It refuses a call that was already cancelled, and it closes its prompt on a later cancel if it can.
 - After typing, the shell compares the field with the password. If they differ, it empties the field and reports an error.
+- The shell sets the value of the field it checked, in one step with the check. It doesn't use the Chrome command that types into the active field.
 - A stored password with a line break is refused with a clear error.
 - A very short password is allowed. The docs name the risk, and advise letting the person type it.
 - All known secrets are removed from the names of cookies that the agent reads. If the secrets can't be read, the agent gets an error instead.
