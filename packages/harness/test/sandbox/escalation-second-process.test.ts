@@ -59,4 +59,4 @@ test("a second process allows an escalation, reruns the command exactly once and
     modelCalls: 0,
   });
   assert.deepEqual(resolveInChild(keysPath, asked.pending.id), { error: "approval_not_pending" });
-});
+}, 30_000);

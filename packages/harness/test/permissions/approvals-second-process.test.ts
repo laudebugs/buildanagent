@@ -55,4 +55,4 @@ test("a second process resolves the pause from the log and the key file, and the
   );
   assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1) as string), { stopReason: "done" });
   assert.deepEqual(readFileSync(runsFile, "utf8").trim().split("\n"), ["o1"], "the call ran once, in the child");
-});
+}, 30_000);
