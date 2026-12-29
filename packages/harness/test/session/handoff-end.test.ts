@@ -237,6 +237,28 @@ describe("a process that dies", () => {
     await restarted.close();
   });
 
+  test("before the second handoff of a step was logged: answering the first reports only that one", async () => {
+    const { session, requestId } = await waiting({}, [calls("checkout", "checkout")]);
+    let asked = 0;
+    const restarted = await crashedBefore(session, ({ type }) => type === "approval_requested" && ++asked === 2);
+    const { ends, onHandoffEnd } = listener();
+    const { harness } = handoffHarness([say("Stopped.")], { onHandoffEnd });
+    await createApprovals(harness).resolve(restarted, [{ requestId, report: "cancelled" }]);
+    assert.deepEqual(
+      ends.map(({ callId, handoffId, ending }) => [callId, handoffId, ending]),
+      [["c1", requestId, "cancelled"]],
+    );
+    assert.deepEqual(
+      resultsOf(await restarted.path())
+        .map(({ callId }) => callId)
+        .sort(),
+      ["c1", "c2"],
+      "the call that the crash cut off gets a result too",
+    );
+    await session.close();
+    await restarted.close();
+  });
+
   test("a function that fails after such a crash leaves its error in the result's details", async () => {
     const { session } = await waiting();
     const restarted = await crashedBefore(session, ({ type }) => type === "turn_end");
