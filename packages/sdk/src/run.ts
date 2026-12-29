@@ -648,7 +648,8 @@ function usedCallIdsOf(options: RunOptions<unknown>): readonly string[] {
   if (!Array.isArray(usedCallIds) || !usedCallIds.every((id) => typeof id === "string")) {
     throw new SdkError("invalid_run_options", "usedCallIds must be a list of tool call ids, each a string");
   }
-  return usedCallIds;
+  // A copy, because an app may add to its own list while the run goes on.
+  return [...usedCallIds];
 }
 
 /** The run's signer, or the process's own by default. */
