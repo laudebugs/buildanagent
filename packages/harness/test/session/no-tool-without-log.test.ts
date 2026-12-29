@@ -106,6 +106,15 @@ function diskFullAt(isLost: (entry: Stored) => boolean) {
   };
 }
 
+/** Picks the second entry of a type. Each test needs a new one, because it counts. */
+function secondOf(type: Stored["type"]) {
+  let count = 0;
+  return (entry: Stored) => {
+    if (entry.type === type) count += 1;
+    return count === 2;
+  };
+}
+
 async function eventsOf(stream: AsyncIterable<GatewayEvent>): Promise<GatewayEvent[]> {
   const events: GatewayEvent[] = [];
   for await (const event of stream) events.push(event);
@@ -375,12 +384,7 @@ test("after an approval, a call in a later step doesn't run when its message can
 
 test("an approved call doesn't run when the answer, or the start of the resumed turn, can't be saved", async () => {
   const asks: Interceptors = { beforeToolCall: () => ({ decision: "ask" }) };
-  let starts = 0;
-  const isSecondStart = (entry: Stored) => {
-    if (entry.type === "turn_start") starts += 1;
-    return starts === 2;
-  };
-  for (const isLost of [isType("approval_resolved"), isSecondStart]) {
+  for (const isLost of [isType("approval_resolved"), secondOf("turn_start")]) {
     const { turn, harness, session, paid } = await shop({ interceptors: asks, beforeAppend: diskFullAt(isLost) });
     assert.equal((await turn()).stopReason, "awaiting_approval");
     await assert.rejects(allowAll(harness, session), /disk full/);

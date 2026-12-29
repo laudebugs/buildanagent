@@ -808,11 +808,11 @@ function loggingFirst(
   { writer, saver }: Pick<TurnPlumbing, "writer" | "saver">,
   recorder: EventRecorder,
 ): Interceptors {
-  const loggingAnswers = withOnAnswer(hooks, async (resolution) => {
+  const withLoggedAnswers = withOnAnswer(hooks, async (resolution) => {
     refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
-  return withBeforeExecute(loggingAnswers, async ({ callId, input, lastSeq }) => {
+  return withBeforeExecute(withLoggedAnswers, async ({ callId, input, lastSeq }) => {
     await recorder.handled(lastSeq);
     recorder.flush();
     try {
