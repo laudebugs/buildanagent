@@ -44,7 +44,7 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -772,12 +772,17 @@ function savingBeforeGate(
   };
 }
 
-/** `hooks` with each answer that `blockingApprovals()` gets written to the log before it takes effect. */
-const loggingAnswers = (hooks: Interceptors, writer: EntryWriter): Interceptors =>
-  withOnAnswer(hooks, async (resolution) => {
+/**
+ * `hooks` with the log written first: each answer that `blockingApprovals()` gets is in it before the answer takes
+ * effect, and each call before its tool runs. A write that fails aborts the run, so the tool then doesn't run.
+ */
+function loggingFirst(hooks: Interceptors, writer: EntryWriter, recorder: EventRecorder): Interceptors {
+  const loggingAnswers = withOnAnswer(hooks, async (resolution) => {
     refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
+  return withBeforeExecute(loggingAnswers, attachment(writer, recorder).settle);
+}
 
 /**
  * The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn.
@@ -858,7 +863,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
-  return loggingAnswers(hooks, writer);
+  return loggingFirst(hooks, writer, recorder);
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;

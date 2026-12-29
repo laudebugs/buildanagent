@@ -46,6 +46,11 @@ export interface PipelineContext {
     readonly input: unknown;
   }): Promise<GateOutcome | undefined>;
   /**
+   * Awaited right before each call executes, after its last check. A call whose run was aborted meanwhile doesn't
+   * execute.
+   */
+  beforeExecute?(): Promise<void>;
+  /**
    * Called with the result of each call that executed, and returns the result to use in its place. It runs inside the
    * call's own task, so a sibling is never left running while it works, and a programmer error it throws cancels the
    * siblings like one from `execute`.
@@ -461,7 +466,8 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
       return undefined;
     }
     if (stopped !== undefined) return stopped.blocked;
-    // The check may have taken a while, such as a request to a shop for its price.
+    await ctx.beforeExecute?.();
+    // Both may have taken a while: the check can ask a shop for its price, and the harness waits for its log.
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
     if (ctx.after === undefined) return result;

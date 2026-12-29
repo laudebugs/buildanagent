@@ -939,6 +939,8 @@ A run never touches your store of [receipts](#a-receipt-shows-what-a-turn-did-an
 
 `runTurn(session, harness, options)` from `@buildanagent/harness/session` runs one turn of a `Harness` (built with `createHarness()` from `@buildanagent/harness/server`) on an open session. The input blocks are durable before `run()` starts, so a turn that dies before its first model call leaves the question in the file. A new session's first turn writes a `session_header`, which holds the SDK's version, defaults hash and capabilities, and an `env_stamp`. Any turn whose model or tool set differs from the last recorded one first writes a `loadout`, and a hook that swaps the model inside a turn is refused, so set `model` on the next turn instead. Every write goes through one queue, so the permission pipeline's `permission_decision` entries and the run's own never race for a parent. A failed write aborts the run, and `runTurn()` rethrows it.
 
+**No tool runs before the log holds its call.** Right before a tool runs, the turn waits until the log has saved the model's message with the call, and any answer that approved it. If one of those writes fails, for example because the disk is full, the tool doesn't run and `runTurn()` throws the store's error. It works the same with and without a permission pipeline. Each step therefore waits for your store before its first tool starts.
+
 | SDK event | Entry |
 | --- | --- |
 | input (before `run()`) | `message_block` with `delivery: "input"`, origin `user` or `operator` |

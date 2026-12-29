@@ -31,7 +31,7 @@ import type { ApprovalCardBuilder } from "./approval-cards.js";
 import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
-import { callsThatRanOf } from "./gate-links.js";
+import { beforeExecuteOf, callsThatRanOf } from "./gate-links.js";
 import { type HandoffCheck, type HandoffEndListener, reportedOutcome, tellNotAsked } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
@@ -584,7 +584,9 @@ async function endUnaskedHandoffThenRecord(state: LoopState, entry: ToolCallResu
 /** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
 function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
   const { runId, signal, clock, depth, maxDepth, app } = state.setup;
+  const beforeExecute = beforeExecuteOf(state.setup.interceptors);
   return {
+    ...(beforeExecute === undefined ? {} : { beforeExecute }),
     runId,
     signal,
     clock,

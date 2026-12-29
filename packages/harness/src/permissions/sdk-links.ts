@@ -9,6 +9,7 @@ const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
+const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -46,6 +47,15 @@ export function withCallsThatRan(hooks: Interceptors, callIds: ReadonlySet<strin
  */
 export function withOnAnswer(hooks: Interceptors, onAnswer: (answer: Resolution) => Promise<void>): Interceptors {
   const linked = { ...hooks, [ON_ANSWER]: onAnswer };
+  return linked;
+}
+
+/**
+ * `hooks` with a function that the SDK awaits right before each call's tool runs, approved calls included. A call whose
+ * run was aborted meanwhile doesn't run. Unlike a `beforeToolCall`, it is no gate and leaves the run's checks as they are.
+ */
+export function withBeforeExecute(hooks: Interceptors, beforeExecute: () => Promise<void>): Interceptors {
+  const linked = { ...hooks, [BEFORE_EXECUTE]: beforeExecute };
   return linked;
 }
 
