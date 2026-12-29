@@ -5,13 +5,14 @@
 // change is printed and passes.
 // Transcripts (results/transcripts/*.json, in verify/* and in our own packages/*) are written normalised, so they
 // are compared byte for byte; a transcript a run wrote that is not committed, a committed one the run deleted, and a
-// committed one whose example no longer exists also count as drift.
-// Exits 1 and lists the files that drifted, so a scheduled verify flags them.
+// committed one whose example no longer exists also fail the check.
+// A file fails the check when it got worse, or, where any change counts, when it changed at all. Exits 1 and lists
+// those files, so a scheduled verify flags them.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { parseBumps } from "./planned-bumps.mjs";
 import { aheadOfRelease, comparisonFor, differences } from "./results-worse.mjs";
-import { parseBumps } from "./sdk-updates.mjs";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 // "tail" is a run's raw stdout (process ids, interleaved logs), so it is diagnostic, not a result.
@@ -120,7 +121,7 @@ const PACKAGE_TRANSCRIPTS = "packages/*/results/transcripts/*.json";
 const changed = git("diff", "--name-only", "--", "verify/*/results/*.json", PACKAGE_TRANSCRIPTS);
 const TRANSCRIPT = /^(?:verify|packages)\/[^/]+\/results\/transcripts\/[^/]+\.json$/;
 
-const drifted = [];
+const failed = [];
 // How many files record each planned version change. Every transcript does, so the log gives the number, not the files.
 const plannedFiles = new Map();
 const countPlanned = (planned) => {
@@ -128,7 +129,7 @@ const countPlanned = (planned) => {
 };
 for (const file of changed) {
   if (!existsSync(path.join(root, file))) {
-    drifted.push(`${file} (deleted)`);
+    failed.push(`${file} (deleted)`);
     continue;
   }
   if (TRANSCRIPT.test(file)) {
@@ -138,7 +139,7 @@ for (const file of changed) {
     countPlanned(planned);
     const diffs = differences(expected, current);
     if (diffs.length === 0 && planned.length > 0) continue;
-    drifted.push(file);
+    failed.push(file);
     show(file, diffs, console.error);
     if (diffs.length === 0)
       console.error(`  ${file}: same JSON, different bytes; regenerate it with the harness's pnpm test`);
@@ -148,29 +149,26 @@ for (const file of changed) {
   try {
     before = readCommitted(file);
   } catch {
-    drifted.push(`${file} (new file)`);
+    failed.push(`${file} (new file)`);
     continue;
   }
   const pick = PICKERS[path.basename(file)] ?? ((v) => v);
   const [committed, current] = [norm(pick(before)), norm(pick(readCurrent(file)))];
   const { expected, planned } = withPlannedVersions(committed, current);
   countPlanned(planned);
-  const diffs = differences(expected, current);
-  if (diffs.length === 0) continue;
-  const compare = comparisonFor(file);
-  const { worse, changed } = compare ? compare(expected, current, aheadBefore(file)) : { worse: diffs };
-  const harmless = changed ?? (worse.length > 0 ? [] : diffs);
+  if (differences(expected, current).length === 0) continue;
+  const { worse, changed: harmlessLines } = comparisonFor(file)(expected, current, aheadBefore(file));
   if (worse.length > 0) {
-    drifted.push(file);
+    failed.push(file);
     show(file, worse, console.error);
   }
-  showHarmless(file, harmless);
+  showHarmless(file, harmlessLines);
 }
 
 for (const [line, files] of plannedFiles) console.log(`as planned: ${line} in ${files} result file(s)`);
 
 const untracked = git("ls-files", "--others", "--exclude-standard", "--", "verify/*/results/*", PACKAGE_TRANSCRIPTS);
-drifted.push(...untracked.map((f) => `${f} (untracked)`));
+failed.push(...untracked.map((f) => `${f} (untracked)`));
 
 // A transcript stays committed after its example is renamed or deleted unless someone removes it.
 for (const file of git("ls-files", "--", "verify/*/results/transcripts/*.json", PACKAGE_TRANSCRIPTS)) {
@@ -178,13 +176,13 @@ for (const file of git("ls-files", "--", "verify/*/results/transcripts/*.json", 
   if (harness === undefined) continue;
   const examples = path.join(root, harness, "examples");
   const found = [".ts", ".mts", ".tsx"].some((ext) => existsSync(path.join(examples, `${name}${ext}`)));
-  if (!found) drifted.push(`${file} (no example ${harness}/examples/${name}.ts)`);
+  if (!found) failed.push(`${file} (no example ${harness}/examples/${name}.ts)`);
 }
 
-if (drifted.length) {
-  console.error("results drifted from the committed run:");
-  for (const f of drifted) console.error(`  ${f}`);
+if (failed.length) {
+  console.error("results failed the check against the committed run:");
+  for (const f of failed) console.error(`  ${f}`);
   console.error("Review the diff, decide whether the docs, the SDK or the harness changed, then commit or fix.");
   process.exit(1);
 }
-console.log(`results-drift: ${changed.length} result file(s) touched, none drifted`);
+console.log(`results-drift: ${changed.length} result file(s) touched, none failed the check`);

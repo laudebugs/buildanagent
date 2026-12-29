@@ -20,26 +20,21 @@
 //                                                   got an older release than main holds, and for a workspace peer
 //                                                   that moved to a release no bump names
 //
-// The script only reads the npm registry, edits package.json and pnpm-workspace.yaml, and reads git; it installs and runs nothing. It imports
-// only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
-// sdk-updates.yml runs `check` in the job that later holds the token able to write the update branch.
+// The script only reads the npm registry, edits package.json and pnpm-workspace.yaml, and reads git; it installs and
+// runs nothing. It imports only node: modules, planned-bumps.mjs and version-pr.mjs, which import only node: modules and
+// the scripts beside them, because sdk-updates.yml runs `check` in the job that later holds the token able to write the
+// update branch.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { PACKAGE_NAME, parseBumps, parseVersion } from "./planned-bumps.mjs";
 import { parseRawDiff } from "./version-pr.mjs";
 
 const MIN_AGE_DAYS = 7;
 const REGISTRY = "https://registry.npmjs.org";
 const root = path.resolve(import.meta.dirname, "../..");
 const verifyDir = path.join(root, "verify");
-
-/** Parses `1.2.3` or `1.2.3-beta.4` into comparable parts; returns undefined for other shapes. */
-function parse(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(version);
-  if (!m) return undefined;
-  return { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] };
-}
 
 function comparePre(a, b) {
   if (a === b) return 0;
@@ -71,12 +66,12 @@ function compare(a, b) {
  * deprecated, newest first.
  */
 function eligibleReleases(pinned, versions, times, now, deprecated) {
-  const pin = parse(pinned);
+  const pin = parseVersion(pinned);
   if (!pin) return [];
   const cutoff = now - MIN_AGE_DAYS * 24 * 60 * 60 * 1000;
   const found = [];
   for (const version of versions) {
-    const v = parse(version);
+    const v = parseVersion(version);
     const published = Date.parse(times[version] ?? "");
     if (!v || deprecated.has(version) || Number.isNaN(published) || published > cutoff) continue;
     if (v.pre !== undefined && (pin.pre === undefined || v.nums[0] !== pin.nums[0])) continue;
@@ -176,7 +171,7 @@ export function parseRange(range) {
  * option of that name does.
  */
 export function satisfies(version, sets, { includePrerelease = false } = {}) {
-  const v = parse(version);
+  const v = parseVersion(version);
   if (!v) return false;
   return sets.some((set) => {
     const holds = set.every(({ op, v: bound }) => {
@@ -232,7 +227,7 @@ export async function planBumps(manifest, main, registry, now = Date.now()) {
   const fits = (name, version, ranges) => {
     const sets = ranges.map(parseRange);
     if (sets.includes(undefined)) return undefined;
-    const includePrerelease = parse(pins[name])?.pre !== undefined;
+    const includePrerelease = parseVersion(pins[name])?.pre !== undefined;
     return sets.every((set) => satisfies(version, set, { includePrerelease }));
   };
 
@@ -357,27 +352,6 @@ export function updateProblems(entries, harness) {
     }
   }
   return problems;
-}
-
-const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
-
-/**
- * Parses the plan job's `bumps`, such as `"ai@7.0.170 @ai-sdk/openai@3.0.2"`, into `[{ name, version }]`. Throws on
- * anything else, because the check compares the change with them.
- */
-export function parseBumps(text) {
-  const bumps = String(text ?? "")
-    .split(" ")
-    .filter(Boolean)
-    .map((bump) => {
-      const at = bump.lastIndexOf("@");
-      const name = bump.slice(0, at);
-      const version = bump.slice(at + 1);
-      if (at <= 0 || !PACKAGE_NAME.test(name) || !parse(version)) throw new Error(`${bump} isn't a planned bump`);
-      return { name, version };
-    });
-  if (bumps.length === 0) throw new Error("no bumps were planned");
-  return bumps;
 }
 
 /**
@@ -730,7 +704,7 @@ function workspacePolicy(graph, bumps, own) {
   };
   const isNewerPeerInRange = ({ peer, from, to }) => {
     const range = parseRange(peer.range);
-    const [was, now] = [parse(versionOf(baseOf(from ?? ""))), parse(versionOf(baseOf(to)))];
+    const [was, now] = [parseVersion(versionOf(baseOf(from ?? ""))), parseVersion(versionOf(baseOf(to)))];
     return Boolean(
       own.bases.has(baseOf(to)) &&
         graph.integrity(baseOf(to)) &&
@@ -932,7 +906,7 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
   for (const [base, integrity] of unbumped) {
     const [name, version] = [nameOf(base), versionOf(base)];
     // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
-    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+    if (!PACKAGE_NAME.test(name) || !parseVersion(version)) {
       problems.push(`pnpm-lock.yaml: a workspace peer moves to ${base}, which isn't a registry package and version`);
       continue;
     }
@@ -967,7 +941,7 @@ export async function youngPackageProblems(added, registry, now = Date.now()) {
   for (const base of added) {
     const [name, version] = [nameOf(base), versionOf(base)];
     // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
-    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+    if (!PACKAGE_NAME.test(name) || !parseVersion(version)) {
       problems.push(`pnpm-lock.yaml: the new package ${base} isn't a registry package and version`);
       continue;
     }
@@ -1007,7 +981,7 @@ function heldVersions(lockfile) {
     const base = /^ {2}(\S+):(?: \{\})?$/.exec(line)?.[1].replace(/^'(.*)'$/, "$1");
     if (!base) continue;
     const [name, version] = [nameOf(base), versionOf(base)];
-    if (PACKAGE_NAME.test(name) && parse(version)) versions.set(name, [...(versions.get(name) ?? []), version]);
+    if (PACKAGE_NAME.test(name) && parseVersion(version)) versions.set(name, [...(versions.get(name) ?? []), version]);
   }
   return versions;
 }
@@ -1043,8 +1017,10 @@ export async function olderPackageProblems(before, after, registry) {
   for (const edge of snapshotEdges(after).values()) {
     if (mainEdges.has(edgeOf(edge))) continue;
     const { parent, name, child } = edge;
-    const version = parse(versionOf(child));
-    const newer = (held.get(nameOf(child)) ?? []).filter((other) => version && compare(parse(other), version) > 0);
+    const version = parseVersion(versionOf(child));
+    const newer = (held.get(nameOf(child)) ?? []).filter(
+      (other) => version && compare(parseVersion(other), version) > 0,
+    );
     if (newer.length === 0) continue;
     let manifest;
     try {

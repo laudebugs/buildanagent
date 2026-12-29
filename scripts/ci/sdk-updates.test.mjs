@@ -20,6 +20,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { FAKE_GH } from "./fake-gh.mjs";
+import { parseBumps } from "./planned-bumps.mjs";
 import {
   ageLimitExemptions,
   commandLine,
@@ -27,7 +28,6 @@ import {
   manifestProblems,
   newestEligible,
   olderPackageProblems,
-  parseBumps,
   parseRange,
   planBumps,
   planMatrix,
@@ -1577,6 +1577,7 @@ describe("sdk-updates.yml", () => {
     visit("version-commit.mjs");
     assert.deepEqual([...seen].sort(), [
       "changeset-gate.mjs",
+      "planned-bumps.mjs",
       "release-plan.mjs",
       "sdk-updates.mjs",
       "version-commit.mjs",
@@ -1696,7 +1697,13 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     write("verify/pi/results/run-docs.json", '{"pass":1}\n');
     write("verify/pi/results/old.json", "{}\n");
     write("pnpm-lock.yaml", LOCK);
-    for (const script of ["sdk-updates.mjs", "version-pr.mjs", "changeset-gate.mjs", "release-plan.mjs"]) {
+    for (const script of [
+      "sdk-updates.mjs",
+      "planned-bumps.mjs",
+      "version-pr.mjs",
+      "changeset-gate.mjs",
+      "release-plan.mjs",
+    ]) {
       write(`scripts/ci/${script}`, readFileSync(path.join(root, "scripts/ci", script), "utf8"));
     }
     write("scripts/ci/version-commit.mjs", readFileSync(path.join(root, "scripts/ci/version-commit.mjs"), "utf8"));

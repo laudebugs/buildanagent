@@ -1,6 +1,6 @@
 // Decides, for results-drift.mjs, whether a result file that changed got worse. What a run reads from the internet
 // changes on its own: new releases, the upstream main branches and the live Claude docs. So for the files those reach,
-// a change counts as drift only when a doc block has a problem it didn't have, or the docs and the pinned package
+// a change fails the check only when a doc block has a problem it didn't have, or the docs and the pinned package
 // disagree on something new.
 import path from "node:path";
 
@@ -51,6 +51,15 @@ export function differences(before, after, at = "") {
   const show = (value) => (value === undefined ? "(absent)" : JSON.stringify(value).slice(0, 160));
   return [`${at || "/"}: ${show(before)} -> ${show(after)}`];
 }
+
+/** A comparison's result for a file whose differences say enough: all of them, unless `worse` names what matters. */
+const withDifferences = (worse, before, after) => ({
+  worse,
+  changed: worse.length > 0 ? [] : differences(before, after),
+});
+
+/** The comparison for a file where any change is worse. */
+const anyChangeIsWorse = (before, after) => ({ worse: differences(before, after), changed: [] });
 
 const resultOf = (block) => block.status ?? block.outcome;
 const rankOf = (block) => RANKS[resultOf(block)] ?? FAILED;
@@ -206,9 +215,10 @@ function pagesThatStoppedCalling(before, after) {
 /**
  * Compares the blocks of the live docs page by page, by what is wrong with them rather than by id or line. A page got
  * worse when it has a problem more often than the committed run says, or when its blocks no longer call the model. A
- * page that left is worse too, and so is the loss of more than MAX_LOST_PERCENT of the blocks.
+ * page that left is worse too if the file `coversEveryBlock` of the docs, and so is the loss of more than
+ * MAX_LOST_PERCENT of the blocks.
  */
-function compareLiveDocs(before, after) {
+function compareLiveDocs(before, after, { coversEveryBlock }) {
   if (after.length === 0) return { worse: ["no doc block was checked"], changed: [] };
   const worse = [];
   const known = countProblems(before);
@@ -223,9 +233,7 @@ function compareLiveDocs(before, after) {
   for (const [page, count] of countBy(before, (block) => block.page)) {
     if (pagesNow.has(page)) continue;
     const line = `${page}: no doc block left (${count} before)`;
-    // The type-check covers every block. A run covers only complete ones, and an edit can make a page's last a fragment.
-    const everyBlockIsHere = before.every((block) => block.status !== undefined);
-    (everyBlockIsHere ? worse : changed).push(line);
+    (coversEveryBlock ? worse : changed).push(line);
   }
 
   const now = liveCounts(after);
@@ -261,7 +269,7 @@ function compareLiveFactcheck(before, after) {
       if (added.length > 0) worse.push(`${name}: ${list}: new ${added.join(", ")}`);
     }
   }
-  return { worse };
+  return withDifferences(worse, before, after);
 }
 
 /**
@@ -280,7 +288,7 @@ function compareCauses(before, after, aheadBefore) {
       worse.push(`${cause}: ${old.errors} errors -> ${now.errors}`);
     }
   }
-  return { worse };
+  return withDifferences(worse, before, after);
 }
 
 /**
@@ -292,7 +300,7 @@ function compareReleases(before, after) {
   for (const [name, version] of Object.entries(before.latest ?? {})) {
     if (!after.latest?.[name]) worse.push(`${name}: no release found (${version} before)`);
   }
-  return { worse };
+  return withDifferences(worse, before, after);
 }
 
 /** The ids of the blocks that a committed typecheck-docs.json marks as ahead of the pinned release. */
@@ -300,24 +308,29 @@ export const aheadOfRelease = (blocks) =>
   new Set(blocks.filter((block) => block.status === "ahead-of-release").map((block) => block.id));
 
 /**
- * Returns the comparison for `file`, such as `verify/pi/results/run-docs.json`, or undefined when any change to it is
- * drift. The comparison takes the committed content, the run's, and the ids from `aheadOfRelease()`. It returns `worse`,
- * the lines that fail the check, and, where a plain list of differences would mislead, `changed`, lines on the changes
- * that don't.
+ * Returns the comparison for `file`, such as `verify/pi/results/run-docs.json`. The comparison takes the committed
+ * content, the run's, and the ids from `aheadOfRelease()`. It returns `worse`, the lines that fail the check, and
+ * `changed`, the lines on changes that don't.
  */
 export function comparisonFor(file) {
   const live = file.startsWith(`verify/${LIVE_DOCS_HARNESS}/`);
   switch (path.posix.basename(file)) {
     case "typecheck-docs.json":
+      return live
+        ? (before, after) => compareLiveDocs(before, after, { coversEveryBlock: true })
+        : compareCommittedDocs;
     case "run-docs.json":
-      return live ? compareLiveDocs : compareCommittedDocs;
+      // A run covers only complete blocks, and an edit can turn a page's last complete one into a fragment.
+      return live
+        ? (before, after) => compareLiveDocs(before, after, { coversEveryBlock: false })
+        : compareCommittedDocs;
     case "factcheck-api.json":
-      return live ? compareLiveFactcheck : undefined;
+      return live ? compareLiveFactcheck : anyChangeIsWorse;
     case "mismatch-causes.json":
       return compareCauses;
     case "latest-releases.json":
       return compareReleases;
     default:
-      return undefined;
+      return anyChangeIsWorse;
   }
 }
