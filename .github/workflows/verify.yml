@@ -1,6 +1,7 @@
 # Nightly and on demand: regenerate every harness's results against the pinned packages and the upstream docs, and fail
 # when a result got worse or a high-severity alert appears. A new upstream release or docs that only moved are printed
-# and pass (scripts/ci/results-worse.mjs). A failed nightly run opens or updates a GitHub issue.
+# and pass (scripts/ci/results-worse.mjs). A failed nightly run opens or updates a GitHub issue, and the next successful
+# one closes it.
 name: verify
 
 on:
@@ -59,9 +60,11 @@ jobs:
       # Reads the lockfile alone, so nothing is installed.
       - run: pnpm audit --audit-level high
 
-  report-failure:
+  report-run:
     needs: [verify, audit]
-    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    if: ${{ always() && github.event_name == 'schedule' }}
     permissions:
       issues: write
-    uses: ./.github/workflows/report-failed-run.yml
+    uses: ./.github/workflows/report-scheduled-run.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

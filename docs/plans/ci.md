@@ -327,9 +327,9 @@ The owner decided on 2026-12-27 that every pull request tests [checks](../../pac
 - **Claude's docs are compared page by page.** They are fetched on every run, and one new block renumbers all that follow it. So the check counts how often each error occurs on a page, and fails when that number rises. No block's code is stored, so the check can't tell a new fragment from a block that used to compile. It treats both as harmless, and prints how many blocks the docs hold.
 - **A page that can't be fetched fails the run.** `fetch-docs.mjs` used to skip it, and its blocks then dropped out unnoticed.
 - **Two jobs.** The audit has a job of its own, so the run shows whether results or alerts failed.
-- **The issue.** The last job of both workflows calls `report-failed-run.yml` when another job of a scheduled run failed or ran out of time. It opens an issue titled "Scheduled run failed: verify" or "Scheduled run failed: sdk-updates", or puts the newest run's link and date into the open one. The issue is public, so it names no finding. Runs started by hand open none.
+- **The issue.** The last job of both workflows calls `report-scheduled-run.yml` at the end of every scheduled run. If another job failed or ran out of time, it opens an issue titled "Scheduled run failed: verify" or "Scheduled run failed: sdk-updates", or puts the newest run's link and date into the open one. The issue is public, so it names no finding. Runs started by hand neither open nor close one.
 - **What the job may do.** Its token has `issues: write` and nothing else. The job checks nothing out and runs only `gh`. Because anyone can open an issue with the same title, it looks only at issues that `github-actions[bot]` opened.
-- **Closing it.** A person closes the issue. The next failure after that opens a new one.
+- **Closing it.** The next successful scheduled run closes the issue and links to itself there, as the owner decided on 2026-12-28. So an open issue always means that the last scheduled run failed. The next failure after that opens a new one.
 
 ## 4. Todos
 

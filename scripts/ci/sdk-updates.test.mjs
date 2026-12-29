@@ -1346,8 +1346,8 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const workflowText = readFileSync(path.join(root, ".github/workflows/sdk-updates.yml"), "utf8");
 const workflow = parse(workflowText);
-// The job that reports a failed run calls a workflow of its own, which report-failed-run.test.mjs covers.
-const { "report-failure": _reportFailure, ...jobs } = workflow.jobs;
+// The job that reports the run calls a workflow of its own, which report-scheduled-run.test.mjs covers.
+const { "report-run": _reportRun, ...jobs } = workflow.jobs;
 
 describe("sdk-updates.yml", () => {
   test("only open-pr's last step reads a secret, a personal access token, and the run's own token only reads", () => {

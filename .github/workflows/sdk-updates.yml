@@ -218,9 +218,11 @@ jobs:
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
           fi
 
-  report-failure:
+  report-run:
     needs: [plan, update, open-pr]
-    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    if: ${{ always() && github.event_name == 'schedule' }}
     permissions:
       issues: write
-    uses: ./.github/workflows/report-failed-run.yml
+    uses: ./.github/workflows/report-scheduled-run.yml
+    with:
+      failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}

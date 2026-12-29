@@ -1,5 +1,5 @@
-// Offline checks for report-failed-run.yml, which opens or updates an issue when a scheduled run fails, and for the
-// jobs of verify.yml and sdk-updates.yml that call it. The step runs under bash against a stand-in gh, so nothing
+// Offline checks for report-scheduled-run.yml, which opens or updates an issue when a scheduled run fails and closes it
+// when one succeeds, and for the jobs of verify.yml and sdk-updates.yml that call it. The step runs under bash against a stand-in gh, so nothing
 // touches the network. Run with `node --test scripts/ci/*.test.mjs`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { parse } from "yaml";
 
 const workflows = fileURLToPath(new URL("../../.github/workflows", import.meta.url));
 const read = (name) => parse(readFileSync(join(workflows, name), "utf8"));
-const report = read("report-failed-run.yml");
+const report = read("report-scheduled-run.yml");
 const [step] = report.jobs.report.steps;
 
 const dirs = [];
@@ -36,9 +36,9 @@ if (args.includes("--jq")) {
 
 const TITLE = "Scheduled run failed: verify";
 
-/** Runs the step as the workflow `verify` would, with `issues` open, and returns gh's calls after the listing one. */
-function runReport(issues) {
-  const dir = mkdtempSync(join(tmpdir(), "report-failed-run-"));
+/** Runs the step as the workflow `verify` would after a run, with `issues` open. Returns gh's calls that write. */
+function runReport(issues, { failed = "true" } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "report-scheduled-run-"));
   dirs.push(dir);
   writeFileSync(join(dir, "gh"), FAKE_GH);
   chmodSync(join(dir, "gh"), 0o755);
@@ -52,6 +52,7 @@ function runReport(issues) {
       GH_TOKEN: "token",
       REPO: "o/r",
       WORKFLOW: "verify",
+      FAILED: failed,
       RUN_URL: "https://github.com/o/r/actions/runs/7",
     },
   });
@@ -62,7 +63,7 @@ function runReport(issues) {
   return writes;
 }
 
-describe("report-failed-run.yml", () => {
+describe("report-scheduled-run.yml", () => {
   test("opens an issue that links to the run when none is open", () => {
     const writes = runReport([{ number: 3, title: "Scheduled run failed: sdk-updates" }]);
     assert.equal(writes.length, 1);
@@ -86,27 +87,55 @@ describe("report-failed-run.yml", () => {
     assert.match(writes[0].join(" "), /--method POST/);
   });
 
+  test("closes the open issue after a successful run, naming the run", () => {
+    const writes = runReport([{ number: 9, title: TITLE }], { failed: "false" });
+    assert.equal(writes.length, 1);
+    assert.match(writes[0].join(" "), /--method PATCH repos\/o\/r\/issues\/9 .*state=closed.*runs\/7/s);
+  });
+
+  test("closes every issue of its own, if there are several", () => {
+    const issues = [
+      { number: 9, title: TITLE },
+      { number: 4, title: TITLE },
+    ];
+    const closed = runReport(issues, { failed: "false" }).map((call) => call[3]);
+    assert.deepEqual(closed, ["repos/o/r/issues/9", "repos/o/r/issues/4"]);
+  });
+
+  test("leaves everything alone after a successful run when no issue of its own is open", () => {
+    const issues = [
+      { number: 3, title: "Scheduled run failed: sdk-updates" },
+      { number: 6, title: "Live run 2026-12-01: 2 flow differences" },
+      { number: 5, title: TITLE, pull_request: { url: "u" } },
+    ];
+    assert.deepEqual(runReport(issues, { failed: "false" }), []);
+  });
+
   test("may write issues and nothing else, and runs no code but gh's", () => {
     assert.deepEqual(report.permissions, {});
     assert.deepEqual(report.jobs.report.permissions, { issues: "write" });
     assert.equal(report.jobs.report.steps.length, 1);
     assert.equal(step.uses, undefined);
     assert.doesNotMatch(step.run, /\bnode\b|\bnpm\b|\bpnpm\b|\bnpx\b|git clone|\$\{\{/);
-    assert.deepEqual(Object.keys(report.on), ["workflow_call"]);
+    assert.deepEqual(report.on, { workflow_call: { inputs: { failed: report.on.workflow_call.inputs.failed } } });
+    assert.equal(report.on.workflow_call.inputs.failed.required, true);
+    assert.equal(step.env.FAILED, `\${{ inputs.failed }}`);
   });
 });
 
 for (const name of ["verify.yml", "sdk-updates.yml"]) {
-  test(`${name} reports a failed scheduled run, whichever of its jobs failed`, () => {
-    const { "report-failure": job, ...others } = read(name).jobs;
+  test(`${name} reports every scheduled run, and as failed whichever of its jobs failed`, () => {
+    const { "report-run": job, ...others } = read(name).jobs;
     assert.deepEqual(job.needs, Object.keys(others));
+    // A run started by hand neither opens nor closes an issue.
+    assert.equal(job.if, `\${{ always() && github.event_name == 'schedule' }}`);
     // A job that runs into its time limit counts as cancelled.
     assert.equal(
-      job.if,
-      `\${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}`,
+      job.with.failed,
+      `\${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}`,
     );
     assert.deepEqual(job.permissions, { issues: "write" });
-    assert.equal(job.uses, "./.github/workflows/report-failed-run.yml");
+    assert.equal(job.uses, "./.github/workflows/report-scheduled-run.yml");
     assert.equal(job.secrets, undefined);
   });
 }

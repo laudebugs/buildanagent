@@ -1,0 +1,63 @@
+# Tells the owner how a scheduled run ended. When it failed, this opens a GitHub issue for the workflow, or updates the
+# open one. When it succeeded, it closes that issue, so an open issue always means the last scheduled run failed. Two
+# scheduled workflows once failed for four weeks before anyone noticed (docs/plans/ci.md §3j).
+#
+# A scheduled workflow calls this one as its last job. The token may write issues and nothing else, and the job checks out
+# nothing and runs only gh, so no package's code can reach it. The issue is public, so it links to the run and names no
+# finding, such as a vulnerable package.
+name: report-scheduled-run
+
+on:
+  workflow_call:
+    inputs:
+      failed:
+        description: Whether any of the run's jobs failed or ran out of time.
+        type: boolean
+        required: true
+
+permissions: {}
+
+jobs:
+  report:
+    name: Open, update or close the issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue after a failure, close it after a success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.workflow }}
+          FAILED: ${{ inputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          export TITLE="Scheduled run failed: $WORKFLOW"
+          # Anyone can open an issue with this title, so only the ones that this token's own account opened count. The
+          # API lists the newest first.
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '.[] | select(.title == env.TITLE and .pull_request == null) | .number')
+
+          if [ "$FAILED" = "false" ]; then
+            body="The scheduled workflow \`$WORKFLOW\` works again. First successful run, $(date -u +%F): $RUN_URL"
+            for number in $numbers; do
+              gh api --method PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=completed \
+                -f body="$body" --silent
+              echo "Closed issue $number."
+            done
+            exit 0
+          fi
+
+          body="The scheduled workflow \`$WORKFLOW\` failed. Latest failed run, $(date -u +%F): $RUN_URL
+
+          Later failures update this issue instead of opening another. The next successful scheduled run closes it."
+          if [ -n "$numbers" ]; then
+            number=${numbers%%$'\n'*}
+            gh api --method PATCH "repos/$REPO/issues/$number" -f body="$body" --silent
+            echo "Updated issue $number."
+          else
+            gh api --method POST "repos/$REPO/issues" -f title="$TITLE" -f body="$body" --silent
+            echo "Opened an issue."
+          fi
