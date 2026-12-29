@@ -2826,7 +2826,7 @@
         "line": 4,
         "code": 2345,
         "kind": "context",
-        "message": "Argument of type '{}' is not assignable to parameter of type 'ToolLoopAgentSettings<never, {}, Context, never>'."
+        "message": "Argument of type '{}' is not assignable to parameter of type 'ToolLoopAgentSettings<never, {}, Context, never, LanguageModel, LanguageModelProviderOptionsInput<LanguageModel, never>>'."
       }
     ],
     "status": "fragment"
@@ -4410,7 +4410,7 @@
         "line": 4,
         "code": 2345,
         "kind": "context",
-        "message": "Argument of type '{}' is not assignable to parameter of type 'ToolLoopAgentSettings<never, {}, Context, never>'."
+        "message": "Argument of type '{}' is not assignable to parameter of type 'ToolLoopAgentSettings<never, {}, Context, never, LanguageModel, LanguageModelProviderOptionsInput<LanguageModel, never>>'."
       }
     ],
     "status": "fragment"
@@ -7616,7 +7616,7 @@
         "line": 15,
         "code": 2345,
         "kind": "context",
-        "message": "Argument of type '{ messages: any; tools: { myTool: ({ deferLoading?: boolean; title?: string; providerOptions?: ProviderOptions; metadata?: JSONObject; inputSchema: FlexibleSchema<any>; ... 5 more ...; toModelOutput?: ((options: { ...; }) => ToolResultOutput | PromiseLike<ToolResultOutput>) | undefined; } & Partial<...> & { ...; } &...' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<{ myTool: ({ deferLoading?: boolean | undefined; title?: string | undefined; providerOptions?: SharedV4ProviderOptions | undefined; ... 7 more ...; toModelOutput?: ((options: { ...; }) => PromiseLike<...> | ToolResultOutput) | undefined; } & Partial<...> & { ...; } & { .....'."
+        "message": "Argument of type '{ messages: any; tools: { myTool: ({ deferLoading?: boolean; replay?: 'never' | 'safe'; title?: string; providerOptions?: ProviderOptions; metadata?: JSONObject; inputSchema: FlexibleSchema<any>; ... 5 more ...; toModelOutput?: ((options: { ...; }) => ToolResultOutput | PromiseLike<ToolResultOutput>) | undefined; } ...' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<{ myTool: ({ deferLoading?: boolean | undefined; replay?: \"never\" | \"safe\" | undefined; title?: string | undefined; ... 8 more ...; toModelOutput?: ((options: { ...; }) => PromiseLike<...> | ToolResultOutput) | undefined; } & Partial<...> & { ...; } & { ...; } & { ...; })...'."
       },
       {
         "line": 21,
@@ -16060,7 +16060,7 @@
         "line": 5,
         "code": 2345,
         "kind": "context",
-        "message": "Argument of type '{ model: LanguageModelV4; providerOptions: { openai: { parallelToolCalls: false; store: false; user: string; }; }; }' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<ToolSet> & Prompt)) & { tools?: ToolSet | undefined; }) & { ...; } & { ...; }'."
+        "message": "Argument of type '{ model: OpenAILanguageModel<{ conversation?: string | null | undefined; include?: (\"reasoning.encrypted_content\" | \"file_search_call.results\" | \"web_search_call.results\" | \"message.output_text.logprobs\")[] | null | undefined; ... 28 more ...; allowedTools?: { toolNames: string[]; mode?: \"auto\" | \"required\" | undefi...' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<ToolSet> & Prompt)) & { tools?: ToolSet | undefined; }) & { ...; } & { ...; }'."
       }
     ],
     "status": "fragment"
@@ -16081,7 +16081,7 @@
         "line": 5,
         "code": 2345,
         "kind": "api",
-        "message": "Argument of type '{ model: LanguageModelV4; }' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<ToolSet> & Prompt)) & { tools?: ToolSet | undefined; }) & { ...; } & { ...; }'."
+        "message": "Argument of type '{ model: OpenAILanguageModel<{ conversation?: string | null | undefined; include?: (\"reasoning.encrypted_content\" | \"file_search_call.results\" | \"web_search_call.results\" | \"message.output_text.logprobs\")[] | null | undefined; ... 28 more ...; allowedTools?: { toolNames: string[]; mode?: \"auto\" | \"required\" | undefi...' is not assignable to parameter of type '((LanguageModelCallOptions & (RequestOptions<ToolSet> & Prompt)) & { tools?: ToolSet | undefined; }) & { ...; } & { ...; }'."
       }
     ],
     "status": "api-mismatch"
