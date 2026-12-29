@@ -10,7 +10,6 @@ import { FORMAT_VERSION, type Origin, type SessionEntry, type ToolResultEntry } 
 import {
   type AgentEvent,
   type ApprovalSigner,
-  CAPABILITIES,
   type CallOptions,
   type Context,
   composeInterceptors,
@@ -31,6 +30,7 @@ import {
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
+import { SESSION_CAPABILITIES } from "../capabilities.js";
 import {
   type CompletionOutcome,
   type CompletionSettings,
@@ -421,7 +421,7 @@ export async function recordSessionStart<H>(
       harnessVersion: harness.harnessVersion,
       sdkVersion: SDK_VERSION,
       defaultsHash: DEFAULTS_HASH,
-      capabilities: [...CAPABILITIES],
+      capabilities: [...SESSION_CAPABILITIES],
       ablationHash: harness.ablationHash,
     });
   }

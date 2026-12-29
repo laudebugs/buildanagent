@@ -28,13 +28,13 @@ import {
 } from "@buildanagent/protocol";
 import {
   type AgentEvent,
-  CAPABILITIES,
   type Observer,
   type Resolution,
   type Run,
   SDK_VERSION,
   type SignedPendingRequest,
 } from "@buildanagent/sdk";
+import { SESSION_CAPABILITIES } from "../capabilities.js";
 import type { CompletionSettings } from "../completion/check.js";
 import { HarnessError, isHarnessError } from "../errors.js";
 import type { CodeCallResult, Harness } from "../harness.js";
@@ -519,7 +519,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
         sdkVersion: SDK_VERSION,
         specVersion: "v1",
       },
-      capabilities: [...CAPABILITIES, ...(this.#options.capabilities ?? [])],
+      capabilities: [...SESSION_CAPABILITIES, ...(this.#options.capabilities ?? [])],
       experimental: [...EXPERIMENTAL_METHODS],
       pending,
     };
