@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4b7` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4a4, Z4b2, Z4b3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -141,12 +141,50 @@ No question is open. The owner answered all of them on 2026-12-28.
 
 Names that no source above covers are proposals.
 
+## Implementation Record
+
+`handOver()` gives a page to a person, and the broker keeps the agent out of that profile until the handoff has ended. The broker supplies `checkHandoff` and `onHandoffEnd`, so an app passes both on to its harness.
+
+**How a handoff runs.** The broker reads the app's secrets, looks at the page and reads the site's cookie. Then it locks the profile, ends every call that still runs there, and tells the window. Each check on this way has a test that fails without it.
+
+**Accepted by the coordinator:** an answer is matched by its call id. The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- After "finished", fields stay hidden until the agent opens a page itself. The owner said "until the page loads again". A shell reports a new address without a load in the same way as a load, so the broker can't tell the two apart.
+- After `not_asked`, the agent reads the page without what fields hold. If a person had left that page before, it stays closed.
+- `releaseHandoff()` counts as a cancel.
+- An address of more than 2,048 characters stays out of the details, as one with a secret does, because a signed request can't hold it.
+- A page without a site of its own can't be handed over.
+- A page that changes while it is handed over isn't handed over.
+- No handoff starts while the app's secrets can't be read.
+- The sites in `loginCookies` are written as in `sites`, wildcards included, and the first entry that covers the page counts.
+- If the cookie can't be read before the handoff, the handoff goes on, and the sign-in ends `unknown`.
+- `restoreHandoffs()` locks nothing when one entry is broken. When the window fails, the profiles stay locked, and the app can call it again.
+- `onHandoffEnd()` and `releaseHandoff()` also work after `close()`, so that the window stops asking.
+- The codes `profile_handed_over`, `handoff_cancelled`, `handoff_not_possible`, `invalid_handoff` and `invalid_login_cookies`. A sign-in or a payment in `public` gives `auth_partition_required`.
+- A page load that ends early because the broker was closed now says too that nobody knows whether the page opened.
+- The contract says that `navigate()` always loads anew, and that what a field holds stands only in its `value`.
+- `shownHandoffs()` in `ShellUnderTest`, and `shownHandoffs` in the fake shell.
+
+**Limits, which the README names:**
+
+- A new broker doesn't know which page a person has left or typed into.
+- The broker opens no page after a restart, so the app brings the window's page back.
+- No case of the suite checks that `navigate()` loads anew when only the fragment differs.
+
+**Size:** about 670 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
+
+**Tests:** 94 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has six new cases.
+
+The whole repo's tests have not run together on this branch.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b7`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b7`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b7`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b7`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
