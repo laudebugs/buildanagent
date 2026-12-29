@@ -36,12 +36,12 @@ export class PagesWithSeveralAddresses {
     return [...this.#pages].filter((page) => page.has(address) || page.has(undefined));
   }
 
-  /** Remembers a page that the profile leaves. It can be each of `origins`, and has had `addresses` since it came. */
-  keep(origins: readonly PageAddresses[], addresses: PageAddresses): void {
+  /** Remembers a page that the profile leaves. It may be each of `candidates`, and had `addresses` since it came. */
+  keep(candidates: readonly PageAddresses[], addresses: PageAddresses): void {
     if (this.#isForgotten) return;
-    const pages = origins.length === 0 ? [new Set<string | undefined>()] : origins;
+    const pages = candidates.length === 0 ? [new Set<string | undefined>()] : candidates;
     const grown = pages.filter((page) => !isWithin(addresses, page));
-    if (grown.length === 0 || (origins.length === 0 && this.#isKnown(addresses))) return;
+    if (grown.length === 0 || (candidates.length === 0 && this.#isKnown(addresses))) return;
     for (const page of grown) if (this.#pages.delete(page)) this.#size -= page.size;
     // Checked before the copies are made, because a page can change its address without end.
     const mostToAdd = grown.reduce((sum, page) => sum + page.size + addresses.size, 0);
