@@ -4,11 +4,14 @@
 import { createModel, type ModelAdapter, type ModelMiddleware } from "@buildanagent/gateway";
 import { defineTool, run } from "@buildanagent/sdk";
 
-/** `accepted`: the provider answered the request with the new id. `not_tried`: the model's first message didn't fit. */
+/**
+ * `accepted`: the provider answered the request with the new id. `refused`: it failed that request, and answered one
+ * with its own ids. `unclear`: both failed, or the second one couldn't be tried, so the id may not be the cause.
+ * `not_tried`: the model's first message didn't fit.
+ */
 export type RepeatedIdResult =
   | { readonly status: "accepted"; readonly callIds: readonly string[] }
-  | { readonly status: "not_tried"; readonly detail: string }
-  | { readonly status: "refused"; readonly detail: string };
+  | { readonly status: "not_tried" | "refused" | "unclear"; readonly detail: string };
 
 /** Gives every call of a message the id of its first one. */
 const oneIdPerMessage: ModelMiddleware = {
@@ -37,16 +40,24 @@ const weather = defineTool({
   execute: async ({ city }: { city: string }) => ({ content: [{ type: "text", text: `${city}: sunny` }] }),
 });
 
-/**
- * Makes the two requests, with no retries, so a run costs at most two short answers. With `thinks`, the first message
- * must hold thinking as well, which the second request then sends back beside the new id.
- */
-export async function checkRepeatedId(adapter: ModelAdapter, id: string, thinks: boolean): Promise<RepeatedIdResult> {
+/** What to check, and with which model. */
+export interface RepeatedIdCheck {
+  readonly adapter: ModelAdapter;
+  readonly id: string;
+  /** Whether the first message must hold thinking too, which the next request then sends back beside the ids. */
+  readonly thinks: boolean;
+}
+
+/** Makes one run of two requests, with no retries. The second one answers two calls, with the ids `middleware` left. */
+async function answerTwoCalls(
+  { adapter, id, thinks }: RepeatedIdCheck,
+  middleware: readonly ModelMiddleware[],
+): Promise<Exclude<RepeatedIdResult, { status: "unclear" }>> {
   const model = createModel({
     adapter,
     id,
     retries: 0,
-    middleware: [oneIdPerMessage],
+    middleware: [...middleware],
     // Without a catalog entry, the adapter asks for no thinking.
     ...(thinks ? {} : { catalog: { models: [] } }),
   });
@@ -73,4 +84,16 @@ export async function checkRepeatedId(adapter: ModelAdapter, id: string, thinks:
     return { status: "refused", detail: `${status ?? "no status"}: ${message}` };
   }
   return { status: "accepted", callIds };
+}
+
+/**
+ * Checks whether the provider takes an id that the SDK made. When it fails that request, a second run with the
+ * provider's own ids shows whether the id was the cause. A check costs at most four short answers.
+ */
+export async function checkRepeatedId(check: RepeatedIdCheck): Promise<RepeatedIdResult> {
+  const result = await answerTwoCalls(check, [oneIdPerMessage]);
+  if (result.status !== "refused") return result;
+  const control = await answerTwoCalls(check, []);
+  if (control.status === "accepted") return result;
+  return { status: "unclear", detail: `${result.detail}; with the provider's own ids: ${control.detail}` };
 }

@@ -4,7 +4,8 @@
 //   ANTHROPIC_API_KEY=… OPENAI_API_KEY=… pnpm --filter @buildanagent/sdk call-ids:live
 //
 // It checks the providers whose key is set. Mistral also needs MISTRAL_MODEL, and Google needs GEMINI_API_KEY and
-// GEMINI_MODEL, because our catalog holds no models of theirs. Each check makes two short requests, which cost money.
+// GEMINI_MODEL, because our catalog holds no models of theirs. Each check makes two short requests, which cost money,
+// and two more when the provider fails the second one, to see whether the id was the cause.
 // A key goes only to its own provider, and the script never prints one. It prints one line per check.
 import type { ModelAdapter } from "@buildanagent/gateway";
 import { anthropic } from "@buildanagent/gateway/anthropic";
@@ -43,12 +44,21 @@ const CHECKS: readonly Check[] = [
     name: "Mistral",
     keyName: "MISTRAL_API_KEY",
     model: process.env.MISTRAL_MODEL,
-    adapter: (apiKey) => openaiChat({ apiKey, baseURL: "https://api.mistral.ai/v1" }),
+    adapter: (apiKey) =>
+      openaiChat({
+        apiKey,
+        baseURL: "https://api.mistral.ai/v1",
+        // Mistral's API reference lists `max_tokens` and `strict`, and neither `max_completion_tokens` nor
+        // `stream_options` (read on 2026-12-29).
+        compat: { maxTokensField: "max_tokens", streamUsage: false },
+      }),
   },
   {
     name: "Google",
     keyName: "GEMINI_API_KEY",
     model: process.env.GEMINI_MODEL,
+    // Google's page on OpenAI compatibility shows `stream_options` and names no field for the output limit (read on
+    // 2026-12-29), so the adapter's default stays.
     adapter: (apiKey) => openaiChat({ apiKey, baseURL: "https://generativelanguage.googleapis.com/v1beta/openai" }),
   },
 ];
@@ -60,9 +70,10 @@ for (const { name, keyName, model, adapter, thinks = false } of CHECKS) {
     console.log(`skip  ${name} (${apiKey === "" ? `${keyName} is not set` : "its model is not set"})`);
     continue;
   }
-  const result = await checkRepeatedId(adapter(apiKey), model, thinks);
+  const result = await checkRepeatedId({ adapter: adapter(apiKey), id: model, thinks });
   if (result.status !== "accepted") failed = true;
   const detail = result.status === "accepted" ? result.callIds.join(", ") : result.detail;
-  console.log(`${result.status === "accepted" ? "pass" : "FAIL"}  ${name} (${detail.replaceAll(apiKey, "[key]")})`);
+  const verdict = { accepted: "pass", refused: "FAIL", unclear: "unclear", not_tried: "not tried" }[result.status];
+  console.log(`${verdict}  ${name} (${detail.replaceAll(apiKey, "[key]")})`);
 }
 process.exit(failed ? 1 : 0);

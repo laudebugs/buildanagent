@@ -14,9 +14,11 @@ const cities = (...names: string[]): AssistantScript => ({
   })),
 });
 
+const check = (adapter: ScriptedModel, thinks = false) => checkRepeatedId({ adapter, id: "scripted-model", thinks });
+
 test("sends the second request with an id the model never gave", async () => {
   const adapter = new ScriptedModel([cities("Oslo", "Lima"), text("Sunny.")]);
-  const result = await checkRepeatedId(adapter, "scripted-model", false);
+  const result = await check(adapter);
   assert.ok(result.status === "accepted");
   assert.equal(result.callIds[0], "own-0");
   assert.match(result.callIds[1] ?? "", /^[A-Za-z0-9]{9}$/);
@@ -24,12 +26,25 @@ test("sends the second request with an id the model never gave", async () => {
   assert.ok(!JSON.stringify(adapter.calls[1]?.context.messages).includes("own-1"));
 });
 
-test("says when the provider refuses, and when the model made one call only", async () => {
-  const refusal: ScriptStep = { content: [], error: { kind: "fatal", message: "bad id", status: 400 } };
-  const refused = await checkRepeatedId(new ScriptedModel([cities("Oslo", "Lima"), refusal]), "m", false);
-  assert.deepEqual(refused, { status: "refused", detail: "400: bad id" });
-  const single = await checkRepeatedId(new ScriptedModel([cities("Oslo"), text("Sunny.")]), "m", false);
-  assert.equal(single.status, "not_tried");
+const REFUSAL: ScriptStep = { content: [], error: { kind: "fatal", message: "bad id", status: 400 } };
+const twoCalls = cities("Oslo", "Lima");
+
+test("says that the provider refuses the id when it takes its own", async () => {
+  const adapter = new ScriptedModel([twoCalls, REFUSAL, twoCalls, text("Sunny.")]);
+  assert.deepEqual(await check(adapter), { status: "refused", detail: "400: bad id" });
+  // The control run left the provider's ids as they were.
+  assert.ok(JSON.stringify(adapter.calls[3]?.context.messages).includes("own-1"));
+});
+
+test("doesn't blame the id when the provider fails a request with its own ids too", async () => {
+  const busy: ScriptStep = { content: [], error: { kind: "retryable", message: "busy", status: 503 } };
+  const failsAgain = await check(new ScriptedModel([twoCalls, busy, twoCalls, busy]));
+  assert.deepEqual(failsAgain, { status: "unclear", detail: "503: busy; with the provider's own ids: 503: busy" });
+  assert.equal((await check(new ScriptedModel([twoCalls, REFUSAL, text("Sunny.")]))).status, "unclear");
+});
+
+test("says when the model made one call only", async () => {
+  assert.equal((await check(new ScriptedModel([cities("Oslo"), text("Sunny.")]))).status, "not_tried");
 });
 
 test("with thinking, counts only a first message that holds some", async () => {
@@ -40,6 +55,6 @@ test("with thinking, counts only a first message that holds some", async () => {
     ],
   };
   const steps = (first: ScriptStep) => new ScriptedModel([first, text("Sunny.")]);
-  assert.equal((await checkRepeatedId(steps(thought), "m", true)).status, "accepted");
-  assert.equal((await checkRepeatedId(steps(cities("Oslo", "Lima")), "m", true)).status, "not_tried");
+  assert.equal((await check(steps(thought), true)).status, "accepted");
+  assert.equal((await check(steps(twoCalls), true)).status, "not_tried");
 });
