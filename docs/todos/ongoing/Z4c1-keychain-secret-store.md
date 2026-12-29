@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4c1` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -30,13 +30,17 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - `@napi-rs/keyring` is an optional peer dependency.
 - On Linux the store requires Secret Service or gives an error.
 
+**What the owner decided on 2026-12-28:**
+
+- A password's site is stored in an entry of its own that holds no secret, and again together with the password. `siteOf()` reads the first without opening the password. `readPassword()` compares both.
+
 ## Scope
 
 **In scope:**
 
 - Add a `./node` entry with a store that implements `SecretStore` over the keychain.
 - Load the library only when the store is created, and explain how to install it when it is missing.
-- Keep each password's site as the owner settles below.
+- Keep each password's site as the owner decided above.
 
 **Out of scope** (name the todo that covers it):
 
@@ -67,7 +71,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 | Linux without a Secret Service | An error; the kernel store is never used |
 | No entry for a handle | The same answer as from the in-memory store |
 | An entry whose stored site was removed or can't be read | Refused, and no password is returned |
-| The site's own entry and the password's entry name different sites | As the owner chooses below |
+| The site's own entry and the password's entry name different sites | Refused, and no password is returned |
 | The signal has aborted before the call | It rejects, and the keychain isn't asked |
 | The person refuses the keychain's prompt | An error that holds no secret |
 
@@ -102,15 +106,11 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides the question below.
-
-- **Before the start: where does the store keep a password's site?** The broker compares the site before it asks for the password, so `siteOf()` must answer without opening the password. A: in an entry of its own that holds no secret, and again inside the password's entry, so that `readPassword()` confirms it. The broker refuses a fill when the two differ. B: only inside the password's entry, which `siteOf()` then opens. The keychain may ask the person twice, the first time before any site was compared. Recommendation: A.
-
 If the library's behaviour differs from its README, ask the owner before working round it. Other programs of the same user may be able to read a keychain entry, depending on the system, so the README must not promise more.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4c1`)
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4c1`)
 - [ ] Follows the applicable guidelines
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
