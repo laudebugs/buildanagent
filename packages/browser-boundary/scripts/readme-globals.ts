@@ -9,7 +9,7 @@ declare global {
   const broker: import("@buildanagent/browser-boundary").BrowserBroker;
   const passwords: import("@buildanagent/browser-boundary").SecretStore;
   const targetRef: string;
-  const callId: string;
+  const handoffId: string;
   const waiting: readonly import("@buildanagent/browser-boundary").WaitingHandoff[];
   const vault: { knownSecrets(): Promise<readonly string[]> };
 }

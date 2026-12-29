@@ -339,7 +339,7 @@ async function opensNoDrawerPageOnceAborted(underTest: ShellUnderTest): Promise<
 }
 
 async function reportsOrigins(underTest: ShellUnderTest): Promise<void> {
-  const expected: readonly VerifiedOrigin[] = [
+  const expected: readonly Omit<VerifiedOrigin, "isNewLoad">[] = [
     { url: `${SHOP}/a`, host: "shop.example", isHttps: true, partition: "auth" },
     { url: `${SHOP}:8443/a`, host: "shop.example:8443", isHttps: true, partition: "auth" },
     { url: `${COPYCAT}/a`, host: "shop.example.evil.test", isHttps: true, partition: "public" },
@@ -384,6 +384,23 @@ async function reportsReload(underTest: ShellUnderTest): Promise<void> {
   checkReported(reports, [url, url], "after navigate() had opened one address twice");
   await underTest.shell.setDrawerState({ visible: true, url });
   checkReported(reports, [url, url, url], "after the drawer had opened the address again");
+  const areNewLoads = reports.every(({ isNewLoad }) => isNewLoad === true);
+  check(areNewLoads, "a page that loaded was not reported with isNewLoad true");
+}
+
+/** A page that shows another address and loads nothing still holds what a person typed there. */
+async function tellsLoadFromNewAddress(underTest: ShellUnderTest): Promise<void> {
+  const url = `${SHOP}/list`;
+  const changesAddressTo = `${SHOP}/list/2`;
+  const reports = recordReports(underTest.shell);
+  await serveAndOpen(underTest, { url, changesAddressTo }, "auth");
+  const last = await readUntil(
+    () => reports.at(-1),
+    (report) => report?.url === changesAddressTo,
+  );
+  const advice = "servePage() must honour changesAddressTo, and the shell must report it";
+  check(last?.url === changesAddressTo, `the page's new address was not reported: ${advice}`);
+  check(last.isNewLoad === false, "an address that changed without a load was not reported with isNewLoad false");
 }
 
 /** Opens `first` and checks that the shell reports `lastUrl`, where the page or its server leads on to. */
@@ -1289,6 +1306,7 @@ const CHECKS: readonly NamedCheck[] = [
     (u) => reportsMove(u, { url: `${SHOP}/old`, movesTo: `${COPYCAT}/new` }, `${COPYCAT}/new`),
   ],
   ["onVerifiedOriginChanged() reports a page that loads again", reportsReload],
+  ["onVerifiedOriginChanged() tells a page that loads from one that only changes its address", tellsLoadFromNewAddress],
   ["onVerifiedOriginChanged() calls every listener, in the order of the changes", callsEveryListener],
   ["onVerifiedOriginChanged() stops calling a removed listener", removesListener],
   ["setHandoffState() shows the site and the obstacle of each profile", showsHandoffs],

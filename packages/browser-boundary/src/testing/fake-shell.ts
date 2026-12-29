@@ -62,6 +62,11 @@ export interface FakePage {
   /** The address of another scripted page that this one moves to by itself, as a script on it could. */
   readonly movesTo?: string;
   /**
+   * Another address of the same site, which the page shows as soon as it is open without a load, as a script does it
+   * with `history.pushState()`. Its elements stay, each with its `ref`.
+   */
+  readonly changesAddressTo?: string;
+  /**
    * When the page moves. Left out, it moves as soon as it is open. When true, it stays until a fill or an upload into
    * it has begun, so that the move falls between the shell's check and its typing.
    */
@@ -110,7 +115,8 @@ export interface FakeShell extends BrowserShellAdapter {
 
 /** A page as one profile shows it, with the refs its elements got when it opened. */
 interface OpenPage {
-  readonly page: FakePage;
+  /** A page that changes its address replaces it with a copy that has the new one. */
+  page: FakePage;
   readonly document: OpenDocument;
 }
 
@@ -180,6 +186,10 @@ class ScriptedShell implements FakeShell {
   }
 
   servePage(page: FakePage): void {
+    const { url, changesAddressTo } = page;
+    if (changesAddressTo !== undefined && new URL(changesAddressTo).origin !== new URL(url).origin) {
+      throw new Error(`a page at ${url} can't change its address to another site without a load`);
+    }
     this.pages.set(page.url, page);
   }
 
@@ -295,16 +305,21 @@ class ScriptedShell implements FakeShell {
     return moves;
   }
 
-  /** Opens a page, and then each page it moves to by itself unless something else has opened in between. */
+  /**
+   * Opens a page. Unless something else has opened in between, the page then changes its address and each page that it
+   * moves to by itself opens.
+   */
   private openWithMoves(partition: BrowserPartition, page: FakePage): OpenPage {
     const moves = this.movesAfter(this.asServed(partition, page));
     const first = this.open(partition, page);
     queueMicrotask(() => {
       let current = first;
+      this.changeAddress(partition, current);
       for (const next of moves) {
         const isRefused = current.page.movesTo === undefined;
         if (isRefused || this.openPages.get(partition) !== current) return;
         current = this.open(partition, next);
+        this.changeAddress(partition, current);
       }
     });
     return first;
@@ -320,16 +335,29 @@ class ScriptedShell implements FakeShell {
 
   /** Puts the page in the profile, stores its cookies there and reports the new address. */
   private open(partition: BrowserPartition, scripted: FakePage): OpenPage {
-    const { host, hostname, protocol } = new URL(scripted.url);
+    const { hostname } = new URL(scripted.url);
     const names = this.cookies[partition].get(hostname) ?? new Set();
     const page = this.asServed(partition, scripted);
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
     this.cookies[partition].set(hostname, names);
     const open: OpenPage = { page, document: this.openDocument(page) };
     this.openPages.set(partition, open);
-    const origin: VerifiedOrigin = { url: page.url, host, isHttps: protocol === "https:", partition };
-    for (const listener of [...this.listeners]) listener(origin);
+    this.report(partition, page.url, true);
     return open;
+  }
+
+  /** Gives an open page the address that its script asks for, and loads nothing. */
+  private changeAddress(partition: BrowserPartition, open: OpenPage): void {
+    const { changesAddressTo } = open.page;
+    if (changesAddressTo === undefined || this.openPages.get(partition) !== open) return;
+    open.page = { ...open.page, url: changesAddressTo };
+    this.report(partition, changesAddressTo, false);
+  }
+
+  private report(partition: BrowserPartition, url: string, isNewLoad: boolean): void {
+    const { host, protocol } = new URL(url);
+    const origin: VerifiedOrigin = { url, host, isHttps: protocol === "https:", partition, isNewLoad };
+    for (const listener of [...this.listeners]) listener(origin);
   }
 
   /** Gives a `ref` to each element of a page or a frame, and to those of every frame below it. */

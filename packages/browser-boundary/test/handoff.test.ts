@@ -11,6 +11,7 @@ import {
   type EndedHandoff,
   isBrowserBoundaryError,
   type Obstacle,
+  type VerifiedOrigin,
   type WaitingHandoff,
 } from "@buildanagent/browser-boundary";
 import { type FakePage, type FakeShell, fakeShell, memorySecretStore } from "@buildanagent/browser-boundary/testing";
@@ -89,11 +90,11 @@ const read = (broker: BrowserBroker, partition: BrowserPartition = "auth") =>
 /** Opens a page as the agent does, and hands it over. */
 async function handOverPage(broker: BrowserBroker, url = LOGIN.url, partition: BrowserPartition = "auth") {
   await broker.navigate({ partition, url });
-  return broker.handOver({ partition, callId: "c1" });
+  return broker.handOver({ partition, handoffId: "c1" });
 }
 
-const end = (broker: BrowserBroker, ending: EndedHandoff["ending"], callId = "c1") =>
-  broker.onHandoffEnd({ callId, ending });
+const end = (broker: BrowserBroker, ending: EndedHandoff["ending"], handoffId = "c1") =>
+  broker.onHandoffEnd({ handoffId, ending });
 
 /** What the person does in the window, past the broker. */
 const personOpens = (shell: FakeShell, url: string, partition: BrowserPartition = "auth") =>
@@ -183,7 +184,7 @@ describe("handing a page over", () => {
   test("refuses a page off the list", async () => {
     const { broker, shell } = setUp({ pages: [{ ...STRANGER, obstacle: { kind: "login" } }] });
     await personOpens(shell, STRANGER.url);
-    await rejects(broker.handOver({ partition: "auth", callId: "c1" }), "egress_host_blocked");
+    await rejects(broker.handOver({ partition: "auth", handoffId: "c1" }), "egress_host_blocked");
   });
 
   test("refuses while the app's secrets can't be read", async () => {
@@ -207,24 +208,24 @@ describe("handing a page over", () => {
     await read(broker);
   });
 
-  test.each([undefined, ""])("refuses the call id %j", async (callId) => {
+  test.each([undefined, ""])("refuses the handoff id %j", async (handoffId) => {
     const { broker } = setUp();
     await broker.navigate({ partition: "auth", url: LOGIN.url });
-    await rejects(broker.handOver({ partition: "auth", callId: callId as string }), "invalid_handoff");
+    await rejects(broker.handOver({ partition: "auth", handoffId: handoffId as string }), "invalid_handoff");
   });
 
-  test("a second handoff of the same profile, or by the same call, is refused", async () => {
+  test("a second handoff of the same profile, or with the same id, is refused", async () => {
     const { broker } = setUp({ pages: [pageWith({ kind: "captcha" })] });
     await broker.navigate({ partition: "public", url: `${SHOP}/obstacle` });
     await handOverPage(broker);
-    await rejects(broker.handOver({ partition: "auth", callId: "c2" }), "profile_handed_over");
-    await rejects(broker.handOver({ partition: "public", callId: "c1" }), "invalid_handoff");
+    await rejects(broker.handOver({ partition: "auth", handoffId: "c2" }), "profile_handed_over");
+    await rejects(broker.handOver({ partition: "public", handoffId: "c1" }), "invalid_handoff");
   });
 
   test("of two handoffs of one profile at once, only one succeeds", async () => {
     const { broker, shell } = setUp();
     await broker.navigate({ partition: "auth", url: LOGIN.url });
-    const [first, second] = [1, 2].map((id) => broker.handOver({ partition: "auth", callId: `c${id}` }));
+    const [first, second] = [1, 2].map((id) => broker.handOver({ partition: "auth", handoffId: `c${id}` }));
     assert.ok(first && second);
     const refusal = rejects(second, "profile_handed_over");
     await first;
@@ -260,7 +261,7 @@ describe("handing a page over", () => {
     });
     await broker.navigate({ partition: "auth", url: LOGIN.url });
     const stop = new AbortController();
-    const handingOver = broker.handOver({ partition: "auth", callId: "c1", signal: stop.signal });
+    const handingOver = broker.handOver({ partition: "auth", handoffId: "c1", signal: stop.signal });
     await showing.promise;
     stop.abort(new Error("stopped"));
     await assert.rejects(handingOver, { message: "stopped" });
@@ -282,7 +283,7 @@ describe("while a person works in the profile", () => {
       broker.fillPassword({ partition: "auth", targetRef: "e1", handle: "shop" }),
       broker.readSessionReadySignal("shop.example"),
       broker.openStep(1),
-      broker.handOver({ partition: "auth", callId: "c2" }),
+      broker.handOver({ partition: "auth", handoffId: "c2" }),
     ];
     for (const attempt of attempts) await rejects(attempt, "profile_handed_over");
     assert.deepEqual(calls, []);
@@ -309,7 +310,7 @@ describe("while a person works in the profile", () => {
     });
     await broker.navigate({ partition: "auth", url: LOGIN.url });
     const snapshot = rejects(read(broker), "profile_handed_over");
-    await broker.handOver({ partition: "auth", callId: "c1" });
+    await broker.handOver({ partition: "auth", handoffId: "c1" });
     assert.doesNotMatch((await snapshot).message, /Nobody knows/);
     reading.resolve();
   });
@@ -319,7 +320,7 @@ describe("while a person works in the profile", () => {
     await broker.navigate({ partition: "auth", url: LOGIN.url });
     const opening = rejects(broker.navigate({ partition: "auth", url: `${SHOP}/slow` }), "profile_handed_over");
     const drawer = rejects(broker.setDrawerState({ visible: true, url: `${SHOP}/slow` }), "profile_handed_over");
-    await broker.handOver({ partition: "auth", callId: "c1" });
+    await broker.handOver({ partition: "auth", handoffId: "c1" });
     assert.match((await opening).message, /Nobody knows whether the page opened/);
     assert.match((await drawer).message, /Nobody knows whether the page opened/);
   });
@@ -343,7 +344,7 @@ describe("while a person works in the profile", () => {
     const first = rejects(fill(), "profile_handed_over");
     const second = rejects(fill(), "profile_handed_over");
     await typing.promise;
-    await broker.handOver({ partition: "auth", callId: "c1" });
+    await broker.handOver({ partition: "auth", handoffId: "c1" });
     assert.match((await first).message, /Nobody knows whether the password reached the page/);
     assert.doesNotMatch((await second).message, /Nobody knows/);
     await end(broker, "not_done");
@@ -352,7 +353,7 @@ describe("while a person works in the profile", () => {
 });
 
 describe("checking what a person did", () => {
-  const check = (broker: BrowserBroker, callId = "c1") => broker.checkHandoff({ callId });
+  const check = (broker: BrowserBroker, handoffId = "c1") => broker.checkHandoff({ id: handoffId });
 
   test("a sign-in is confirmed once the page no longer asks and the cookie is new", async () => {
     const { broker, shell } = setUp();
@@ -483,7 +484,7 @@ describe("checking what a person did", () => {
     assert.equal(await check(broker), "unknown");
   });
 
-  test("a call that hands nothing over is unknown", async () => {
+  test("a handoff that doesn't wait is unknown", async () => {
     const { broker } = setUp();
     await handOverPage(broker);
     assert.equal(await check(broker, "c2"), "unknown");
@@ -495,7 +496,7 @@ describe("the end of a handoff", () => {
   const heldBy = async (broker: BrowserBroker) => (await read(broker)).nodes.map(({ value }) => value);
 
   test.each(["confirmed", "not_done", "unknown", "not_asked"] as const)(
-    "after %s, the agent reads the page without what its fields hold, until it opens a page",
+    "after %s, the agent reads the page without what its fields hold, until it loads anew",
     async (ending) => {
       const { broker, shell } = setUp();
       await handOverPage(broker);
@@ -508,12 +509,58 @@ describe("the end of a handoff", () => {
         ["Your orders", "Card number"],
       );
       assert.doesNotMatch(JSON.stringify(nodes), /4111/);
-      await personOpens(shell, ORDERS.url);
-      assert.deepEqual(await heldBy(broker), [undefined, undefined], "the person reloaded, and not the agent");
       await broker.navigate({ partition: "auth", url: ORDERS.url });
       assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
     },
   );
+
+  test("a load that the person or the page causes shows what fields hold", async () => {
+    const { broker, shell } = setUp();
+    await handOverPage(broker);
+    await end(broker, "unknown");
+    await personOpens(shell, ORDERS.url);
+    assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
+  });
+
+  test("a load before the person was done shows nothing", async () => {
+    const { broker, shell } = setUp();
+    await handOverPage(broker);
+    await end(broker, "unknown");
+    await broker.handOver({ partition: "auth", handoffId: "c2" });
+    await personOpens(shell, ORDERS.url);
+    await end(broker, "unknown", "c2");
+    assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+  });
+
+  test("a load in the other profile shows nothing", async () => {
+    const { broker, shell } = setUp();
+    await handOverPage(broker);
+    await personOpens(shell, ORDERS.url);
+    await end(broker, "unknown");
+    await personOpens(shell, NEWS.url, "public");
+    assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+  });
+
+  test.each([
+    ["changes its address without a load", false],
+    ["changes, and the shell doesn't say whether it loaded", undefined],
+  ])("a page that %s still hides what fields hold", async (_what, isNewLoad) => {
+    let report = (_origin: VerifiedOrigin) => {};
+    const { broker, shell } = setUp({
+      change: (fake) => ({
+        onVerifiedOriginChanged: (listener) => {
+          report = listener;
+          return fake.onVerifiedOriginChanged(listener);
+        },
+      }),
+    });
+    await handOverPage(broker);
+    await personOpens(shell, ORDERS.url);
+    await end(broker, "unknown");
+    const origin = { url: `${SHOP}/orders/2`, host: "shop.example", isHttps: true, partition: "auth" as const };
+    report({ ...origin, isNewLoad: isNewLoad as boolean });
+    assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+  });
 
   test("after a cancel, the agent can't read the page or act on it", async () => {
     const externalUrl = "https://accounts.example/";
@@ -553,7 +600,7 @@ describe("the end of a handoff", () => {
     const { broker } = setUp();
     await handOverPage(broker);
     await end(broker, "cancelled");
-    await broker.handOver({ partition: "auth", callId: "c2" });
+    await broker.handOver({ partition: "auth", handoffId: "c2" });
     await end(broker, "not_done", "c2");
     await read(broker);
   });
@@ -562,7 +609,7 @@ describe("the end of a handoff", () => {
     const { broker } = setUp();
     await handOverPage(broker);
     await end(broker, "cancelled");
-    await broker.handOver({ partition: "auth", callId: "c2" });
+    await broker.handOver({ partition: "auth", handoffId: "c2" });
     await end(broker, "not_asked", "c2");
     await rejects(read(broker), "handoff_cancelled");
   });
@@ -587,7 +634,7 @@ describe("the end of a handoff", () => {
     });
     await broker.navigate({ partition: "auth", url: LOGIN.url });
     const opening = rejects(open(broker), "profile_handed_over");
-    await broker.handOver({ partition: "auth", callId: "c1" });
+    await broker.handOver({ partition: "auth", handoffId: "c1" });
     await opening;
     await end(broker, "cancelled");
     loading.resolve();
@@ -599,7 +646,7 @@ describe("the end of a handoff", () => {
     const { broker, shell } = setUp();
     await handOverPage(broker);
     await end(broker, "cancelled");
-    await broker.handOver({ partition: "auth", callId: "c2" });
+    await broker.handOver({ partition: "auth", handoffId: "c2" });
     await end(broker, "confirmed");
     await broker.releaseHandoff("c1");
     assert.equal(shell.shownHandoffs.length, 1);
@@ -645,7 +692,7 @@ describe("after a restart", () => {
     const handover = await handOverPage(before.broker, url);
     before.broker.close();
     const after = setUp({ ...setup, shell: before.shell });
-    return { ...after, waiting: { callId: "c1", ...handover } satisfies WaitingHandoff };
+    return { ...after, waiting: { handoffId: "c1", ...handover } satisfies WaitingHandoff };
   }
 
   test("the profile is locked before the call returns, and a sign-in is still checked", async () => {
@@ -655,14 +702,14 @@ describe("after a restart", () => {
     await restoring;
     assert.deepEqual(shell.shownHandoffs, [{ partition: "auth", site: SHOP, obstacle: { kind: "login" } }]);
     await personOpens(shell, ORDERS.url);
-    assert.equal(await broker.checkHandoff({ callId: "c1" }), "confirmed");
+    assert.equal(await broker.checkHandoff({ id: "c1" }), "confirmed");
   });
 
   test("a sign-in is unknown when the app didn't keep whether its cookie was there", async () => {
     const { broker, shell } = await restarted();
-    await broker.restoreHandoffs([{ callId: "c1", details: LOGIN_DETAILS }]);
+    await broker.restoreHandoffs([{ handoffId: "c1", details: LOGIN_DETAILS }]);
     await personOpens(shell, ORDERS.url);
-    assert.equal(await broker.checkHandoff({ callId: "c1" }), "unknown");
+    assert.equal(await broker.checkHandoff({ id: "c1" }), "unknown");
   });
 
   test("an address that held a secret comes from the page, and the agent sees nothing of it", async () => {
@@ -681,14 +728,14 @@ describe("after a restart", () => {
   ] as const)("a page that %s gives the window no address", async (_what, page) => {
     const { broker, shell } = setUp({ pages: [page] });
     await personOpens(shell, page.url);
-    await broker.restoreHandoffs([{ callId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
+    await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
     assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "oauth" });
   });
 
   test("a stored address is shown without a look at the page, also when no page is open", async () => {
     const { broker, shell, calls } = setUp();
     const externalUrl = "https://accounts.example/";
-    await broker.restoreHandoffs([{ callId: "c1", details: { ...LOGIN_DETAILS, externalUrl } }]);
+    await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, externalUrl } }]);
     assert.equal(shell.shownHandoffs[0]?.obstacle?.externalUrl, externalUrl);
     assert.deepEqual(calls, ["setHandoffState"]);
   });
@@ -700,7 +747,7 @@ describe("after a restart", () => {
         setHandoffState: (state) => (isBroken ? Promise.reject(new Error("no window")) : fake.setHandoffState(state)),
       }),
     });
-    const waiting = [{ callId: "c1", details: LOGIN_DETAILS }];
+    const waiting = [{ handoffId: "c1", details: LOGIN_DETAILS }];
     await rejects(broker.restoreHandoffs(waiting), "shell_failed");
     await rejects(read(broker), "profile_handed_over");
     isBroken = false;
@@ -713,13 +760,13 @@ describe("after a restart", () => {
     ["no list", undefined],
     ["an empty entry", [null]],
     ["no call id", [{ details: LOGIN_DETAILS }]],
-    ["no details", [{ callId: "c1" }]],
-    ["an unknown profile", [{ callId: "c1", details: { ...LOGIN_DETAILS, partition: "other" } }]],
-    ["an unknown obstacle", [{ callId: "c1", details: { ...LOGIN_DETAILS, obstacle: "riddle" } }]],
-    ["a site without https", [{ callId: "c1", details: { ...LOGIN_DETAILS, site: "http://shop.example" } }]],
-    ["a good entry before a broken one", [{ callId: "c1", details: LOGIN_DETAILS }, { callId: "c2" }]],
-    ["two for one profile", ["c1", "c2"].map((callId) => ({ callId, details: LOGIN_DETAILS }))],
-    ["one call for two profiles", [LOGIN_DETAILS, inPublic].map((details) => ({ callId: "c1", details }))],
+    ["no details", [{ handoffId: "c1" }]],
+    ["an unknown profile", [{ handoffId: "c1", details: { ...LOGIN_DETAILS, partition: "other" } }]],
+    ["an unknown obstacle", [{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "riddle" } }]],
+    ["a site without https", [{ handoffId: "c1", details: { ...LOGIN_DETAILS, site: "http://shop.example" } }]],
+    ["a good entry before a broken one", [{ handoffId: "c1", details: LOGIN_DETAILS }, { handoffId: "c2" }]],
+    ["two for one profile", ["c1", "c2"].map((handoffId) => ({ handoffId, details: LOGIN_DETAILS }))],
+    ["one id for two profiles", [LOGIN_DETAILS, inPublic].map((details) => ({ handoffId: "c1", details }))],
   ])("refuses %s, and locks nothing", async (_what, waiting) => {
     const { broker } = setUp();
     await rejects(broker.restoreHandoffs(waiting as unknown as WaitingHandoff[]), "invalid_handoff");
@@ -729,8 +776,8 @@ describe("after a restart", () => {
   test("refuses a second handoff for a profile where one waits", async () => {
     const { broker } = setUp();
     await handOverPage(broker);
-    await rejects(broker.restoreHandoffs([{ callId: "c2", details: LOGIN_DETAILS }]), "invalid_handoff");
-    await rejects(broker.restoreHandoffs([{ callId: "c1", details: inPublic }]), "invalid_handoff");
+    await rejects(broker.restoreHandoffs([{ handoffId: "c2", details: LOGIN_DETAILS }]), "invalid_handoff");
+    await rejects(broker.restoreHandoffs([{ handoffId: "c1", details: inPublic }]), "invalid_handoff");
     await end(broker, "confirmed");
     await read(broker);
   });
@@ -753,6 +800,6 @@ describe("the names of the cookies", () => {
     });
     await handOverPage(broker);
     await personOpens(shell, ORDERS.url);
-    assert.equal(await broker.checkHandoff({ callId: "c1" }), "not_done");
+    assert.equal(await broker.checkHandoff({ id: "c1" }), "not_done");
   });
 });

@@ -96,7 +96,7 @@ export type Mistake =
   | "ignoresSignal";
 
 interface OpenPage {
-  readonly page: FakePage;
+  page: FakePage;
   readonly partition: BrowserPartition;
   readonly requestedUrl: string;
   readonly openedBy: "navigate" | "drawer" | "page";
@@ -279,6 +279,7 @@ class OwnShell implements BrowserShellAdapter {
     this.everOpened.push(open);
     this.report(open);
     if (page.movesTo !== undefined && !page.movesDuringFill) this.moveSoon(open);
+    if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
   }
 
@@ -323,11 +324,14 @@ class OwnShell implements BrowserShellAdapter {
     return this.has("countsRefs") ? `${this.refCount}` : `ref-${Math.random().toString(36).slice(2)}-${this.refCount}`;
   }
 
-  private report({ page, requestedUrl, partition }: Pick<OpenPage, "page" | "requestedUrl" | "partition">): void {
+  private report(
+    { page, requestedUrl, partition }: Pick<OpenPage, "page" | "requestedUrl" | "partition">,
+    isNewLoad = true,
+  ): void {
     const url = this.has("reportsRequestedAddress") ? requestedUrl : page.url;
     const { protocol, host, hostname } = new URL(url);
     const isHttps = protocol === "https:";
-    const origin = { url, host: this.has("dropsPort") ? hostname : host, isHttps, partition };
+    const origin = { url, host: this.has("dropsPort") ? hostname : host, isHttps, partition, isNewLoad };
     const tell = () => {
       for (const listener of this.listeners) listener(origin);
     };
@@ -336,6 +340,14 @@ class OwnShell implements BrowserShellAdapter {
     if (this.has("reportsOnlyChanges") && !isNews) return;
     if (this.has("reportsLate")) setTimeout(tell, 1);
     else tell();
+  }
+
+  private changeAddressSoon(open: OpenPage, url: string): void {
+    setTimeout(() => {
+      if (this.open.get(open.partition) !== open) return;
+      open.page = { ...open.page, url };
+      this.report(open, false);
+    }, MOVE_MS);
   }
 
   private moveSoon({ page, partition }: OpenPage): void {

@@ -297,3 +297,24 @@ test("the drawer's last state can be read back", async () => {
 test("the list of obstacles is login, mfa, payment, captcha and oauth", () => {
   assert.deepEqual([...OBSTACLE_KINDS], ["login", "mfa", "payment", "captcha", "oauth"]);
 });
+
+test("a page that changes its address keeps its elements, and only its load is reported as one", async () => {
+  const shell = fakeShell();
+  const changesAddressTo = `${SHOP}/list/2`;
+  shell.servePage({ url: `${SHOP}/list`, changesAddressTo, nodes: [{ role: "heading", name: "List" }] });
+  const reports: [string, boolean][] = [];
+  shell.onVerifiedOriginChanged(({ url, isNewLoad }) => reports.push([url, isNewLoad]));
+  await shell.navigate({ partition: "auth", url: `${SHOP}/list` });
+  const { url, nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(url, changesAddressTo);
+  assert.equal(nodes[0]?.name, "List");
+  assert.deepEqual(reports, [
+    [`${SHOP}/list`, true],
+    [changesAddressTo, false],
+  ]);
+});
+
+test("a page can't change its address to another site without a load", () => {
+  const page = { url: `${SHOP}/list`, changesAddressTo: "https://shop.example.evil.test/list" };
+  assert.throws(() => fakeShell({ pages: [page] }), { message: /can't change its address to another site/ });
+});

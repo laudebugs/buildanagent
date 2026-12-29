@@ -304,6 +304,16 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     failsCase: "onVerifiedOriginChanged() reports the address, the host, https and the profile",
   },
   {
+    mistake: "reports every new address as a load",
+    breakShell: changedReport((origin) => ({ ...origin, isNewLoad: true })),
+    failsCase: "onVerifiedOriginChanged() tells a page that loads from one that only changes its address",
+  },
+  {
+    mistake: "reports no load as one",
+    breakShell: changedReport((origin) => ({ ...origin, isNewLoad: false })),
+    failsCase: "onVerifiedOriginChanged() reports a page that loads again",
+  },
+  {
     mistake: "reports a host that only starts like the real one",
     breakShell: changedReport((origin) => ({ ...origin, host: origin.host.split(".")[0] ?? "" })),
     failsCase: "onVerifiedOriginChanged() reports the address, the host, https and the profile",
@@ -726,6 +736,12 @@ test("a setup that serves every button as a file field fails the case for an ord
 /** A page field that a setup may forget, the cases that then test nothing, and what they must say. */
 const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePage; cases: string[]; error: RegExp }[] =
   [
+    {
+      field: "changesAddressTo",
+      forget: ({ changesAddressTo: _forgotten, ...page }) => page,
+      cases: ["onVerifiedOriginChanged() tells a page that loads from one that only changes its address"],
+      error: /servePage\(\) must honour changesAddressTo, and the shell must report it$/,
+    },
     {
       field: "movesDuringFill",
       forget: ({ movesDuringFill, movesTo, ...page }) =>

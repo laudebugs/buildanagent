@@ -126,10 +126,10 @@ The same holds for a very short text in `secrets`.
 
 ### A person takes over where only they may act
 
-At a sign-in, a payment or a check that the visitor is human, the agent hands the page to a person. A tool of yours calls `handOver` with its own call id, and returns the `details` as its pause:
+At a sign-in, a payment or a check that the visitor is human, the agent hands the page to a person. A tool of yours reads the handoff's id from `ctx.handoffId()`, calls `handOver` with it, and returns the `details` as its pause:
 
 ```ts
-const { details, hadLoginCookie } = await broker.handOver({ partition: "auth", callId });
+const { details, hadLoginCookie } = await broker.handOver({ partition: "auth", handoffId });
 const pause = { kind: "handoff", handoff: details } as const;
 ```
 
@@ -139,6 +139,8 @@ Give two functions of the broker to your harness, or to your agent's run in the 
 
 - **`checkHandoff`** finds out what happened after the person says "finished".
 - **`onHandoffEnd`** opens the profile again, however the handoff ended.
+
+Both find the profile by the handoff's id, which is also the id of the signed request. So one broker can serve several sessions.
 
 #### What each obstacle needs
 
@@ -164,11 +166,11 @@ Choose a cookie that a visitor gets only by signing in. If the cookie is missing
 
 #### What the agent may do afterwards
 
-After "finished", the agent can read the page again, but no snapshot holds what a field holds. So a card number that the person typed stays hidden there. Once the agent opens a page itself, it reads fields again. A page that reloads by itself doesn't change that, because the broker can't tell a reload from a new address without one.
+After "finished", the agent can read the page again, but no snapshot holds what a field holds. So a card number that the person typed stays hidden there. Once the window reports that a page has loaded anew, the agent reads fields again, whoever caused the load. A page that only changes its address keeps its fields, so they stay hidden.
 
 After "cancelled", the agent can't read the page or act on it, and gets `handoff_cancelled`. It can open another page, open the same address again, or hand the page over again.
 
-If nobody will ever answer, call `releaseHandoff(callId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
+If nobody will ever answer, call `releaseHandoff(handoffId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
 
 #### An address with a secret goes only to the window
 
@@ -176,7 +178,7 @@ The details are signed, stored in the log and sent to connected programs. If the
 
 #### After a restart, the app names the handoffs that still wait
 
-A new broker knows no handoff. Store `hadLoginCookie` with the call id, and take the rest from the requests that your session still has pending:
+A new broker knows no handoff. Store `hadLoginCookie` with the handoff's id. Take the rest from the requests that your session still has pending: the `id` as `handoffId`, and `handoff` as the `details`:
 
 ```ts
 await broker.restoreHandoffs(waiting);
@@ -212,7 +214,7 @@ When the shell, your `secrets` function or your password store fails, the origin
 | `profile_handed_over` | A person works in this profile now, or took it over while the call ran |
 | `handoff_cancelled` | A person took the page over and left it unfinished, so the agent must open a page first |
 | `handoff_not_possible` | The page names no obstacle, has no `https` or no site of its own, or changed meanwhile |
-| `invalid_handoff` | A call hands a page over twice or without an id, or a handoff to restore can't be used |
+| `invalid_handoff` | A handoff has no id, or one that already waits, or a handoff to restore can't be used |
 | `invalid_login_cookies` | An entry of `loginCookies` names no host or no cookie |
 | `invalid_sites` | A list of sites is missing or malformed |
 | `invalid_timeout` | `secretsTimeoutMs`, `passwordsTimeoutMs` or `fillStepTimeoutMs` isn't a whole number from 1 to 2147483647 |
@@ -245,6 +247,8 @@ A shell also gives itself a short name in `kind`. The contract has no method yet
 The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects.
 
 A page can also change its own history without a load. Report that when the address changes, a new fragment included. When the address stays the same, report nothing.
+
+`isNewLoad` says which of the two happened. After a handoff, the agent reads what fields hold only once it is true. So set it to true only when the page was loaded anew and no field can hold what a person typed before. Browsers can put typed text back when the person goes back or reloads. Report `false` then, and whenever you can't tell.
 
 If a shell breaks this rule, a step may stop working too soon, but none opens what the page doesn't ask for now. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
 
@@ -339,7 +343,7 @@ A shell that passes can still break the contract in these ways:
 - **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
 - **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 - **The user.** No case has the user change the address or reload the page.
-- **The history.** No case has a page change its own history without a load.
+- **The history.** One case has a page that changes its address without a load. No case goes back to an earlier page, or has a browser put back what a person typed. `isNewLoad` must be false for both.
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.

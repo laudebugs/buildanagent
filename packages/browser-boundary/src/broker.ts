@@ -216,15 +216,16 @@ export interface BrowserBroker {
    * any more, and the site's cookie from `loginCookies` is there and wasn't before. They are `not_done` while the page
    * still asks, or when the cookie is missing. A `captcha` is `confirmed` once the page no longer asks for one. A
    * payment is always `unknown`, because only the shop can confirm it. So is everything that the broker can't see, such
-   * as a page off the list, a shell that fails, or a call that hands nothing over.
+   * as a page off the list, a shell that fails, or a handoff that no longer waits.
    */
-  readonly checkHandoff: (request: { readonly callId: string }, options?: CallOptions) => Promise<HandoffOutcome>;
+  readonly checkHandoff: (request: { readonly id: string }, options?: CallOptions) => Promise<HandoffOutcome>;
   /**
-   * Opens the profile to the agent again. Pass it to your agent as `onHandoffEnd`. An ending of a call that hands
-   * nothing over now changes nothing.
+   * Opens the profile to the agent again. Pass it to your agent as `onHandoffEnd`. The ending of
+   * a handoff that no longer waits changes nothing.
    *
    * After `cancelled`, the agent can't read the page or act on it until it has opened a page itself, the same address
-   * included. After every other ending it can, but no snapshot holds what a field holds until then.
+   * included. After every other ending it can, but no snapshot holds what a field holds until the shell
+   * reports that a page has loaded anew, whoever caused the load.
    */
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
@@ -238,9 +239,9 @@ export interface BrowserBroker {
   readonly restoreHandoffs: (handoffs: readonly WaitingHandoff[], options?: CallOptions) => Promise<void>;
   /**
    * Ends a handoff that nobody will answer, for example because its session was given up, or because the tool failed
-   * after it had handed over. It counts as cancelled. A call that hands nothing over changes nothing.
+   * after it had handed over. It counts as cancelled. An id that no longer waits changes nothing.
    */
-  readonly releaseHandoff: (callId: string) => Promise<void>;
+  readonly releaseHandoff: (handoffId: string) => Promise<void>;
   /**
    * Stops listening to the shell, and ends every running call and every later one with `broker_closed`. Nothing reaches
    * the agent afterwards. The shell stays open. Only `onHandoffEnd()` and `releaseHandoff()` still work, so that the
@@ -279,7 +280,7 @@ interface Handoff extends WaitingHandoff {
 
 /**
  * What the agent may read of the page that a person had: all of it, everything but what fields hold, or nothing. It is
- * all of it again once the agent has opened a page.
+ * all of it again once the agent has opened a page. After `withoutFields`, a load that anyone else caused is enough.
  */
 type AgentView = "whole" | "withoutFields" | "none";
 
@@ -629,10 +630,10 @@ class ListedSitesBroker implements BrowserBroker {
     );
   };
 
-  readonly handOver = async ({ partition, callId, signal }: HandoffTarget): Promise<Handover> =>
+  readonly handOver = async ({ partition, handoffId, signal }: HandoffTarget): Promise<Handover> =>
     this.#run({ signal }, async (stop) => {
       const profile = this.#profileOf(partition);
-      this.#requireNoHandoff(partition, callId);
+      this.#requireNoHandoff(partition, handoffId);
       const secrets = await this.#readSecrets(stop);
       this.#requireReadable(profile.showing?.blocked, partition, secrets);
       const shown = profile.showing;
@@ -648,9 +649,9 @@ class ListedSitesBroker implements BrowserBroker {
         throw new BrowserBoundaryError("handoff_not_possible", message);
       }
       // Another call can have handed the profile over by now. Nothing may wait from here until the profile is locked.
-      this.#requireNoHandoff(partition, callId);
+      this.#requireNoHandoff(partition, handoffId);
       const handover: Handover = { details, ...(hadLoginCookie === undefined ? {} : { hadLoginCookie }) };
-      this.#lock(profile, { ...handover, callId, obstacle });
+      this.#lock(profile, { ...handover, handoffId, obstacle });
       try {
         await this.#showHandoff(details, obstacle, stop, secrets);
       } catch (error) {
@@ -664,11 +665,11 @@ class ListedSitesBroker implements BrowserBroker {
     });
 
   readonly checkHandoff = async (
-    { callId }: { readonly callId: string },
+    { id }: { readonly id: string },
     { signal }: CallOptions = {},
   ): Promise<HandoffOutcome> =>
     this.#run({ signal }, async (stop) => {
-      const handoff = this.#profileOfHandoff(callId)?.handoff;
+      const handoff = this.#profileOfHandoff(id)?.handoff;
       if (handoff === undefined) return "unknown";
       try {
         return await this.#outcomeOf(handoff, stop);
@@ -678,8 +679,8 @@ class ListedSitesBroker implements BrowserBroker {
       }
     });
 
-  readonly onHandoffEnd = async ({ callId, ending }: EndedHandoff): Promise<void> => {
-    const profile = this.#profileOfHandoff(callId);
+  readonly onHandoffEnd = async ({ handoffId, ending }: EndedHandoff): Promise<void> => {
+    const profile = this.#profileOfHandoff(handoffId);
     if (profile?.handoff === undefined) return;
     const { details } = profile.handoff;
     profile.handoff = undefined;
@@ -687,7 +688,8 @@ class ListedSitesBroker implements BrowserBroker {
     await this.#hideHandoff(details);
   };
 
-  readonly releaseHandoff = async (callId: string): Promise<void> => this.onHandoffEnd({ callId, ending: "cancelled" });
+  readonly releaseHandoff = async (handoffId: string): Promise<void> =>
+    this.onHandoffEnd({ handoffId, ending: "cancelled" });
 
   readonly restoreHandoffs = async (waiting: readonly WaitingHandoff[], { signal }: CallOptions = {}): Promise<void> =>
     this.#run({ signal }, async (stop) => {
@@ -873,11 +875,11 @@ class ListedSitesBroker implements BrowserBroker {
     if (this.#profileOf(partition).handoff !== undefined) throw handedOver(partition);
   }
 
-  /** Throws while a person works in the profile, and for a call that names no id of its own. */
-  #requireNoHandoff(partition: BrowserPartition, callId: unknown): void {
+  /** Throws while a person works in the profile, and for an id that is missing or already waits. */
+  #requireNoHandoff(partition: BrowserPartition, handoffId: unknown): void {
     this.#requireUnlocked(partition);
-    if (typeof callId !== "string" || callId === "") throw invalidHandoff("a handoff needs the id of its call");
-    if (this.#profileOfHandoff(callId) !== undefined) throw invalidHandoff("this call hands a page over already");
+    if (typeof handoffId !== "string" || handoffId === "") throw invalidHandoff("a handoff needs an id of its own");
+    if (this.#profileOfHandoff(handoffId) !== undefined) throw invalidHandoff("a handoff with this id waits already");
   }
 
   /** What the agent may read of the shown page. Throws `handoff_cancelled` when a person left it unfinished. */
@@ -897,21 +899,23 @@ class ListedSitesBroker implements BrowserBroker {
     takeover.abort();
   }
 
-  /** The profile that a call handed over, while its handoff waits. */
-  #profileOfHandoff(callId: string): Profile | undefined {
-    return Object.values(this.#profiles).find(({ handoff }) => handoff !== undefined && handoff.callId === callId);
+  /** The profile that is locked for a handoff, while it waits. */
+  #profileOfHandoff(handoffId: string): Profile | undefined {
+    return Object.values(this.#profiles).find(
+      ({ handoff }) => handoff !== undefined && handoff.handoffId === handoffId,
+    );
   }
 
-  /** Throws `invalid_handoff` unless each handoff has its own call and profile. One that waits may come again. */
+  /** Throws `invalid_handoff` unless each handoff has its own id and profile. One that waits may come again. */
   #requireDistinct(handoffs: readonly Handoff[]): void {
     const waiting = Object.values(this.#profiles).flatMap(({ handoff }) => handoff ?? []);
     const isSame = (one: Handoff, other: Handoff) =>
-      one.callId === other.callId && one.details.partition === other.details.partition;
+      one.handoffId === other.handoffId && one.details.partition === other.details.partition;
     const all = [...waiting.filter((old) => !handoffs.some((handoff) => isSame(old, handoff))), ...handoffs];
     const hasDistinct = (values: readonly string[]) => new Set(values).size === values.length;
-    if (hasDistinct(all.map(({ callId }) => callId)) && hasDistinct(all.map(({ details }) => details.partition)))
+    if (hasDistinct(all.map(({ handoffId }) => handoffId)) && hasDistinct(all.map(({ details }) => details.partition)))
       return;
-    throw invalidHandoff("each waiting handoff needs a call and a profile of its own");
+    throw invalidHandoff("each waiting handoff needs an id and a profile of its own");
   }
 
   /** Tells the person in the window that it is their turn. */
@@ -1117,8 +1121,11 @@ class ListedSitesBroker implements BrowserBroker {
    * read counts as a page off the list, in both profiles when it doesn't say which one changed.
    */
   #noteReport(report: unknown): void {
-    const { partition, url } = (report ?? {}) as Partial<VerifiedOrigin>;
+    const { partition, url, isNewLoad } = (report ?? {}) as Partial<VerifiedOrigin>;
     if (partition === "public" || partition === "auth") {
+      const profile = this.#profiles[partition];
+      // What the person typed is gone with the old page. A page that they left unfinished stays closed all the same.
+      if (isNewLoad === true && profile.view === "withoutFields") profile.view = "whole";
       this.#show(partition, url);
       return;
     }

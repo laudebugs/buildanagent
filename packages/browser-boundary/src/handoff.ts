@@ -17,8 +17,8 @@ import { isHttpsOrigin, isListed, mayBeStep } from "./sites.js";
 /** The page to hand over, for `handOver()`. */
 export interface HandoffTarget {
   readonly partition: BrowserPartition;
-  /** The id of the tool call that hands over. Its answer and its ending carry the same id. */
-  readonly callId: string;
+  /** What `ctx.handoffId()` gives the tool that hands over. The signed request and the ending carry the same id. */
+  readonly handoffId: string;
   /** Stops the call when it aborts. The page then isn't handed over. */
   readonly signal?: AbortSignal;
 }
@@ -29,15 +29,15 @@ export interface Handover {
   readonly details: HandoffDetails;
   /**
    * Whether the site's cookie from `loginCookies` was there before the person took over. Left out when the step is no
-   * sign-in, the site has no entry, or nobody can tell. Store it with the call's id for `restoreHandoffs()`.
+   * sign-in, the site has no entry, or nobody can tell. Store it with the handoff's id for `restoreHandoffs()`.
    */
   readonly hadLoginCookie?: boolean;
 }
 
 /** A handoff that still waits for its person, for `restoreHandoffs()`. */
 export interface WaitingHandoff extends Handover {
-  /** The id of the tool call that handed over. */
-  readonly callId: string;
+  /** The id of its signed request, which is the one that the tool gave `handOver()`. */
+  readonly handoffId: string;
 }
 
 /**
@@ -48,7 +48,7 @@ export type HandoffOutcome = "confirmed" | "not_done" | "unknown";
 
 /** How a handoff ended. The `HandoffEnd` of the SDK fits. */
 export interface EndedHandoff {
-  readonly callId: string;
+  readonly handoffId: string;
   /** `cancelled` when the person gave up, and `not_asked` when nobody ever heard of the handoff. */
   readonly ending: HandoffOutcome | "cancelled" | "not_asked";
 }
@@ -121,13 +121,13 @@ export function storedObstacle({ obstacle, externalUrl }: HandoffDetails): Obsta
 export function readWaitingHandoffs(value: unknown): readonly WaitingHandoff[] {
   if (!Array.isArray(value)) throw invalidHandoff("the waiting handoffs must be a list");
   return value.map((entry: unknown) => {
-    const { callId, details, hadLoginCookie } = (entry ?? {}) as Partial<WaitingHandoff>;
+    const { handoffId, details, hadLoginCookie } = (entry ?? {}) as Partial<WaitingHandoff>;
     const { site, partition } = details ?? {};
-    if (typeof callId !== "string" || callId === "") throw invalidHandoff("a waiting handoff names no call");
+    if (typeof handoffId !== "string" || handoffId === "") throw invalidHandoff("a waiting handoff has no id");
     if (partition !== "public" && partition !== "auth") throw invalidHandoff("a waiting handoff names no profile");
     if (details === undefined || !isHttpsOrigin(site)) throw invalidHandoff("a waiting handoff names no https site");
     storedObstacle(details);
-    return { callId, details, ...(typeof hadLoginCookie === "boolean" ? { hadLoginCookie } : {}) };
+    return { handoffId, details, ...(typeof hadLoginCookie === "boolean" ? { hadLoginCookie } : {}) };
   });
 }
 

@@ -147,11 +147,17 @@ Names that no source above covers are proposals.
 
 **How a handoff runs.** The broker reads the app's secrets, looks at the page and reads the site's cookie. Then it locks the profile, ends every call that still runs there, and tells the window. Each check on this way has a test that fails without it.
 
-**Accepted by the coordinator:** an answer is matched by its call id. The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
+**Owner decisions** (2026-12-28), made after the first version:
+
+- The shell reports whether a page has really loaded anew. The agent reads what fields hold only after such a load, whoever caused it.
+- Every handover has a unique number. The broker finds a handoff by that `handoffId` and not by its call id.
+
+**Accepted by the coordinator:** The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
 
 **Choices by the builder, which the owner was not asked about:**
 
-- After "finished", fields stay hidden until the agent opens a page itself. The owner said "until the page loads again". A shell reports a new address without a load in the same way as a load, so the broker can't tell the two apart.
+- `isNewLoad` is false too when a browser puts back what a person typed, as it can after going back or reloading. A shell that can't tell reports false.
+- A load before the person says "finished" shows no fields, because they may have typed since. After a cancel, a load that the agent didn't cause doesn't open the page.
 - After `not_asked`, the agent reads the page without what fields hold. If a person had left that page before, it stays closed.
 - `releaseHandoff()` counts as a cancel.
 - An address of more than 2,048 characters stays out of the details, as one with a secret does, because a signed request can't hold it.
@@ -175,7 +181,7 @@ Names that no source above covers are proposals.
 
 **Size:** about 670 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
 
-**Tests:** 94 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has six new cases.
+**Tests:** 99 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has seven new cases.
 
 The whole repo's tests have not run together on this branch.
 

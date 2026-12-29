@@ -62,6 +62,12 @@ export interface VerifiedOrigin {
   readonly isHttps: boolean;
   /** The profile that shows it. */
   readonly partition: BrowserPartition;
+  /**
+   * True when the profile has loaded the page anew, so that no field holds what a person typed before. False when only
+   * the address changed, and when the browser put typed text back, as it can when the person goes back or reloads. When
+   * the shell can't tell, it is false.
+   */
+  readonly isNewLoad: boolean;
 }
 
 /** What to read, for `snapshotAccessibility()`. */
@@ -216,7 +222,8 @@ export interface BrowserShellAdapter {
 
   /**
    * Calls `listener` for each page that a profile loads, also when it loads the same address again, and for each change
-   * of the address without a load. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
+   * of the address without a load. `isNewLoad` tells the two apart, and the broker shows the agent what fields hold
+   * after a handoff only once it is true. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
    * Returns a function that removes the listener.
    *
    * A frame that loads inside a page is no load of the page, so the shell doesn't report it.

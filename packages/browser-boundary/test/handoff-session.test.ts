@@ -63,9 +63,10 @@ function startProgram(steps: Steps, shell: FakeShell, hadLoginCookies: Map<strin
     description: "Hands the sign-in to the person.",
     inputSchema: { type: "object", properties: {} },
     effect: { kind: "write" },
-    async execute(_input, { callId }) {
-      const { details, hadLoginCookie } = await broker.handOver({ partition: "auth", callId });
-      if (hadLoginCookie !== undefined) hadLoginCookies.set(callId, hadLoginCookie);
+    async execute(_input, ctx) {
+      const handoffId = ctx.handoffId();
+      const { details, hadLoginCookie } = await broker.handOver({ partition: "auth", handoffId });
+      if (hadLoginCookie !== undefined) hadLoginCookies.set(handoffId, hadLoginCookie);
       return { content: [], pause: { kind: "handoff", handoff: details } };
     },
   });
@@ -131,13 +132,13 @@ async function restart({ backend, shell, hadLoginCookies }: ReturnType<typeof ou
   const approvals = createApprovals(harness);
   const [waits] = await approvals.pending(session);
   assert.ok(waits?.request.handoff, "a handoff waits");
-  const { callId, handoff: details, id: requestId } = waits.request;
-  const hadLoginCookie = hadLoginCookies.get(callId);
-  const waiting: WaitingHandoff = { callId, details, ...(hadLoginCookie === undefined ? {} : { hadLoginCookie }) };
+  const { handoff: details, id: handoffId } = waits.request;
+  const hadLoginCookie = hadLoginCookies.get(handoffId);
+  const waiting: WaitingHandoff = { handoffId, details, ...(hadLoginCookie === undefined ? {} : { hadLoginCookie }) };
   await broker.restoreHandoffs([waiting]);
   assert.equal(await isLocked(broker), true);
   const report = (answer: "finished" | "cancelled") =>
-    approvals.resolve(session, [{ requestId, report: answer, by: "ada" }]);
+    approvals.resolve(session, [{ requestId: handoffId, report: answer, by: "ada" }]);
   return { broker, session, report };
 }
 
