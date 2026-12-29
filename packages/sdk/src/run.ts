@@ -458,7 +458,8 @@ class RunHandle<S> implements Run<S> {
     };
   }
 
-  #push(body: AgentEventBody, stepIndex: number): void {
+  /** Records an event, passes it on and returns its `seq`. */
+  #push(body: AgentEventBody, stepIndex: number): number {
     this.#stepIndex = stepIndex;
     if (body.type === "run_end") this.#closed = true;
     const base = { runId: this.id, seq: this.#events.length, stepIndex, timestamp: this.#clock.now() };
@@ -466,6 +467,7 @@ class RunHandle<S> implements Run<S> {
     this.#events.push(event);
     this.#bus.deliver(event);
     this.#wake();
+    return event.seq;
   }
 
   #end(signal: AbortSignal | undefined, forwardAbort: () => void, failure: { readonly error: unknown } | undefined) {
