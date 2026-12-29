@@ -12,6 +12,7 @@ import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { messageOf, SdkError } from "../errors.js";
 import type { Clock } from "../testing/determinism.js";
 import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
+import type { HandoffDetails } from "../vendor/agent-safety/handoff-details.js";
 import type { SignedPendingRequest } from "../vendor/agent-safety/pending.js";
 import { coerceValue } from "./coerce.js";
 import { preparedSchemaOf } from "./define.js";
@@ -74,6 +75,11 @@ export interface PipelineContext {
    * may have happened even when its result then throws an `SdkError`.
    */
   onExecuted?(call: ToolCall): void;
+  /**
+   * Called as soon as a tool returns a handoff, before its result is checked, and again when `after` returns one. The
+   * run then knows that a page was handed over, even when a programmer error in this call or another ends the step.
+   */
+  onHandoff?(call: ToolCall, handoff: HandoffDetails): void;
   /**
    * True when every call already holds the input a verified approval signed: each runs with that input exactly, once
    * it still passes the tool's schema, and no gate is asked. Coercion and `repair` are skipped, because they ran
@@ -235,6 +241,12 @@ function checkResult(tool: string, result: unknown): ToolResult {
   return result as ToolResult;
 }
 
+/** Tells the run about a handoff in `result`, which may be any value that a tool returned. */
+function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): void {
+  const pause = (result as Partial<ToolResult> | null | undefined)?.pause;
+  if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
+}
+
 async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
   const context = {
     runId: ctx.runId,
@@ -264,6 +276,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     return failed(failure, tool, { error: { name: error instanceof Error ? error.name : typeof error, message } });
   }
   ctx.onExecuted?.(call);
+  noteHandoff(call, result, ctx);
   return withOutcome(tool.name, checkResult(tool.name, result));
 }
 
@@ -449,7 +462,9 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
     if (ctx.after === undefined) return result;
-    return await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
+    const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
+    noteHandoff(item.call, replaced, ctx);
+    return replaced;
   } catch (error) {
     batch.abort(error);
     throw error;

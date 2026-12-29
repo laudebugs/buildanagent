@@ -32,7 +32,7 @@ import { checkBudget, unknownPriceError } from "./budget.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
 import { callsThatRanOf } from "./gate-links.js";
-import { type HandoffCheck, reportedOutcome } from "./handoffs.js";
+import { type HandoffCheck, type HandoffEndListener, reportedOutcome, tellNotAsked } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
@@ -51,6 +51,7 @@ import {
 } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import type { HandoffDetails } from "./vendor/agent-safety/handoff-details.js";
 import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 import type { ApprovalSigner } from "./vendor/agent-safety/signer.js";
 
@@ -105,6 +106,8 @@ export interface LoopSetup {
   readonly approvalCard?: ApprovalCardBuilder;
   /** Says what happened after a person reports a handoff finished, or `undefined` when the app has no such function. */
   readonly checkHandoff?: HandoffCheck;
+  /** Hears how each handoff ended, or `undefined` when the app has no such function. */
+  readonly onHandoffEnd?: HandoffEndListener;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
   /** Makes each pending request's id. */
@@ -173,6 +176,8 @@ class LoopState {
   readonly pendingInputs: Record<string, unknown> = Object.create(null);
   /** The card each pending request is bound to, by request id, for the requests that have one. */
   readonly pendingCards: Record<string, CanonicalApprovalCard> = Object.create(null);
+  /** The handoffs that tools returned and no person was asked about yet, by the call that returned each. */
+  readonly unasked = new Map<ToolCall, HandoffDetails>();
 
   constructor(setup: LoopSetup, emit: Emit, drain: Drain) {
     this.setup = setup;
@@ -566,6 +571,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
+    onHandoff: (call, handoff) => state.unasked.set(call, handoff),
     onPause: (paused) => holdPause(state, paused),
     onResult: (entry) => {
       if (needsPerson(entry.result)) asks.push(entry);
@@ -606,6 +612,7 @@ async function askPerson(
         : await state.hooks.clarify(entry.call, entry.ranWith, pause?.question as string);
     if ("paused" in outcome) {
       holdPause(state, { request: outcome.paused, input: outcome.input });
+      if (pause?.kind === "handoff") state.unasked.delete(entry.call);
     } else if ("blocked" in outcome) {
       const blocked = { call: entry.call, result: withOutcomeOf(entry, outcome.blocked) };
       recordResult(state, blocked);
@@ -615,14 +622,31 @@ async function askPerson(
   return results.map((entry) => replaced.get(entry) ?? entry);
 }
 
+/**
+ * Tells the app about each handoff that no person was asked about, once the calls of a step or of a resume are done or
+ * one of them threw. The request couldn't be signed, a hook took the handoff off the result, or the step failed.
+ */
+async function endUnaskedHandoffs(state: LoopState): Promise<void> {
+  const { app, signal, onHandoffEnd } = state.setup;
+  const unasked = [...state.unasked];
+  state.unasked.clear();
+  for (const [call, handoff] of unasked) {
+    await tellNotAsked(call, handoff, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
+  }
+}
+
 /** Runs the response's tool calls as the pipeline schedules them, recording each result in model order. */
 async function runTools(state: LoopState, message: AssistantMessage): Promise<readonly ToolCallResult[]> {
   const asks: ToolCallResult[] = [];
-  const results = await runToolCalls(message, state.active, {
-    ...pipelineOf(state, asks),
-    ...state.hooks.pipelineHooks(),
-  });
-  return asks.length === 0 ? results : askPerson(state, results, asks);
+  try {
+    const results = await runToolCalls(message, state.active, {
+      ...pipelineOf(state, asks),
+      ...state.hooks.pipelineHooks(),
+    });
+    return asks.length === 0 ? results : await askPerson(state, results, asks);
+  } finally {
+    await endUnaskedHandoffs(state);
+  }
 }
 
 /**
@@ -943,8 +967,12 @@ async function runApproved(
     message,
     approved.map((verdict) => verdict.call),
   );
-  const results = await runToolCalls(batch, state.setup.tools, ctx);
-  return { ran: asks.length > 0 ? await askPerson(state, results, asks) : results, held };
+  try {
+    const results = await runToolCalls(batch, state.setup.tools, ctx);
+    return { ran: asks.length > 0 ? await askPerson(state, results, asks) : results, held };
+  } finally {
+    await endUnaskedHandoffs(state);
+  }
 }
 
 /**
@@ -955,10 +983,11 @@ async function runApproved(
  * while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
-  const { signer, app, approvalCard, checkHandoff, signal } = state.setup;
+  const { signer, app, approvalCard, checkHandoff, onHandoffEnd, signal } = state.setup;
   state.hooks.reserveRequestIds(setup.open.map((entry) => entry.request.id));
   const send = (body: AgentEventBody) => state.send(body);
-  const judged = await judgeOpenCalls(setup, { signer, app, approvalCard, checkHandoff, signal, send });
+  const judging = { signer, app, approvalCard, checkHandoff, onHandoffEnd, signal, send };
+  const judged = await judgeOpenCalls(setup, judging);
   // A refusal ends the run as an error result, so observers still see run_end, before any approved call runs.
   if ("refused" in judged) {
     keepRefused(state, setup);

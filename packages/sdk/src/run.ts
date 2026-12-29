@@ -18,7 +18,7 @@ import { CAPABILITIES } from "./capabilities.js";
 import { DEFAULTS_HASH, SDK_DEFAULTS } from "./defaults.js";
 import { messageOf, RunStoppedError, SdkError } from "./errors.js";
 import type { AgentEvent, AgentEventBody } from "./events.js";
-import type { HandoffCheck } from "./handoffs.js";
+import type { HandoffCheck, HandoffEndListener } from "./handoffs.js";
 import type { CallOptions, Interceptors, Observer } from "./hooks.js";
 import { type LoopSetup, runLoop } from "./loop.js";
 import { ObserverBus } from "./observers.js";
@@ -225,6 +225,16 @@ export interface RunOptions<S = unknown, A = unknown> {
    * and that answers the handoff for good.
    */
   readonly checkHandoff?: HandoffCheck;
+  /**
+   * Hears how each handoff ended, so that an app that holds a page back from the agent can stop doing so: after a
+   * person's report, with what `checkHandoff` found or `"cancelled"`, and with `"not_asked"` when no person ever heard
+   * of the handoff, for example because its request could not be signed. The run calls it once for each handoff that
+   * ends in it, an aborted run included, and waits for it before the model goes on. A handoff that still waits when a
+   * run ends has not ended. A function that throws emits `hook_error`, and the model reads the same text. The run sets
+   * no time limit, so set your own; an abort ends the wait. After a crash the function can hear of one handoff twice.
+   * Nothing is reported for a paused context that you never resume.
+   */
+  readonly onHandoffEnd?: HandoffEndListener;
 }
 
 /** What `continueRun()` takes besides the shared options: the answers to a paused context's requests. */
@@ -547,6 +557,15 @@ function checkHandoffOf({ checkHandoff }: RunOptions<unknown>): { checkHandoff?:
   return { checkHandoff };
 }
 
+/** Checks `onHandoffEnd`. Returns it as a field to spread, or nothing when absent. */
+function onHandoffEndOf({ onHandoffEnd }: RunOptions<unknown>): { onHandoffEnd?: HandoffEndListener } {
+  if (onHandoffEnd === undefined) return {};
+  if (typeof onHandoffEnd !== "function") {
+    throw new SdkError("invalid_run_options", "onHandoffEnd must be a function that hears how a handoff ended");
+  }
+  return { onHandoffEnd };
+}
+
 /** Checks `parentRun`: both ids are non-empty strings. Returns it as a field to spread, or nothing when absent. */
 function parentRunOf(options: RunOptions<unknown>): { parentRun?: ParentRun } {
   const { parentRun } = options;
@@ -678,6 +697,7 @@ function setupOf(
     ...appOf(options),
     ...approvalCardOf(options),
     ...checkHandoffOf(options),
+    ...onHandoffEndOf(options),
     modelOptions: options.modelOptions ?? {},
     includeRaw,
     interceptors: checkInterceptors(options.interceptors ?? {}),
