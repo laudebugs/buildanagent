@@ -919,7 +919,7 @@ describe("the end of a handoff", () => {
     });
 
     test("stays closed when a person had left it unfinished, and the page before it doesn't", async () => {
-      const { broker, shell } = setUp();
+      const { broker, shell } = setUp({ options: { startsWithEmptyWindow: true } });
       await open(broker, ORDERS.url);
       await handOverPage(broker);
       await end(broker, "cancelled");
@@ -1008,12 +1008,67 @@ describe("the end of a handoff", () => {
       await rejects(read(broker), "handoff_cancelled");
     });
 
-    test("shows everything when no person ever had it", async () => {
-      const { broker, shell } = setUp();
+    test.each([
+      ["shows everything when no person ever had it, in a window that started empty", true, CARD_NUMBER],
+      [
+        "hides what fields hold by default, because the address can be one from before the broker",
+        undefined,
+        undefined,
+      ],
+    ])("%s", async (_what, startsWithEmptyWindow, value) => {
+      const options = startsWithEmptyWindow === undefined ? {} : { startsWithEmptyWindow };
+      const { broker, shell } = setUp({ options });
       await open(broker, ORDERS.url);
       await open(broker, CART.url);
       shell.goBack("auth");
+      assert.deepEqual(await heldBy(broker), [undefined, value]);
+      await open(broker, ORDERS.url);
       assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
+    });
+
+    test("stays closed when a person loads it again after going back from it to an open page", async () => {
+      const { broker, shell } = setUp();
+      await open(broker, CART.url);
+      await handOverPage(broker);
+      await end(broker, "cancelled");
+      shell.goBack("auth");
+      assert.equal((await read(broker)).url, CART.url);
+      await personOpens(shell, LOGIN.url);
+      await rejects(read(broker), "handoff_cancelled");
+      await open(broker, LOGIN.url);
+      assert.equal((await read(broker)).url, LOGIN.url);
+    });
+
+    test("stays closed when the person goes back to it while another handoff fails", async () => {
+      let fails = false;
+      const { broker } = setUp({
+        pages: [{ ...CART, obstacle: { kind: "login" } }],
+        change: (fake) => ({
+          setHandoffState: async (state) => {
+            if (!fails || state.obstacle === undefined) return fake.setHandoffState(state);
+            fake.goBack("auth");
+            throw new Error("no window");
+          },
+        }),
+      });
+      await handOverPage(broker);
+      await end(broker, "cancelled");
+      await open(broker, CART.url);
+      fails = true;
+      await rejects(broker.handOver({ partition: "auth", handoffId: "c2" }), "shell_failed");
+      await rejects(read(broker), "handoff_cancelled");
+    });
+
+    test("stays closed when the person finishes a later handoff that never showed it", async () => {
+      const { broker, shell } = setUp({ pages: [{ ...CART, obstacle: { kind: "mfa" } }] });
+      await handOverPage(broker);
+      await personOpens(shell, CART.url);
+      await end(broker, "cancelled");
+      await broker.handOver({ partition: "auth", handoffId: "c2" });
+      await end(broker, "confirmed", "c2");
+      assert.equal((await read(broker)).url, CART.url);
+      shell.goBack("auth");
+      await rejects(read(broker), "handoff_cancelled");
     });
 
     test("hides it in a snapshot that was taken right before the same address loaded anew", async () => {
@@ -1470,6 +1525,20 @@ describe("after a restart", () => {
     shell.goBack("auth");
     if (code === undefined) assert.equal((await read(after.broker)).nodes[1]?.value, undefined);
     else await rejects(read(after.broker), code);
+  });
+
+  test("a page that a person cancelled before the first look stays closed after its address was opened anew", async () => {
+    const { shell } = setUp();
+    await personOpens(shell, LOGIN.url);
+    const { broker } = setUp({ shell });
+    const details = { ...LOGIN_DETAILS, externalUrl: "https://accounts.example/" };
+    await broker.restoreHandoffs([{ handoffId: "c1", details }]);
+    await end(broker, "cancelled");
+    await broker.navigate({ partition: "auth", url: LOGIN.url });
+    await broker.navigate({ partition: "auth", url: CART.url });
+    shell.goBack("auth");
+    shell.goBack("auth");
+    await rejects(read(broker), "handoff_cancelled");
   });
 
   test("a page that a person cancelled stays closed under the address it had before the first look", async () => {

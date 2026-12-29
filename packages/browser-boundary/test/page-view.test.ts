@@ -3,33 +3,38 @@
 import assert from "node:assert/strict";
 import type { PageChange } from "@buildanagent/browser-boundary";
 import { describe, test } from "vitest";
-import { type AgentView, MAX_REMEMBERED_ADDRESSES, PageViews } from "../src/page-view.js";
+import { MAX_REMEMBERED_ADDRESSES, PageViews } from "../src/page-view.js";
 
 const SHOP = "https://shop.example";
 const PAY = `${SHOP}/pay`;
-const NOBODY = { isHandedOver: false };
 
 /** Views of a page that was open before, and that the agent may read whole since it loaded again. */
 function viewsAt(url: string): PageViews {
-  const views = new PageViews();
+  const views = new PageViews({ startsWithEmptyWindow: false });
   views.learnAddress(url);
-  views.note(url, "loaded", NOBODY);
+  views.note(url, "loaded");
   return views;
+}
+
+/** A person takes the page over, and the handoff ends so that the agent may read `left` of it. */
+function handOff(views: PageViews, left: "none" | "withoutFields") {
+  views.beginHandoff();
+  views.endHandoff(left === "none" ? "cancelled" : "unknown");
 }
 
 const { signal: neverStops } = new AbortController();
 
 /** Opens a page for the agent, as a call that succeeds does. */
 const agentOpens = (views: PageViews, url: string) =>
-  views.whileOpening(neverStops, async () => views.note(url, "loaded", NOBODY));
+  views.whileOpening(neverStops, async () => views.note(url, "loaded"));
 
 const comeBack = (views: PageViews, url: string) => {
-  views.note(url, "brought_back", NOBODY);
+  views.note(url, "brought_back");
   return views.current;
 };
 
 const rewriteAddress = (views: PageViews, count: number) => {
-  for (let index = 0; index < count; index += 1) views.note(`${SHOP}/scroll/${index}`, "address_changed", NOBODY);
+  for (let index = 0; index < count; index += 1) views.note(`${SHOP}/scroll/${index}`, "address_changed");
 };
 
 describe("reports that come while a call of the agent's opens a page", () => {
@@ -63,16 +68,16 @@ describe("reports that come while a call of the agent's opens a page", () => {
 
   /** Runs a call that loads the cart between the other reports, and returns what the agent may read then. */
   async function viewAfterCall(
-    left: AgentView,
+    left: "none" | "withoutFields",
     isDrawer: boolean,
     before: readonly Report[],
     after: readonly Report[],
   ) {
     const views = viewsAt(PAY);
-    views.endHandoff(left);
+    handOff(views, left);
     const own: Report = { name: "the agent's page loads", url: CART, change: "loaded" };
     const open = async () => {
-      for (const { url, change } of [...before, own, ...after]) views.note(url, change, NOBODY);
+      for (const { url, change } of [...before, own, ...after]) views.note(url, change);
       return CART;
     };
     await (isDrawer ? views.whileOpening(neverStops, open) : views.whileOpening(neverStops, open, (url) => url));
@@ -115,9 +120,9 @@ describe("reports that come while a call of the agent's opens a page", () => {
     "a page where the window asked in vain stays as it is, from %s",
     async (left) => {
       const views = viewsAt(PAY);
-      views.endHandoff(left);
+      handOff(views, left);
       await views.whileOpening(neverStops, async () => {
-        views.note(CART, "loaded", NOBODY);
+        views.note(CART, "loaded");
         views.hideFields();
       });
       assert.equal(views.current, left);
@@ -126,18 +131,18 @@ describe("reports that come while a call of the agent's opens a page", () => {
 
   test.each<[string, (views: PageViews) => void]>([
     ["no load is reported", () => {}],
-    ["only another page loads", (views) => views.note(PAY, "loaded", NOBODY)],
+    ["only another page loads", (views) => views.note(PAY, "loaded")],
     [
       "a person has cancelled its page by then",
       (views) => {
-        views.note(CART, "loaded", NOBODY);
-        views.endHandoff("none");
+        views.note(CART, "loaded");
+        handOff(views, "none");
       },
     ],
   ])("a cancelled profile stays closed after a call when %s", async (_what, happen) => {
     const views = viewsAt(CART);
-    views.endHandoff("none");
-    views.note(CART, "loaded", NOBODY);
+    handOff(views, "none");
+    views.note(CART, "loaded");
     const open = async () => {
       happen(views);
       return CART;
@@ -152,14 +157,14 @@ describe("an address that nobody remembers any more", () => {
     const views = viewsAt(`${SHOP}/scroll`);
     rewriteAddress(views, MAX_REMEMBERED_ADDRESSES + 10);
     assert.equal(views.current, "whole");
-    views.note(`${SHOP}/next`, "loaded", NOBODY);
+    views.note(`${SHOP}/next`, "loaded");
     assert.ok(views.rememberedCount <= MAX_REMEMBERED_ADDRESSES, `${views.rememberedCount}`);
     assert.equal(comeBack(views, `${SHOP}/scroll`), "withoutFields");
   });
 
   test("many pages keep no more than the limit, and a cancelled one stays closed", async () => {
     const views = viewsAt(PAY);
-    views.endHandoff("none");
+    handOff(views, "none");
     for (let index = 0; index < MAX_REMEMBERED_ADDRESSES + 10; index += 1) await agentOpens(views, `${SHOP}/${index}`);
     assert.ok(views.rememberedCount <= MAX_REMEMBERED_ADDRESSES, `${views.rememberedCount}`);
     assert.equal(comeBack(views, PAY), "none");
@@ -167,7 +172,7 @@ describe("an address that nobody remembers any more", () => {
 
   test("it is closed once a cancelled page had too many addresses", async () => {
     const views = viewsAt(PAY);
-    views.endHandoff("none");
+    handOff(views, "none");
     rewriteAddress(views, MAX_REMEMBERED_ADDRESSES + 10);
     await agentOpens(views, `${SHOP}/next`);
     assert.ok(views.rememberedCount <= MAX_REMEMBERED_ADDRESSES, `${views.rememberedCount}`);
@@ -177,17 +182,79 @@ describe("an address that nobody remembers any more", () => {
   test("it is closed once there are too many cancelled pages", async () => {
     const views = viewsAt(PAY);
     for (let index = 0; index < MAX_REMEMBERED_ADDRESSES + 10; index += 1) {
-      views.endHandoff("none");
+      handOff(views, "none");
       await agentOpens(views, `${SHOP}/${index}`);
     }
     assert.ok(views.rememberedCount <= MAX_REMEMBERED_ADDRESSES, `${views.rememberedCount}`);
     assert.equal(comeBack(views, PAY), "none");
   });
 
+  test("it shows everything in a window that started empty, until a page with hidden fields is forgotten", async () => {
+    const views = new PageViews({ startsWithEmptyWindow: true });
+    views.note(PAY, "loaded");
+    views.note(`${SHOP}/cart`, "loaded");
+    assert.equal(comeBack(views, PAY), "whole");
+    handOff(views, "withoutFields");
+    rewriteAddress(views, MAX_REMEMBERED_ADDRESSES + 10);
+    await agentOpens(views, `${SHOP}/next`);
+    assert.equal(comeBack(views, `${SHOP}/never-seen`), "withoutFields");
+    assert.ok(views.rememberedCount <= MAX_REMEMBERED_ADDRESSES, `${views.rememberedCount}`);
+  });
+
+  test("it is closed once a cancelled handoff had shown too many pages", async () => {
+    const views = viewsAt(PAY);
+    views.beginHandoff();
+    for (let index = 0; index < MAX_REMEMBERED_ADDRESSES + 10; index += 1) views.note(`${SHOP}/${index}`, "loaded");
+    // The shown page has the address of one before it, so it adds none that could go over the limit.
+    views.note(`${SHOP}/${MAX_REMEMBERED_ADDRESSES}`, "loaded");
+    views.endHandoff("cancelled");
+    assert.equal(comeBack(views, PAY), "none");
+  });
+
+  test("a call of the agent's ends a cancel for the pages that a person loads after it too", async () => {
+    const views = viewsAt(PAY);
+    handOff(views, "none");
+    await agentOpens(views, `${SHOP}/cart`);
+    views.note(`${SHOP}/next`, "loaded");
+    assert.equal(views.current, "whole");
+  });
+
+  test("a handoff that comes to nothing leaves a page closed that it left and came back to", () => {
+    const views = viewsAt(`${SHOP}/cart`);
+    views.note(PAY, "loaded");
+    handOff(views, "none");
+    comeBack(views, `${SHOP}/cart`);
+    views.beginHandoff();
+    // After a cancel, this page is closed from the start, because the agent didn't open it.
+    views.note(`${SHOP}/new`, "loaded");
+    views.note(`${SHOP}/next`, "loaded");
+    comeBack(views, `${SHOP}/new`);
+    views.endHandoff("not_asked");
+    assert.equal(views.current, "none");
+  });
+
+  test("a handoff that is restored twice still closes the pages that it showed first", () => {
+    const views = viewsAt(PAY);
+    views.beginHandoff();
+    views.note(`${SHOP}/next`, "loaded");
+    views.beginHandoff();
+    views.endHandoff("cancelled");
+    assert.equal(comeBack(views, PAY), "none");
+  });
+
+  test("a report that says nothing opens no page after a cancel", () => {
+    const views = viewsAt(`${SHOP}/cart`);
+    views.note(PAY, "loaded");
+    handOff(views, "none");
+    assert.equal(comeBack(views, `${SHOP}/cart`), "withoutFields");
+    views.note(`${SHOP}/new`, undefined);
+    assert.equal(views.current, "none");
+  });
+
   test("a page without a readable address doesn't open the others", () => {
     const views = viewsAt(`${SHOP}/a`);
-    views.note("no address", "loaded", NOBODY);
-    views.note(`${SHOP}/b`, "loaded", NOBODY);
+    views.note("no address", "loaded");
+    views.note(`${SHOP}/b`, "loaded");
     assert.equal(comeBack(views, `${SHOP}/never-seen`), "withoutFields");
   });
 });

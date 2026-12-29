@@ -39,7 +39,7 @@ import {
   readWaitingHandoffs,
   type WaitingHandoff,
 } from "./handoff.js";
-import { type AgentView, PageViews, stricterOf } from "./page-view.js";
+import { type AgentView, PageViews, type PageViewsOptions, stricterOf } from "./page-view.js";
 import { cleanedError, readSecrets, redactNavigateResult, redactSnapshot, withoutFieldContents } from "./redactor.js";
 import { readSite, readStoredPassword, type SecretStore } from "./secret-store.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
@@ -105,6 +105,16 @@ export interface BrowserBrokerOptions {
    * gets too. For a site without an entry, `checkHandoff()` can't confirm a sign-in.
    */
   readonly loginCookies?: Readonly<Record<string, string>>;
+  /**
+   * True when the window has shown no page yet, in either profile, at the moment you make the broker. An app says so
+   * when it opens a new window at each start and restores no history. Pages that come back then keep their fields,
+   * unless a person had them in a handoff.
+   *
+   * The default is false, because the window can hold pages from before, with text that a person typed. A page that
+   * comes back then shows no field contents until it loads anew. If you pass true for a window that did show pages, the
+   * agent can read what a person typed there.
+   */
+  readonly startsWithEmptyWindow?: boolean;
 }
 
 /** The password to fill in, and the field for it. */
@@ -326,14 +336,14 @@ interface Profile {
   windowState: WindowState | undefined;
 }
 
-const newProfile = (): Profile => ({
+const newProfile = (options: PageViewsOptions): Profile => ({
   showing: undefined,
   lastBlocked: undefined,
   step: undefined,
   newestLook: 0,
   handoff: undefined,
   takeover: new AbortController(),
-  views: new PageViews(),
+  views: new PageViews(options),
   windowState: undefined,
 });
 
@@ -426,13 +436,6 @@ const withoutCause = ({ code, message }: BrowserBoundaryError) => {
 const stillAsks = (kind: Obstacle["kind"] | undefined): boolean =>
   kind === "captcha" || (kind !== undefined && isSignIn(kind));
 
-/** What the agent may read after an ending. */
-function viewAfter(ending: EndedHandoff["ending"], viewBefore: AgentView): AgentView {
-  if (ending === "cancelled") return "none";
-  // Nobody finished, so a page that a person left before is still one that they left.
-  return ending === "not_asked" && viewBefore === "none" ? "none" : "withoutFields";
-}
-
 /** What `#run()` needs to know about one call. */
 interface RunOptions {
   readonly signal: AbortSignal | undefined;
@@ -463,7 +466,7 @@ class ListedSitesBroker implements BrowserBroker {
    * Every password that the store returned in time, also when it was not typed. A page can show one at any time later.
    */
   readonly #knownPasswords = new Set<string>();
-  readonly #profiles = { public: newProfile(), auth: newProfile() };
+  readonly #profiles: Readonly<Record<BrowserPartition, Profile>>;
   readonly #stopListening: () => void;
   /** Aborts when the broker is closed. */
   readonly #closing = new AbortController();
@@ -483,6 +486,7 @@ class ListedSitesBroker implements BrowserBroker {
     passwordsTimeoutMs = DEFAULT_PASSWORDS_TIMEOUT_MS,
     shellStepTimeoutMs = DEFAULT_SHELL_STEP_TIMEOUT_MS,
     loginCookies = {},
+    startsWithEmptyWindow = false,
   }: BrowserBrokerOptions) {
     checkTimeout("secretsTimeoutMs", secretsTimeoutMs);
     checkTimeout("passwordsTimeoutMs", passwordsTimeoutMs);
@@ -491,6 +495,8 @@ class ListedSitesBroker implements BrowserBroker {
     this.#passwords = passwords;
     this.#passwordsTimeoutMs = passwordsTimeoutMs;
     this.#shellStepTimeoutMs = shellStepTimeoutMs;
+    const views: PageViewsOptions = { startsWithEmptyWindow };
+    this.#profiles = { public: newProfile(views), auth: newProfile(views) };
     this.#shell = shell;
     this.#sites = parseSites(sites);
     this.#secrets = secrets;
@@ -912,13 +918,14 @@ class ListedSitesBroker implements BrowserBroker {
     if (view !== "none") return;
     const message =
       "A person took this page over and stopped before they were done, so you can't read it or act on it. You can " +
-      "open another page, open this one again, or hand it over again.";
+      "open another page, open this one again, or hand it over again. If opening it again doesn't help, open the address that it moves to.";
     throw new BrowserBoundaryError("handoff_cancelled", message);
   }
 
   /** Locks the agent out of a profile, and ends every call that uses it. */
   #lock(profile: Profile, handoff: Handoff): void {
     profile.handoff = handoff;
+    profile.views.beginHandoff();
     const { takeover } = profile;
     profile.takeover = new AbortController();
     takeover.abort();
@@ -927,7 +934,7 @@ class ListedSitesBroker implements BrowserBroker {
   /** Lets the agent use a profile again, as far as its handoff's ending allows. Every ending comes through here. */
   #unlock(profile: Profile, ending: EndedHandoff["ending"]): void {
     profile.handoff = undefined;
-    profile.views.endHandoff(viewAfter(ending, profile.views.current));
+    profile.views.endHandoff(ending);
   }
 
   /** Takes back a handoff that `handOver()` could not finish, unless it has ended or been replaced by now. */
@@ -1251,8 +1258,7 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   #noteChange(partition: BrowserPartition, url: unknown, change: PageChange | undefined): void {
-    const { views, handoff } = this.#profiles[partition];
-    views.note(url, change, { isHandedOver: handoff !== undefined });
+    this.#profiles[partition].views.note(url, change);
     this.#show(partition, url);
   }
 
