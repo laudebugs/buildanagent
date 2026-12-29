@@ -396,6 +396,110 @@ describe("a window that never answers", () => {
     await read(broker);
   });
 
+  const FILLED: FakePage = { ...ORDERS, obstacle: { kind: "payment" } };
+
+  test("hides what the person typed when it fails the call that hands over", async () => {
+    const { broker } = setUp({ options, pages: [FILLED], change: () => ({ setHandoffState: never }) });
+    await rejects(handOverPage(broker, ORDERS.url), "shell_failed");
+    assert.doesNotMatch(JSON.stringify(await read(broker)), /4111/);
+  });
+
+  test("hides what the person typed when the call that hands over is stopped", async () => {
+    const { broker, calls } = setUp({ pages: [FILLED], change: () => ({ setHandoffState: never }) });
+    await broker.navigate({ partition: "auth", url: ORDERS.url });
+    const stop = new AbortController();
+    const handingOver = broker.handOver({ partition: "auth", handoffId: "c1", signal: stop.signal });
+    await vi.waitFor(() => assert.ok(calls.includes("setHandoffState")));
+    stop.abort(new Error("stopped"));
+    await assert.rejects(handingOver, { message: "stopped" });
+    await vi.waitFor(() => read(broker));
+    assert.doesNotMatch(JSON.stringify(await read(broker)), /4111/);
+  });
+
+  test("fails to hand a cancelled page over again, and the page stays closed", async () => {
+    let hangs = false;
+    const { broker } = setUp({
+      options,
+      change: (fake) => ({ setHandoffState: (state) => (hangs ? never() : fake.setHandoffState(state)) }),
+    });
+    await handOverPage(broker);
+    await end(broker, "cancelled");
+    hangs = true;
+    await rejects(broker.handOver({ partition: "auth", handoffId: "c2" }), "shell_failed");
+    await rejects(read(broker), "handoff_cancelled");
+  });
+
+  test("shows the handoff after all: it hears again that the turn is over, and typed text stays hidden", async () => {
+    const answering = Promise.withResolvers<void>();
+    const applied: string[] = [];
+    const { broker } = setUp({
+      options,
+      pages: [FILLED],
+      change: () => ({
+        setHandoffState: async (state) => {
+          if (state.obstacle !== undefined) await answering.promise;
+          applied.push(state.obstacle?.kind ?? "over");
+        },
+      }),
+    });
+    await rejects(handOverPage(broker, ORDERS.url), "shell_failed");
+    // The page loads while the window is still silent, and the person then types because the window asks them to.
+    await broker.navigate({ partition: "auth", url: ORDERS.url });
+    answering.resolve();
+    await vi.waitFor(() => assert.deepEqual(applied, ["over", "payment", "over"]));
+    assert.doesNotMatch(JSON.stringify(await read(broker)), /4111/);
+  });
+
+  test("shows the handoff after all: typed text stays hidden until the window has heard that the turn is over", async () => {
+    const showing = Promise.withResolvers<void>();
+    const correcting = Promise.withResolvers<void>();
+    const applied: string[] = [];
+    let endings = 0;
+    const { broker } = setUp({
+      options: { shellStepTimeoutMs: 200 },
+      pages: [FILLED],
+      change: () => ({
+        setHandoffState: async (state) => {
+          applied.push(state.obstacle?.kind ?? "over");
+          if (state.obstacle !== undefined) await showing.promise;
+          else if (++endings === 2) await correcting.promise;
+          applied.push("answered");
+        },
+      }),
+    });
+    await rejects(handOverPage(broker, ORDERS.url), "shell_failed");
+    await broker.navigate({ partition: "auth", url: ORDERS.url });
+    showing.resolve();
+    await vi.waitFor(() => assert.equal(endings, 2));
+    assert.doesNotMatch(JSON.stringify(await read(broker)), /4111/);
+    await broker.navigate({ partition: "auth", url: ORDERS.url });
+    correcting.resolve();
+    await vi.waitFor(() => assert.equal(applied.length, 6));
+    await settleSoon();
+    assert.doesNotMatch(JSON.stringify(await read(broker)), /4111/);
+  });
+
+  test("ends a handoff only after the next one is shown: the next one is shown again", async () => {
+    const ending = Promise.withResolvers<void>();
+    const applied: string[] = [];
+    let endings = 0;
+    const { broker } = setUp({
+      options,
+      change: () => ({
+        setHandoffState: async (state) => {
+          if (state.obstacle === undefined && ++endings === 1) await ending.promise;
+          applied.push(state.obstacle?.kind ?? "over");
+        },
+      }),
+    });
+    await handOverPage(broker);
+    await rejects(end(broker, "not_done"), "shell_failed");
+    await broker.handOver({ partition: "auth", handoffId: "c2" });
+    ending.resolve();
+    await vi.waitFor(() => assert.deepEqual(applied, ["login", "login", "over", "login"]));
+    await rejects(read(broker), "profile_handed_over");
+  });
+
   test("fails the look that hands over", async () => {
     const { broker } = setUp({ options, change: () => ({ snapshotAccessibility: never }) });
     await rejects(handOverPage(broker), "shell_failed");
@@ -622,7 +726,9 @@ describe("checking what a person did", () => {
       ["without the cookie is unknown", { url: `${OTHER}/` }, false, "unknown"],
       ["that must still be finished is unknown", asks("mfa"), false, "unknown"],
       ["with the new cookie is confirmed", { url: `${OTHER}/` }, true, "confirmed"],
-      ["with the new cookie is confirmed, whatever the page asks for", asks("login"), true, "confirmed"],
+      ["with the new cookie is unknown while the page asks for a second code", asks("mfa"), true, "unknown"],
+      ["with the new cookie is unknown while the page asks for a human check", asks("captcha"), true, "unknown"],
+      ["with the new cookie is confirmed on a page that asks for a payment", asks("payment"), true, "confirmed"],
     ] as const)("a sign-in %s", async (_what, page, getsCookie, expected) => {
       const { broker, shell } = setUp({ options, pages: [page] });
       await handOverPage(broker);
@@ -638,6 +744,14 @@ describe("checking what a person did", () => {
       await personOpens(shell, page.url);
       assert.equal(await check(broker), "unknown");
     });
+  });
+
+  test("a sign-in that ends on a page off the list is unknown, also with the new cookie", async () => {
+    const { broker, shell } = setUp();
+    await handOverPage(broker);
+    await personOpens(shell, ORDERS.url);
+    await personOpens(shell, STRANGER.url);
+    assert.equal(await check(broker), "unknown");
   });
 
   test("a page that moves during the look is unknown", async () => {
@@ -825,6 +939,24 @@ describe("the end of a handoff", () => {
       assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
     });
 
+    test("hides it in a snapshot that was taken right before the same address loaded anew", async () => {
+      let loadsAfterwards = false;
+      const { broker, shell } = setUp({
+        change: (fake) => ({
+          snapshotAccessibility: async (options) => {
+            const snapshot = await fake.snapshotAccessibility(options);
+            if (loadsAfterwards) await personOpens(fake, ORDERS.url);
+            return snapshot;
+          },
+        }),
+      });
+      await handOverPage(broker);
+      await personOpens(shell, ORDERS.url);
+      await end(broker, "unknown");
+      loadsAfterwards = true;
+      assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+    });
+
     test("keeps the stricter restriction when the shell doesn't say what happened", async () => {
       const { broker, shell, report } = setUpWithReports();
       await open(broker, ORDERS.url);
@@ -859,6 +991,47 @@ describe("the end of a handoff", () => {
       isMoving = true;
       if (ending === "cancelled") await rejects(read(broker), "handoff_cancelled");
       else assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+    });
+  });
+
+  describe("a page that comes back before the shell reports it", () => {
+    const PAY: FakePage = { ...ORDERS, obstacle: { kind: "payment", externalUrl: "https://pay.example/" } };
+
+    /** The agent is on the cart, after a handoff of the payment page. The window shows that page again, unreported. */
+    async function backUnreported(ending: EndedHandoff["ending"]) {
+      let isBack = false;
+      const nodes = [...(PAY.nodes ?? []), PASSWORD_FIELD].map((node, index) => ({ ref: `p${index}`, ...node }));
+      const made = setUp({
+        pages: [PAY, { ...CART, obstacle: { kind: "payment", externalUrl: "https://pay.example/" } }],
+        change: (fake) => ({
+          snapshotAccessibility: async (options) =>
+            isBack
+              ? { url: PAY.url, nodes, isTruncated: false, ...(PAY.obstacle ? { obstacle: PAY.obstacle } : {}) }
+              : fake.snapshotAccessibility(options),
+        }),
+      });
+      await handOverPage(made.broker, PAY.url);
+      await end(made.broker, ending);
+      const { obstacle } = await made.broker.navigate({ partition: "auth", url: CART.url }).then((result) => {
+        assert.ok(!("isWithheld" in result));
+        return result;
+      });
+      isBack = true;
+      made.calls.length = 0;
+      return { ...made, stepNumber: obstacle?.stepNumber ?? 0 };
+    }
+
+    test("still hides what its fields hold", async () => {
+      const { broker } = await backUnreported("unknown");
+      assert.deepEqual(await heldBy(broker), [undefined, undefined, undefined]);
+    });
+
+    test("stays closed after a cancel, for reading, for a password and for a step", async () => {
+      const { broker, calls, stepNumber } = await backUnreported("cancelled");
+      await rejects(read(broker), "handoff_cancelled");
+      await rejects(broker.fillPassword({ partition: "auth", targetRef: "p2", handle: "shop" }), "handoff_cancelled");
+      await rejects(broker.openStep(stepNumber), "handoff_cancelled");
+      assert.ok(!calls.includes("blindInsertText") && !calls.includes("openExternal"));
     });
   });
 
@@ -924,6 +1097,51 @@ describe("the end of a handoff", () => {
     await end(broker, "cancelled");
     await open(broker);
     await read(broker);
+  });
+
+  test.each([
+    ["page", (broker: BrowserBroker) => broker.navigate({ partition: "auth", url: CART.url })],
+    ["drawer", (broker: BrowserBroker) => broker.setDrawerState({ visible: true, url: CART.url })],
+  ])("a cancelled page that reloads while the agent's own %s fails to load stays closed", async (_what, open) => {
+    const reloadAndFail = async (fake: FakeShell) => {
+      await personOpens(fake, LOGIN.url);
+      throw new Error("net::ERR_CONNECTION_RESET");
+    };
+    const { broker } = setUp({
+      change: (fake) => ({
+        navigate: (target) => (target.url === CART.url ? reloadAndFail(fake) : fake.navigate(target)),
+        setDrawerState: () => reloadAndFail(fake),
+      }),
+    });
+    await handOverPage(broker);
+    await end(broker, "cancelled");
+    await rejects(open(broker), "shell_failed");
+    await rejects(read(broker), "handoff_cancelled");
+  });
+
+  test("a cancelled page that loads right after the agent's own page stays closed", async () => {
+    const { broker } = setUp({
+      change: (fake) => ({
+        navigate: async (target) => {
+          const result = await fake.navigate(target);
+          if (target.url === CART.url) await personOpens(fake, LOGIN.url);
+          return result;
+        },
+      }),
+    });
+    await handOverPage(broker);
+    await end(broker, "cancelled");
+    await broker.navigate({ partition: "auth", url: CART.url });
+    await rejects(read(broker), "handoff_cancelled");
+  });
+
+  test("after a cancel, the agent can open a page that then changes its address by itself", async () => {
+    const page = { ...CART, changesAddressTo: `${SHOP}/cart/2` };
+    const { broker } = setUp({ pages: [page] });
+    await handOverPage(broker);
+    await end(broker, "cancelled");
+    await broker.navigate({ partition: "auth", url: page.url });
+    assert.equal((await read(broker)).url, page.changesAddressTo);
   });
 
   test("after a cancel, the agent can hand the page over again, and finishing opens it", async () => {
@@ -1002,6 +1220,27 @@ describe("the end of a handoff", () => {
     await handOverPage(broker);
     await rejects(end(broker, "confirmed"), "shell_failed");
     await read(broker);
+  });
+
+  test.each([
+    ["is cleaned", () => Promise.resolve([SECRET]), /can't end .*REDACTED/],
+    ["is left out while the secrets can't be read", () => Promise.reject(new Error("vault locked")), /left out/],
+  ])("the error of a window that can't take the handoff back %s", async (_what, readSecretsAtEnd, expected) => {
+    const externalUrl = `https://accounts.example/?t=${SECRET}`;
+    let isEnding = false;
+    const { broker } = setUp({
+      pages: [pageWith({ kind: "oauth", externalUrl })],
+      options: { secrets: () => (isEnding ? readSecretsAtEnd() : [SECRET]) },
+      change: (fake) => ({
+        setHandoffState: (state) =>
+          isEnding ? Promise.reject(new Error(`can't end ${externalUrl}`)) : fake.setHandoffState(state),
+      }),
+    });
+    await handOverPage(broker, `${SHOP}/obstacle`);
+    isEnding = true;
+    const { cause } = await rejects(end(broker, "confirmed"), "shell_failed");
+    assert.doesNotMatch(String(cause), /4711/);
+    assert.match(String(cause), expected);
   });
 
   test("the window stops asking also after the broker was closed", async () => {
@@ -1154,6 +1393,28 @@ describe("after a restart", () => {
     shell.goBack("auth");
     if (code === undefined) assert.equal((await read(after.broker)).nodes[1]?.value, undefined);
     else await rejects(read(after.broker), code);
+  });
+
+  test("a page that a person cancelled stays closed under the address it had before the first look", async () => {
+    const second = `${SHOP}/login/2`;
+    const { broker, shell } = setUp({ pages: [{ ...LOGIN, changesAddressTo: second }] });
+    broker.close();
+    const opening = personOpens(shell, LOGIN.url);
+    // The page is open by now, and it changes its address once the new broker listens.
+    const after = setUpWithReports({ shell });
+    await opening;
+    assert.equal((await read(after.broker)).url, second);
+    await after.broker.handOver({ partition: "auth", handoffId: "c1" });
+    await end(after.broker, "cancelled");
+    await after.broker.navigate({ partition: "auth", url: CART.url });
+    after.report({
+      url: LOGIN.url,
+      host: "shop.example",
+      isHttps: true,
+      partition: "auth",
+      change: "brought_back",
+    });
+    await rejects(read(after.broker), "handoff_cancelled");
   });
 
   test("a stored address is shown without a look at the page, also when no page is open", async () => {

@@ -12,6 +12,7 @@ import type {
   BrowserPartition,
   BrowserShellAdapter,
   DrawerState,
+  HandoffState,
   NavigateResult,
   NavigateTarget,
   Obstacle,
@@ -37,7 +38,7 @@ import {
   readWaitingHandoffs,
   type WaitingHandoff,
 } from "./handoff.js";
-import { type AgentView, PageViews } from "./page-view.js";
+import { type AgentView, PageViews, stricterOf } from "./page-view.js";
 import { cleanedError, readSecrets, redactNavigateResult, redactSnapshot, withoutFieldContents } from "./redactor.js";
 import { readSite, readStoredPassword, type SecretStore } from "./secret-store.js";
 import { readLoginSignal, readNavigateResult, readSnapshot } from "./shell-answers.js";
@@ -280,9 +281,14 @@ interface Step {
   readonly url: string;
 }
 
+/** What the window shows about a handoff. Without an obstacle, the person's turn is over. */
+type WindowState = Omit<HandoffState, "signal">;
+
 /** What one look at a page found. Nothing in it is cleaned. */
 interface Look {
   readonly snapshot: PageSnapshot;
+  /** What the agent may read of the snapshot. It can be of any page that the profile showed during the look. */
+  readonly view: AgentView;
   /** Set when the profile showed an address during the look that it may not show. */
   readonly blocked: BlockedAddress | undefined;
   /** The number of the step that the page asks for. */
@@ -308,8 +314,8 @@ interface Profile {
   takeover: AbortController;
   /** What the agent may read of the shown page, and of the ones before it that can come back. */
   readonly views: PageViews;
-  /** The signal of each call that opens a page for the agent now. */
-  readonly openings: Set<AbortSignal>;
+  /** The newest state that the window was given, or `undefined` before the first. */
+  windowState: WindowState | undefined;
 }
 
 const newProfile = (): Profile => ({
@@ -320,7 +326,7 @@ const newProfile = (): Profile => ({
   handoff: undefined,
   takeover: new AbortController(),
   views: new PageViews(),
-  openings: new Set(),
+  windowState: undefined,
 });
 
 const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocked", reason);
@@ -415,6 +421,16 @@ const handedOver = (partition: BrowserPartition, outcome?: string) => {
   return endedEarly("profile_handed_over", why, outcome);
 };
 
+/** The same error for the app when nobody knows which secrets to remove from what the shell said. */
+const withoutCause = ({ code, message }: BrowserBoundaryError) => {
+  const cause = new Error("The shell's error is left out, because the app's secrets can't be read.");
+  return new BrowserBoundaryError(code, message, { cause });
+};
+
+/** Whether a page asks for a step that a sign-in can need. */
+const stillAsks = (kind: Obstacle["kind"] | undefined): boolean =>
+  kind === "captcha" || (kind !== undefined && isSignIn(kind));
+
 /** What the agent may read after an ending. */
 function viewAfter(ending: EndedHandoff["ending"], viewBefore: AgentView): AgentView {
   if (ending === "cancelled") return "none";
@@ -497,7 +513,10 @@ class ListedSitesBroker implements BrowserBroker {
       const look = this.#beginLook();
       const load = async () =>
         readNavigateResult(await this.#shell.navigate({ partition, url: address.href, signal: stop }));
-      const result = await this.#whileOpening(profile, stop, () => this.#callShell(stop, load));
+      const result = await profile.views.whileOpening(
+        () => this.#callShell(stop, load),
+        ({ finalUrl }) => !stop.aborted && profile.views.isShownAt(finalUrl),
+      );
       // A report that came during the load is newer than the result, because a page can move on by itself.
       if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
       const shown = profile.showing;
@@ -530,7 +549,8 @@ class ListedSitesBroker implements BrowserBroker {
           signal: stop,
         };
         const change = () => this.#callShell(stop, () => this.#shell.setDrawerState(state));
-        await (address === undefined ? change() : this.#whileOpening(auth, stop, change));
+        // The drawer doesn't say where its page ended, so a load during the call has to do.
+        await (address === undefined ? change() : auth.views.whileOpening(change, () => !stop.aborted));
         // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same,
         // and what any look so far saw can be the old page.
         const isUnreported = address !== undefined && auth.showing === showingBefore;
@@ -550,12 +570,10 @@ class ListedSitesBroker implements BrowserBroker {
       const secrets = await this.#readSecrets(stop);
       this.#requireReadable(profile.showing?.blocked, partition, secrets);
       const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }) };
-      // The snapshot can be of any page that the profile showed during the look, so the strictest view counts.
-      const { result: look, strictest } = await profile.views.during(() => this.#look(request, stop));
-      const { snapshot, blocked, stepNumber } = look;
+      const { snapshot, view, blocked, stepNumber } = await this.#look(request, stop);
       this.#requireReadable(blocked, partition, secrets);
-      this.#requireNotLeft(strictest);
-      const readable = strictest === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
+      this.#requireNotLeft(view);
+      const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
       return withStepNumber(redactSnapshot(readable, this.#withPasswords(secrets)), stepNumber);
     });
 
@@ -629,7 +647,8 @@ class ListedSitesBroker implements BrowserBroker {
         const secrets = await this.#readSecrets(stop);
         // The shell can put the address into its own error.
         const secretsInAddress = scrubString(url, secrets) === url ? [] : secrets;
-        await this.#look({ partition, maxNodes: 0 }, stop, secretsInAddress);
+        const { view } = await this.#look({ partition, maxNodes: 0 }, stop, secretsInAddress);
+        this.#requireNotLeft(view);
         // The look settled whether the page still asks for the step. Nothing may wait from here until the shell opens
         // it.
         this.#stepOf(stepNumber);
@@ -695,8 +714,7 @@ class ListedSitesBroker implements BrowserBroker {
     const profile = this.#profileOfHandoff(handoffId);
     if (profile?.handoff === undefined) return;
     const { details } = profile.handoff;
-    profile.handoff = undefined;
-    profile.views.endHandoff(viewAfter(ending, profile.views.current));
+    this.#unlock(profile, ending);
     await this.#hideHandoff(details);
   };
 
@@ -854,8 +872,9 @@ class ListedSitesBroker implements BrowserBroker {
    */
   async #requireFormOf(targetRef: string, site: string, stop: AbortSignal): Promise<readonly string[]> {
     this.#requireReadable(this.#profiles.auth.showing?.blocked, "auth", undefined);
-    const { snapshot, blocked } = await this.#look({ partition: "auth" }, stop);
+    const { snapshot, view, blocked } = await this.#look({ partition: "auth" }, stop);
     this.#requireReadable(blocked, "auth", undefined);
+    this.#requireNotLeft(view);
     const [field, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
     if (field?.isPassword !== true || others.length > 0) {
       const message = "The page has no password field with this ref now, so nothing was typed. Take a new snapshot.";
@@ -879,16 +898,6 @@ class ListedSitesBroker implements BrowserBroker {
     // The type allows two names, but a model's own words can reach this call.
     if (partition !== "public" && partition !== "auth") throw refused("The profile must be public or auth.");
     return this.#profiles[partition];
-  }
-
-  /** Runs a call that opens a page for the agent. Only a page that loads meanwhile opens the profile after a cancel. */
-  async #whileOpening<T>({ openings }: Profile, stop: AbortSignal, open: () => Promise<T>): Promise<T> {
-    openings.add(stop);
-    try {
-      return await open();
-    } finally {
-      openings.delete(stop);
-    }
   }
 
   /** Throws `profile_handed_over` while a person works in the profile. */
@@ -920,13 +929,19 @@ class ListedSitesBroker implements BrowserBroker {
     takeover.abort();
   }
 
+  /** Lets the agent use a profile again, as far as the ending of its handoff allows. Every ending comes through here. */
+  #unlock(profile: Profile, ending: EndedHandoff["ending"]): void {
+    profile.handoff = undefined;
+    profile.views.endHandoff(viewAfter(ending, profile.views.current));
+  }
+
   /** Takes back a handoff that `handOver()` could not finish, unless it has ended or been replaced by now. */
   #undoHandoff(handoff: Handoff): void {
     const profile = this.#profiles[handoff.details.partition];
     if (profile.handoff !== handoff) return;
-    profile.handoff = undefined;
-    // The window can show the handoff all the same. Nobody waits for the shell here, because it may be the one that
-    // hangs.
+    // The window can show the handoff all the same, so the person may have typed something by now. Nobody waits for the
+    // shell here, because it may be the one that hangs.
+    this.#unlock(profile, "not_asked");
     this.#hideHandoff(handoff.details).catch(() => undefined);
   }
 
@@ -959,17 +974,49 @@ class ListedSitesBroker implements BrowserBroker {
     stop: AbortSignal,
     secrets: readonly string[],
   ): Promise<void> {
-    await this.#shellStep(stop, (signal) =>
-      this.#callShell(signal, () => this.#shell.setHandoffState({ partition, site, obstacle, signal }), secrets),
-    );
+    await this.#setWindowState({ partition, site, obstacle }, stop, secrets);
   }
 
   /** Tells the person in the window that their turn is over. Only the time limit stops this, not even `close()`. */
-  #hideHandoff({ partition, site }: HandoffDetails): Promise<void> {
+  async #hideHandoff({ partition, site }: HandoffDetails): Promise<void> {
     const { signal: neverStops } = new AbortController();
-    return this.#shellStep(neverStops, (signal) =>
-      this.#callShell(signal, () => this.#shell.setHandoffState({ partition, site, signal })),
-    );
+    try {
+      await this.#setWindowState({ partition, site }, neverStops);
+    } catch (error) {
+      if (!isBrowserBoundaryError(error)) throw error;
+      // The shell can repeat the address that it showed.
+      const secrets = await this.#readSecrets(neverStops).catch(() => undefined);
+      if (secrets === undefined) throw withoutCause(error);
+      throw new BrowserBoundaryError(error.code, error.message, { cause: this.#causeFor(error.cause, secrets) });
+    }
+  }
+
+  async #setWindowState(state: WindowState, stop: AbortSignal, secrets?: readonly string[]): Promise<void> {
+    this.#profiles[state.partition].windowState = state;
+    await this.#shellStep(stop, (signal) => {
+      const answer = this.#callShell(signal, () => this.#shell.setHandoffState({ ...state, signal }), secrets);
+      const correct = () => this.#correctWindow(state);
+      answer.then(correct, correct);
+      return answer;
+    });
+  }
+
+  /**
+   * Gives the window its newest state once more, when it has only now answered for `older`. A window that is slow can
+   * apply the two in the wrong order, or show a handoff that the broker has given up.
+   */
+  async #correctWindow(older: WindowState): Promise<void> {
+    const profile = this.#profiles[older.partition];
+    const { windowState } = profile;
+    if (windowState === undefined || windowState === older) return;
+    // Until the window has the newest state, it can ask a person to type although the agent uses the page.
+    const hideTyped = () => {
+      if (older.obstacle !== undefined && profile.handoff === undefined) profile.views.hideFields();
+    };
+    hideTyped();
+    const { signal: neverStops } = new AbortController();
+    await this.#setWindowState(windowState, neverStops).catch(() => undefined);
+    hideTyped();
   }
 
   /** Looks at a page for its address and its obstacle. */
@@ -988,9 +1035,8 @@ class ListedSitesBroker implements BrowserBroker {
       await this.#showHandoff(details, obstacleToShow, stop, secrets ?? []);
     } catch (error) {
       if (secrets !== undefined || !isBrowserBoundaryError(error)) throw error;
-      // The shell can repeat the address in its error, and nobody knows which secrets to remove from it.
-      const cause = new Error("The shell's error is left out, because the app's secrets can't be read.");
-      throw new BrowserBoundaryError(error.code, error.message, { cause });
+      // The shell can repeat the address in its error.
+      throw withoutCause(error);
     }
   }
 
@@ -1026,15 +1072,15 @@ class ListedSitesBroker implements BrowserBroker {
   async #outcomeOf({ details, obstacle, hadLoginCookie }: Handoff, stop: AbortSignal): Promise<HandoffOutcome> {
     if (obstacle.kind === "payment") return "unknown";
     const page = await this.#pageNow(details.partition, stop);
-    // What a page of another site asks for says nothing about this handoff.
     const isOnSite = page.origin === details.site;
-    const asked = isOnSite ? page.obstacle?.kind : undefined;
+    const asked = page.obstacle?.kind;
     if (obstacle.kind === "captcha") {
       if (!isOnSite) return "unknown";
       return asked === "captcha" ? "not_done" : "confirmed";
     }
-    const asksForMore = asked === "captcha" || (asked !== undefined && isSignIn(asked));
-    if (asksForMore) return "not_done";
+    // Some sites set their cookie before the last step, so it proves nothing while a page still asks. What another site
+    // asks for can also have nothing to do with this handoff.
+    if (stillAsks(asked)) return isOnSite ? "not_done" : "unknown";
     const isThere = await this.#hasLoginCookie(details.site, stop);
     if (isThere === undefined) return "unknown";
     // On another site, the person can be signed in with a cookie that this site doesn't get.
@@ -1130,19 +1176,23 @@ class ListedSitesBroker implements BrowserBroker {
     const { showing: showingBefore, lastBlocked: lastBlockedBefore } = profile;
     const look = this.#beginLook();
     const read = () => this.#shell.snapshotAccessibility({ ...request, signal: stop });
-    const answer: unknown = await this.#callShell(stop, read, secrets);
+    const { result: answer, strictest }: { result: unknown; strictest: AgentView } = await profile.views.during(() =>
+      this.#callShell(stop, read, secrets),
+    );
     const snapshot = this.#readSnapshot(answer);
     const { blocked } = judgeAddress(snapshot.url, partition, this.#sites);
     // After a move, nobody knows which of the pages the obstacle belongs to.
     const hasMoved = profile.showing !== showingBefore;
     if (hasMoved || stop.aborted) {
       const blockedMeanwhile = profile.lastBlocked === lastBlockedBefore ? undefined : profile.lastBlocked?.blocked;
-      return { snapshot, blocked: blockedMeanwhile ?? blocked, stepNumber: undefined };
+      const view = stricterOf(strictest, profile.views.viewAt(snapshot.url));
+      return { snapshot, view, blocked: blockedMeanwhile ?? blocked, stepNumber: undefined };
     }
     profile.views.learnAddress(snapshot.url);
+    const view = stricterOf(strictest, profile.views.viewAt(snapshot.url));
     // The shell never reported a page that is blocked here, so the step of the page before it counted until now.
     const obstacle = blocked === undefined ? snapshot.obstacle : undefined;
-    return { snapshot, blocked, stepNumber: this.#settleStep(profile, look, obstacle) };
+    return { snapshot, view, blocked, stepNumber: this.#settleStep(profile, look, obstacle) };
   }
 
   #beginLook(): number {
@@ -1206,10 +1256,8 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   #noteChange(partition: BrowserPartition, url: unknown, change: PageChange | undefined): void {
-    const { views, openings, handoff } = this.#profiles[partition];
-    // A call that was stopped opens nothing for the agent any more, also when its page still loads.
-    const isAgentOpening = [...openings].some(({ aborted }) => !aborted);
-    views.note(url, change, { isAgentOpening, isHandedOver: handoff !== undefined });
+    const { views, handoff } = this.#profiles[partition];
+    views.note(url, change, { isHandedOver: handoff !== undefined });
     this.#show(partition, url);
   }
 

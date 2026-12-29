@@ -12,7 +12,8 @@ export type AgentView = "whole" | "withoutFields" | "none";
 /** From the loosest to the strictest. */
 const VIEWS: readonly AgentView[] = ["whole", "withoutFields", "none"];
 
-const stricterOf = (one: AgentView, other: AgentView): AgentView =>
+/** The stricter of two views. */
+export const stricterOf = (one: AgentView, other: AgentView): AgentView =>
   VIEWS.indexOf(one) > VIEWS.indexOf(other) ? one : other;
 
 /** The address in one spelling, or `undefined` for a page whose address nobody has named. */
@@ -20,11 +21,15 @@ const keyOf = (url: unknown): string | undefined => parseAddress(url)?.href;
 
 /** Who is using the profile when its page changes. */
 export interface ProfileUse {
-  /** Whether a call of the agent's opens a page now. Only that opens a profile again after a cancel. */
-  readonly isAgentOpening: boolean;
   /** Whether a person works on the page now. */
   readonly isHandedOver: boolean;
 }
+
+/**
+ * How many addresses are remembered for the shown page, and how many for the pages before it. A page can rewrite its
+ * own address without end.
+ */
+export const MAX_REMEMBERED_ADDRESSES = 10_000;
 
 /** The view of the page that one profile shows, and of the pages it showed before. */
 export class PageViews {
@@ -32,10 +37,15 @@ export class PageViews {
   #current: AgentView = "withoutFields";
   /**
    * Every address of the shown page. Each page that a person saw during a handoff counts too, because the ending
-   * decides about all of them.
+   * decides about all of them. With `undefined` in it, the page has more addresses than these, and nobody knows them.
    */
   #addresses = new Set<string | undefined>([undefined]);
-  /** By address, the strictest view that a page there had when the profile left it. */
+  /** Counts the pages that the shell reported as loaded anew. */
+  #loadCount = 0;
+  /**
+   * By address, the strictest view that a page there had when the profile left it. The entry `undefined` holds for each
+   * address without an entry.
+   */
   readonly #whenLeft = new Map<string | undefined, AgentView>();
   /** One entry for each look that runs, with the strictest view since it began. */
   readonly #looks = new Set<{ strictest: AgentView }>();
@@ -44,19 +54,28 @@ export class PageViews {
     return this.#current;
   }
 
+  /** How many addresses of pages before the shown one are remembered. */
+  get rememberedCount(): number {
+    return this.#whenLeft.size;
+  }
+
   /** Takes the address that a look found, for a page that was open before the broker was made. */
   learnAddress(url: string): void {
-    if (this.#addresses.delete(undefined)) this.#addresses.add(keyOf(url));
+    // Once the page has had another address, the one before it stays unknown.
+    const isOnlyUnknown = this.#addresses.size === 1 && this.#addresses.has(undefined);
+    if (isOnlyUnknown) this.#addresses = new Set([keyOf(url)]);
   }
 
   /** Takes a report that the profile shows another page or another address. */
-  note(url: unknown, change: PageChange | undefined, { isAgentOpening, isHandedOver }: ProfileUse): void {
+  note(url: unknown, change: PageChange | undefined, { isHandedOver }: ProfileUse): void {
     const isSamePage = change === "address_changed";
     if (!isSamePage && !isHandedOver) this.#leave();
-    this.#addresses.add(keyOf(url));
+    this.#addAddress(url);
     if (isSamePage) return;
     if (change === "loaded") {
-      if (this.#current !== "none" || isAgentOpening) this.#set("whole");
+      this.#loadCount += 1;
+      // After a cancel, only a call of the agent's opens the profile again, and only once it has succeeded.
+      if (this.#current !== "none") this.#set("whole");
       return;
     }
     const before = this.#viewWhenLeft(url);
@@ -67,6 +86,35 @@ export class PageViews {
   /** Sets the view after a handoff, for each page that the person saw. */
   endHandoff(view: AgentView): void {
     this.#set(view);
+  }
+
+  /** Hides what fields hold, unless the view is stricter already. */
+  hideFields(): void {
+    this.#set(stricterOf(this.#current, "withoutFields"));
+  }
+
+  /**
+   * Runs a call that opens a page for the agent. It opens the profile again after a cancel if it succeeds, a page has
+   * loaded meanwhile, and `isShown` says that the shown page is the one that the call opened.
+   */
+  async whileOpening<T>(open: () => Promise<T>, isShown: (result: T) => boolean): Promise<T> {
+    const loadCountBefore = this.#loadCount;
+    const result = await open();
+    if (this.#loadCount > loadCountBefore && isShown(result)) this.#set("whole");
+    return result;
+  }
+
+  /** Whether the shown page has this address, or had it before it changed its address without a load. */
+  isShownAt(url: string): boolean {
+    return this.#addresses.has(keyOf(url));
+  }
+
+  /**
+   * What the agent may read of a snapshot that names `url`. The shell can take one of a page that came back before it
+   * reports that page, so the restriction of that address counts too.
+   */
+  viewAt(url: string): AgentView {
+    return this.isShownAt(url) ? this.#current : stricterOf(this.#current, this.#viewWhenLeft(url));
   }
 
   /** Runs a look at the page, and returns with it the strictest view that the profile had meanwhile. */
@@ -82,8 +130,22 @@ export class PageViews {
   }
 
   #viewWhenLeft(url: unknown): AgentView {
-    // An unknown address belongs to a page from before the broker was made, and shares that page's view.
-    return this.#whenLeft.get(keyOf(url)) ?? this.#whenLeft.get(undefined) ?? "withoutFields";
+    // An unknown address can belong to a page from before the broker was made, or to one that was forgotten here.
+    const ofUnknown = stricterOf(this.#whenLeft.get(undefined) ?? "withoutFields", "withoutFields");
+    return this.#whenLeft.get(keyOf(url)) ?? ofUnknown;
+  }
+
+  #addAddress(url: unknown): void {
+    const key = keyOf(url);
+    // The newest address goes last, so that it is forgotten last.
+    this.#addresses.delete(key);
+    this.#addresses.add(key);
+    for (const address of this.#addresses) {
+      if (this.#addresses.size <= MAX_REMEMBERED_ADDRESSES) return;
+      if (address === undefined) continue;
+      this.#addresses.delete(address);
+      this.#addresses.add(undefined);
+    }
   }
 
   /** Remembers the view of the page that the profile leaves. */
@@ -93,6 +155,22 @@ export class PageViews {
       this.#whenLeft.set(address, stricterOf(this.#whenLeft.get(address) ?? "whole", this.#current));
     }
     this.#addresses.clear();
+    this.#forgetExtraAddresses();
+  }
+
+  /**
+   * Forgets addresses above the limit, those with the loosest view first. No page gets easier to read by that: an
+   * unknown address hides its fields, and once a closed one is forgotten, every unknown address is closed.
+   */
+  #forgetExtraAddresses(): void {
+    for (const view of VIEWS) {
+      for (const [address, viewWhenLeft] of this.#whenLeft) {
+        if (this.#whenLeft.size <= MAX_REMEMBERED_ADDRESSES) return;
+        if (address === undefined || viewWhenLeft !== view) continue;
+        this.#whenLeft.delete(address);
+        if (view === "none") this.#whenLeft.set(undefined, "none");
+      }
+    }
   }
 
   #set(view: AgentView): void {
