@@ -451,11 +451,11 @@ test("passes and prints the counts of each result when a live page gains a block
 });
 
 /** A block as Cloudflare's harness reports it: the Workers' answers with the block's outcome. */
-const worker = ({ status = 200, mcpInitialized = true, fetchStatus = 200, failures, ...fields } = {}) => ({
+const worker = ({ status = 200, mcpInitialized = true, fetchStatus = 200, chatStatus, failures, ...fields } = {}) => ({
   id: "guide__01",
   outcome: "ran",
   modelCalls: 1,
-  report: [{ name: "MyAgent", status, mcp: true, mcpInitialized }],
+  report: [{ name: "MyAgent", status, chatStatus, mcp: true, mcpInitialized }],
   defaultFetch: { status: fetchStatus },
   ...(failures ? { failures } : {}),
   ...fields,
@@ -487,6 +487,27 @@ test("fails when a doc block fails with another text, and passes when one of its
   assert.equal(drift().status, 1);
 });
 
+test("fails when a Worker no longer completes the chat", () => {
+  committedResult("run-docs.json", [worker({ chatStatus: "completed" })]);
+  writeResult("run-docs.json", [worker({ chatStatus: "error" })]);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /MyAgent chatStatus: completed -> error/);
+});
+
+test("fails when a doc block no longer calls a tool, and passes when it calls others", () => {
+  const ran = { id: "guide__01", outcome: "ran", toolCalls: ["read", "write"] };
+  committedResult("run-docs.json", [ran]);
+  writeResult("run-docs.json", [{ ...ran, toolCalls: ["read"] }]);
+  assert.equal(drift().status, 0);
+  for (const toolCalls of [[], undefined]) {
+    writeResult("run-docs.json", [{ ...ran, toolCalls }]);
+    const run = drift();
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /guide__01: tool calls: read, write -> none/);
+  }
+});
+
 test("passes when a Worker that answered with an error now works", () => {
   committedResult("run-docs.json", [worker({ status: 500, mcpInitialized: false })]);
   writeResult("run-docs.json", [worker()]);
@@ -496,12 +517,12 @@ test("passes when a Worker that answered with an error now works", () => {
 });
 
 test("prints every other change of a doc block's result and passes", () => {
-  const ran = { id: "guide__01", outcome: "ran", toolCalls: ["read"], leftOpen: false };
+  const ran = { id: "guide__01", outcome: "ran", toolCalls: ["read", "write"], leftOpen: false };
   committedResult("run-docs.json", [ran]);
-  writeResult("run-docs.json", [{ ...ran, toolCalls: [], leftOpen: true }]);
+  writeResult("run-docs.json", [{ ...ran, toolCalls: ["read"], leftOpen: true }]);
   const run = drift();
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /guide__01\/toolCalls\/0: "read" -> \(absent\)/);
+  assert.match(run.stdout, /guide__01\/toolCalls\/1: "write" -> \(absent\)/);
   assert.match(run.stdout, /guide__01\/leftOpen: false -> true/);
 });
 
@@ -560,4 +581,12 @@ test("takes the versions of a planned update as expected, in a fact-check and a 
   assert.equal(worse.status, 1);
   assert.match(worse.stderr, /\/events\/1\/message\/parts\/0\/text/);
   assert.doesNotMatch(worse.stderr, /\/pin/, "only the unexpected difference is listed as worse");
+});
+
+test("fails when a pin moves to a planned version of another package", () => {
+  committedHarness();
+  write("verify/demo/results/transcripts/01-call.json", transcript("Hello.").replace("demo@1.0.0", "other@2.0.0"));
+  const run = driftAfter("other@2.0.0");
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /\/pin: "demo@1\.0\.0" -> "other@2\.0\.0"/);
 });

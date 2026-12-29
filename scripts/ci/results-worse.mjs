@@ -121,6 +121,12 @@ function compareAnswers(before, after) {
   return { worse, changed };
 }
 
+/** The line that says a block no longer calls any tool, or none. A block that calls fewer or others still calls tools. */
+function lostToolCalls(before, after) {
+  if (!before.toolCalls?.length || after.toolCalls?.length) return [];
+  return [`tool calls: ${before.toolCalls.join(", ")} -> none`];
+}
+
 /** Compares the blocks of docs the repository holds, where a block keeps its id as long as nobody edits the mirror. */
 function compareCommittedDocs(before, after) {
   const now = new Map(after.map((block) => [block.id, block]));
@@ -136,9 +142,10 @@ function compareCommittedDocs(before, after) {
     const [from, to] = [describe(old), describe(block)];
     if (from !== to) (noWorse(old, block) ? changed : worse).push(`${old.id}: ${from} -> ${to}`);
     const answers = compareAnswers(old, block);
-    worse.push(...answers.worse.map((line) => `${old.id}: ${line}`));
+    const lost = [...answers.worse, ...lostToolCalls(old, block)];
+    worse.push(...lost.map((line) => `${old.id}: ${line}`));
     changed.push(...answers.changed.map((line) => `${old.id}: ${line}`));
-    const explained = from !== to || answers.worse.length > 0 || answers.changed.length > 0;
+    const explained = from !== to || lost.length > 0 || answers.changed.length > 0;
     if (!explained) changed.push(...differences(old, block, old.id));
   }
   for (const block of after) {

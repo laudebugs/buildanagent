@@ -136,6 +136,8 @@ jobs:
           touch drift.txt
           # Staged first, so that a results file verify created is in the patch too; .gitignore keeps scratch out.
           git add -A -- "verify/$HARNESS" pnpm-lock.yaml
+          # Results that miss a page of the docs would become the committed run that later ones are compared with.
+          if [ "$DOCS" = "failure" ]; then git reset --quiet -- "verify/$HARNESS/results"; fi
           git diff --cached --binary -- "verify/$HARNESS" pnpm-lock.yaml > update.patch
           {
             echo "Bumps \`verify/$HARNESS\` to the newest releases that are at least a week old (AGENTS.md, Versions)."
@@ -145,7 +147,7 @@ jobs:
             cat bumps.md
             echo
             echo "- \`pnpm install\`: **$INSTALL**"
-            if [ "$DOCS" = "failure" ]; then echo "- Fetching the Claude docs: **failure**, so the results don't cover every page"; fi
+            if [ "$DOCS" = "failure" ]; then echo "- Fetching the Claude docs: **failure**, so the results don't cover every page and are left out of this update"; fi
             echo "- \`pnpm -C verify/$HARNESS run verify\`: **$VERIFY**"
             case "$DRIFT" in success) drift=no ;; skipped) drift="not run" ;; *) drift=yes ;; esac
             echo "- Results worse than the committed run: **$drift**"

@@ -26,6 +26,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseRawDiff } from "./version-pr.mjs";
 
 const MIN_AGE_DAYS = 7;
@@ -995,11 +996,18 @@ function sectionEntries(text, section) {
   return entries;
 }
 
-/** The versions of each package that a lockfile holds, by package name. */
+/**
+ * The versions of each package that a lockfile takes from the registry, by package name. Other entries, such as
+ * `a@https://…` or `a@file:…`, name no version and are left out.
+ */
 function heldVersions(lockfile) {
+  const { blocks } = splitAt(lockfile.split("\n"), (line) => /^\S/.test(line));
   const versions = new Map();
-  for (const base of sectionEntries(lockfile, "packages").keys()) {
-    versions.set(nameOf(base), [...(versions.get(nameOf(base)) ?? []), versionOf(base)]);
+  for (const line of blocks.find((block) => block.key === "packages:")?.body ?? []) {
+    const base = /^ {2}(\S+):(?: \{\})?$/.exec(line)?.[1].replace(/^'(.*)'$/, "$1");
+    if (!base) continue;
+    const [name, version] = [nameOf(base), versionOf(base)];
+    if (PACKAGE_NAME.test(name) && parse(version)) versions.set(name, [...(versions.get(name) ?? []), version]);
   }
   return versions;
 }
@@ -1023,19 +1031,20 @@ function snapshotEdges(text) {
  * Refuses an update that takes a package back to an older release than main holds, given both lockfiles, which passed
  * lockfileProblems. An urgent security fix enters main's lockfile younger than MIN_AGE_DAYS, and an install that
  * honoured only the age limit would put the vulnerable release back. So where a dependency is new or moved, no newer
- * release that main's lockfile holds may fit the range its package declares. A peer is left out, because pnpm resolves
- * it to the harness's own copy. `registry(name)` returns the package's registry document.
+ * release that main's lockfile holds may fit the range its package declares. It is no step back when main already gives
+ * the same release to another version of that package. A peer is left out, because pnpm resolves it to the harness's own
+ * copy. `registry(name)` returns the package's registry document.
  */
 export async function olderPackageProblems(before, after, registry) {
   const held = heldVersions(before);
-  const mainEdges = snapshotEdges(before);
+  const edgeOf = ({ parent, name, child }) => `${nameOf(parent)} > ${name} > ${child}`;
+  const mainEdges = new Set([...snapshotEdges(before).values()].map(edgeOf));
   const problems = [];
-  for (const [edge, { parent, name, child }] of snapshotEdges(after)) {
-    if (mainEdges.has(edge)) continue;
+  for (const edge of snapshotEdges(after).values()) {
+    if (mainEdges.has(edgeOf(edge))) continue;
+    const { parent, name, child } = edge;
     const version = parse(versionOf(child));
-    const newer = (held.get(nameOf(child)) ?? []).filter(
-      (other) => version && parse(other) && compare(parse(other), version) > 0,
-    );
+    const newer = (held.get(nameOf(child)) ?? []).filter((other) => version && compare(parse(other), version) > 0);
     if (newer.length === 0) continue;
     let manifest;
     try {
@@ -1058,7 +1067,7 @@ export async function olderPackageProblems(before, after, registry) {
 
 /**
  * The pnpm setting that exempts every package release in a lockfile from the age limit, as YAML lines. pnpm then keeps a
- * young security fix that main already holds. It reads only the first entry for a package, so one entry names all the
+ * young security fix that main already holds. pnpm reads only the first entry for a package, so one entry names all the
  * releases of that package.
  */
 export function ageLimitExemptions(lockfile) {
@@ -1100,7 +1109,22 @@ async function checkUpdate(root, harness, base, head, bumpsText) {
   return problems;
 }
 
+// The waits before the second and the third try of a registry request, so that one error doesn't fail the job.
+const RETRY_WAITS_MS = [2_000, 10_000];
+
+/** Reads a package's registry document, trying again after each of RETRY_WAITS_MS, and throws the last try's error. */
 async function registryEntry(name) {
+  for (const wait of RETRY_WAITS_MS) {
+    try {
+      return await requestEntry(name);
+    } catch {
+      await sleep(wait);
+    }
+  }
+  return await requestEntry(name);
+}
+
+async function requestEntry(name) {
   // A stalled registry fails the request after a minute rather than holding the job to its own time limit.
   const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, {
     headers: { accept: "application/json" },

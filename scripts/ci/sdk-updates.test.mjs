@@ -1360,6 +1360,12 @@ const workflow = parse(workflowText);
 // The job that reports the run calls a workflow of its own, which report-scheduled-run.test.mjs covers.
 const { "report-run": _reportRun, ...jobs } = workflow.jobs;
 
+// The start of a module for node's --import, under which a script waits no time between its tries.
+const NO_WAITS = `import { syncBuiltinESMExports } from "node:module";
+      import timers from "node:timers/promises";
+      timers.setTimeout = async () => {};
+      syncBuiltinESMExports();`;
+
 describe("packages that main already holds", () => {
   // A lockfile whose tool `parent` depends on `lib`, and which also holds `other`.
   const lockfile = (libVersion, { parentVersion = "1.0.0", others = [] } = {}) => {
@@ -1389,6 +1395,8 @@ ${packages
     assert.deepEqual(await olderPackageProblems(fixed, updated("4.2.1"), registryWith("^4.1.0")), [
       "pnpm-lock.yaml: parent@1.1.0 gets lib@4.2.1, although main holds 4.3.0, which its range ^4.1.0 allows",
     ]);
+    const optional = registryWith("^4.1.0", "optionalDependencies");
+    assert.equal((await olderPackageProblems(fixed, updated("4.2.1"), optional)).length, 1);
     const stillHeld = updated("4.2.1", ["lib@4.3.0"]);
     assert.equal((await olderPackageProblems(fixed, stillHeld, registryWith("^4.1.0"))).length, 1);
   });
@@ -1405,6 +1413,14 @@ ${packages
     assert.deepEqual(await olderPackageProblems(fixed, updated("4.4.0"), unasked), []);
   });
 
+  test("an older release passes when main already gives it to another version of the same package", async () => {
+    const main = lockfile("4.2.1", { others: ["lib@4.3.0"] });
+    const after = updated("4.2.1", ["lib@4.3.0"]);
+    assert.deepEqual(await olderPackageProblems(main, after, registryWith("^4.1.0")), []);
+    const evenOlder = updated("4.1.0", ["lib@4.3.0"]);
+    assert.equal((await olderPackageProblems(main, evenOlder, registryWith("^4.1.0"))).length, 1);
+  });
+
   test("an older release is refused when the registry can't tell the range", async () => {
     const down = async () => {
       throw new Error("npm registry: parent: HTTP 503");
@@ -1417,6 +1433,18 @@ ${packages
   test("the exemption from the age limit names each package once, with every release main holds", () => {
     assert.deepEqual(parse(ageLimitExemptions(lockfile("4.2.1", { others: ["lib@4.3.0", "'@a/b@1.0.0'"] }))), {
       minimumReleaseAgeExclude: ["lib@4.2.1 || 4.3.0", "@a/b@1.0.0", "parent@1.0.0"],
+    });
+  });
+
+  // pnpm refuses the whole setting when one entry names no exact version.
+  test("the exemption leaves out packages that main doesn't take from the registry by version", () => {
+    const others = [
+      "lib@https://codeload.github.com/o/lib/tar.gz/0123abc",
+      "'@a/b@git+ssh://git@github.com/a/b.git#0123abc'",
+      "local@file:tools/local",
+    ];
+    assert.deepEqual(parse(ageLimitExemptions(lockfile("4.2.1", { others }))), {
+      minimumReleaseAgeExclude: ["lib@4.2.1", "parent@1.0.0"],
     });
   });
 });
@@ -1573,15 +1601,22 @@ describe("sdk-updates.yml's plan step, run for real", () => {
     }
   }
 
-  /** Runs the step while the registry fails for each package whose name matches `down`. Returns its run and outputs. */
-  function runPlan(down) {
+  /**
+   * Runs the step while the registry fails the first `failures` requests for each package whose name matches `down`.
+   * Returns its run and outputs.
+   */
+  function runPlan(down, failures = Number.MAX_SAFE_INTEGER) {
     const fakeFetch = path.join(dir, "fetch.mjs");
     writeFileSync(
       fakeFetch,
-      `const pinned = ${JSON.stringify(pinned)};
+      `${NO_WAITS}
+      const pinned = ${JSON.stringify(pinned)};
+      const tries = {};
       globalThis.fetch = async (url) => {
         const name = decodeURIComponent(new URL(url).pathname.slice(1));
-        return ${down}.test(name) ? { ok: false, status: 503 } : { ok: true, json: async () => pinned[name] };
+        tries[name] = (tries[name] ?? 0) + 1;
+        if (${down}.test(name) && tries[name] <= ${failures}) return { ok: false, status: 503 };
+        return { ok: true, json: async () => pinned[name] };
       };`,
     );
     const output = path.join(dir, "output");
@@ -1596,6 +1631,11 @@ describe("sdk-updates.yml's plan step, run for real", () => {
     const { run, outputs } = runPlan(/^$/);
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(outputs, ["complete=true", 'matrix={"include":[]}', "any=false"]);
+  });
+
+  test("asks the registry three times before it gives a package up", () => {
+    assert.equal(runPlan(/./, 2).outputs[0], "complete=true");
+    assert.equal(runPlan(/@google\/adk$/, 3).outputs[0], "complete=false");
   });
 
   test("passes and says that the plan is incomplete when one harness fails", () => {
@@ -1970,6 +2010,41 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     const fail = steps.findIndex((step) => step.if === "steps.docs.outcome == 'failure'");
     assert.ok(upload !== -1 && fail > upload);
     assert.match(steps[fail].run, /exit 1/);
+  });
+
+  test("leaves Claude's results out of the patch when a docs page is missing, but not the update itself", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sdk-updates-patch-"));
+    dirs.push(dir);
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    };
+    git("init", "--quiet");
+    write("pnpm-lock.yaml", "old\n");
+    write("bumps.md", "");
+    write("verify/claude-agent-sdk/package.json", "old\n");
+    write("verify/claude-agent-sdk/results/run-docs.json", "old\n");
+    git("add", ".");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "main");
+    write("pnpm-lock.yaml", "new\n");
+    write("verify/claude-agent-sdk/package.json", "new\n");
+    write("verify/claude-agent-sdk/results/run-docs.json", "new\n");
+    write("verify/claude-agent-sdk/results/extra.json", "new\n");
+    const step = workflow.jobs.update.steps.find((s) => s.run?.includes("> summary.md"));
+    const patched = (docs) => {
+      const outcomes = { INSTALL: "success", VERIFY: "success", DRIFT: "success", DOCS: docs };
+      const env = { PATH: process.env.PATH, HARNESS: "claude-agent-sdk", ...outcomes };
+      const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: dir, env, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const patch = readFileSync(path.join(dir, "update.patch"), "utf8");
+      return [...patch.matchAll(/^diff --git a\/(\S+)/gm)].map((match) => match[1]);
+    };
+    const update = ["pnpm-lock.yaml", "verify/claude-agent-sdk/package.json"];
+    assert.deepEqual(patched("failure"), update);
+    assert.match(readFileSync(path.join(dir, "summary.md"), "utf8"), /Claude docs: \*\*failure\*\*.*left out/);
+    const results = ["extra.json", "run-docs.json"].map((name) => `verify/claude-agent-sdk/results/${name}`);
+    assert.deepEqual(patched("success"), [...update, ...results]);
   });
 
   test("the comparison knows the planned versions, so it doesn't call them worse", () => {
