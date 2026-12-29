@@ -8,6 +8,7 @@
 import type { ToolRegistry } from "../tools/types.js";
 import type { CheckResult, CheckRunner, CheckRunnerOptions } from "./check-runner.js";
 import { quotationOf, shownReason } from "./check-text.js";
+import { isNoted, jsonCopyOf, noteJudgment, noteWholeReason } from "./decision-notes.js";
 import { PermissionConfigError } from "./errors.js";
 import type { CheckVerdict, HookDecision, LeaseConfig, PermissionHook, PolicyContext, ToolCall } from "./types.js";
 
@@ -76,23 +77,40 @@ function refuses(finding: Finding): boolean {
   return verdict !== "YES" && verdict !== "CANNOT_ASSESS";
 }
 
-function refusalOf(finding: Finding): HookDecision {
+/** A decision of the checks, and its reason with every text of theirs in full. */
+interface CheckDecision {
+  readonly decision: HookDecision;
+  readonly wholeReason: string;
+}
+
+function refusalOf(finding: Finding): CheckDecision {
   const { id, result } = finding;
   const what = result.status === "verdict" ? "refused the call" : "gave no verdict, so the call was refused";
-  return { decision: "deny", reason: `The check ${id} ${what}: ${shownReason(result.reason)}`, rule: ruleOf(finding) };
+  const reasonWith = (words: string) => `The check ${id} ${what}: ${words}`;
+  return {
+    decision: { decision: "deny", reason: reasonWith(shownReason(result.reason)), rule: ruleOf(finding) },
+    wholeReason: reasonWith(result.reason),
+  };
 }
 
 /** The question about a call that one or more checks can't decide. The page's words come after all of ours. */
-function questionOf(undecided: readonly [Finding, ...Finding[]]): HookDecision {
+function questionOf(undecided: readonly [Finding, ...Finding[]]): CheckDecision {
   const ours: string[] = [];
   const quotations: string[] = [];
+  const wholeOurs: string[] = [];
+  const wholeQuotations: string[] = [];
   for (const { id, result } of undecided) {
+    wholeOurs.push(`The check ${id} can't decide: ${result.reason}`);
     ours.push(`The check ${id} can't decide: ${shownReason(result.reason)}`);
     if (result.status !== "verdict" || result.span === undefined) continue;
+    wholeQuotations.push(`Text from the page, quoted by ${id}: "${result.span}"`);
     const { isLeftOut, text } = quotationOf(id, result.span);
     (isLeftOut ? ours : quotations).push(text);
   }
-  return { decision: "ask", reason: [...ours, ...quotations].join(" "), rule: ruleOf(undecided[0]) };
+  return {
+    decision: { decision: "ask", reason: [...ours, ...quotations].join(" "), rule: ruleOf(undecided[0]) },
+    wholeReason: [...wholeOurs, ...wholeQuotations].join(" "),
+  };
 }
 
 /** Refuses a list that would switch a check off without a word. */
@@ -158,8 +176,15 @@ export async function createChecks({ checks, createRunner, evidence, registry }:
     const tool = canonicalNameOf(call.tool);
     const covering = started.filter(({ tools }) => tools.has(tool));
     if (covering.length === 0) return [];
-    const input = { call: { tool, input: call.input }, evidence: await evidence(call, ctx) };
-    return Promise.all(covering.map(async ({ id, runner }) => ({ id, result: await runner.run(input) })));
+    const facts = await evidence(call, ctx);
+    const input = { call: { tool, input: call.input }, evidence: facts };
+    // Copied before the checks run, because the app may change its object while they do.
+    const evidenceCopy = isNoted(ctx) ? jsonCopyOf(facts) : undefined;
+    const findings = await Promise.all(
+      covering.map(async ({ id, runner }) => ({ id, result: await runner.run(input) })),
+    );
+    if (isNoted(ctx)) noteJudgment(ctx, call, { evidence: evidenceCopy, findings });
+    return findings;
   };
 
   const findingsFor = (call: ToolCall, ctx: PolicyContext): Promise<readonly Finding[]> => {
@@ -170,13 +195,18 @@ export async function createChecks({ checks, createRunner, evidence, registry }:
     return findings;
   };
 
+  const decided = (call: ToolCall, ctx: PolicyContext, { decision, wholeReason }: CheckDecision): HookDecision => {
+    noteWholeReason(ctx, call, { shown: decision.reason, whole: wholeReason });
+    return decision;
+  };
+
   return {
     async hook(call, ctx) {
       const findings = await findingsFor(call, ctx);
       const refusing = findings.find(refuses);
-      if (refusing !== undefined) return refusalOf(refusing);
+      if (refusing !== undefined) return decided(call, ctx, refusalOf(refusing));
       const [first, ...others] = findings.filter((finding) => verdictOf(finding) === "CANNOT_ASSESS");
-      return first === undefined ? undefined : questionOf([first, ...others]);
+      return first === undefined ? undefined : decided(call, ctx, questionOf([first, ...others]));
     },
     async checkVerdicts(call, _required, ctx) {
       const findings = await findingsFor(call, ctx);

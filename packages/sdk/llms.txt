@@ -175,6 +175,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface SignatureVerifier`: The part of a signer that checks signatures.
 - `interface SignedPendingRequest`: A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a person can do.
 - `interface SignPendingOptions`: Where `signPending()` takes its request id and time from.
+- `interface SteeringOptions`: The options of `run.steer()` and `run.followUp()`.
 - `interface StepEvent`: What `shouldStop` receives, after a step's tool calls have their results.
 - `type StopDecision`: What `shouldStop` decides.
 - `interface StoppedResult`: A run that stopped before it finished, because a `shouldStop` hook ended it after a step or a `beforeModelCall` hook ended it before a call with `{ stop }`.

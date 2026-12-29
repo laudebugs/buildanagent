@@ -127,7 +127,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
     defaultsHash: z.string(),
     capabilities: z.array(z.string()),
     ablationHash: z.string(),
-    parent: z.strictObject({ session: z.string(), entryId: z.string() }).optional(),
+    parent: z.strictObject({ session: z.string(), entryId: z.string(), sessionId: z.string().optional() }).optional(),
     spawn: z.union([z.strictObject({ spawningCallId: z.string() }), z.strictObject({ stepId: z.string() })]).optional(),
     product: z.strictObject({ name: z.string(), version: z.string(), bundleHash: z.string() }).optional(),
   }),
@@ -262,6 +262,22 @@ export const SessionEntry = z.discriminatedUnion("type", [
   }),
   entry("denial_lockout_unlocked", { caseId: z.string(), by: z.string() }),
   entry("shadow_call", { callId: z.string(), tool: z.string(), inputHash: z.string() }),
+  entry("receipts_switched", { on: z.boolean() }),
+  entry("receipt_written", {
+    turnId: z.string(),
+    lastEntryId: z.string(),
+    receiptId: z.string(),
+    hash: z.string(),
+    stored: z.boolean(),
+  }),
+  entry("receipt_data", {
+    about: z.enum(["checks", "input", "receipt"]),
+    subjectId: z.string(),
+    part: z.number().int().min(0),
+    parts: z.number().int().min(1),
+    json: z.string(),
+  }),
+  entry("call_purged", { callEntryId: z.string() }),
   entry("product_record", { name: z.string(), data: z.unknown() }),
 ]);
 

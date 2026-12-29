@@ -132,7 +132,7 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 
 **Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
 
-**Tests:** 36 SDK cases, 23 session cases and 1 CLI case. Undoing each of 37 parts of the change made a test fail, three of them only after a test was made stricter.
+**Tests:** 36 SDK cases, 25 session cases and 1 CLI case. Undoing each of 39 parts of the change made a test fail, three of them only after a test was made stricter.
 
 **Limits:**
 

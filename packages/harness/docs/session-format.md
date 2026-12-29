@@ -18,12 +18,12 @@ A session is a JSONL file of typed entries, one JSON object per line, and your o
 | `parentId` | string or `null` | The entry this one follows, or `null` for the first entry. |
 | `seq` | integer | The position in the file, from 0 and rising by 1. |
 | `timestamp` | string | When the entry was written, as an ISO 8601 date and time with a zone. |
-| `type` | string | The entry type name, one of the twenty-two below. |
+| `type` | string | The entry type name, one of the twenty-six below. |
 | `origin` | string | Who produced the content: `user`, `operator`, `model`, `tool` or `harness`. |
 
 The log is an append-only tree: `parentId` links an entry to the entry it follows, and a branch is a second entry with the same parent. The entries a session sees are the path from the root to its HEAD, and a `checkout` entry moves HEAD.
 
-## Twenty-one entry types
+## Twenty-six entry types
 
 Each section lists the fields the type adds to the base. A field marked optional may be absent, and the others are always present. The types appear in the order of `SESSION_ENTRY_TYPES`.
 
@@ -39,7 +39,7 @@ The first entry of every file, and the only one that may be first. It says what 
 | `defaultsHash` | string | The SDK's `DEFAULTS_HASH` for the run. |
 | `capabilities` | string[] | The SDK's capability strings, such as `interactive_handoff_v1` for a session that can wait for a handoff. |
 | `ablationHash` | string | A hash of the ablation switches the session ran with. |
-| `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. |
+| `parent` | object, optional | `{ session, entryId }`: the file and entry a fork continues, or, with `spawn`, the session and `subagent_link` entry that started a child. A child's `parent` also has `sessionId`, the parent's own id, because a revert or a purge can move the parent's log to another file. |
 | `spawn` | object, optional | `{ spawningCallId }` or `{ stepId }`, never both: the tool call or workflow step that started a subagent's log. A spawned log does not continue its parent's. |
 | `product` | object, optional | `{ name, version, bundleHash }`: the product that owns the session. Outside the stable surface. |
 
@@ -247,6 +247,8 @@ A child session exists. It names the tool call or workflow step that started it,
 
 A tool call waits for a person. The entry holds no key bytes: the signature names the key by id.
 
+A provider may use a call id again in a later message. A request belongs to the latest call before it with its `callId`, and an answer counts only for that call.
+
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. |
@@ -256,7 +258,11 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 ### `approval_resolved`
 
-A person's answer to a pending request, written before the run that applies it starts.
+An answer to a pending request, written before it takes effect. The answer of a turn that continues later comes before that run starts. With the SDK's `blockingApprovals()`, the turn waits, and the answer follows its request in the same turn. The entry then holds only `resolution`, because such an answer covers one call.
+
+`resolution.by` says who answered. One that starts with `classifier:` is not a person's.
+
+A turn with no `turn_end` still runs or was cut off by a crash. If it holds an `allow`, that call may have run, so its request doesn't wait any more. A resume therefore gives a crashed turn its `turn_end` before it writes the answers.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -285,6 +291,53 @@ A call that shadow mode recorded and did not run.
 | `tool` | string | The tool's name. |
 | `inputHash` | string | The hash of the input it would have run with. |
 
+### `receipts_switched`
+
+Receipts were switched on or off. The harness writes it when its `receipts` setting differs from the last such entry. A turn or a code call that began before receipts were on gets none.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `on` | boolean | Whether what begins after this entry gets a receipt. |
+
+### `receipt_written`
+
+A receipt was signed for a turn, a code call or a rerun outside the sandbox. The receipt itself is in the app's store, and the log holds only its id and its hash.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `turnId` | string | The receipt's `turnId`: the id of the run that began the turn, or the call's id. |
+| `lastEntryId` | string | The last entry the receipt covers. After a crash, the harness sees by it which receipt is missing. |
+| `receiptId` | string | The receipt's id. |
+| `hash` | string | The receipt's `receiptHash()`, which the session's next receipt names. |
+| `stored` | boolean | `false` when the app's store has yet to take the receipt. Once it does, a second entry with the same `receiptId` says `true`. A second entry that says `false` means that a purge emptied the log's copy, and that the app was told so. |
+
+### `receipt_data`
+
+One part of a JSON text that a receipt needs and no other entry holds, with the known secrets removed. Only a session with the `receipts` setting has these entries. A long text is cut into parts, because a store limits the size of an entry. Join the `json` of the parts, from 0 to the last one, before you read it. If every part is empty, the text couldn't be saved or a purge removed it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `about` | string | What the text is: `checks`, `input` or `receipt`. |
+| `subjectId` | string | The id of what the text belongs to. |
+| `part` | number | Which part this is, from 0. |
+| `parts` | number | How many parts the text has. |
+| `json` | string | This part of the text. |
+
+- **`checks`:** what only the process that wrote the entry `subjectId` knew about it. The harness writes it before the session waits for a person, when a receipt can't be written, and when a helper's run ends before the turn that started it.
+  - Of a `permission_decision`: what its checks were given and found, and its reason.
+  - Of a `tool_result` that reads as if the tool never ran: `ran`, which says whether it did.
+  - Of a `turn_end` with the stop reason `aborted`: an empty object, which shows that no crash ended the turn.
+- **`input`:** the input that a call ran with, after the app's code changed the model's. `subjectId` is the call's id. The harness writes it before the tool runs.
+- **`receipt`:** a signed receipt that the app's store has yet to take. `subjectId` is the receipt's id. The harness writes it before the first `receipt_written` entry of that receipt.
+
+### `call_purged`
+
+A purge deleted what the log held of one tool call, or found nothing of it to delete. The entry says which call, and nothing of its content. A process that still knows more of the call then keeps that out of a later receipt. `purgeSession()` writes it only in a session whose log has a `receipts_switched` entry.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `callEntryId` | string | The id of the entry that made the call: its `message_block` or `code_call`, or the first `approval_requested` of a rerun outside the sandbox. |
+
 ### `product_record`
 
 A record the product owns. It sits outside the stable surface, and the harness never reads it.
@@ -300,7 +353,7 @@ A record the product owns. It sits outside the stable surface, and the harness n
 
 **The version stays when a release only adds.** A new entry type, a new optional field or a new value in an existing field leaves it at 1. Such a log can still reach an older version of the packages, which then does one of these things:
 
-- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`.
+- It refuses a log that holds an entry type it doesn't know, with `session_corrupt`. A session that ran with `receipts` holds up to four types, `receipts_switched`, `receipt_written`, `receipt_data` and `call_purged`, that versions from before them refuse.
 - It loads a log that holds a field it doesn't know, and ignores the field.
 - It runs nothing when you approve a request whose approval card holds a field it doesn't know, such as `warnings`. The check of the card refuses it.
 - It shows an ordinary approval for a request whose `kind` it doesn't know, such as `handoff`. Allowing that approval could start the call again.
@@ -321,6 +374,8 @@ With `retention: { days, action }`, a session expires when the newest entry in a
 
 Every doubt keeps a file. Before a run removes anything, it takes the lock of each session it means to expire, reads the folder again, and decides from that second read which sessions survive: the fresh ones, the locked ones, and the ones whose file or pointer it can't read or date. A purge keeps every expired session that a survivor continues, directly or through another kept session, so no log loses its ancestors. It removes a fork before the session the fork continues, and keeps that session when the fork can't be removed. A file the store wrote whose header can't be read could be a fork of any session, so it stops every purge for that user until it is gone; the run lists it in `skipped`. A file with no complete line holds nothing. If an archive sits beside that live file, the store reads the archive and the run judges the session by it: a purge removes both files, and an archive leaves both alone. If no archive exists, the run ignores the file.
 
+Neither retention nor a purge touches the app's store of receipts. A receipt keeps its full text, so an app that must delete someone's data deletes it there too.
+
 A run handles a session's files one at a time, each before the file it continues, so the newest file goes first, the first file last and the pointer after that. A run that stops part-way never leaves a file whose parent it removed, every remaining file still continues the first file, and the next run finds the session and finishes. Each lock is given up as soon as its session is archived, purged or kept. A run reads each live file only at its two ends, the header and the last complete line, and unpacks each archive once while its size, modification time and inode stay the same. A file that another process deletes during a run is not brought back from the archive. A failure stops only its own session, which the result keeps with reason `error` and the error in `errors`.
 
 Expiry runs in two places and never in the background. `pruneSessions({ dir, userId, retention })` runs it when you call it, and the `sessions prune` command will call it. A `jsonlStore({ dir, retention })` runs it for a user the first time it lists, loads, appends or deletes that user's sessions in a process, which for a session is when it opens. After one clean pass it does not run again for that user until the process restarts, so a long-running server calls `pruneSessions()` on its own schedule, with the lock its writers hold. The store passes each error to `onRetentionError` and ignores anything that callback throws. A pass that had an error runs again on the first call at least a minute after it ended. A store call waits for a running pass, and a pass keeps every session that one of the store's calls is already reading or writing.
@@ -329,11 +384,12 @@ Expiry runs in two places and never in the background. `pruneSessions({ dir, use
 
 ## A memory delete marks entries, and a targeted purge removes their content
 
-Nothing in a session file changes when a memory record is deleted. The memory extension (`@buildanagent/harness/memory`) keeps a purge list instead: one mark per tool call that wrote or returned the deleted record, each a run id, a call id and a tool name. `readPurgeMarks()` reads the list. A mark matches a call's entries: the `message_block` holding the `tool_call`, the call's `tool_result`, and, for a call the host's code made, its `code_call` and `approval_requested` entries. It matches by call id and tool name, and by run id where the log shows the run. A call's run is the one whose `turn_start` came before its entries with no `turn_end` between, or, for a host code call, its own call id. A call resumed in a later run counts for both runs. So when a provider reuses a call id such as `call_1` across sessions, a delete blanks only the marked run's call. Where no open run covers a call's entries, as in a file that continues another mid-run, the mark matches by call id and tool alone, so the purge removes more than the marked call, never less.
+Nothing in a session file changes when a memory record is deleted. The memory extension (`@buildanagent/harness/memory`) keeps a purge list instead: one mark per tool call that wrote or returned the deleted record, each a run id, a call id and a tool name. `readPurgeMarks()` reads the list. A mark matches a call's entries: the `message_block` holding the `tool_call`, the call's `tool_result`, and, for a call the host's code made, its `code_call` and `approval_requested` entries. The `receipt_data` entries about the call go with them, and so does each copy of a receipt from after the call that waits for the app's store. A mark matches by call id and tool name, and by run id where the log shows the run. A call's run is the one whose `turn_start` came before its entries with no `turn_end` between, or, for a host code call, its own call id. A call resumed in a later run counts for both runs. So when a provider reuses a call id such as `call_1` across sessions, a delete blanks only the marked run's call. Where no open run covers a call's entries, as in a file that continues another mid-run, the mark matches by call id and tool alone, so the purge removes more than the marked call, never less.
 
 `purgeSession({ store, index, key, lock, marks })` from `@buildanagent/harness/session` removes the marked content, much as a migration rewrites a file:
 
 - **What changes.** The files from the furthest one that holds a marked entry down to the session's current file are written again as derived files, each header naming the new copy of the file above it. The copy of the session's first file is named `~o…`. The copy of a file above it, one the session continues from the session it was forked from, is named `~q…`. Every other copy is named `~p…`. A marked call's `input` becomes `{}`. A marked `tool_result` keeps one text block, `PURGED_TEXT`, and loses its `details` and `spill`. The `outcome` of a `tool_result` or an `approval_requested` entry stays, because it holds no content. Every entry keeps its base fields, its `callId` and its tool name, so the tree still resolves and each call still pairs with its result.
+- **What a session with receipts gains.** The copy of the current file ends with a `call_purged` entry for each marked call that has none yet. It is written with the emptied entries, so no log ever holds the one without the other. When the marked entries hold nothing to remove, the purge appends the entry to the current file, and the result says `purged: false`.
 - **In what order.** Each new file is read back and checked before the pointer moves to the new current file, and the session's old files are deleted only after that. A crash leaves the session readable from the old files or the new. When the session's first file was rewritten, its purged copy is then written under the session's id again, replacing the copy an earlier purge wrote there, because a listing finds a session by its first file. A crash just before that write leaves a session that opens but is missing from the listing until its next purge.
 - **Which files are the session's.** A session's own files run from its current file to its first file, or to that file's `~o` copy, and then through the `~q` copies above it. Every file past those belongs to the session it was forked from. A purge deletes only the session's own files, and the retention purge gives each session the same files, so a purged fork never takes its parent's current file.
 - **Forks.** A fork that continues one of the old files must be purged first, or the purge throws `session_conflict` before it writes anything. A fork's purge copies the part of the parent it continues into its own new files and leaves the parent's file for the parent's own purge.

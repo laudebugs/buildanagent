@@ -1,10 +1,10 @@
 /**
  * What a run tells the permission gate of `@buildanagent/harness` besides the hooks' own arguments: that a person is
- * asked about a call the gate allowed, and who answered. Neither is public API. The packages share only their public
- * exports, so both facts travel under registered symbols, whose names the harness repeats in its `sdk-links.ts`.
+ * asked about a call the gate allowed, and who answered. None of it is public API. The packages share only their public
+ * exports, so these facts travel under registered symbols, whose names the harness repeats in its `sdk-links.ts`.
  */
 import type { GateDecision, Interceptors } from "./hooks.js";
-import type { Recheck, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
+import type { Recheck, Resolution, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** On an allow: what to call when a person is asked about the call anyway, because another gate asks. */
 const ON_PERSON_ASKED = Symbol.for("buildanagent.gate.onPersonAsked");
@@ -14,6 +14,9 @@ const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 /** On the hooks of a resumed run: the ids of the waiting calls whose tools ran in an earlier turn. */
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
+
+/** On the hooks of a run: what to call with each answer that `blockingApprovals()` got, before it takes effect. */
+const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
@@ -61,4 +64,15 @@ export function isFromConfirm(recheck: Recheck): boolean {
  */
 export function callsThatRanOf(hooks: Interceptors): ReadonlySet<string> {
   return (hooks as { readonly [CALLS_THAT_RAN]?: ReadonlySet<string> })[CALLS_THAT_RAN] ?? new Set();
+}
+
+/** An answer to an approval request. */
+export type ApprovalAnswer = Extract<Resolution, { decision: string }>;
+
+/**
+ * Tells the harness of an answer that fits its request, so that its log holds the answer before the call can run. It
+ * rejects when the log can't take it.
+ */
+export async function tellAnswer(hooks: Interceptors, answer: ApprovalAnswer): Promise<void> {
+  await (hooks as { readonly [ON_ANSWER]?: (answer: ApprovalAnswer) => Promise<void> })[ON_ANSWER]?.(answer);
 }
