@@ -11,11 +11,13 @@ The sections of README.md and every public export, generated from this package's
   - [The agent opens a page's step by its number](README.md#the-agent-opens-a-pages-step-by-its-number)
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
   - [The agent can fill in a password without seeing it](README.md#the-agent-can-fill-in-a-password-without-seeing-it)
+  - [A person takes over where only they may act](README.md#a-person-takes-over-where-only-they-may-act)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
 - [A shell implements one interface](README.md#a-shell-implements-one-interface)
   - [A shell reports every load before the call returns](README.md#a-shell-reports-every-load-before-the-call-returns)
   - [An obstacle is something that only a person can do](README.md#an-obstacle-is-something-that-only-a-person-can-do)
+  - [The window tells the person that it is their turn](README.md#the-window-tells-the-person-that-it-is-their-turn)
   - [A snapshot still holds the page's secrets](README.md#a-snapshot-still-holds-the-pages-secrets)
   - [A password goes only to the site it belongs to](README.md#a-password-goes-only-to-the-site-it-belongs-to)
   - [A signal stops a call that hangs](README.md#a-signal-stops-a-call-that-hangs)
@@ -40,6 +42,11 @@ The sections of README.md and every public export, generated from this package's
 - `interface BrowserSites`: The sites that each profile may open, such as `shop.example`, `*.shop.example` or `shop.example:8443`.
 - `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
+- `interface EndedHandoff`: How a handoff ended.
+- `type HandoffOutcome`: What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or nobody can tell (`unknown`).
+- `interface HandoffState`: Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`.
+- `interface HandoffTarget`: The page to hand over, for `handOver()`.
+- `interface Handover`: A page that a person takes over now, as `handOver()` returns it.
 - `isBrowserBoundaryError()`: True for a `BrowserBoundaryError`, including one from another copy of the package.
 - `interface NavigateResult`: The page that `navigate()` ended on.
 - `interface NavigateTarget`: The page to open, for `navigate()`.
@@ -54,6 +61,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
 - `interface StoredPassword`: A password with the one site that may get it.
 - `interface VerifiedOrigin`: The address of a page that a profile now shows, as the browser itself reports it and never the page.
+- `interface WaitingHandoff`: A handoff that still waits for its person, for `restoreHandoffs()`.
 - `interface WithheldPage`: What `navigate()` returns when the page opened and the app's secrets can't be read.
 
 ## Exports from `@buildanagent/browser-boundary/testing`

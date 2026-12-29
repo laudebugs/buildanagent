@@ -124,6 +124,68 @@ Let the person type a very short password, such as a PIN of four digits, and kee
 
 The same holds for a very short text in `secrets`.
 
+### A person takes over where only they may act
+
+At a sign-in, a payment or a check that the visitor is human, the agent hands the page to a person. A tool of yours calls `handOver` with its own call id, and returns the `details` as its pause:
+
+```ts
+const { details, hadLoginCookie } = await broker.handOver({ partition: "auth", callId });
+const pause = { kind: "handoff", handoff: details } as const;
+```
+
+The window then tells the person that it is their turn, and the profile is locked. Until the handoff ends, every call that uses this profile fails with `profile_handed_over`. The other profile stays free, and `openExternal` still works. A call that already ran in the profile fails too, and its error says whether the page may have opened or the password may have arrived. No time limit ends the wait.
+
+Give two functions of the broker to your harness, or to your agent's run in the SDK:
+
+- **`checkHandoff`** finds out what happened after the person says "finished".
+- **`onHandoffEnd`** opens the profile again, however the handoff ended.
+
+#### What each obstacle needs
+
+| Obstacle | Handed over in `public` | `confirmed` when |
+| --- | --- | --- |
+| `login`, `mfa`, `oauth` | No | The page asks for none of them any more and for no human check, and the site's cookie is new |
+| `captcha` | Yes | The page no longer asks for one |
+| `payment` | No | Never: the result is always `unknown`, because only the shop can confirm it |
+
+In `public`, the agent reads that it should open the page in `auth`. A page also can't be handed over when it names no obstacle, has no `https`, or has no site of its own. It then fails with `handoff_not_possible`, and nothing is locked.
+
+For a sign-in, name the cookie that means "signed in" on each site:
+
+```ts
+import { createBrowserBroker } from "@buildanagent/browser-boundary";
+
+const sites = { public: [], auth: ["shop.example"] };
+const loginCookies = { "shop.example": "sid" };
+const broker = createBrowserBroker({ shell, sites, secrets: () => [], loginCookies });
+```
+
+Choose a cookie that a visitor gets only by signing in. If the cookie is missing, the sign-in is `not_done`. If it was there before, the result is `unknown`, because an expired sign-in can leave one behind. The result is `unknown` too for a site without an entry, for a page off your list, and when the shell fails.
+
+#### What the agent may do afterwards
+
+After "finished", the agent can read the page again, but no snapshot holds what a field holds. So a card number that the person typed stays hidden there. Once the agent opens a page itself, it reads fields again. A page that reloads by itself doesn't change that, because the broker can't tell a reload from a new address without one.
+
+After "cancelled", the agent can't read the page or act on it, and gets `handoff_cancelled`. It can open another page, open the same address again, or hand the page over again.
+
+If nobody will ever answer, call `releaseHandoff(callId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
+
+#### An address with a secret goes only to the window
+
+The details are signed, stored in the log and sent to connected programs. If the address to open outside holds a known secret, the details leave it out, and only the window gets it. An address of more than 2,048 characters is left out too, because a signed request can't hold it.
+
+#### After a restart, the app names the handoffs that still wait
+
+A new broker knows no handoff. Store `hadLoginCookie` with the call id, and take the rest from the requests that your session still has pending:
+
+```ts
+await broker.restoreHandoffs(waiting);
+```
+
+The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a sign-in stays `unknown`. When the details hold no address, the broker looks at the page once and gives the window the address it asks for now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
+
+A new broker also doesn't know which page a person has left or typed into. After a restart, load the page anew before the agent reads it.
+
 ### Treat the text of every page as untrusted
 
 A page can hold sentences meant to steer your agent, on a listed site too. A 403 page is no exception. `navigate` fails with `page_refused` when a page answers 403 and names no obstacle, and it doesn't try again. The agent may still read that page, and its text is as untrusted as any other. The drawer reports no status, so a 403 there goes unnoticed.
@@ -132,26 +194,31 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy with only the name and the message: for a step whose address held a known secret, and after every failure once the broker has read a password.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. The error of a shell or of the store is sometimes a cleaned copy, with only the name and the message. The broker cleans it for a step whose address held a known secret, and for a handoff that the window can't show. Once the broker has read a password, it cleans every such error.
 
 | Code | What happened |
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
 | `step_gone` | No page asks for a step with this number now, or no step ever had it |
-| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a step or the names of cookies, or the shell's snapshot is broken |
-| `auth_partition_required` | A password was meant for the `public` profile |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a handoff, a step or the names of cookies, or the shell's snapshot is broken |
+| `auth_partition_required` | A password, or a handoff of a sign-in or a payment, was meant for the `public` profile |
 | `password_field_not_found` | The page has no password field with this `ref` now |
 | `secret_not_found` | The store knows no password under this handle, or the broker has no store |
 | `secret_host_mismatch` | The form belongs to another site than the password |
 | `secret_store_failed` | The password store failed, took too long or gave an answer that can't be used |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
 | `shell_failed` | The shell rejected a call, took too long for a step of a fill, or its answer to `navigate` is broken |
+| `profile_handed_over` | A person works in this profile now, or took it over while the call ran |
+| `handoff_cancelled` | A person took the page over and left it unfinished, so the agent must open a page first |
+| `handoff_not_possible` | The page names no obstacle, has no `https` or no site of its own, or changed meanwhile |
+| `invalid_handoff` | A call hands a page over twice or without an id, or a handoff to restore can't be used |
+| `invalid_login_cookies` | An entry of `loginCookies` names no host or no cookie |
 | `invalid_sites` | A list of sites is missing or malformed |
 | `invalid_timeout` | `secretsTimeoutMs`, `passwordsTimeoutMs` or `fillStepTimeoutMs` isn't a whole number from 1 to 2147483647 |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
-When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
+When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If a page was loading, an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
 
 The broker has no method yet to upload a file.
 
@@ -164,6 +231,7 @@ The broker has no method yet to upload a file.
 | `navigate` | Opens a page in one profile, and returns its final address, its status and any obstacle |
 | `setDrawerState` | Shows or hides the drawer, the pane where the user sees a site in the `auth` profile |
 | `onVerifiedOriginChanged` | Reports each page that loads and each new address, with its host and its profile |
+| `setHandoffState` | Tells the person that it is their turn on a page, or that their turn is over |
 | `snapshotAccessibility` | Returns a page as a list of elements |
 | `blindInsertText` | Types a text that the agent never sees into a password field |
 | `blindUploadApprovedFile` | Gives a file that the user approved to a file field |
@@ -192,9 +260,19 @@ A shell reports an obstacle when it opens a page, and again when it takes a snap
 
 A page that refuses with a plain 403 names no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
 
+### The window tells the person that it is their turn
+
+`setHandoffState` names a profile, a site and an obstacle. Show them until a call without an `obstacle` ends the handoff. Each profile has at most one handoff, and a new one replaces the one before. Leave the page as it is, because the person works on it.
+
+The obstacle's `externalUrl` is the real address and can hold a secret. Show it to the person, and write it to no log.
+
+`navigate` loads the page anew each time, also when the profile shows that address already or only the fragment differs. The broker relies on that: after a handoff, a page that the agent opened holds nothing that the person typed.
+
 ### A snapshot still holds the page's secrets
 
 `PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
+
+Write what a field holds only into its `value`, and never into the `name` of an element. A browser's own accessibility tree can repeat it as a text inside the field. Leave that text out, or the broker can't hide it.
 
 An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
 
@@ -238,13 +316,14 @@ const { failed } = await runShellConformance(makeShell);
 for (const { name, error } of failed) console.error(`${name}: ${error}`);
 ```
 
-You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do five things:
+You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do six things:
 
 1. Make a shell with nothing open.
 2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one.
 3. Show what the pages received and what opened in the person's own browser. The functions for that may return promises.
-4. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
-5. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
+4. Show in `ShellUnderTest.shownHandoffs` each handoff that the window shows now.
+5. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
+6. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
 To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it is still running 10 seconds after its shell is made, so a method that never settles can't hold up the rest.
 
@@ -256,6 +335,7 @@ A shell that passes can still break the contract in these ways:
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
 - **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
+- **A page that the agent opens again.** No case checks that `navigate` loads anew when only the fragment differs.
 - **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
 - **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 - **The user.** No case has the user change the address or reload the page.
@@ -271,4 +351,4 @@ A shell that passes can still break the contract in these ways:
 
 `fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. `FakePage` lists every field.
 
-After a test, read `typed`, `uploaded`, `openedExternally` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.
+After a test, read `typed`, `uploaded`, `openedExternally`, `shownHandoffs` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.

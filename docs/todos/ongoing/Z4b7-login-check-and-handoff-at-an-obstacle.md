@@ -83,9 +83,9 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 
 ## Steps
 
-- [ ] Connect the obstacle to the pause and lock the page while it waits, tests first.
-- [ ] Test a whole session with the fake shell: login wall, handoff, restart, resume.
-- [ ] Add tests, TSDoc and the README. This package needs a changeset only once `Z4b5` has published it.
+- [x] Connect the obstacle to the pause and lock the page while it waits, tests first.
+- [x] Test a whole session with the fake shell: login wall, handoff, restart, resume.
+- [x] Add tests, TSDoc and the README. This package needs a changeset only once `Z4b5` has published it.
 
 ## Edge cases (must be covered)
 
@@ -109,8 +109,8 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 
 ## Acceptance criteria
 
-- [ ] No page read or action reaches the shell of the locked profile while a handoff waits.
-- [ ] A payment is never reported as done by this package.
+- [x] No page read or action reaches the shell of the locked profile while a handoff waits.
+- [x] A payment is never reported as done by this package.
 
 ## Tests
 
