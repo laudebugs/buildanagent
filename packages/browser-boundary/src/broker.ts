@@ -335,6 +335,8 @@ interface Profile {
   readonly views: PageViews;
   /** The newest state that the window was given, or `undefined` before the first. */
   windowState: WindowState | undefined;
+  /** Settles once every fill so far has ended or was stopped. It never rejects. */
+  earlierTurns: Promise<void>;
 }
 
 const newProfile = (options: PageViewsOptions): Profile => ({
@@ -346,6 +348,7 @@ const newProfile = (options: PageViewsOptions): Profile => ({
   takeover: new AbortController(),
   views: new PageViews(options),
   windowState: undefined,
+  earlierTurns: Promise.resolve(),
 });
 
 const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocked", reason);
@@ -475,8 +478,6 @@ class ListedSitesBroker implements BrowserBroker {
   #lookCount = 0;
   /** Counts the steps of both profiles, so no number is used twice. */
   #stepCount = 0;
-  /** Settles once every fill so far has ended or was stopped. It never rejects. */
-  #earlierFills: Promise<void> = Promise.resolve();
 
   constructor({
     shell,
@@ -594,7 +595,7 @@ class ListedSitesBroker implements BrowserBroker {
           throw new BrowserBoundaryError("auth_partition_required", message);
         }
         this.#requireNotLeft(this.#profiles.auth.views.current);
-        await this.#afterEarlierFills(stop, async () => {
+        await this.#inTurn(this.#profiles.auth, stop, async () => {
           const storeLimit = new SharedTimeLimit(this.#passwordsTimeoutMs);
           const site = await storeLimit.run(stop, (storeSignal) => this.#siteOfPassword(handle, storeSignal));
           await this.#requireFormInTime(targetRef, site, stop);
@@ -798,18 +799,19 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Runs a fill once every earlier one has ended or was stopped. A fill that is stopped while it waits still waits
-   * here, so that no later one overtakes the fill that runs. Its caller doesn't, because `#run()` has rejected.
+   * Runs a fill in a profile once every earlier one there has ended or was stopped. One that is stopped while it waits
+   * still waits here, so that no later one overtakes the one that runs. Its caller doesn't, because `#run()` has
+   * rejected.
    */
-  async #afterEarlierFills(stop: AbortSignal, fill: () => Promise<void>): Promise<void> {
-    const earlierFills = this.#earlierFills;
+  async #inTurn<T>(profile: Profile, stop: AbortSignal, turn: () => Promise<T>): Promise<T> {
+    const { earlierTurns } = profile;
     const ended = Promise.withResolvers<void>();
     const end = () => ended.resolve();
-    this.#earlierFills = earlierFills.then(() => ended.promise);
+    profile.earlierTurns = earlierTurns.then(() => ended.promise);
     stop.addEventListener("abort", end, { once: true });
     try {
-      await earlierFills;
-      await fill();
+      await earlierTurns;
+      return await turn();
     } finally {
       stop.removeEventListener("abort", end);
       end();
