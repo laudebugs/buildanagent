@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4c1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -135,3 +135,17 @@ If the library's behaviour differs from its README, ask the owner before working
 - [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4c1`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+
+## Implementation Record
+
+`createKeychainSecretStore({ service })` in the new entry `@buildanagent/browser-boundary/node` keeps site passwords in the system keychain, and can save and remove them for the app. The owner's decisions and the builder's choices are listed under "Context".
+
+- **Interrupted calls.** After a second save that stopped halfway, the two entries name different sites. `readPassword()` then fails with `sites_differ`, and tests with the broker show that nothing is typed into either site. After a removal that stopped halfway, no password is left under a handle that looks unknown.
+- **Prompts.** The library can't close a prompt. A stopped call rejects at once, and its turn ends only when the keychain has answered. Waiting calls leave the queue as soon as their signal aborts.
+- **Not tried yet.** Nobody has run the store on a real keychain. The limits in the README come from the library's source and documentation. This command tries the store on a real keychain, under a service name of its own, and removes its entries:
+
+  ```sh
+  BROWSER_BOUNDARY_KEYCHAIN_LIVE=1 pnpm --filter @buildanagent/browser-boundary exec vitest run test/keyring-store.live.test.ts
+  ```
+
+- **Checks on 2026-12-28.** The package's suite: 566 passed, 1 skipped (the test above). The docs app's suite: 1312 passed, and one test for the harness's reference pages timed out on a busy machine, then passed when run alone. The full `pnpm test` was not run.
