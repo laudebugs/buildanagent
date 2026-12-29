@@ -1,0 +1,164 @@
+# Z19a: Hold a possible repeat of an unknown write in the SDK
+
+| Field | Value |
+| --- | --- |
+| ID | `Z19a` |
+| Status | `ready` |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
+| Depends on | Z16 |
+| ADRs | None |
+| Branch | `todo/Z19-write-repeated-after-an-unknown-outcome` |
+| PR title | `feat(sdk): hold a possible repeat of a write with an unknown outcome` |
+| Size | L (about 700-900 with tests; one behaviour, so it is not split again) |
+| PR | — |
+
+**Dependency note:** It changes `pipeline.ts`, `loop.ts` and `gate-links.ts` after [#654](https://github.com/laudebugs/buildanagent/pull/654), so it hooks in once that pull request is on `main`. `Z19` was split into `Z19a` to `Z19d` on 2026-12-29.
+
+## Goal
+
+After a write whose outcome nobody knows, the SDK no longer lets the next call of the same tool run unchecked. Within one run, it looks the first write up, asks a person or refuses the call. An identical retry that the tool calls safe gets the first call's key. The harness builds on the same guard in `Z19c`.
+
+## Context
+
+An **open write** is a call of a tool with `effect: { kind: "write" }` whose outcome is `unknown` or `partial`, and which nothing has settled yet. A tool with an `effect.businessKey` or the mark `safeToRepeat: true` leaves none.
+
+**The case:** a tool that writes has no business key. Its request goes out, and the tool throws, reports `unknown`, or is aborted. The model calls the tool again. The new call has its own id and so its own effect key, and the write goes out a second time.
+
+**A `same_key` retry goes out twice as well.** The model reads "Retrying this same call is safe; it takes effect at most once." The sentence is wrong today, because the new call never has the first one's key.
+
+- `packages/sdk/src/tools/pipeline.ts`: all calls of one message pass their gate before any of them runs. Only a check right before the run sees what an earlier call of the message did.
+- `packages/sdk/src/hook-runner.ts`: signs a question, and waits for its answer under `blockingApprovals()`.
+- `packages/agent-safety/src/pending.ts`: what a request signs. The SDK holds a copy under `src/vendor/`.
+- `packages/agent-safety/src/guarded-write.ts`: its `reconcile` option sits inside the tool's `execute`, so the SDK can't call it. A tool declares `effect.lookUp` instead and can share the function.
+
+**What the owner decided on 2026-12-29:**
+
+- **Order:** look the first write up if the tool can. If it can't, or the answer stays unclear, ask a person.
+- **What counts:** the next call of the same tool, whatever its content. A tool's author can mark the tool as safe to repeat, or give a function that compares two inputs.
+- **What settles it:** a person's yes, or a look-up. After a no, the next call asks again.
+- **One question for all:** it shows every open write of the tool beside the new call, and one yes settles them all.
+- **Who may say yes:** only a person. Hooks and automatic checks may refuse the call, never allow it.
+- **Found:** the new call doesn't run. The agent hears that the first write took effect, and may call again without a question.
+- **Nobody to ask:** the call is refused, and the agent goes on and reports the open write.
+- **`same_key` with the same input:** the call gets the first one's key, with no question. Other input follows the rules above.
+- **`partial`** gets the same protection, and the question says that part went out.
+- **Without the harness,** the protection holds within one run. The docs advise a business key across runs.
+- **A look-up may take 30 seconds,** adjustable per tool.
+- **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat` and the capability `repeat_protection_v1`. A request signs its `repeatOf`, and requests without it stay valid.
+
+## Scope
+
+**In scope:**
+
+- The open writes of a run, and the decision about each later call of the same tool: after its gate, and again right before it runs.
+- `lookUp`, `lookUpTimeoutMs` and `safeToRepeat` on `ToolEffect`, checked by `defineTool()`.
+- `ownCallId` on `ToolContext`. For a retry that reuses the first key, `callId` is the first call's id.
+- `repeatOf` on the signed request, in `agent-safety` and in the SDK's copy.
+- `openWrites` on `Context`, so that a pause and `continueRun()` keep them.
+- The `write_repeat` event, the sentences and the capability.
+- An internal link that keeps the guard off inside the harness until `Z19c`.
+
+**Out of scope** (name the todo that covers it):
+
+- The marks on the built-in and MCP tools (`Z19b`).
+- Everything the session log holds, and the harness's question (`Z19c`).
+- The first key in a later turn, after a crash or on another branch (`Z19d`).
+- Writes with a business key, and repeats in another run or session.
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `packages/sdk/src/open-writes.ts` | (new) the open writes of a run |
+| `packages/sdk/src/repeat-guard.ts` | (new) the decision, and the look-up with its time limit |
+| `packages/sdk/src/defaults.ts` | The sentences, the 30 seconds and the new `DEFAULTS_HASH` |
+| `packages/sdk/src/tools/types.ts`, `src/tools/define.ts` | The new fields and their check |
+| `packages/sdk/src/tools/pipeline.ts`, `src/loop.ts`, `src/hook-runner.ts`, `src/resume.ts` | The two checks, the question and the resume |
+| `packages/sdk/src/result.ts`, `src/events.ts`, `src/capabilities.ts` | `openWrites`, `write_repeat` and `repeat_protection_v1` |
+| `packages/sdk/src/gate-links.ts`, `packages/harness/src/permissions/sdk-links.ts` | The link that keeps the guard off in the harness |
+| `packages/agent-safety/src/pending.ts` and its copy in the SDK | `repeatOf`, signed when present |
+| `packages/sdk/test/open-writes.test.ts`, `test/repeat-guard.test.ts`, `test/write-repeat.test.ts` | (new) tests |
+
+## Steps
+
+- [ ] Write the open writes, the decision and the sentences in new files, tests first.
+- [ ] Sign `repeatOf`, and test that a request without it verifies as before.
+- [ ] Once #654 is on `main`, hook the two checks into the pipeline.
+- [ ] Carry `openWrites` over a pause.
+- [ ] Keep the guard off inside the harness.
+- [ ] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| The write times out, and the model repeats it in the same run | Look up, else ask, else refuse |
+| The outcome allows a `same_key` retry, and the input is the same | The call runs with the first call's key, without a question |
+| The outcome allows a `same_key` retry, and the input differs | Look up, else ask, else refuse |
+| A `partial` write is repeated, also with `retry: "never"` | As for `unknown`, and the question says that part went out |
+| The input differs in one word | As for the same input, but the first key isn't reused |
+| The model checked first, and the write hadn't gone out | Still asked: only the tool's `lookUp` or a person settles it |
+| The user wants the same write again on purpose | One question; a yes runs it |
+| A gate allows the call, or a hook does | Still asked |
+| A gate asks about the call anyway | One question that covers both |
+| A gate denies the call | Denied, and nothing is looked up |
+| The person says no, and the model calls again | Asked again |
+| Two writes of one message are both unknown | One question shows both, and one yes settles both |
+| A message holds two calls of one tool that run one after another, and the first becomes unknown | The second is held right before it runs |
+| Two calls of one tool run at the same time | Both run, because neither outcome is known yet |
+| `lookUp` finds the write | The new call doesn't run; the next one runs without a question |
+| `lookUp` returns `not_found` | The new call runs, and its result says so first |
+| `lookUp` throws, returns `unknown` or `partial`, or takes longer than its limit | Ask, else refuse |
+| `safeToRepeat` is a function that throws | The call counts as a possible repeat |
+| A blocking approval is aborted while it waits | The call doesn't run, and the write stays open |
+| The run pauses for the question, and `continueRun()` resumes it | A yes runs the call once, and a no leaves the write open |
+| A stored `repeatOf` was changed | The request no longer verifies, and the call asks again |
+
+## Acceptance criteria
+
+- [ ] In one run, no write without a business key goes out twice after an unknown or partial outcome unless a person, a look-up or its own mark allows it.
+- [ ] What the model reads about a retry is true in the run.
+- [ ] A run with no open write sends the same events and results as before.
+- [ ] In the harness, nothing changes yet.
+
+## Tests
+
+One test for each edge case, with a scripted model. The `same_key` and look-up cases use a real `guardedWrite()` that counts what goes out.
+
+## Verification
+
+```sh
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm check:deps
+pnpm check:duplicates
+pnpm check:unused
+pnpm check:ids
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+- `packages/sdk/README.md`, `packages/agent-safety/README.md` and both `llms.txt` (`--write`).
+- `docs/plans/security-and-browser-boundary.md` (status note when done).
+
+## Risks and open questions
+
+For the owner:
+
+- `Context.openWrites` and the outcome reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND` are proposals.
+- **How does a run without the harness know whether it can ask a person?** Every run has a signer, by default one of its own, so a signer says nothing about it.
+
+Two calls that run at the same time are both under way before either outcome is known, so neither is held. The docs say so.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z19a`)
+- [ ] Follows the applicable guidelines
+- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z19a`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
