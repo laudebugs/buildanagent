@@ -11,6 +11,7 @@ The sections of README.md and every public export, generated from this package's
   - [The agent opens a page's step by its number](README.md#the-agent-opens-a-pages-step-by-its-number)
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
   - [The agent can fill in a password without seeing it](README.md#the-agent-can-fill-in-a-password-without-seeing-it)
+  - [Keep the passwords in the system keychain](README.md#keep-the-passwords-in-the-system-keychain)
   - [A person takes over where only they may act](README.md#a-person-takes-over-where-only-they-may-act)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
@@ -64,6 +65,14 @@ The sections of README.md and every public export, generated from this package's
 - `interface VerifiedOrigin`: The address of a page that a profile now shows, as the browser itself reports it and never the page.
 - `interface WaitingHandoff`: A handoff that still waits for its person, for `restoreHandoffs()`.
 - `interface WithheldPage`: What `navigate()` returns when the page opened and the app's secrets can't be read.
+
+## Exports from `@buildanagent/browser-boundary/node`
+
+- `createKeychainSecretStore()`: Makes a password store on the system keychain: the login keychain on a Mac, the Credential Manager on Windows, and the Secret Service on Linux.
+- `class KeychainError`: Thrown when the keychain store can't do what it was asked.
+- `type KeychainErrorCode`: Why a keychain call failed.
+- `interface KeychainSecretStore`: Passwords in the system keychain.
+- `interface KeychainSecretStoreOptions`: What `createKeychainSecretStore()` needs.
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 

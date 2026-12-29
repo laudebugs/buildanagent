@@ -88,7 +88,7 @@ await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
 
 `targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password. The broker can't type a user name or submit the form yet.
 
-You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow four rules:
+Write the store yourself, or use [the one on the system keychain](#keep-the-passwords-in-the-system-keychain). A store's `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. In a store of your own, follow four rules:
 
 - **`siteOf` asks nobody and reads no password.** Keep the site where it can be read by itself. Otherwise the person is asked for two fingerprints, the first before the broker has compared any site.
 - **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
@@ -123,6 +123,52 @@ Let the person type a very short password, such as a PIN of four digits, and kee
 - **The agent can guess the password.** It can open addresses such as `?q=4711`, and see which one comes back with `[REDACTED]`.
 
 The same holds for a very short text in `secrets`.
+
+### Keep the passwords in the system keychain
+
+`createKeychainSecretStore()` makes a store on the login keychain of a Mac, the Credential Manager of Windows or the Secret Service of Linux. It needs one more package, in exactly this version: `npm install --save-exact @napi-rs/keyring@2.1.3`. The store refuses any other version, because an older one can lose the passwords on Linux without an error. The library's files for Linux contain `libdbus`, which is licensed under `AFL-2.1 OR GPL-2.0-or-later`.
+
+```ts
+import { createKeychainSecretStore } from "@buildanagent/browser-boundary/node";
+
+const passwords = await createKeychainSecretStore({ service: "My Shopping Agent" });
+await passwords.save("shop", { site: "https://shop.example", password: "made-up-horse" });
+```
+
+Give `passwords` to the broker, and give the agent neither `save` nor `remove`. The person sees the entries in their keychain under the `service` name. The sites are next to the passwords, under the same name with ` (sites)` at the end. If you change the name later, the store no longer finds the old entries. The name can't end in ` (sites)` itself.
+
+- **`save(handle, { site, password })`** replaces what was there, the site included. It refuses an empty password, one with a line break, and a site that isn't an exact `https` origin. It also refuses an entry that is too long, and a handle that is empty, holds a NUL character or takes more than 513 bytes. Nothing changes then. The other calls treat such a handle as unknown.
+- **`remove(handle)`** deletes the password first and then the site. When the keychain holds neither entry, or the handle is one that `save` refuses, it does nothing.
+- **An entry holds 1,280 characters, on every system.** That is what Windows can store. The handle, the site and about 90 characters of our own count towards it. An emoji, a quote or a backslash counts twice, and a control character up to six times.
+- **Handles that differ only in upper and lower case are the same on Windows.** When "shop" is saved there, `save` and `remove` fail with `handle_taken` for "Shop", and nothing changes.
+- **A call can stop halfway.** After a `save` that stopped between its two entries, the handle gives no password until you save it again, and not the old one either. If it failed before that, the old password stays. After a failed `remove`, the password may still be there, so call `remove` again. The same is true when you stop a call through its `signal`, or when the program ends.
+- **Somebody can edit the keychain by hand.** If only the site was deleted, the handle looks unknown, but the password is still there. Call `remove` for that handle. When the site's entry is missing or damaged, `save` and `remove` open the password's entry to see whose it is, and that can open a prompt. If access is refused, nothing changes and the password stays.
+- **Let only one process save and remove.** The store puts its own calls in order, but not those of another process. When two processes change one handle at the same time, a password can stay under a handle that looks unknown. Two processes that save one handle at the same time can both succeed and still leave it without a password. Save it again then.
+- **On Linux, a Secret Service must run**, such as GNOME Keyring or KWallet. Without one, `createKeychainSecretStore()` fails, and nothing is stored anywhere else.
+
+When the keychain fails a call, or the store can't use what it finds there, the call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, `code` can be missing: once the broker has read a password, it copies only the name and the message.
+
+#### What the keychain doesn't protect
+
+These limits come from the library's source, its documentation and what we know about the systems. We tried the store on a real keychain once, on one Mac whose keychain was unlocked: it saved a made-up password, read it, replaced it with a second one and removed it. Nobody has tried a locked keychain, a refused prompt, an entry of another program, Windows or Linux yet.
+
+- **The keychain may not ask before a password is read.** In our one try, the unlocked Mac seems to have asked nothing when the Node program read entries that it had saved itself: the test finished in under a second. The library can't request a fingerprint. So your app's approval rules decide whether the person is asked before a sign-in.
+- **`siteOf` can still open a prompt**, for example when the keychain is locked. The prompt then appears before the broker has compared any site.
+- **On a Mac, other scripts may be able to read the entries.** The system probably sees only the Node program, and not which script it runs. Any script that the same Node program runs could then read every password in the store.
+- **On Windows, any program that the same person runs can probably read the entries.** The library saves them as [generic credentials](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) and sets no protection for a single program.
+- **On Linux, any program in the same session can probably read the entries** while the keychain is unlocked. The library sets no protection for a single program there either.
+- **Windows may carry the entries to the person's other computers.** This happens in networks with roaming profiles, because the library saves entries with the setting that [allows it](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw). The library gives us no way to change that.
+- **A Mac may ask again after a Node update**, once for each entry, because the access belongs to the program that saved it.
+- **A Mac reports a cancelled prompt as `keychain_failed`**, with the library's code `PlatformFailure`. Only some refusals arrive as `keychain_refused`. A prompt that is cancelled during `save` may be followed by a second one.
+
+#### One prompt at a time
+
+The library can't close a system prompt. When a sign-in is stopped or its time is up, its prompt stays open, and answering it types nothing. The next call waits for the answer, but not always to the end:
+
+- A call with a `signal`, such as every call of the broker, waits until its signal aborts. It leaves the queue at once then.
+- A call without a `signal` waits one minute for its turn, and then fails with `prompt_open`. Once it has its turn, it waits as long as its own prompt is open.
+
+A call that already reached the keychain can't be taken back. So a `save` or `remove` that you stop can still change one entry. A prompt that nobody answers probably also keeps the Node process from ending by itself. Nobody has tried that yet.
 
 ### A person takes over where only they may act
 

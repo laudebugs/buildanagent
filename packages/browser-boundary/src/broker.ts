@@ -7,6 +7,7 @@
  */
 import { type HandoffDetails, parseHostPattern } from "@buildanagent/agent-safety";
 import { scrubString } from "@buildanagent/agent-safety/secrets";
+import { answerUntilAborted } from "./abort.js";
 import type {
   BlindTextFill,
   BrowserPartition,
@@ -363,19 +364,6 @@ function checkTimeout(
   if (Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS) return;
   const problem = `${option} must be a whole number from 1 to ${MAX_TIMEOUT_MS}`;
   throw new BrowserBoundaryError("invalid_timeout", problem);
-}
-
-/** Asks the app for something, and settles as its answer does. It rejects as soon as `signal` aborts. */
-async function answerUntilAborted<T>(ask: (signal: AbortSignal) => T | Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted();
-  const gaveUp = Promise.withResolvers<never>();
-  const giveUp = () => gaveUp.reject(signal.reason);
-  signal.addEventListener("abort", giveUp, { once: true });
-  try {
-    return await Promise.race([(async () => ask(signal))(), gaveUp.promise]);
-  } finally {
-    signal.removeEventListener("abort", giveUp);
-  }
 }
 
 type Work<T> = (signal: AbortSignal) => Promise<T>;

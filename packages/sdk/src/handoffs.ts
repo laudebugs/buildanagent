@@ -1,8 +1,8 @@
 /**
  * What a run does with a person's report on a handoff. The report says only "finished" or "cancelled", so after a
- * "finished" the app's `checkHandoff` function says what really happened. After a report, every ending except its "confirmed"
- * gives the model an error result. The app's `onHandoffEnd` function hears of each ending from here, also of one that
- * nobody was asked about, so that it can stop holding the page back from the agent.
+ * "finished" the app's `checkHandoff` function says what really happened. After a report, every ending except its
+ * "confirmed" gives the model an error result. The app's `onHandoffEnd` function hears of each ending from here, also
+ * of one that nobody was asked about, so that it can stop holding the page back from the agent.
  */
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
@@ -41,8 +41,8 @@ type ReportedEnding = Awaited<ReturnType<HandoffCheck>> | "cancelled";
 /** How one handoff ended, as `onHandoffEnd` hears it. */
 export interface HandoffEnd {
   /**
-   * The handoff's own id, which the tool read from `ctx.handoffId()`. When a person was asked, the signed request has it
-   * as its `id`. Tell handoffs apart by it and not by `callId`, which can repeat in another step, run or session.
+   * The handoff's own id, which the tool read from `ctx.handoffId()`. When a person was asked, the signed request has
+   * it as its `id`. Tell handoffs apart by it and not by `callId`, which can repeat in another step, run or session.
    */
   readonly handoffId: string;
   /** The call whose tool handed over. */
@@ -51,7 +51,8 @@ export interface HandoffEnd {
   readonly tool: string;
   /**
    * What the tool handed over: the site, the obstacle and the browser partition. With the ending `"not_asked"` these
-   * are the tool's own details, which may be the reason why nobody was asked, such as an `http` site.
+   * are the tool's own details, which may be the reason why nobody was asked, such as an `http` site. They may then be
+   * malformed or missing, so check them before you use them.
    */
   readonly handoff: HandoffDetails;
   /**

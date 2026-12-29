@@ -176,7 +176,8 @@ export interface HarnessOptions<H = unknown> {
    * and to `details.error` of the call's `tool_result` entry for a code call and for a turn that died. That entry stays
    * in the log and `invokeTool()` returns it, so the error's message must hold no secret. The harness sets no time
    * limit, so set your own. An abort ends the wait, and nobody hears of a failure after it, so catch your own errors.
-   * Nothing is reported for a session that you give up, or for a branch that you leave with a checkout.
+   * Nothing is reported for a session that you give up. After any checkout, also one to the current head, a handoff from
+   * before it is reported only if somebody still answers it.
    */
   readonly onHandoffEnd?: HandoffEndListener;
 }

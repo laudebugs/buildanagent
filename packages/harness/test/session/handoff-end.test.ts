@@ -99,7 +99,7 @@ describe("a turn that resumes", () => {
 });
 
 describe("a process that dies", () => {
-  test("between the report and the logged result: the handoff waits again, and the next answer is reported", async () => {
+  test("between the report and the logged result: it waits again, and the next answer is reported", async () => {
     const { ends, onHandoffEnd } = listener();
     const { session, harness, requestId } = await waiting({ onHandoffEnd, checkHandoff: async () => "confirmed" });
     await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }]);
@@ -237,6 +237,28 @@ describe("a process that dies", () => {
     await restarted.close();
   });
 
+  test("before the second handoff of a step was logged: answering the first reports only that one", async () => {
+    const { session, requestId } = await waiting({}, [calls("checkout", "checkout")]);
+    let asked = 0;
+    const restarted = await crashedBefore(session, ({ type }) => type === "approval_requested" && ++asked === 2);
+    const { ends, onHandoffEnd } = listener();
+    const { harness } = handoffHarness([say("Stopped.")], { onHandoffEnd });
+    await createApprovals(harness).resolve(restarted, [{ requestId, report: "cancelled" }]);
+    assert.deepEqual(
+      ends.map(({ callId, handoffId, ending }) => [callId, handoffId, ending]),
+      [["c1", requestId, "cancelled"]],
+    );
+    assert.deepEqual(
+      resultsOf(await restarted.path())
+        .map(({ callId }) => callId)
+        .sort(),
+      ["c1", "c2"],
+      "the call that the crash cut off gets a result too",
+    );
+    await session.close();
+    await restarted.close();
+  });
+
   test("a function that fails after such a crash leaves its error in the result's details", async () => {
     const { session } = await waiting();
     const restarted = await crashedBefore(session, ({ type }) => type === "turn_end");
@@ -273,6 +295,21 @@ describe("a checkout to the point where the tool had handed over", () => {
       await session.close();
     },
   );
+});
+
+test("a checkout to the current head: the app hears of the handoff once somebody answers it", async () => {
+  const { session, requestId } = await waiting();
+  const head = (await session.path()).at(-1);
+  assert.ok(head);
+  await session.checkout(head.id);
+  const { ends, onHandoffEnd } = listener();
+  const { harness } = handoffHarness([say("Done.")], { onHandoffEnd });
+  await createApprovals(harness).resolve(session, [{ requestId, report: "cancelled" }]);
+  assert.deepEqual(
+    ends.map(({ handoffId, ending }) => [handoffId, ending]),
+    [[requestId, "cancelled"]],
+  );
+  await session.close();
 });
 
 test("a checkout, and then a code call on the new branch: the app still hears nothing of the branch left", async () => {
