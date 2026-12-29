@@ -244,6 +244,7 @@ export class HookRunner {
   readonly #hooks: Interceptors;
   readonly #continues: boolean;
   readonly #requestIds = new Set<string>();
+  readonly #handoffIds = new Map<ToolCall, string>();
   readonly #blocking: ApprovalHandler | undefined;
 
   constructor(setup: HookRunnerSetup) {
@@ -259,6 +260,31 @@ export class HookRunner {
    */
   reserveRequestIds(ids: Iterable<string>): void {
     for (const id of ids) this.#requestIds.add(id);
+  }
+
+  /**
+   * The id of the handoff that `call` returns, made when it is first asked for. The tool can read it before a request
+   * exists, so no other request of the run may take it.
+   */
+  handoffId(call: ToolCall): string {
+    const known = this.#handoffIds.get(call);
+    if (known !== undefined) return known;
+    const id = this.#requestId();
+    this.#requestIds.add(id);
+    this.#handoffIds.set(call, id);
+    return id;
+  }
+
+  /**
+   * The id under which the app hears of a handoff that nobody is asked about. The app must hear of it in any case, so a
+   * random id stands in when the app's `idGenerator` throws. The tool then has no id either.
+   */
+  unaskedHandoffId(call: ToolCall): string {
+    try {
+      return this.handoffId(call);
+    } catch {
+      return globalThis.crypto.randomUUID();
+    }
   }
 
   /**
@@ -304,7 +330,8 @@ export class HookRunner {
     outcome: OutcomeKind | undefined,
   ): Promise<GateOutcome> {
     const fields = { kind: "handoff", callId: call.callId, tool: call.name, input, handoff } as const;
-    return this.#sign(call.name, outcome === undefined ? fields : { ...fields, outcome }, input);
+    const signed = outcome === undefined ? fields : { ...fields, outcome };
+    return this.#sign(call.name, signed, input, () => this.handoffId(call));
   }
 
   /** The gate and the after-hook, for the tool pipeline. */
@@ -447,8 +474,11 @@ export class HookRunner {
     return this.#waitFor(this.#blocking, call, tool, waiting);
   }
 
-  /** Signs one pending request through the one signing path, or blocks the call when it can't be signed. */
-  async #sign(tool: string, fields: PendingFields, input: unknown): Promise<GateOutcome> {
+  /**
+   * Signs one pending request through the one signing path, or blocks the call when it can't be signed. For a
+   * handoff, `reservedId` returns the id that its tool may have read.
+   */
+  async #sign(tool: string, fields: PendingFields, input: unknown, reservedId?: () => string): Promise<GateOutcome> {
     const { signer, clock } = this.#setup;
     let request: SignedPendingRequest;
     const { app } = this.#setup;
@@ -463,14 +493,15 @@ export class HookRunner {
     const bound = { ...fields, ...(app === undefined ? {} : { app }), ...(card === undefined ? {} : { card }) };
     try {
       request = await signPause(bound, signer, {
-        generateId: () => this.#requestId(),
+        generateId: reservedId ?? (() => this.#requestId()),
         now: () => new Date(clock.now()),
       });
     } catch (error) {
       return this.#unsigned(fields, reportedCause(error, "signer_failed"));
     }
     // A resolution names its request by id, so two pending requests of one run must never share one.
-    if (this.#requestIds.has(request.id)) return this.#unsigned(fields, "duplicate_request_id");
+    if (reservedId === undefined && this.#requestIds.has(request.id))
+      return this.#unsigned(fields, "duplicate_request_id");
     this.#requestIds.add(request.id);
     return { paused: request, input, ...(card === undefined ? {} : { card }) };
   }

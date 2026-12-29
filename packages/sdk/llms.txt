@@ -124,6 +124,9 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type HandoffCheck`: Finds out what happened after a person says that they finished a handoff, for example by asking the shop whether the order is paid.
 - `interface HandoffCheckDetails`: What a `checkHandoff` function receives besides the request.
 - `interface HandoffDetails`: Where a person takes over, and what they do there.
+- `interface HandoffEnd`: How one handoff ended, as `onHandoffEnd` hears it.
+- `interface HandoffEndDetails`: What an `onHandoffEnd` function receives besides the ending.
+- `type HandoffEndListener`: Hears how a handoff ended, for example to let the agent use the page again.
 - `hmacSigner()`: A signer over a key ring, for any host where a pause may resume in another process: it signs with the key named `current` and verifies with any key in `keys`.
 - `interface HmacSignerOptions`: The options of `hmacSigner()`: every key the signer may verify with, by id, and the id of the one it signs with.
 - `interface HookEventBase`: The fields every hook event carries.

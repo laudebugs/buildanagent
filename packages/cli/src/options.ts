@@ -4,7 +4,7 @@
  */
 import type { Model } from "@buildanagent/gateway";
 import type { ToolRegistration } from "@buildanagent/harness/tools";
-import type { HandoffCheck } from "@buildanagent/sdk";
+import type { HandoffCheck, HandoffEndListener } from "@buildanagent/sdk";
 import type { Flags } from "./args.js";
 import type { HostOptions, HostRules } from "./host.js";
 import type { CliIo } from "./io.js";
@@ -24,6 +24,8 @@ export interface CliOptions {
    * the model reads that nobody confirmed the step.
    */
   readonly checkHandoff?: HandoffCheck;
+  /** Hears how each handoff ended, as `createHarness()` takes it, for example to let the agent use a page again. */
+  readonly onHandoffEnd?: HandoffEndListener;
   /** The `fetch` that `--otlp-endpoint` sends spans with. Default the global one. */
   readonly fetch?: typeof globalThis.fetch;
 }

@@ -12,6 +12,7 @@ import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { messageOf, SdkError } from "../errors.js";
 import type { Clock } from "../testing/determinism.js";
 import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
+import type { HandoffDetails } from "../vendor/agent-safety/handoff-details.js";
 import type { SignedPendingRequest } from "../vendor/agent-safety/pending.js";
 import { coerceValue } from "./coerce.js";
 import { preparedSchemaOf } from "./define.js";
@@ -57,13 +58,15 @@ export interface PipelineContext {
   }): Promise<ToolResult>;
   /** Called for each call of a message before its result is worked out, whether or not the call will run. */
   onStart?(call: ToolCall): void;
+  /** The id of the handoff that `call` may return: the same one each time it is asked about one call. */
+  handoffId(call: ToolCall): string;
   /** Receives a tool's progress updates. */
   onUpdate?(callId: string, details: unknown): void;
   /**
    * Receives each call's result as soon as `runToolCalls` has it, so the run can record a write before a later call
-   * in the same message throws.
+   * in the same message throws. The next result is passed on once this one's promise has settled.
    */
-  onResult?(entry: ToolCallResult): void;
+  onResult?(entry: ToolCallResult): void | Promise<void>;
   /**
    * Receives each call the gate paused, with its signed request and the input that request signs, in model order and
    * only once every call of the message has been gated. A call its last check paused arrives when its turn to run comes.
@@ -74,6 +77,11 @@ export interface PipelineContext {
    * may have happened even when its result then throws an `SdkError`.
    */
   onExecuted?(call: ToolCall): void;
+  /**
+   * Called as soon as a tool returns a handoff, before its result is checked, and again when `after` returns one. The
+   * run then knows that a page was handed over, even when a programmer error in this call or another ends the step.
+   */
+  onHandoff?(call: ToolCall, handoff: HandoffDetails): void;
   /**
    * True when every call already holds the input a verified approval signed: each runs with that input exactly, once
    * it still passes the tool's schema, and no gate is asked. Coercion and `repair` are skipped, because they ran
@@ -235,6 +243,12 @@ function checkResult(tool: string, result: unknown): ToolResult {
   return result as ToolResult;
 }
 
+/** Tells the run about a handoff in `result`, which may be any value that a tool returned. */
+function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): void {
+  const pause = (result as Partial<ToolResult> | null | undefined)?.pause;
+  if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
+}
+
 async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
   const context = {
     runId: ctx.runId,
@@ -244,6 +258,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     maxDepth: ctx.maxDepth,
     clock: ctx.clock,
     app: ctx.app,
+    handoffId: () => ctx.handoffId(call),
     update: (details: unknown) => ctx.onUpdate?.(call.callId, details),
   };
   let result: unknown;
@@ -264,6 +279,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     return failed(failure, tool, { error: { name: error instanceof Error ? error.name : typeof error, message } });
   }
   ctx.onExecuted?.(call);
+  noteHandoff(call, result, ctx);
   return withOutcome(tool.name, checkResult(tool.name, result));
 }
 
@@ -449,7 +465,9 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
     if (ctx.after === undefined) return result;
-    return await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
+    const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
+    noteHandoff(item.call, replaced, ctx);
+    return replaced;
   } catch (error) {
     batch.abort(error);
     throw error;
@@ -486,12 +504,12 @@ function start(
  * Gives each checked call its result when a later call's check failed the step. None of them has executed in it, and none
  * will. A paused call gets a not-run result here too: the run is failing, so its pause is never reported or returned.
  */
-function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineContext): void {
+async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineContext): Promise<void> {
   for (const item of prepared) {
     if (item.kind !== "done" && ctx.hasRun?.(item.call)) continue;
     const result = item.kind === "done" ? item.result : notRun(item.call, item.tool, "sibling_failed");
     try {
-      ctx.onResult?.({ call: item.call, result });
+      await ctx.onResult?.({ call: item.call, result });
     } catch {
       // The step's own error is the one thrown, and the other calls still get their results.
     }
@@ -525,7 +543,7 @@ async function runCalls(
       prepared.push(await prepareCall(call, early(call), byName, ctx));
     }
   } catch (error) {
-    settleUnstarted(prepared, ctx);
+    await settleUnstarted(prepared, ctx);
     throw error;
   }
   // Reported only now, once every call has been gated, so a step that fails while its calls are checked never reports
@@ -570,7 +588,7 @@ async function deliver(
     const entry: ToolCallResult = { call: item.call, result: settled.value, ...replaced, ...ran };
     results.push(entry);
     try {
-      ctx.onResult?.(entry);
+      await ctx.onResult?.(entry);
     } catch (error) {
       failure ??= { error };
       batch.abort(error);

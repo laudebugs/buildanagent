@@ -159,10 +159,11 @@ export type AgentEventBody =
     }
   /**
    * An interceptor or an observer threw, a pause could not be signed, or a `sleep` passed to `run()` rejected. `hook`
-   * names it (`beforeToolCall`, `checkHandoff`, `observer`, `signer`, `sleep` and so on) and `error` is the thrown
-   * message; for `signer` it is a fixed text with the safety package's error code, never the signer's own message. The
-   * run goes on or fails by the interceptors' `onFailure` setting; a failed observer never affects it, a call whose
-   * pause could not be signed is blocked, and a rejected `sleep` ends the wait before a turn retry early.
+   * names it (`beforeToolCall`, `checkHandoff`, `onHandoffEnd`, `observer`, `signer`, `sleep` and so on) and `error` is
+   * the thrown message; for `signer` it is a fixed text with the safety package's error code, never the signer's own
+   * message. The run goes on or fails by the interceptors' `onFailure` setting; a failed observer or
+   * `onHandoffEnd` function never affects it, a call whose pause could not be signed is blocked, and a rejected `sleep`
+   * ends the wait before a turn retry early.
    */
   | { readonly type: "hook_error"; readonly hook: string; readonly error: string }
   | { readonly type: "warning"; readonly code: WarningCode; readonly detail: string }

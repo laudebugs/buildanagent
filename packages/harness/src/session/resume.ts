@@ -10,6 +10,7 @@ import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
 import type { RegisteredTool } from "../tools/types.js";
+import { crashedHandoffEnd, type EndSettings, tellAppOfEnd } from "./handoff-ends.js";
 import { latestOpenCalls, type OpenCall, openCallsOf } from "./open-calls.js";
 import { crashedApprovals } from "./rebuild.js";
 
@@ -218,21 +219,26 @@ export async function settleFailedRun(
   await closeTurn(path, write, 0);
 }
 
-/**
- * Settles what a crash left open and returns whether it wrote anything. `closeTurns` is false when HEAD was moved by
- * a checkout, because a turn that has no end on the branch left behind was not interrupted.
- */
-export async function settleOpenCalls<H>(
-  path: readonly SessionEntry[],
-  harness: Harness<H>,
-  write: WriteEntry,
-  closeTurns: boolean,
-): Promise<boolean> {
+/** What settling a crash needs besides the log. */
+export interface Settling<H> {
+  readonly harness: Harness<H>;
+  readonly write: WriteEntry;
+  /**
+   * Whether a checkout moved HEAD, so nothing on this path counts as interrupted: a turn with no end gets none, and the
+   * app hears of no handoff. One on the branch left behind has ended there, or still waits.
+   */
+  readonly headMoved: boolean;
+  readonly endSettings: EndSettings<H>;
+}
+
+/** Settles what a crash left open and returns whether it wrote anything. */
+export async function settleOpenCalls<H>(path: readonly SessionEntry[], settling: Settling<H>): Promise<boolean> {
+  const { harness, write, headMoved } = settling;
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
   const dangling = await endDanglingMessages(path, harness, write);
-  await writeInterrupted(calls, path, harness, write);
-  const closed = closeTurns ? await closeTurn(path, write, dangling) : false;
+  await writeInterrupted(calls, path, settling);
+  const closed = headMoved ? false : await closeTurn(path, write, dangling);
   return dangling > 0 || calls.length > 0 || closed;
 }
 
@@ -244,8 +250,7 @@ export async function settleOpenCalls<H>(
 export async function settleCutOffCalls<H>(
   path: readonly SessionEntry[],
   waiting: ReadonlySet<string>,
-  harness: Harness<H>,
-  write: WriteEntry,
+  settling: Settling<H>,
 ): Promise<boolean> {
   const last = path.findLast((entry) => entry.type === "message_block" && entry.role === "assistant");
   if (last?.type !== "message_block") return false;
@@ -259,26 +264,32 @@ export async function settleCutOffCalls<H>(
     path.findIndex((entry) => entry.type === "message_block" && entry.messageId === last.messageId),
   );
   const cutOff = unansweredCalls(sinceLastMessage, true).filter(({ callId }) => !waitingCalls.has(callId));
-  await writeInterrupted(cutOff, path, harness, write);
+  await writeInterrupted(cutOff, path, settling);
   return cutOff.length > 0;
 }
 
-/** Gives each call the result of one that a crash cut off. */
+/**
+ * Gives each call the result of one that a crash cut off. The app hears how a handoff among them ended before the
+ * call's result is written, so another crash can't lose the report.
+ */
 async function writeInterrupted<H>(
-  calls: readonly { readonly callId: string; readonly name: string }[],
+  calls: readonly OpenCall[],
   path: readonly SessionEntry[],
-  harness: Harness<H>,
-  write: WriteEntry,
+  { harness, write, headMoved, endSettings }: Settling<H>,
 ): Promise<void> {
   const asked = askedCallRuns(path);
   for (const call of calls) {
     const runs = asked.get(call.callId);
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
+    const interrupted = interruptedResult(harness, call.name);
+    const end = headMoved ? undefined : crashedHandoffEnd(path, call);
+    const failure = end === undefined ? undefined : await tellAppOfEnd(harness, end, endSettings);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,
       tool: call.name,
-      ...interruptedResult(harness, call.name),
+      ...interrupted,
+      ...(failure === undefined ? {} : { details: { ...(interrupted.details as object | undefined), ...failure } }),
       ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }

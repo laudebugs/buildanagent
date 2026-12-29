@@ -136,7 +136,7 @@ test("results arrive in model order whatever order the calls finish in", async (
 test("onResult passes a result on as soon as every result before it is in, and not before", async () => {
   const probe = new Probe();
   const delivered: string[] = [];
-  const ctx = probe.context({ onResult: ({ call: { callId } }) => delivered.push(callId) });
+  const ctx = probe.context({ onResult: ({ call: { callId } }) => void delivered.push(callId) });
   const running = runToolCalls(assistant([probeCall("a"), probeCall("b"), probeCall("c")]), [probe.tool()], ctx);
   await Promise.all([probe.started("a"), probe.started("b"), probe.started("c")]);
   probe.release("b");
@@ -359,7 +359,7 @@ test("a tool that throws an ordinary error cancels no sibling", async () => {
 test("after a programmer error, every other call's result is still passed on, in model order", async () => {
   const probe = new Probe();
   const delivered: string[] = [];
-  const ctx = probe.context({ onResult: ({ call: { callId } }) => delivered.push(callId) });
+  const ctx = probe.context({ onResult: ({ call: { callId } }) => void delivered.push(callId) });
   const running = runToolCalls(
     assistant([probeCall("a"), call("malformed", {}, "b"), probeCall("c")]),
     [probe.tool(), MALFORMED],
@@ -392,7 +392,7 @@ test("a call queued behind a failing sibling is not run, and still gets a result
   const running = runToolCalls(
     assistant([call("malformed_keyed", {}, "a"), probeCall("b", "file")]),
     [failing as AnyTool, probe.tool(byKey)],
-    probe.context({ onResult: (entry) => delivered.push(entry) }),
+    probe.context({ onResult: (entry) => void delivered.push(entry) }),
   );
   await assert.rejects(running, (error) => isSdkError(error));
   assert.deepEqual(probe.log, []);
@@ -512,7 +512,7 @@ test("a resourceKey that throws for a later call still gives the calls checked b
   const started: string[] = [];
   const ctx = probe.context({
     onStart: ({ callId }) => started.push(callId),
-    onResult: (entry) => delivered.push(entry),
+    onResult: (entry) => void delivered.push(entry),
   });
   await assert.rejects(
     () =>

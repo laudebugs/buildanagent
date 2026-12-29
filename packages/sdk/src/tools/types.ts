@@ -103,6 +103,13 @@ export interface ToolContext<A = unknown> {
    * when the caller passed none, which includes every `continueRun()` call that leaves `app` out.
    */
   readonly app: A;
+  /**
+   * The id that this call's handoff has if the tool hands the browser to a person. No other handoff has it, also in
+   * another run or session, as long as your own id generator (`idGenerator`, or `newId` in the harness) never repeats
+   * an id. The signed request gets it as its `id`, and `onHandoffEnd` as `handoffId`. Read it to note which page a
+   * handoff holds back.
+   */
+  handoffId(): string;
   /** Reports progress for a user interface, such as rows processed so far. The model never sees it. */
   update(details: unknown): void;
 }
