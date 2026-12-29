@@ -354,11 +354,11 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 ## `approver_name_reserved`
 
-**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written. `resolve()` throws this error. For an answer that `blockingApprovals()` gets, the turn goes on without the call, and a `hook_error` event holds the message.
 
 **Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
 
-**Fix.** Set `by` to the id of the person who answered.
+**Fix.** Set `by` to the id of the person who answered. If your app uses the name `policy` for something of its own, pick another name for it.
 
 ## `approval_refused`
 
@@ -626,7 +626,7 @@ Every code that @buildanagent/harness sets on a HarnessError: what happened, why
 
 **What happened.** A function in your `receipts` setting gave no answer, and the turn went on without it. No turn throws this error; `receipts.onError` gets it. The message names the function: `store`, `secrets` or `signer`.
 
-**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped and the second it leaves ran out.
+**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped and no time was left.
 
 **Fix.** The session's next turn tries again. If `secrets` gave no answer, the process can end before then, and the receipt then lacks a changed input or reads `lost` for the checks. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
 
