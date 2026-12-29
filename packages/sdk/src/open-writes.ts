@@ -1,6 +1,7 @@
 /**
- * The open writes of a run: the calls whose outcome is `unknown` or `partial` and that nothing has settled since. The
- * next call of the same tool may repeat one, so the loop asks here before it lets that call run.
+ * The open writes of a run: the calls whose outcome is `unknown` or `partial` and that nothing has settled since. A call
+ * that throws, or that only says that it failed, counts as `unknown`. The next call of the same tool may repeat one, so
+ * the loop asks here before it lets that call run.
  */
 import { frozenCopy } from "./freeze.js";
 import type { ToolDefinition } from "./tools/types.js";
@@ -55,26 +56,29 @@ function isProtected({ effect }: AnyTool): boolean {
   return effect !== undefined && effect.businessKey === undefined && effect.safeToRepeat !== true;
 }
 
+const hasFailed = (ended: RunEnd): boolean => ended.kind === "threw" || ended.isError;
+
 const isOpen = (outcome: WriteOutcome): outcome is OpenOutcome =>
   outcome.kind === "unknown" || outcome.kind === "partial";
 
-/** What an open write records of how its run ended, or `undefined` when the outcome isn't open. */
+/**
+ * What an open write records of how its run ended, or `undefined` when the outcome isn't open. A failure without an
+ * outcome is `unknown`, because the request may have gone out before it failed.
+ */
 function openOutcomeOf(ended: RunEnd): Pick<OpenWrite, "outcome" | "retry" | "applied"> | undefined {
-  if (ended.kind === "threw") return { outcome: "unknown", retry: "reconcile_first" };
-  const { outcome } = ended;
-  if (outcome === undefined || !isOpen(outcome)) return undefined;
+  const outcome = ended.kind === "threw" ? undefined : ended.outcome;
+  if (outcome === undefined) return hasFailed(ended) ? { outcome: "unknown", retry: "reconcile_first" } : undefined;
+  if (!isOpen(outcome)) return undefined;
   const { kind, retry, applied } = outcome;
   return { outcome: kind, retry, ...(applied.length === 0 ? {} : { applied }) };
 }
 
 /**
- * Whether a run shows that its write is settled. A run that changed nothing, or that only says that it failed, doesn't:
- * an earlier try under the same key may still have taken effect.
+ * Whether a run whose own outcome isn't open settles the write that it retried. One that changed nothing doesn't: the
+ * earlier try under the same key may still have taken effect.
  */
 function isSettledBy(ended: RunEnd): boolean {
-  if (ended.kind === "threw") return false;
-  if (ended.outcome === undefined) return !ended.isError;
-  return ended.outcome.kind === "applied" || ended.outcome.kind === "compensated";
+  return ended.kind === "returned" && ended.outcome?.kind !== "not_applied";
 }
 
 /** Whether two inputs have one canonical JSON form. An input without such a form equals none. */

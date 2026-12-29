@@ -58,6 +58,9 @@ export type ToolFailure =
  * Declares that a tool changes the world, such as sending an email. A tool without `effect` counts as read-only, so
  * a run that crashes mid-call may safely run it again. `businessKey` names the real-world operation, such as
  * `refund:<order id>`, so the same write is recognised across retries and sessions.
+ *
+ * When the tool throws, or returns `isError: true` without an `outcome`, nobody knows whether the write took effect, so
+ * the run holds the tool's next call. Return a `not_applied` outcome for a failure that changed nothing.
  */
 export interface ToolEffect<I, A = unknown> {
   readonly kind: "write";

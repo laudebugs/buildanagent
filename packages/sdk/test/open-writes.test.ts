@@ -67,13 +67,18 @@ describe("a call leaves an open write", () => {
     );
   });
 
-  test("but not when its outcome is known, or it reported none", () => {
+  test("when it says that it failed, but not whether the write took effect", () => {
+    const [write, ...others] = openAfter({ ended: { kind: "returned", isError: true } }).list();
+    assert.deepEqual([write?.outcome, write?.retry, others], ["unknown", "reconcile_first", []]);
+  });
+
+  test("but not when its outcome is known, or it succeeded without one", () => {
     const applied = writeOutcome({ kind: "applied", operation, next: "Tell the user." });
     const notApplied = writeOutcome({ kind: "not_applied", operation, next });
     const open = openAfter(
       { callId: "c1", ended: { kind: "returned", isError: false, outcome: applied } },
       { callId: "c2", ended: { kind: "returned", isError: true, outcome: notApplied } },
-      { callId: "c3", ended: { kind: "returned", isError: true } },
+      { callId: "c3", ended: { kind: "returned", isError: false } },
     );
     assert.deepEqual(open.list(), []);
   });
@@ -170,22 +175,20 @@ describe("a retry with the first call's key", () => {
     }
   });
 
-  test("leaves the first write open when it changed nothing or only says that it failed", () => {
-    const notApplied = writeOutcome({ kind: "not_applied", operation, next });
-    for (const ended of [
-      { kind: "returned", isError: true } as const,
-      { kind: "returned", isError: true, outcome: notApplied } as const,
-    ]) {
-      assert.equal(openAfter(safe, { ended }).list()[0]?.retry, "same_key");
-    }
+  test("leaves the first write as it was when it changed nothing", () => {
+    const outcome = writeOutcome({ kind: "not_applied", operation, next });
+    const open = openAfter(safe, { ended: { kind: "returned", isError: true, outcome } });
+    assert.equal(open.list()[0]?.retry, "same_key");
   });
 
-  test("keeps one open write, with the first start and the new outcome, when it ends unknown too", () => {
-    const open = openAfter(safe, { ended: { kind: "threw" }, startedAt: "2026-12-29T00:05:00.000Z" });
-    assert.deepEqual(
-      open.list().map(({ callId, retry, at }) => ({ callId, retry, at })),
-      [{ callId: "c1", retry: "reconcile_first", at: "2026-12-29T00:00:00.000Z" }],
-    );
+  test("keeps one open write, with the first start and the new outcome, when nobody knows how it ended", () => {
+    for (const ended of [{ kind: "threw" } as const, { kind: "returned", isError: true } as const]) {
+      const open = openAfter(safe, { ended, startedAt: "2026-12-29T00:05:00.000Z" });
+      assert.deepEqual(
+        open.list().map(({ callId, retry, at }) => ({ callId, retry, at })),
+        [{ callId: "c1", retry: "reconcile_first", at: "2026-12-29T00:00:00.000Z" }],
+      );
+    }
   });
 });
 

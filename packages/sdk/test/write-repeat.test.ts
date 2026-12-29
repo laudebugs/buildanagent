@@ -35,6 +35,8 @@ const next = "Check the outbox.";
 const lost: Execute = () => {
   throw new Error("the connection dropped");
 };
+/** Says that the call failed, but not whether the email went out. */
+const failedOnly: Execute = () => ({ content: [{ type: "text", text: "Request failed." }], isError: true });
 const sent: Execute = ({ to }) => ({ content: [{ type: "text", text: `Sent to ${to}.` }] });
 const reporting =
   (outcome: Parameters<typeof writeOutcome>[0]): Execute =>
@@ -142,6 +144,55 @@ describe("nobody can be asked", () => {
       assert.deepEqual(idsOf(ran), ["c1", "c2"]);
       assert.deepEqual(repeatsIn(events), []);
     }
+  });
+});
+
+describe("a tool says that it failed, but not whether the write took effect", () => {
+  test("the next call is refused, like after a throw", async () => {
+    const { tool, ran } = mailer([failedOnly]);
+    const { events } = await start(tool, [email("c1"), email("c2")]);
+    assert.deepEqual([idsOf(ran), reasonOf(events, "c2")], [["c1"], "POSSIBLE_REPEAT"]);
+  });
+
+  test("the first write is looked up when the tool can", async () => {
+    const { tool, ran } = mailer([failedOnly], { lookUp: async () => "not_found" });
+    const { events } = await start(tool, [email("c1"), email("c2")]);
+    assert.deepEqual([idsOf(ran), repeatsIn(events)], [["c1", "c2"], [["c2", "looked_up", "c1"]]]);
+  });
+
+  test("the next call runs when the tool reported `not_applied`, or has no effect", async () => {
+    const refused = mailer([reporting({ kind: "not_applied", operation, next })]);
+    const { effect: _effect, ...readOnly } = mailer([]).tool;
+    let reads = 0;
+    const reader = {
+      ...readOnly,
+      execute: async (input: Input, ctx: ToolContext) => {
+        reads += 1;
+        return failedOnly(input, ctx);
+      },
+    };
+    await start(refused.tool, [email("c1"), email("c2")]);
+    await start(reader, [email("c1"), email("c2")]);
+    assert.deepEqual([idsOf(refused.ran), reads], [["c1", "c2"], 2]);
+  });
+
+  test("an error from before the tool ran leaves nothing open", async () => {
+    const { tool, ran } = mailer([]);
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "denied" ? { decision: "deny", reason: "No." } : { decision: "allow" },
+    };
+    const steps = [
+      toolCall(operation, { to: 5 }, "invalid"),
+      toolCall("send_mail", ADA, "unheard-of"),
+      email("denied"),
+    ];
+    const { events, result } = await start(tool, [...steps, email("c1")], { interceptors: gate });
+    const failed = events.flatMap((event) =>
+      event.type === "tool_call_end" && event.result.isError === true ? [event.callId] : [],
+    );
+    assert.deepEqual(failed, ["invalid", "unheard-of", "denied"]);
+    assert.deepEqual([idsOf(ran), repeatsIn(events), result.context.openWrites], [["c1"], [], undefined]);
   });
 });
 
