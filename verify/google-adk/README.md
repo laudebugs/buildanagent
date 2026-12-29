@@ -100,7 +100,7 @@ Commit the transcripts with the change that alters them, unlike a regenerated `r
 
 `EXAMPLE_TIMEOUT_MS` (default 60000) and `EXAMPLE_CONCURRENCY` (default 4) tune the runner. `--only id1,id2` runs a subset without overwriting the results file.
 
-`results/parity-draft.md` lists the features Python `google-adk` 2.14.1 has that the TypeScript package lacks, has in a weaker form, or documents only for Python.
+`results/parity-draft.md` looks up the API behind each of the 167 docs sections tagged Python-only in the 2.7.0 typings, and describes the main features that the TypeScript package lacks, has in a weaker form, or has although the docs show them only for Python.
 
 ## Why the docs mirror is from main
 

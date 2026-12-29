@@ -19,7 +19,7 @@ Add a voice and realtime section to three SDK references: the [OpenAI Agents SDK
 - U20's SDK notes: [OpenAI and Cloudflare](../../research/voice/notes/sdks-openai-cloudflare.md) and [ADK and the other five](../../research/voice/notes/sdks-adk-vercel-langchain-claude-copilot-pi.md), with file paths and line numbers
 - [U20's fact-check](../../research/voice/fact-check-voice-and-realtime.md): the rows behind each SDK claim
 - [T46](../done/T46-example-realtime-session.md) and [T47](../done/T47-example-voice-pipeline.md): the two book examples. Where one has landed, its section marks the claims it asserts **[verified]**; otherwise the section cites the pinned `.d.ts` or the mirrored doc
-- [TypeScript gaps, Google ADK](../../comparison/typescript-gaps.md#google-adk-the-port-trails-python-by-8-features-but-the-docs-undersell-it-by-23): ADK's Python-only live parts
+- [TypeScript gaps, Google ADK](../../comparison/typescript-gaps.md#google-adk-the-docs-tag-167-sections-python-only-and-the-port-has-the-api-for-75): ADK's Python-only live parts
 - [AGENTS.md, process for documenting an SDK](../../../AGENTS.md#process-for-documenting-an-sdk), steps 6 and 8
 
 ## Scope

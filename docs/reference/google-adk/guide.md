@@ -39,7 +39,7 @@ npm install @google/adk
 npm install -D @google/adk-devtools   # the `adk` CLI: npx adk run agent.ts, npx adk web
 ```
 
-The quickstart puts `GEMINI_API_KEY` in `.env`, and a model string such as `gemini-flash-latest` resolves to the built-in `Gemini` class (`docs/get-started/typescript.md`). `@google/genai` is the model layer, and its `Content` and `Part` types appear throughout ADK's API. The other built-in models are `ApigeeLlm`, `ChromeBuiltInLlm` (Chrome's on-device Prompt API) and `RoutedLlm` (`d.ts: common.d.ts`). Claude and the LangChain, CrewAI and BigQuery integrations ship separately, in `@google/adk-integrations`, which this reference did not install. TypeScript has no LiteLLM connector, so the Ollama and vLLM pages apply to Python only (section 13).
+The quickstart puts `GEMINI_API_KEY` in `.env`, and a model string such as `gemini-flash-latest` resolves to the built-in `Gemini` class (`docs/get-started/typescript.md`). `@google/genai` is the model layer, and its `Content` and `Part` types appear throughout ADK's API. The other built-in models are `Gemma` (for Gemma 3 through the Gemini API, since 2.6.0), `ApigeeLlm`, `ChromeBuiltInLlm` (Chrome's on-device Prompt API) and `RoutedLlm` (`d.ts: common.d.ts`). Claude, the LangChain and CrewAI integrations, and the BigQuery, Bigtable and Spanner toolsets ship separately, in `@google/adk-integrations`, which this reference did not install. TypeScript has no LiteLLM connector, so the Ollama and vLLM pages apply to Python only (section 13).
 
 ## 3. Function tools validate arguments with zod, return errors to the model, and run together in one turn
 
@@ -47,7 +47,7 @@ A `FunctionTool` takes a zod object as `parameters`. ADK converts it into a Gemi
 
 When the model sends arguments that fail the schema, the tool body never runs. Instead, `FunctionTool.runAsync` throws `Error in tool '<name>': ...` with the zod issues, and the agent loop catches the throw and sends the model `{ error: "<message>" }` as the tool result (`tools/function_tool.ts`, `agents/functions.ts`). **[verified: 01]** The same path handles an `execute` that throws, and a plugin's `onToolErrorCallback` can replace the error first. As a result, the model gets a chance to retry with corrected arguments, and the run continues (fact-check F14).
 
-> **Gotcha.** Several function calls in one model turn run concurrently since 2.6.0: `Promise.allSettled` starts them together (`agents/functions.ts`). In example 01, the second of two 100 ms tools starts before the first ends. **[verified: 01]** Up to 2.5.0 the calls ran one after another, as code written for an older release may assume. Two tools that write the same record can now overlap, so make each tool safe to run beside the others, and put steps that need an order inside one tool. The performance page still tags parallel execution Python only (`docs/tools-custom/performance.md`; fact-check F11).
+> **Gotcha.** Several function calls in one model turn run concurrently since 2.6.0: `Promise.allSettled` starts them together (`agents/functions.ts`). In example 01, two 100 ms tools run at the same time. **[verified: 01]** Up to 2.5.0 the calls ran one after another. Code written for an older release may assume that tools run one at a time. Two tools that write the same record can now overlap, so make each tool safe to run beside the others, and put steps that need an order inside one tool. The performance page still tags parallel execution Python only (`docs/tools-custom/performance.md`; fact-check F11).
 
 ## 4. The workflow agents still run, but 2.7.0 deprecates all three
 
@@ -183,7 +183,7 @@ The capstone [`08-triage-agent.ts`](../../../verify/google-adk/examples/08-triag
 pnpm install && pnpm --filter @buildanagent/verify-google-adk test
 ```
 
-## 13. Eight runnable examples back the [verified] claims
+## 13. Nine runnable examples back the [verified] claims
 
 | File | Demonstrates |
 |---|---|
@@ -195,27 +195,39 @@ pnpm install && pnpm --filter @buildanagent/verify-google-adk test
 | `06-structured-output.ts` | `responseSchema`, `outputKey` parsing, unenforced schemas, `set_model_response` |
 | `07-tool-confirmation.ts` | `requireConfirmation`: pause, approve, reject, the predicate, an unknown call id |
 | `08-triage-agent.ts` | The capstone, combining state-scoped identity, approval and typed output |
+| `09-a2a-delegation.ts` | Delegation to a remote agent over A2A, with both ends on loopback |
 
-## 14. TypeScript parity: 2.7.0 lacks 8 Python features, has 1 in weaker form, and has 23 the docs show only for Python
+## 14. TypeScript parity: the docs tag 167 sections Python-only, and 2.7.0 has the API for 75
 
-Python is ADK's primary language, so this reference compares the TypeScript package with Python `google-adk` 2.14.1. On 2026-12-29 we checked each entry again in 2.7.0; the Python side dates from November 2026, so features that Python added later are not listed. The method starts from the docs' "Supported in ADK" tags. Of the 288 tags, 107 include TypeScript and 167 list Python but not TypeScript (`verify/google-adk/results/factcheck-api.json`, `checks.supportTags`). For each of those features, we searched the `.d.ts` files for the class, option or method. Most of the 167 tags sit on third-party and Google Cloud integration pages, which the lists below omit. Full evidence, with Python source lines, is in [`verify/google-adk/results/parity-draft.md`](../../../verify/google-adk/results/parity-draft.md), and todo C5 carries it into `docs/comparison/typescript-gaps.md`.
+Python is ADK's primary language, so this reference compares the TypeScript package with Python `google-adk` 2.14.1. The Python source was read in November 2026. The method starts from the docs' "Supported in ADK" tags. Of the 288 tags, 107 include TypeScript and 167 list Python but not TypeScript (`verify/google-adk/results/factcheck-api.json`, `checks.supportTags`). On 2026-12-29 we looked up the API behind each of the 167 in the typings of `@google/adk` and `@google/adk-integrations` 2.7.0:
 
-**Missing from TypeScript 2.7.0** (no `.d.ts` declares them):
-- **Models and context:** the LiteLLM connector, which also serves the Ollama, vLLM and LiteRT-LM pages, and `set_default_model`, so an agent tree without a model throws "No model found".
-- **Runtime:** Agent Config (YAML agents) and ambient-agent triggers.
-- **Tools and auth:** toolset-level authentication, the Bash tool and environment toolset, and the Pub/Sub toolset. `McpToolset` takes an `authConfig`, but it covers tool calls only, not tool discovery.
-- **Evaluation:** user simulation and custom metrics.
+| What the typings say | Tagged sections |
+|---|---|
+| `@google/adk` declares the API | 60 |
+| Only `@google/adk-integrations` declares it | 15 |
+| They declare part of it | 8 |
+| They declare none of it | 47 |
+| The section covers a third-party package or service | 32 |
+| The typings can't settle it: deployment guides and the deprecated Visual Builder | 5 |
+
+These numbers count tagged sections, not features: six of the 47 cover LiteLLM, for example. A declared API is no proof of equal behavior, because we ran only what the examples cover. The lists below name the main entries. [`parity-draft.md`](../../../verify/google-adk/results/parity-draft.md) holds the result for every tag, with Python source lines for the main gaps.
+
+**Missing from TypeScript 2.7.0** (no `.d.ts` declares them, unless noted):
+- **Models:** the LiteLLM connector, which also serves the Ollama and vLLM pages, `FallbackModel`, managed agents, and `set_default_model`, so an agent tree without a model throws "No model found".
+- **Runtime:** Agent Config (YAML agents), ambient-agent triggers, the service registry, and the Slack and LiveKit runners. `runLive` is declared, but it throws for a `Workflow` root.
+- **Tools and auth:** toolset-level authentication, the Bash tool and environment toolset, and the Pub/Sub, Eventarc and Cloud Storage toolsets. `McpToolset` takes an `authConfig`, but it covers tool calls only, not tool discovery.
+- **Evaluation:** user simulation, custom metrics, environment simulation and the prompt optimizers.
 
 **Present in TypeScript, but weaker:** `outputSchema`, which is only logged (section 8).
 
 **Present in TypeScript, but documented only for Python:**
 - **Gates and runtime:** `requireConfirmation` (section 9), resumability, live streaming with `runLive`, task-mode delegation, session rewind with `Runner.rewindAsync`, and parallel tool execution (section 3).
-- **Agent features:** planners, code execution, the Gemini Interactions API, context caching with `contextCacheConfig`, and app-level event compaction with `eventsCompactionConfig`. The compaction page's TypeScript tab shows only the per-agent `contextCompactors`.
-- **Services and tools:** the database and Vertex AI session services, the OpenAPI toolset, computer use, files retrieval, `McpInstructionProvider`, `GkeCodeExecutor`, `AuthenticatedFunctionTool`, and the Spanner and Bigtable toolsets in `@google/adk-integrations`.
-- **Plugins:** plugins on an `App`, the reflect-and-retry plugins, `DebugLoggingPlugin`, and the BigQuery Agent Analytics plugin in `@google/adk-integrations`.
+- **Agent features:** planners, code execution, the Gemini Interactions API, context caching with `contextCacheConfig`, classifiers, serving and calling agents over A2A, and app-level event compaction with `eventsCompactionConfig`. The compaction page's TypeScript tab shows only the per-agent `contextCompactors`.
+- **Services and tools:** the database and Vertex AI session services, the agent registry, the OpenAPI, API hub and Application Integration toolsets, Vertex AI search and RAG retrieval, computer use, files retrieval, `McpInstructionProvider`, `GkeCodeExecutor`, `AuthenticatedFunctionTool`, and the Spanner and Bigtable toolsets in `@google/adk-integrations`.
+- **Plugins and telemetry:** OpenTelemetry export, plugins on an `App`, the reflect-and-retry plugins, `DebugLoggingPlugin`, and the BigQuery Agent Analytics plugin in `@google/adk-integrations`.
 
 The comparison runs both ways. `ChromeBuiltInLlm`, `WebMCPToolset` and `RoutedLlm` exist only in TypeScript. One limit applies to both languages alike: neither can yet use a `Workflow` as an `LlmAgent` sub-agent (`docs/workflows/patterns.md`). The parity check confirmed Python class names only, and ran no Python code. So before you drop a feature for TypeScript, check the 2.7.0 `.d.ts`: the Python-only tag on a page is no proof of absence.
 
 ## Conclusion: build on `LlmAgent` and `requireConfirmation`, and check every output yourself
 
-ADK's TypeScript package suits teams that want Google's agent model, Gemini-first, inside a Node.js process. Its core held offline: `LlmAgent` and `Runner`, function tools, sessions with scoped state, both hook layers, tool confirmation and the graph `Workflow` all behaved as documented in eight examples, apart from the gap below. The package is stronger than its Python-first docs suggest: it ships `requireConfirmation`, `App` plugins and 21 other features that the docs document only for Python. In one place, it enforces less than the docs promise: `outputSchema` is never enforced. The orchestration layer is also in transition, with the workflow agents deprecated and their replacement experimental. Before you deploy, re-validate structured output, make tools safe to run together, put `requireConfirmation` on state-changing tools, lower `maxLlmCalls` and choose a persistent session service. Then copy [`08-triage-agent.ts`](../../../verify/google-adk/examples/08-triage-agent.ts), swap in your tools and schema, and run `pnpm --filter @buildanagent/verify-google-adk test` to confirm the gate still holds.
+ADK's TypeScript package suits teams that want Google's agent model, Gemini-first, inside a Node.js process. Its core held offline: `LlmAgent` and `Runner`, function tools, sessions with scoped state, both hook layers, tool confirmation and the graph `Workflow` all behaved as documented in our examples, apart from the gap below. The package is stronger than its Python-first docs suggest: it ships `requireConfirmation` and `App` plugins, and it declares the API behind 75 of the 167 sections that the docs tag Python-only. In one place, it enforces less than the docs promise: `outputSchema` is never enforced. The orchestration layer is also in transition, with the workflow agents deprecated and their replacement experimental. Before you deploy, re-validate structured output, make tools safe to run together, put `requireConfirmation` on state-changing tools, lower `maxLlmCalls` and choose a persistent session service. Then copy [`08-triage-agent.ts`](../../../verify/google-adk/examples/08-triage-agent.ts), swap in your tools and schema, and run `pnpm --filter @buildanagent/verify-google-adk test` to confirm the gate still holds.

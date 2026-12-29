@@ -9,7 +9,7 @@ TypeScript reference for Google's [Agent Development Kit](https://github.com/goo
 | [guide.md](guide.md) | Our reference: `LlmAgent` and `Runner`, function tools, the deprecated workflow agents and the graph `Workflow`, sessions and state, callbacks and plugins, structured output, tool confirmation, offline testing, a production checklist, the triage-agent capstone and the TypeScript parity section |
 | [fact-check.md](fact-check.md) | How accurate the docs are: type-checks of 333 sources, offline runs of 174, an API-surface diff, behavioral tests and 17 findings |
 | [`source/`](source/) | The docs mirror. `source/adk-docs/` comes from `google/adk-docs` at commit `3debe3fb` (2026-12-28): every Markdown page and the TypeScript snippets. `source/adk-js/` comes from `google/adk-js` at tag `main-v2.7.0` (`4b9b233b`, the `gitHead` npm records for 2.7.0): samples, repo guides, READMEs and the changelog. Both are Apache-2.0, so the mirror is committed with their `LICENSE` files. `_manifest.json` records every file, commit and the fetch date |
-| [../../../verify/google-adk/](../../../verify/google-adk/) | Verification harness: the scripted `BaseLlm`, the network-blocking preload, and our 8 verified examples |
+| [../../../verify/google-adk/](../../../verify/google-adk/) | Verification harness: the scripted `BaseLlm`, the network-blocking preload, and our 9 verified examples |
 
 The docs site renders adk-docs main, and that repo has no release tags, so the mirror records a commit. No page runs ahead of 2.7.0 at that commit ([harness README](../../../verify/google-adk/README.md#why-the-docs-mirror-is-from-main)).
 
