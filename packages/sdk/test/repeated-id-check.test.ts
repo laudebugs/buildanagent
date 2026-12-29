@@ -37,10 +37,20 @@ test("says that the provider refuses the id when it takes its own", async () => 
 });
 
 test("doesn't blame the id when the provider fails a request with its own ids too", async () => {
-  const busy: ScriptStep = { content: [], error: { kind: "retryable", message: "busy", status: 503 } };
-  const failsAgain = await check(new ScriptedModel([twoCalls, busy, twoCalls, busy]));
-  assert.deepEqual(failsAgain, { status: "unclear", detail: "503: busy; with the provider's own ids: 503: busy" });
+  const failsAgain = await check(new ScriptedModel([twoCalls, REFUSAL, twoCalls, REFUSAL]));
+  assert.deepEqual(failsAgain, {
+    status: "unclear",
+    detail: "400: bad id; with the provider's own ids: 400: bad id",
+  });
   assert.equal((await check(new ScriptedModel([twoCalls, REFUSAL, text("Sunny.")]))).status, "unclear");
+});
+
+test.each([429, 500, 503, 529])("doesn't blame the id for a passing error with status %i", async (status) => {
+  const busy: ScriptStep = { content: [], error: { kind: "retryable", message: "busy", status } };
+  const adapter = new ScriptedModel([twoCalls, busy, twoCalls, text("Sunny.")]);
+  assert.deepEqual(await check(adapter), { status: "unclear", detail: `${status}: busy; run it again` });
+  // Such an error says nothing about the id, so a control run would only cost money.
+  assert.equal(adapter.calls.length, 2);
 });
 
 test("says when the model made one call only", async () => {

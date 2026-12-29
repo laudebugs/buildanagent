@@ -5,7 +5,7 @@
 //
 // It checks the providers whose key is set. Mistral also needs MISTRAL_MODEL, and Google needs GEMINI_API_KEY and
 // GEMINI_MODEL, because our catalog holds no models of theirs. Each check makes two short requests, which cost money,
-// and two more when the provider fails the second one, to see whether the id was the cause.
+// and two more when the provider refuses the second one, to see whether the id was the cause.
 // A key goes only to its own provider, and the script never prints one. It prints one line per check.
 import type { ModelAdapter } from "@buildanagent/gateway";
 import { anthropic } from "@buildanagent/gateway/anthropic";

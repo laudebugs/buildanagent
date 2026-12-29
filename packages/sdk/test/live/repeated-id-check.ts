@@ -6,7 +6,8 @@ import { defineTool, run } from "@buildanagent/sdk";
 
 /**
  * `accepted`: the provider answered the request with the new id. `refused`: it failed that request, and answered one
- * with its own ids. `unclear`: both failed, or the second one couldn't be tried, so the id may not be the cause.
+ * with its own ids. `unclear`: something else may be the cause, because the error was a passing one (429 or 5xx), or
+ * the control run with the provider's own ids didn't succeed either.
  * `not_tried`: the model's first message didn't fit.
  */
 export type RepeatedIdResult =
@@ -48,11 +49,19 @@ export interface RepeatedIdCheck {
   readonly thinks: boolean;
 }
 
+type AnsweredCalls =
+  | Exclude<RepeatedIdResult, { status: "unclear" }>
+  | { readonly status: "passing_error"; readonly detail: string };
+
+/** Whether the provider was busy or broken, which says nothing about the request it got. */
+const isPassingError = (status: number | undefined): boolean =>
+  status !== undefined && (status === 429 || status >= 500);
+
 /** Makes one run of two requests, with no retries. The second one answers two calls, with the ids `middleware` left. */
 async function answerTwoCalls(
   { adapter, id, thinks }: RepeatedIdCheck,
   middleware: readonly ModelMiddleware[],
-): Promise<Exclude<RepeatedIdResult, { status: "unclear" }>> {
+): Promise<AnsweredCalls> {
   const model = createModel({
     adapter,
     id,
@@ -81,17 +90,21 @@ async function answerTwoCalls(
     return { status: "not_tried", detail: "the model answered without thinking; run it again" };
   if (ended.stopReason === "error") {
     const { status, message } = ended.error;
-    return { status: "refused", detail: `${status ?? "no status"}: ${message}` };
+    return {
+      status: isPassingError(status) ? "passing_error" : "refused",
+      detail: `${status ?? "no status"}: ${message}`,
+    };
   }
   return { status: "accepted", callIds };
 }
 
 /**
- * Checks whether the provider takes an id that the SDK made. When it fails that request, a second run with the
+ * Checks whether the provider takes an id that the SDK made. When it refuses that request, a control run with the
  * provider's own ids shows whether the id was the cause. A check costs at most four short answers.
  */
 export async function checkRepeatedId(check: RepeatedIdCheck): Promise<RepeatedIdResult> {
   const result = await answerTwoCalls(check, [oneIdPerMessage]);
+  if (result.status === "passing_error") return { status: "unclear", detail: `${result.detail}; run it again` };
   if (result.status !== "refused") return result;
   const control = await answerTwoCalls(check, []);
   if (control.status === "accepted") return result;
