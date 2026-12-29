@@ -3,7 +3,7 @@
  * call runs. The signature covers D5's six fields in D5's order (request id, kind, call id, tool name, input hash and
  * the optional policy version). A request bound to a caller also signs the app MAC, and one bound to an approval card
  * signs the card's hash, so a stored pause whose call, tool, input, caller or card changed no longer verifies. A handoff
- * signs its details and the kind of any outcome its tool reported too. The shapes match build-sdk.md §3.3 field for
+ * signs its details and the kind of any outcome its tool reported too, and an approval the earlier calls it may repeat. The shapes match build-sdk.md §3.3 field for
  * field, because our SDK re-exports them.
  */
 import { constantTimeEqual } from "./bytes.js";
@@ -15,9 +15,25 @@ import { OUTCOME_KINDS, type OutcomeKind } from "./outcome.js";
 import { type ApprovalSigner, isEd25519 } from "./signer.js";
 
 /**
+ * An earlier call of the same tool that a waiting call may repeat. It may have taken effect: `unknown` means that nobody
+ * knows, and `partial` that only a part of it did.
+ */
+export interface RepeatedCall {
+  /** The id of the earlier call. */
+  readonly callId: string;
+  /** The tool's name. */
+  readonly tool: string;
+  /** The input that the earlier call ran with. Show it beside the waiting call's input. */
+  readonly input: unknown;
+  readonly outcome: "unknown" | "partial";
+  /** When the earlier call started, as an ISO 8601 timestamp. */
+  readonly at: string;
+}
+
+/**
  * A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a
  * person can do. `signature` signs `id`, `kind`, `callId`, `tool`, `inputHash` and `policyVersion`, and `appHash`,
- * `cardHash`, `handoff` and `outcome` when set, under the key `keyId` names. `question`, `reason` and `createdAt` are
+ * `cardHash`, `handoff`, `outcome` and `repeatOf` when set, under the key `keyId` names. `question`, `reason` and `createdAt` are
  * shown to people and aren't signed, so never let them decide anything.
  */
 export interface SignedPendingRequest {
@@ -54,6 +70,12 @@ export interface SignedPendingRequest {
    * placed. Without it, the tool reported none. Only a handoff can have it.
    */
   outcome?: OutcomeKind;
+  /**
+   * The earlier calls that this one may repeat, whose outcome is unknown or partial. Only an approval can have them. The
+   * request's signature covers them, and unlike the waiting call's own input, theirs is stored here. Without it, the
+   * call repeats none that the run knows of.
+   */
+  repeatOf?: readonly RepeatedCall[];
   /** The question a clarification asks. A handoff never has one. */
   question?: string;
   /** Why the call needs a person, as shown to the approver. A handoff never has one. */
@@ -100,6 +122,11 @@ export interface PendingFields {
   readonly handoff?: HandoffDetails;
   /** The kind of write outcome that the tool reported before it handed off. No other kind of request takes it. */
   readonly outcome?: OutcomeKind;
+  /**
+   * The earlier calls that this one may repeat. `signPending()` signs their canonical JSON and stores a copy. No other
+   * kind than an approval takes them.
+   */
+  readonly repeatOf?: readonly RepeatedCall[];
   readonly question?: string;
   readonly reason?: string;
 }
@@ -173,6 +200,9 @@ const APP_PAYLOAD_TAG = "buildanagent.pending.v2";
 const CARD_PAYLOAD_TAG = "buildanagent.pending.v3";
 // A handoff signs a fourth layout, which has a place for the app MAC, each detail and the outcome's kind, set or not.
 const HANDOFF_PAYLOAD_TAG = "buildanagent.pending.v4";
+// An approval of a call that may repeat others signs a fifth layout, which has a place for the app MAC and the card's
+// hash, set or not. A release that doesn't know the layout refuses the request.
+const REPEAT_PAYLOAD_TAG = "buildanagent.pending.v5";
 // Ties an app MAC to this use, so the signer's signature over an app can't verify as a pending request or any other
 // payload it signs.
 const APP_MAC_TAG = "buildanagent.app.v1";
@@ -194,8 +224,32 @@ function isOptionalOutcome(value: unknown): boolean {
   return value === undefined || OUTCOME_KINDS.includes(value as OutcomeKind);
 }
 
+const REPEATED_OUTCOMES: readonly unknown[] = ["unknown", "partial"] satisfies readonly RepeatedCall["outcome"][];
+
+/** Whether `value` is a list of at least one earlier call. Says nothing about whether an input has a canonical form. */
+function isRepeatList(value: unknown): value is readonly RepeatedCall[] {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  return value.every((call: Partial<Record<keyof RepeatedCall, unknown>> | null | undefined) => {
+    if (typeof call !== "object" || call === null || call.input === undefined) return false;
+    return [call.callId, call.tool, call.at].every(isText) && REPEATED_OUTCOMES.includes(call.outcome);
+  });
+}
+
+/** Whether a stored `repeatOf` can be checked against the signature: none, or a list with a canonical form. */
+function isOptionalRepeatList(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRepeatList(value)) return false;
+  try {
+    canonicalJson(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A handoff holds its own fields and nothing that is unsigned or belongs to another kind; other kinds hold none of them. */
 function hasFieldsOfItsKind(p: Record<string, unknown>): boolean {
+  if (p.kind !== "approval" && p.repeatOf !== undefined) return false;
   if (p.kind !== "handoff") return p.handoff === undefined && p.outcome === undefined;
   const holdsOtherFields = [p.question, p.reason, p.cardHash].some((field) => field !== undefined);
   return !holdsOtherFields && isOptionalOutcome(p.outcome) && isCodedHandoff(p.handoff);
@@ -212,6 +266,7 @@ function isWellFormed(value: unknown): value is SignedPendingRequest {
     SHA256_HEX.test(p.inputHash) &&
     [p.policyVersion, p.question, p.reason].every(isOptionalText) &&
     isOptionalText(p.appHash) &&
+    isOptionalRepeatList(p.repeatOf) &&
     (p.cardHash === undefined || (typeof p.cardHash === "string" && SHA256_HEX.test(p.cardHash))) &&
     hasFieldsOfItsKind(p)
   );
@@ -222,22 +277,36 @@ function isWellFormed(value: unknown): value is SignedPendingRequest {
  * tool name, input hash and policy version, in that order, with `null` for an absent policy version. A request bound
  * to app data signs a second tag and adds the app hash last. A request bound to a card signs a third tag and adds the
  * app hash, or `null` when it has none, and then the card's hash. A handoff signs a fourth tag and adds the app hash or
- * `null`, then its site, obstacle, partition, external address or `null`, and outcome kind or `null`. Every field is a
+ * `null`, then its site, obstacle, partition, external address or `null`, and outcome kind or `null`. An approval of a
+ * call that may repeat others signs a fifth tag and adds the app hash or `null`, the card's hash or `null`, and the
+ * canonical JSON of `repeatOf`. Every field is a
  * well-formed string, so `JSON.stringify` writes the same bytes on every runtime.
  */
 export function pendingPayload(
   fields: Pick<
     SignedPendingRequest,
-    "id" | "kind" | "callId" | "tool" | "inputHash" | "policyVersion" | "appHash" | "cardHash" | "handoff" | "outcome"
+    | "id"
+    | "kind"
+    | "callId"
+    | "tool"
+    | "inputHash"
+    | "policyVersion"
+    | "appHash"
+    | "cardHash"
+    | "handoff"
+    | "outcome"
+    | "repeatOf"
   >,
 ): Uint8Array {
-  const { id, kind, callId, tool, inputHash, policyVersion, appHash, cardHash, handoff, outcome } = fields;
+  const { id, kind, callId, tool, inputHash, policyVersion, appHash, cardHash, handoff, outcome, repeatOf } = fields;
   const head = [id, kind, callId, tool, inputHash, policyVersion ?? null];
   let payload = [PAYLOAD_TAG, ...head];
   if (handoff !== undefined) {
     const { site, obstacle, partition, externalUrl } = handoff;
     const details = [site, obstacle, partition, externalUrl ?? null];
     payload = [HANDOFF_PAYLOAD_TAG, ...head, appHash ?? null, ...details, outcome ?? null];
+  } else if (repeatOf !== undefined) {
+    payload = [REPEAT_PAYLOAD_TAG, ...head, appHash ?? null, cardHash ?? null, canonicalJson(repeatOf)];
   } else if (cardHash !== undefined) {
     payload = [CARD_PAYLOAD_TAG, ...head, appHash ?? null, cardHash];
   } else if (appHash !== undefined) {
@@ -265,6 +334,10 @@ function checkFields(fields: PendingFields, id: unknown): void {
 
 /** `codedHandoffDetails()` later checks that a handoff has details, and what they say. */
 function checkFieldsOfKind(fields: PendingFields): void {
+  if (fields.repeatOf !== undefined) {
+    if (fields.kind !== "approval") throw bad(`repeatOf is only for the kind "approval"`);
+    if (!isRepeatList(fields.repeatOf)) throw bad("repeatOf must list at least one earlier call with all its fields");
+  }
   if (fields.kind !== "handoff") {
     for (const field of ["handoff", "outcome"] as const) {
       if (fields[field] !== undefined) throw bad(`${field} is only for the kind "handoff"`);
@@ -318,7 +391,12 @@ export async function signPending(
   const cardHash = fields.card === undefined ? undefined : await approvalCardHash(fields.card);
   const withCard = cardHash === undefined ? withApp : { ...withApp, cardHash };
   const withHandoff = handoff === undefined ? withCard : { ...withCard, handoff };
-  const bound = fields.outcome === undefined ? withHandoff : { ...withHandoff, outcome: fields.outcome };
+  const withOutcome = fields.outcome === undefined ? withHandoff : { ...withHandoff, outcome: fields.outcome };
+  // Parsed back from the text that is signed, so a later change of an input can't make the request stale.
+  const bound =
+    fields.repeatOf === undefined
+      ? withOutcome
+      : { ...withOutcome, repeatOf: JSON.parse(canonicalJson(fields.repeatOf)) as readonly RepeatedCall[] };
   const signature = await signer.sign(pendingPayload(bound));
   return {
     ...bound,

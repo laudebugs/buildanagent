@@ -155,6 +155,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `projectCallCost`: re-exported from `@buildanagent/gateway`.
 - `type Recheck`: Runs current policy for an approved call just before it runs, after its pending request has verified.
 - `type RejectionCause`: Why `verifyResolution()` refused.
+- `interface RepeatedCall`: An earlier call of the same tool that a waiting call may repeat.
 - `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification, and a report for a handoff.
 - `type ResolutionCheck`: What `verifyResolution()` returns: the resolution, once every check passed, or why it refused.
 - `type ResolutionRejectionCause`: Why `continueRun()` refused a resolution or a stored request: one of `verifyResolution()`'s causes, `replayed` when two resolutions name one request, or `error` when the check itself threw, such as a signer whose `verify()` threw.

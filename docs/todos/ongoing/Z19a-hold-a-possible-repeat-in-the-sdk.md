@@ -81,8 +81,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 ## Steps
 
-- [ ] Write the open writes, the decision and the sentences in new files, tests first.
-- [ ] Sign `repeatOf`, and test that a request without it verifies as before.
+- [x] Write the open writes, the decision and the sentences in new files, tests first.
+- [x] Sign `repeatOf`, and test that a request without it verifies as before.
 - [ ] Once #654 is on `main`, hook the two checks into the pipeline.
 - [ ] Carry `openWrites` over a pause.
 - [ ] Keep the guard off inside the harness.
@@ -148,7 +148,7 @@ pnpm test
 
 For the owner:
 
-- `Context.openWrites` and the outcome reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND` are proposals.
+- `Context.openWrites` and the outcome reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`, and the type name `RepeatedCall` for an entry of `repeatOf`, are proposals.
 - **How does a run without the harness know whether it can ask a person?** Every run has a signer, by default one of its own, so a signer says nothing about it.
 
 Two calls that run at the same time are both under way before either outcome is known, so neither is held. The docs say so.

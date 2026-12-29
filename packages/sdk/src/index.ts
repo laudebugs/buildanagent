@@ -122,6 +122,7 @@ export {
   type PendingCall,
   type Recheck,
   type RejectionCause,
+  type RepeatedCall,
   type Resolution,
   type ResolutionCheck,
   type SignedPendingRequest,
