@@ -8,19 +8,19 @@
   "events": [
     {
       "kind": "check",
-      "line": 110,
+      "line": 112,
       "message": "the card says protocol 0.3.0, not 1.0",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 111,
+      "line": 113,
       "message": "the card offers JSON-RPC and HTTP+JSON on the loopback origin",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 147,
+      "line": 149,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -49,7 +49,7 @@
     },
     {
       "kind": "response",
-      "line": 147,
+      "line": 149,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -171,37 +171,37 @@
     },
     {
       "kind": "check",
-      "line": 148,
+      "line": 150,
       "message": "the parent transfers to the remote agent by name, as it would to a local subagent",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 152,
+      "line": 154,
       "message": "the remote agent's reply is an event of the parent's run, authored by it",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 156,
+      "line": 158,
       "message": "the remote agent ran its own tool and model on the other end of the socket",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 161,
+      "line": 163,
       "message": "an ordinary remote turn ends in the A2A state completed",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 162,
+      "line": 164,
       "message": "the parent's model was asked once, to choose the transfer",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 166,
+      "line": 168,
       "model": "model-1",
       "repeated": 1,
       "messages": [
@@ -221,7 +221,7 @@
     },
     {
       "kind": "response",
-      "line": 166,
+      "line": 168,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -332,25 +332,25 @@
     },
     {
       "kind": "check",
-      "line": 167,
+      "line": 169,
       "message": "the remote agent called its long-running tool",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 169,
+      "line": 171,
       "message": "the parent's run carries the pending call, marked long-running, for the caller to answer",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 173,
+      "line": 175,
       "message": "the A2A task ends in input-required (saw task:submitted, status-update:working, artifact-update:, artifact-update:, artifact-update:, status-update:input-required)",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 187,
+      "line": 189,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -379,7 +379,7 @@
     },
     {
       "kind": "response",
-      "line": 187,
+      "line": 189,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -398,13 +398,13 @@
     },
     {
       "kind": "check",
-      "line": 188,
+      "line": 190,
       "message": "under basePath /a2a, a card base URL without the trailing slash fails with a 404",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 192,
+      "line": 194,
       "model": "model-1",
       "repeated": 2,
       "messages": [],
@@ -414,7 +414,7 @@
     },
     {
       "kind": "response",
-      "line": 192,
+      "line": 194,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -527,7 +527,7 @@
     },
     {
       "kind": "check",
-      "line": 193,
+      "line": 195,
       "message": "with the trailing slash it reaches the card and delegates",
       "pass": true
     },
@@ -611,19 +611,19 @@
     },
     {
       "kind": "check",
-      "line": 213,
+      "line": 215,
       "message": "a client on the HTTP+JSON transport with the token is served",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 221,
+      "line": 223,
       "message": "the HTTP+JSON transport without the token is rejected",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 244,
+      "line": 246,
       "model": "model-1",
       "repeated": 2,
       "messages": [],
@@ -633,7 +633,7 @@
     },
     {
       "kind": "response",
-      "line": 244,
+      "line": 246,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -652,31 +652,31 @@
     },
     {
       "kind": "check",
-      "line": 251,
+      "line": 253,
       "message": "a request without the token fails as HTTP 500, not 401 (got 500)",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 252,
+      "line": 254,
       "message": "a wrong token fails the same way",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 253,
+      "line": 255,
       "message": "the server logged the rejections",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 254,
+      "line": 256,
       "message": "a RemoteA2AAgent with no clientFactory sends no token, and its delegation ends in the 500",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 258,
+      "line": 260,
       "message": "neither refused request reached the agent's model",
       "pass": true
     },
@@ -750,13 +750,13 @@
     },
     {
       "kind": "check",
-      "line": 260,
+      "line": 262,
       "message": "the same request with the token does reach it",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 267,
+      "line": 269,
       "message": "toA2a refuses to mount without authentication unless allowUnauthenticated is true",
       "pass": true
     }

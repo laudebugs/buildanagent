@@ -258,12 +258,13 @@ The chapter's Key points section restates claims the sections above already back
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
 | 195 | `basePath` is the path that the card and both endpoints mount under, and they mount at the root without it | § A2A, note `base-path` | ✏️ | Corrects row 127, whose typing error ADK 2.7.0 fixed: `dist/types/a2a/agent_to_a2a.d.ts:43` now says `(default: "")`, and `dist/esm/a2a/agent_to_a2a.js:213` reads `options.basePath \|\| ""`. `verify/google-adk/examples/09-a2a-delegation.ts` passes on 2.7.0 and reads protocol 0.3.0 from the card |
+| 196 | Four details are easy to miss, and ADK documents only some of them: its quickstart shows the trailing slash but not the 404, its guide says a supplied `clientFactory` loses the timeout and the trace propagation but not the refusal of redirects, and the typings document the HTTP 500 | § A2A | ✏️ | Corrects row 146, which called the first two undocumented. ADK docs at `3debe3fb`, `docs/a2a/quickstart-consuming-typescript.md:104-106`; adk-js at `main-v2.7.0`, `docs/guides/a2a/index.md:185` and `:191`; ADK's own fetch sets `redirect: "error"` in `dist/esm/a2a/a2a_remote_agent.js:77-81`; `dist/types/a2a/auth.d.ts` for the 500. `agent_name` was not found in the A2A pages |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 161 |
-| ✏️ corrected | 23 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191 and 195) |
+| ✏️ corrected | 24 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195 and 196) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 195 |
+| Total | 196 |

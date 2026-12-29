@@ -6,13 +6,15 @@
 // As of December 2026, @google/adk 2.7.0 speaks A2A protocol 0.3, not 1.0: its cards say protocolVersion
 // "0.3.0" and it is built on @a2a-js/sdk 0.3.14. It serves JSON-RPC and HTTP+JSON, with no gRPC.
 //
-// Two details differ from what the typings and the docs suggest:
+// Two details are easy to miss:
 //   - RemoteA2AAgent's agentCard string is a base URL that the SDK resolves .well-known/agent-card.json
 //     against like a relative URL. A full card URL fails with a 404 on a doubled path, and a base without a
 //     trailing slash loses its last segment, so a server under basePath "/a2a" needs "http://host/a2a/".
+//     ADK's quickstart shows the slash, but not the 404.
 //   - ADK's default client sends no credentials on either transport, so a server behind a token needs a
 //     client factory whose JSON-RPC and HTTP+JSON transports both use a fetch that adds the header. Such a
-//     factory also drops ADK's own fetch, which propagates traces, times out and refuses redirects.
+//     factory also drops ADK's own fetch, which propagates traces, times out and refuses redirects. ADK's
+//     A2A guide documents the first two.
 //
 // The two behaviours that rested on compiled code both held when run: the remote reply arrives as an ordinary
 // event of the parent's run, and a long-running tool ends the remote turn in the A2A state input-required.
