@@ -374,6 +374,6 @@ A shell that passes can still break the contract in these ways:
 
 ## Script pages with the fake shell
 
-`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. `FakePage` lists every field. `goBack()` brings back the page before, with what its fields held.
+`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. `FakePage` lists every field. The method `fakeShell().goBack()` brings back the page before, with what its fields held.
 
 After a test, read `typed`, `uploaded`, `openedExternally`, `shownHandoffs` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.

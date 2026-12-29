@@ -6,19 +6,19 @@
  * asks for a step with this number now, or no step ever had it. `snapshot_not_cleaned`: the app's secrets can't be read
  * for a snapshot, a handoff, a step or the names of cookies, or the shell's snapshot breaks the contract, so nothing of
  * the page is returned. `auth_partition_required`: a password, or a handoff of a sign-in or a payment, was meant for
- * the `public` profile. `password_field_not_found`:
- * the page has no password field with this `ref` now. `secret_not_found`: no password is stored under this handle, or
- * the app gave the broker no store. `secret_host_mismatch`: the form belongs to another site than the password.
- * `secret_store_failed`: the password store failed, took too long, or gave an answer that can't be used.
- * `invalid_login_signal`: the shell's answer about a sign-in is anything but a list of cookie names. `shell_failed`:
- * the shell rejected a call, took too long for a step of a fill, or its answer to `navigate()` breaks the contract.
- * `profile_handed_over`: a person works in this profile now, or took it over while the call ran. `handoff_cancelled`: a
- * person took the page over and left it unfinished, so the agent must open a page first. `handoff_not_possible`: the
- * page can't be handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice,
- * or a handoff given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
- * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:
- * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was
- * closed, before the call or while it ran.
+ * the `public` profile. `password_field_not_found`: the page has no password field with this `ref` now.
+ * `secret_not_found`: no password is stored under this handle, or the app gave the broker no store.
+ * `secret_host_mismatch`: the form belongs to another site than the password. `secret_store_failed`: the password store
+ * failed, took too long, or gave an answer that can't be used. `invalid_login_signal`: the shell's answer about a
+ * sign-in is anything but a list of cookie names. `shell_failed`: the shell rejected a call, took too long for a step
+ * of a fill or a handoff, or its answer to `navigate()` breaks the contract. `profile_handed_over`: a person works in
+ * this profile now, or took it over while the call ran. `handoff_cancelled`: a person took the page over and left it
+ * unfinished, so the agent must open a page first. `handoff_not_possible`: the page can't be handed over, for example
+ * because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff given to
+ * `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry. `invalid_sites`: the
+ * lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`: `secretsTimeoutMs`,
+ * `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was closed, before the
+ * call or while it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"
