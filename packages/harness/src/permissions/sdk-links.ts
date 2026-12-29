@@ -50,11 +50,25 @@ export function withOnAnswer(hooks: Interceptors, onAnswer: (answer: Resolution)
   return linked;
 }
 
+/** A call whose tool is about to run, as the SDK describes it. */
+export interface UpcomingCall {
+  readonly callId: string;
+  /** The input that the tool gets. */
+  readonly input: unknown;
+  /** The `seq` of the last event that the run has sent. Observers may not have handled that event yet. */
+  readonly lastSeq: number;
+}
+
 /**
- * `hooks` with a function that the SDK awaits right before each call's tool runs, approved calls included. A call whose
- * run was aborted meanwhile doesn't run. Unlike a `beforeToolCall`, it is no gate and leaves the run's checks as they are.
+ * `hooks` with a function that the SDK awaits before each call's last check and again right before its tool runs,
+ * approved calls included. To stop the call, abort the run: that ends the wait, and the tool doesn't run. A rejection
+ * ends the step as a programmer error does. Unlike a `beforeToolCall`, the function is no gate and leaves the run's
+ * checks as they are.
  */
-export function withBeforeExecute(hooks: Interceptors, beforeExecute: () => Promise<void>): Interceptors {
+export function withBeforeExecute(
+  hooks: Interceptors,
+  beforeExecute: (call: UpcomingCall) => Promise<void>,
+): Interceptors {
   const linked = { ...hooks, [BEFORE_EXECUTE]: beforeExecute };
   return linked;
 }

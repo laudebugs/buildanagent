@@ -193,6 +193,14 @@ class EntryWriter {
     return this.#failed ? { error: this.#failure } : undefined;
   }
 
+  /** Stops the run and every later write, because of `error`. Only the first failure counts. */
+  fail(error: unknown): void {
+    if (this.#failed) return;
+    this.#failed = true;
+    this.#failure = error;
+    this.#onFailure();
+  }
+
   /** Queues an entry. It rejects once the turn has ended. */
   write(origin: Origin, body: Body): Promise<SessionEntry> {
     if (this.#isClosed) return Promise.reject(new Error("the turn has ended, so nothing more of it is logged"));
@@ -236,14 +244,8 @@ class EntryWriter {
       if (this.#failed) throw this.#failure;
       return work();
     });
-    this.#chain = next.catch((error) => {
-      if (!this.#failed) {
-        this.#failed = true;
-        this.#failure = error;
-        // A log that can't be written can't be trusted to hold the turn, so the run stops.
-        this.#onFailure();
-      }
-    });
+    // A log that can't be written can't be trusted to hold the turn, so the run stops.
+    this.#chain = next.catch((error) => this.fail(error));
     return next;
   }
 
@@ -514,6 +516,9 @@ class EventRecorder {
   readonly #mode: RecorderOptions["mode"];
   readonly #saver: RecorderOptions["saver"];
   readonly #spillOf: RecorderOptions["spillOf"];
+  /** The `seq` of the last event handled. */
+  #handledSeq = -1;
+  #waiting: { readonly seq: number; readonly resolve: () => void }[] = [];
 
   constructor(
     writer: EntryWriter,
@@ -565,7 +570,14 @@ class EventRecorder {
     const message = this.#pending;
     if (message === undefined) return;
     this.#pending = undefined;
-    const messageId = this.#newId();
+    let messageId: string;
+    try {
+      messageId = this.#newId();
+    } catch (error) {
+      // Without its id the message can't be logged, so its calls must not run.
+      this.#writer.fail(error);
+      return;
+    }
     for (const [index, block] of message.content.entries()) {
       this.#queue("model", { type: "message_block", messageId, role: "assistant", index, block });
     }
@@ -581,6 +593,31 @@ class EventRecorder {
 
   /** Handles an event without waiting for the store, so the observer is never behind and the SDK never drops it. */
   handle(event: AgentEvent): void {
+    try {
+      this.#handle(event);
+    } catch (error) {
+      // The log now lacks what the event said, as after a write that failed.
+      this.#writer.fail(error);
+    } finally {
+      this.#handledSeq = event.seq;
+      this.#waiting = this.#waiting.filter(({ seq, resolve }) => {
+        if (seq > event.seq) return true;
+        resolve();
+        return false;
+      });
+    }
+  }
+
+  /**
+   * Resolves once the recorder has handled the run's event `seq` and every one before it, even when that failed. The run
+   * delivers its events later than it sends them, so a caller that needs their entries waits for this first.
+   */
+  handled(seq: number): Promise<void> {
+    if (seq <= this.#handledSeq) return Promise.resolve();
+    return new Promise((resolve) => this.#waiting.push({ seq, resolve }));
+  }
+
+  #handle(event: AgentEvent): void {
     if (event.type === "retry" && event.layer === "turn" && this.#pending !== undefined) {
       // The call's message is superseded and not in the transcript, but the provider billed it.
       const superseded = this.#pending;
@@ -763,14 +800,29 @@ function savingBeforeGate(
 
 /**
  * `hooks` with the log written first: each answer that `blockingApprovals()` gets is in it before the answer takes
- * effect, and each call before its tool runs. A write that fails aborts the run, so the tool then doesn't run.
+ * effect, and each call, with the input that its tool gets, before the tool runs. A write that fails aborts the run, so
+ * the tool then doesn't run.
  */
-function loggingFirst(hooks: Interceptors, writer: EntryWriter, recorder: EventRecorder): Interceptors {
+function loggingFirst(
+  hooks: Interceptors,
+  { writer, saver }: Pick<TurnPlumbing, "writer" | "saver">,
+  recorder: EventRecorder,
+): Interceptors {
   const loggingAnswers = withOnAnswer(hooks, async (resolution) => {
     refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
-  return withBeforeExecute(loggingAnswers, attachment(writer, recorder).settle);
+  return withBeforeExecute(loggingAnswers, async ({ callId, input, lastSeq }) => {
+    await recorder.handled(lastSeq);
+    recorder.flush();
+    try {
+      await saver?.saveInput(callId, input);
+    } catch (error) {
+      // An input that can't be saved stops the run as any other failed write does.
+      writer.fail(error);
+    }
+    await writer.settled();
+  });
 }
 
 /**
@@ -852,7 +904,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
-  return loggingFirst(hooks, writer, recorder);
+  return loggingFirst(hooks, { writer, saver }, recorder);
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;

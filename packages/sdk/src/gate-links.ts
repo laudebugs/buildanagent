@@ -80,10 +80,21 @@ export async function tellAnswer(hooks: Interceptors, answer: ApprovalAnswer): P
   await (hooks as { readonly [ON_ANSWER]?: (answer: ApprovalAnswer) => Promise<void> })[ON_ANSWER]?.(answer);
 }
 
+/** A call whose tool is about to run. */
+export interface UpcomingCall {
+  readonly callId: string;
+  /** The input that the tool gets. */
+  readonly input: unknown;
+  /** The `seq` of the last event that the loop has sent. Observers may not have handled that event yet. */
+  readonly lastSeq: number;
+}
+type BeforeExecute = (call: UpcomingCall) => Promise<void>;
+
 /**
- * What the harness has each call wait for right before its tool runs, so that its log holds the call first. A run whose
- * log fails is aborted by then, and the call doesn't run.
+ * What the harness has each call wait for before its last check and again right before its tool runs, so that its log
+ * holds the call first. A log that fails aborts the run, and the tool then doesn't run; the function doesn't reject for
+ * it. A rejection ends the step as a programmer error does, and the tool doesn't run either.
  */
-export function beforeExecuteOf(hooks: Interceptors): (() => Promise<void>) | undefined {
-  return (hooks as { readonly [BEFORE_EXECUTE]?: () => Promise<void> })[BEFORE_EXECUTE];
+export function beforeExecuteOf(hooks: Interceptors): BeforeExecute | undefined {
+  return (hooks as { readonly [BEFORE_EXECUTE]?: BeforeExecute })[BEFORE_EXECUTE];
 }
