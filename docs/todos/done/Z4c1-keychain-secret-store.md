@@ -87,7 +87,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 - [x] Check the version's age and licence again under the repository's rules for dependencies.
 - [x] Write the store against a fake of the library, and run `secretStoreConformanceCases()` (from `Z4b3`) on it.
-- [ ] Try it once on macOS with a made-up password, and delete that entry. `test/keyring-store.live.test.ts` does both, and only the owner may switch it on.
+- [x] Try it once on macOS with a made-up password, and delete that entry. `test/keyring-store.live.test.ts` does both, and only the owner may switch it on. It passed on 2026-12-28.
 - [x] Add tests, TSDoc and the README. The package is private until `Z4b5`, so it gets no changeset.
 
 ## Edge cases (must be covered)
@@ -110,7 +110,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 ## Tests
 
-At least 6 cases with a fake library. No test touches the real keychain.
+At least 6 cases with a fake library. No test touches the real keychain unless someone switches it on.
 
 ## Verification
 
@@ -151,7 +151,9 @@ If the library's behaviour differs from its README, ask the owner before working
 
 - **Interrupted calls.** After a second save that stopped halfway, the two entries hold different marks. `readPassword()` then fails, and tests with the broker show that nothing is typed into the old site or the new one. After a removal that stopped halfway, no password is left under a handle that looks unknown.
 - **Prompts.** The library can't close a prompt. A stopped call rejects at once, and its turn ends only when the keychain has answered. Waiting calls leave the queue as soon as their signal aborts.
-- **Not tried yet.** Nobody has run the store on a real keychain. The limits in the README come from the library's source and documentation. This command tries the store on a real keychain, under a service name of its own, and removes its entries:
+- **Tried once on a real keychain.** On 2026-12-28, with the owner's permission, the test below passed at 943ed34c on one Mac with an unlocked keychain. It saved, read, replaced and removed made-up passwords. It took under a second, so no call can have waited for a person: the Mac gave the Node program its own entries unasked.
+- **Not tried.** A locked keychain, a refused prompt, an entry of another program, Windows and Linux. What the README says about them comes from the library's source and documentation, and from what we know about the systems.
+- **How to try it again.** This command tries the store on a real keychain, under a service name of its own, and removes its entries:
 
   ```sh
   BROWSER_BOUNDARY_KEYCHAIN_LIVE=1 pnpm --filter @buildanagent/browser-boundary exec vitest run test/keyring-store.live.test.ts

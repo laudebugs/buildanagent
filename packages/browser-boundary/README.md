@@ -150,9 +150,9 @@ A failed call rejects with a `KeychainError`. Its `code` says why, and its text 
 
 #### What the keychain doesn't protect
 
-These limits come from the library's source, its documentation and what we know about the systems. Nobody has tried them on a real keychain yet, on a Mac or elsewhere:
+These limits come from the library's source, its documentation and what we know about the systems. We tried the store on a real keychain once, on one Mac whose keychain was unlocked: it saved, read, replaced and removed a made-up password. Nobody has tried a locked keychain, a refused prompt, an entry of another program, Windows or Linux yet.
 
-- **The keychain may not ask before a password is read.** We expect that an unlocked Mac doesn't ask when a program reads an entry it saved itself. The library can't request a fingerprint. So your app's approval rules decide whether the person is asked before a sign-in.
+- **The keychain may not ask before a password is read.** In our one try, the unlocked Mac seems to have asked nothing when the Node program read entries that it had saved itself: the test finished in under a second. The library can't request a fingerprint. So your app's approval rules decide whether the person is asked before a sign-in.
 - **`siteOf` can still open a prompt**, for example when the keychain is locked. The prompt then appears before the broker has compared any site.
 - **On a Mac, other scripts may be able to read the entries.** The system probably sees only the Node program, and not which script it runs. Any script that the same Node program runs could then read every password in the store.
 - **On Windows, any program that the same person runs can probably read the entries.** The library saves them as [generic credentials](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) and sets no protection for a single program.
