@@ -44,7 +44,13 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import {
+  keptBackError,
+  waitsForAnswers,
+  withBeforeExecute,
+  withCallsThatRan,
+  withOnAnswer,
+} from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -358,6 +364,33 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
   };
 }
 
+/**
+ * `wrap`, but a call whose tool `saver` kept from starting counts as not run, whatever the app's wrapper made of it. Its
+ * run is taken out of `outcomes` again.
+ */
+function markingKeptBack<H>(
+  wrap: ToolWrapper<H>,
+  { outcomes, saver }: Pick<TurnPlumbing, "outcomes" | "saver">,
+): ToolWrapper<H> {
+  if (saver === undefined) return wrap;
+  return (tool, hostContext) => {
+    const definition = wrap(tool, hostContext);
+    return {
+      ...definition,
+      async execute(input, ctx) {
+        const earlier = outcomes.get(ctx.callId);
+        saver.watchStart(ctx.callId, ctx.signal);
+        const running = definition.execute(input, ctx);
+        await running.catch(() => undefined);
+        if (!saver.wasKeptBack(ctx.callId)) return running;
+        if (earlier === undefined) outcomes.delete(ctx.callId);
+        else outcomes.set(ctx.callId, earlier);
+        throw keptBackError();
+      },
+    };
+  };
+}
+
 /** Whether a registered tool is active under `harness.ablation`. */
 function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
   const ablation = harness.ablation;
@@ -379,7 +412,8 @@ function toolsOf<H>(
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
   plumbing: Pick<TurnPlumbing, "outcomes" | "saver">,
 ): ToolDefinition<unknown, unknown, unknown>[] {
-  const wrap = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
+  const noting = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
+  const wrap = markingKeptBack(noting, plumbing);
   const all = harness.registry
     .definitions(wrap, options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));

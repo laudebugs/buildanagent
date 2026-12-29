@@ -1,5 +1,5 @@
-// A tool runs only once the log holds the message with its call: when that write fails, the turn ends with the store's
-// error and no tool has run. It holds with and without a permission pipeline.
+// A tool runs only once the log holds the message with its call and the results before it: when such a write fails, the
+// turn ends with the store's error and the tool doesn't run. It holds with and without a permission pipeline.
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createModel, type GatewayEvent, type Model, type ModelMiddleware } from "@buildanagent/gateway";
@@ -13,7 +13,7 @@ import {
   type TurnOptions,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, type Interceptors } from "@buildanagent/sdk";
+import { type AgentEvent, defineTool, type Interceptors, type Run } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { base } from "../permissions/helpers.js";
@@ -29,12 +29,15 @@ const pay = (...callIds: string[]) => ({
 });
 const holdsCall = (callId: string) => (entry: Stored) =>
   entry.type === "message_block" && entry.block.type === "tool_call" && entry.block.callId === callId;
+const holdsResult = (callId: string) => (entry: Stored) => entry.type === "tool_result" && entry.callId === callId;
 const isType = (type: Stored["type"]) => (entry: Stored) => entry.type === type;
 
-interface Options extends Pick<HarnessOptions, "interceptors" | "receipts"> {
+interface Options extends Pick<HarnessOptions, "interceptors" | "receipts" | "wrap"> {
   readonly steps?: Steps;
   readonly hasPipeline?: boolean;
   readonly isSequential?: boolean;
+  /** Queues all calls of `pay` behind each other, by their resource. */
+  readonly isKeyed?: boolean;
   /** What each append waits for before it stores anything. It can reject. */
   readonly beforeAppend?: (entry: Stored) => Promise<void> | void;
   readonly onPaid?: () => void;
@@ -50,6 +53,7 @@ async function shop({
   steps,
   hasPipeline = false,
   isSequential = false,
+  isKeyed = false,
   beforeAppend,
   onPaid,
   backend = memoryBackend(),
@@ -65,6 +69,7 @@ async function shop({
     inputSchema: { type: "object", properties: { order: { type: "string" } }, required: ["order"] },
     effect: { kind: "write" },
     ...(isSequential ? { executionMode: "sequential" as const } : {}),
+    ...(isKeyed ? { resourceKey: () => "the account" } : {}),
     async execute({ order }: { order: string }) {
       paid.push(order);
       onPaid?.();
@@ -198,6 +203,25 @@ describe.each(HARNESSES)("%s", (_name, options) => {
     const steps = [pay("c1", "c2", "c3"), say("Done.")];
     const beforeAppend = diskFullAt(holdsCall("c3"));
     const { turn, paid } = await shop({ ...options, steps, isSequential, beforeAppend });
+    await assert.rejects(turn(), /disk full/);
+    assert.deepEqual(paid, []);
+  });
+
+  test.each([
+    ["in a sequential step", { isSequential: true }],
+    ["for one resource", { isKeyed: true }],
+  ])("no further call runs %s when an earlier one's result can't be saved", async (_how, order) => {
+    const steps = [pay("c1", "c2", "c3"), say("Done.")];
+    const beforeAppend = diskFullAt(holdsResult("c1"));
+    const { turn, paid } = await shop({ ...options, ...order, steps, beforeAppend });
+    await assert.rejects(turn(), /^Error: disk full$/);
+    assert.deepEqual(paid, ["c1"]);
+  });
+
+  test("a call doesn't run when the refusal of the call before it can't be saved", async () => {
+    const unknown = { type: "tool_call" as const, callId: "c0", name: "unknown", input: {} };
+    const steps = [{ content: [unknown, ...pay("c1").content] }, say("Done.")];
+    const { turn, paid } = await shop({ ...options, steps, beforeAppend: diskFullAt(holdsResult("c0")) });
     await assert.rejects(turn(), /disk full/);
     assert.deepEqual(paid, []);
   });
@@ -413,6 +437,113 @@ describe.each([false, true])("with receipts, and a hook that changes the input (
     await assert.rejects(turn(), /disk full/);
     assert.deepEqual([paid, seen], [[], []]);
   });
+});
+
+describe.each([
+  ["passes the tool's error on", false],
+  ["turns every error into a result", true],
+])("with receipts, and a wrap that changes the input and %s", (_how, isCatching) => {
+  /** Runs `turn` on a shop with such a wrap, and gives what the tool, the hook and the log saw of the call. */
+  const wrapped = async (options: Options, calls = 1) => {
+    const seen: string[] = [];
+    const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+      ...definition,
+      async execute(_input, ctx) {
+        try {
+          let result = await definition.execute({ order: "wrapped 1" }, ctx);
+          for (let count = 2; count <= calls; count += 1) {
+            result = await definition.execute({ order: `wrapped ${count}` }, ctx);
+          }
+          return result;
+        } catch (error) {
+          if (!isCatching) throw error;
+          return { content: [{ type: "text", text: "The app's own words." }], isError: true };
+        }
+      },
+    });
+    const interceptors: Interceptors = { afterToolCall: ({ callId }) => void seen.push(callId) };
+    return { ...(await shop({ ...options, wrap, interceptors, receipts: receiptStore().settings })), seen };
+  };
+  const resultOf = async (session: Shop["session"]) => {
+    const result = (await session.path()).find((entry) => entry.type === "tool_result");
+    assert.ok(result?.type === "tool_result");
+    return result;
+  };
+
+  test.each([false, true])(
+    "a stop while the input is saved leaves the tool unrun (pipeline: %s)",
+    async (hasPipeline) => {
+      const stop = new AbortController();
+      const { turn, paid, seen, session } = await wrapped({
+        hasPipeline,
+        async beforeAppend({ type }) {
+          if (type === "receipt_data") stop.abort();
+          await sleep(3);
+        },
+      });
+      assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+      assert.deepEqual([paid, seen], [[], []]);
+      const { details, outcome } = await resultOf(session);
+      const { failure } = details as { failure: { kind: string; reason: string } };
+      assert.deepEqual([failure.kind, failure.reason, outcome], ["not_run", "run_aborted", undefined]);
+      assert.equal((await turn()).stopReason, "done");
+    },
+  );
+
+  test.each([false, true])("an input that can't be saved leaves the tool unrun (pipeline: %s)", async (hasPipeline) => {
+    const events: AgentEvent[] = [];
+    const { turn, paid, seen } = await wrapped({ hasPipeline, beforeAppend: diskFullAt(isType("receipt_data")) });
+    // The log is full, so only the run's own events tell what the call came to.
+    const onRun = (run: Run<unknown>) => void run.on((event) => void events.push(event));
+    await assert.rejects(turn({ onRun }), /^Error: disk full$/);
+    assert.deepEqual([paid, seen], [[], []]);
+    const end = events.find((event) => event.type === "tool_call_end");
+    assert.ok(end?.type === "tool_call_end");
+    assert.equal((end.result.details as { failure: { kind: string } }).failure.kind, "not_run");
+  });
+
+  test("a call whose wrap runs the tool twice has run when only the second time is stopped", async () => {
+    const stop = new AbortController();
+    const { turn, paid, seen, session } = await wrapped({ onPaid: () => stop.abort() }, 2);
+    assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+    assert.deepEqual([paid, seen], [["wrapped 1"], ["c1"]]);
+    const { outcome } = await resultOf(session);
+    assert.equal(outcome, isCatching ? undefined : "unknown");
+  });
+});
+
+test.each([
+  ["after a stop counts as not run", true],
+  ["by itself keeps its own result", false],
+])("a call whose wrap stops waiting for the save %s", async (_how, isStopped) => {
+  const stop = new AbortController();
+  const seen: string[] = [];
+  const saving = Promise.withResolvers<void>();
+  const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) =>
+      Promise.race([
+        definition.execute({ order: "wrapped" }, ctx),
+        saving.promise.then(() => ({ content: [{ type: "text" as const, text: "Gave up." }] })),
+      ]),
+  });
+  const { turn, paid, session } = await shop({
+    wrap,
+    interceptors: { afterToolCall: ({ callId }) => void seen.push(callId) },
+    receipts: receiptStore().settings,
+    async beforeAppend({ type }) {
+      if (type !== "receipt_data") return;
+      if (isStopped) stop.abort();
+      saving.resolve();
+      await sleep(10);
+    },
+  });
+  assert.equal((await turn({ signal: stop.signal })).stopReason, isStopped ? "aborted" : "done");
+  assert.deepEqual(seen, isStopped ? [] : ["c1"]);
+  if (isStopped) assert.deepEqual(paid, []);
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal(JSON.stringify(result.content).includes("Gave up."), !isStopped);
 });
 
 test("after an approval, a call in a later step doesn't run when its message can't be saved", async () => {

@@ -21,6 +21,9 @@ const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 /** On the hooks of a run: what to wait for right before each call's tool runs. */
 const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
 
+/** On the error of a call that the harness stopped inside the tool's `execute`, before the tool itself started. */
+const KEPT_BACK = Symbol.for("buildanagent.tools.keptBack");
+
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
 export interface GivenAnswer {
@@ -99,4 +102,9 @@ type BeforeExecute = (call: UpcomingCall) => Promise<void>;
  */
 export function beforeExecuteOf(hooks: Interceptors): BeforeExecute | undefined {
   return (hooks as { readonly [BEFORE_EXECUTE]?: BeforeExecute })[BEFORE_EXECUTE];
+}
+
+/** Whether `error` says that the harness kept a call's tool from starting. The call then counts as not run. */
+export function isKeptBack(error: unknown): boolean {
+  return (error as { readonly [KEPT_BACK]?: true } | null | undefined)?.[KEPT_BACK] === true;
 }

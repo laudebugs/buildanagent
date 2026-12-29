@@ -133,6 +133,66 @@ test("results arrive in model order whatever order the calls finish in", async (
   assert.deepEqual(probe.log.slice(3), ["end c", "end b", "end a"]);
 });
 
+test.each([
+  ["to a sequential tool", { executionMode: "sequential" } as const],
+  ["with the same resourceKey", byKey],
+])("a call %s starts only once onResult is done with the results before it", async (_which, overrides) => {
+  const probe = new Probe();
+  const saved = deferred();
+  const seen: string[] = [];
+  const onResult = async ({ call: { callId } }: ToolCallResult) => {
+    seen.push(callId);
+    if (callId === "a") await saved.promise;
+  };
+  const running = runToolCalls(
+    // The first call is to no known tool, so its result is in before any call starts.
+    assistant([call("unknown", {}, "none"), probeCall("a", "file"), probeCall("b", "file")]),
+    [probe.tool(overrides)],
+    probe.context({ onResult }),
+  );
+  await probe.started("a");
+  assert.deepEqual(seen, ["none"]);
+  probe.release("a");
+  await flush();
+  assert.deepEqual(probe.log, ["start a", "end a"]);
+  saved.resolve();
+  await probe.started("b");
+  probe.release("b");
+  await running;
+  assert.deepEqual(seen, ["none", "a", "b"]);
+});
+
+test("a keyed call doesn't wait for a result that an earlier, slower call holds back", async () => {
+  const probe = new Probe();
+  const running = runToolCalls(
+    assistant([probeCall("slow", undefined, "free"), probeCall("a", "file"), probeCall("b", "file")]),
+    [probe.tool(byKey), probe.tool({ name: "free" })],
+    probe.context(),
+  );
+  await probe.started("a");
+  probe.release("a");
+  await probe.started("b");
+  for (const id of ["slow", "b"]) probe.release(id);
+  await running;
+});
+
+test("when onResult throws, no later call of a sequential step starts", async () => {
+  const probe = new Probe();
+  const broken = new Error("no result taken");
+  const onResult = ({ call: { callId } }: ToolCallResult) => {
+    if (callId === "a") throw broken;
+  };
+  const running = runToolCalls(
+    assistant([probeCall("a"), probeCall("b")]),
+    [probe.tool({ executionMode: "sequential" })],
+    probe.context({ onResult }),
+  );
+  probe.release("a");
+  probe.release("b");
+  await assert.rejects(running, broken);
+  assert.deepEqual(probe.log, ["start a", "end a"]);
+});
+
 test("onResult passes a result on as soon as every result before it is in, and not before", async () => {
   const probe = new Probe();
   const delivered: string[] = [];

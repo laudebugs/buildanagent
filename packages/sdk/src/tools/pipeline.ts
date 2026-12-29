@@ -10,6 +10,7 @@
  */
 import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { messageOf, SdkError } from "../errors.js";
+import { isKeptBack } from "../gate-links.js";
 import type { Clock } from "../testing/determinism.js";
 import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
 import type { HandoffDetails } from "../vendor/agent-safety/handoff-details.js";
@@ -254,7 +255,13 @@ function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): voi
   if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
 }
 
-async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
+// Returns undefined when the harness kept the tool from starting.
+async function execute(
+  tool: AnyTool,
+  call: ToolCall,
+  input: unknown,
+  ctx: PipelineContext,
+): Promise<ToolResult | undefined> {
   const context = {
     runId: ctx.runId,
     callId: call.callId,
@@ -270,6 +277,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
   try {
     result = await tool.execute(input, context);
   } catch (error) {
+    if (isKeptBack(error)) return undefined;
     ctx.onExecuted?.(call);
     const message = messageOf(error);
     const redacted = tool.redactErrors === true;
@@ -474,6 +482,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
+    if (result === undefined) return cancelled();
     if (ctx.after === undefined) return result;
     const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
     noteHandoff(item.call, replaced, ctx);
@@ -485,18 +494,32 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
 }
 
 // Starts every ready call by the scheduling rules and returns, in model order, the promise of each call's result.
+// `reached[index]` resolves once every result before that index has been passed on.
 function start(
   prepared: readonly Prepared[],
   sequential: boolean,
   ctx: PipelineContext,
   batch: AbortController,
+  reached: readonly PromiseWithResolvers<void>[],
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
+  const unfinished = new Set<Prepared>(ready);
+  const run = async (item: Ready) => {
+    // A call may start only once the results already in are passed on, because the run may fail to record one of them.
+    // Those behind a call that still runs have to wait for it, but this call doesn't.
+    const firstUnfinished = prepared.findIndex((other) => unfinished.has(other));
+    if (firstUnfinished > 0) await reached[firstUnfinished]?.promise;
+    try {
+      return await runReady(item, ctx, batch);
+    } finally {
+      unfinished.delete(item);
+    }
+  };
   const scheduled = schedule(
     ready.map((item) => ({
       ...(item.key === undefined ? {} : { key: item.key }),
       readOnly: isTrustedReadOnly(item.tool),
-      run: () => runReady(item, ctx, batch),
+      run: () => run(item),
     })),
     sequential,
   );
@@ -531,8 +554,9 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
  * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
  * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
- * it is in. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once
- * every call is gated. A call its last check held is left out too.
+ * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. A call the gate paused
+ * gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated. A call its
+ * last check held is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -566,7 +590,8 @@ async function runCalls(
     prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
   const { batch, release } = batchController(ctx.signal);
   try {
-    return await deliver(prepared, start(prepared, sequential, ctx, batch), ctx, batch);
+    const reached = prepared.map(() => Promise.withResolvers<void>());
+    return await deliver(prepared, start(prepared, sequential, ctx, batch, reached), ctx, batch, reached);
   } finally {
     release();
   }
@@ -581,10 +606,12 @@ async function deliver(
   running: readonly (Promise<Settled<ToolResult | undefined>> | undefined)[],
   ctx: PipelineContext,
   batch: AbortController,
+  reached: readonly PromiseWithResolvers<void>[],
 ): Promise<ToolCallResult[]> {
   const results: ToolCallResult[] = [];
   let failure: { readonly error: unknown } | undefined;
   for (const [index, pending] of running.entries()) {
+    reached[index]?.resolve();
     if (pending === undefined) continue;
     const settled = await pending;
     if (!settled.ok) {

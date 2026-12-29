@@ -68,6 +68,14 @@ export async function saveNotes(
 const fingerprintOf = (input: unknown): Promise<string> =>
   canonicalInputHash(input).catch(() => JSON.stringify(jsonCopyOf(input)));
 
+/** How far a call has come on its way to its tool. */
+interface Start {
+  /** Aborted once the tool may no longer start: by a stop, or because the log couldn't be written. */
+  readonly signal: AbortSignal;
+  wasTried: boolean;
+  hasStarted: boolean;
+}
+
 /** Saves what the receipts of one turn, or of one code call, need. */
 export class ReceiptSaver {
   readonly #session: Session;
@@ -75,6 +83,7 @@ export class ReceiptSaver {
   readonly #write: WriteInOneGo;
   /** The fingerprints of the inputs that the log shows for each call id. A message can use an id twice. */
   readonly #shown = new Map<string, Promise<string>[]>();
+  readonly #starts = new Map<string, Start>();
 
   constructor(session: Session, host: ReceiptHost, write: WriteInOneGo) {
     this.#session = session;
@@ -118,6 +127,27 @@ export class ReceiptSaver {
     if (entryId === undefined) return;
     if (json === "") rememberEntry(this.#session, entryId, { input: copy });
     this.#shown.set(callId, [Promise.resolve(fingerprint)]);
+  }
+
+  /** Keeps the call's tool from starting once `signal` is aborted. A code call does without it. */
+  watchStart(callId: string, signal: AbortSignal): void {
+    this.#starts.set(callId, { signal, wasTried: false, hasStarted: false });
+  }
+
+  /** Whether `wrap` asked for the watched call's tool, and the abort came before the tool started. It never starts then. */
+  wasKeptBack(callId: string): boolean {
+    const start = this.#starts.get(callId);
+    return start?.wasTried === true && !start.hasStarted && start.signal.aborted;
+  }
+
+  /** Saves the input that `wrap` made for a call, and then starts the tool. A `wrap` may do so several times. */
+  async saveThenStart<T>(callId: string, input: unknown, start: () => Promise<T>): Promise<T> {
+    const watched = this.#starts.get(callId);
+    if (watched !== undefined) watched.wasTried = true;
+    await this.saveInput(callId, input, watched?.signal);
+    watched?.signal.throwIfAborted();
+    if (watched !== undefined) watched.hasStarted = true;
+    return start();
   }
 
   /** `value` as JSON without the known secrets, or an empty text when they can't be read. */
@@ -168,10 +198,7 @@ export function savingInputs<H>(
     ...tool,
     definition: {
       ...tool.definition,
-      async execute(input, ctx) {
-        await saver.saveInput(ctx.callId, input);
-        return tool.definition.execute(input, ctx);
-      },
+      execute: (input, ctx) => saver.saveThenStart(ctx.callId, input, async () => tool.definition.execute(input, ctx)),
     },
   });
   return (tool, hostContext) => {

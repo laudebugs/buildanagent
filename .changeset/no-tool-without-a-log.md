@@ -8,7 +8,7 @@ A harness without a permission pipeline used to start the tool while the log was
 
 With a slow store, a tool now starts only once the store has saved the model's message.
 
-If the app stops a turn during that wait, the tool doesn't run either, and its result in the log says so. A gate's `confirm` runs after the wait, so it isn't asked about a call that can't be saved. One case stays open: with receipts, an input that your own `wrap` changes is saved inside the call, so stopping the turn at that moment doesn't stop the tool.
+If the app stops a turn during that wait, the tool doesn't run either, and its result in the log says so. A gate's `confirm` runs after the wait, so it isn't asked about a call that can't be saved.
 
 The turn now also stops, with that error, when `newId` or another step of writing the log throws while an event is being logged. Before, the turn went on and the log lacked the entry.
 
