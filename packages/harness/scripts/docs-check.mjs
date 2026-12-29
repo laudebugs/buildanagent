@@ -11,12 +11,17 @@ import { main } from "../../../scripts/package-docs.mjs";
 
 export const PACKAGE_DIR = fileURLToPath(new URL("../", import.meta.url));
 
+// The codes that `compareClaims()` returns, which a user reads in its result.
+const SAY_DO_CODES = ["D1", "D2", "D3", "D4", "D12", "P1"];
+
 export const CONFIG = {
   globals: "scripts/readme-globals.ts",
   alsoNames: ["../protocol", "../sdk", "../gateway", "../agent-safety"],
   blocksFromExamples: true,
+  publicCodes: { heading: "compareClaims()", codes: SAY_DO_CODES },
   // Prose names that look like exports but are not this package's: members, fields, variables and other packages' names.
   notExports: {
+    ...Object.fromEntries(SAY_DO_CODES.map((code) => [code, "a code that compareClaims() returns"])),
     APPROVAL_DENIAL_FLOOD: "the code of a LockedAnswer",
     USD: "a currency code",
     YES: "a check's verdict",
