@@ -40,6 +40,11 @@ type Ending = Awaited<ReturnType<HandoffCheck>> | "cancelled";
 
 /** How one handoff ended, as `onHandoffEnd` hears it. */
 export interface HandoffEnd {
+  /**
+   * The handoff's own id, which the tool read from `ctx.handoffId()`. When a person was asked, the signed request has it
+   * as its `id`. Tell handoffs apart by it and not by `callId`, which can repeat in another step, run or session.
+   */
+  readonly handoffId: string;
   /** The call whose tool handed over. */
   readonly callId: string;
   /** The name of that tool. */
@@ -49,8 +54,6 @@ export interface HandoffEnd {
    * are the tool's own details, which may be the reason why nobody was asked, such as an `http` site.
    */
   readonly handoff: HandoffDetails;
-  /** The id of the signed request, left out when nobody was asked. */
-  readonly requestId?: string;
   /**
    * After the report `finished`, what `checkHandoff` found: `"confirmed"`, `"not_done"` or `"unknown"`. Otherwise
    * `"cancelled"` when the person cancelled, and `"not_asked"` when no person ever heard of the handoff.
@@ -110,11 +113,11 @@ export async function handoffResult(
   ctx: HandoffContext,
 ): Promise<ToolResult> {
   const ending = report === "finished" ? await checkedEnding(request, input, ctx) : "cancelled";
-  const { callId, tool, id: requestId } = request;
+  const { callId, tool, id: handoffId } = request;
   const handoff = request.handoff as HandoffDetails;
   // The app hears of it before the caller has a result to store, so a crash in between repeats the report and never
   // loses it.
-  await tellHandoffEnd({ callId, tool, handoff, requestId, ending }, ctx);
+  await tellHandoffEnd({ handoffId, callId, tool, handoff, ending }, ctx);
   const { obstacle, site } = handoff;
   const text = fillTemplate(SDK_DEFAULTS.handoffs[ending], { obstacle, site, tool: request.tool });
   const { outcome } = request;
@@ -133,9 +136,14 @@ export async function handoffResult(
   };
 }
 
-/** Tells the app that nobody is asked about the handoff that `call` returned. */
-export function tellNotAsked({ callId, name }: ToolCall, handoff: HandoffDetails, ctx: EndContext): Promise<void> {
-  return tellHandoffEnd({ callId, tool: name, handoff, ending: "not_asked" }, ctx);
+/** A handoff that no person is asked about, and the call that returned it. */
+interface UnaskedHandoff extends Pick<HandoffEnd, "handoffId" | "handoff"> {
+  readonly call: ToolCall;
+}
+
+/** Tells the app that nobody is asked about a handoff. */
+export function tellNotAsked({ call, handoffId, handoff }: UnaskedHandoff, ctx: EndContext): Promise<void> {
+  return tellHandoffEnd({ handoffId, callId: call.callId, tool: call.name, handoff, ending: "not_asked" }, ctx);
 }
 
 /**

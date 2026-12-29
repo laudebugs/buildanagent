@@ -63,7 +63,7 @@ declare global {
   const reply: { readonly code: string };
   const requestId: string;
   /** The app's own record of the pages that it holds back from the agent. */
-  const pages: { giveBack(callId: string, ending: string): Promise<void> };
+  const pages: { giveBack(handoffId: string, ending: string): Promise<void> };
   const shop: {
     cart(input: unknown): Promise<{ readonly shop: string; readonly total: string }>;
     isPaid(input: unknown, signal: AbortSignal): Promise<boolean>;

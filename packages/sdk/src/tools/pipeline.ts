@@ -58,6 +58,8 @@ export interface PipelineContext {
   }): Promise<ToolResult>;
   /** Called for each call of a message before its result is worked out, whether or not the call will run. */
   onStart?(call: ToolCall): void;
+  /** The id of the handoff that `call` may return: the same one each time it is asked about one call. */
+  handoffId(call: ToolCall): string;
   /** Receives a tool's progress updates. */
   onUpdate?(callId: string, details: unknown): void;
   /**
@@ -256,6 +258,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     maxDepth: ctx.maxDepth,
     clock: ctx.clock,
     app: ctx.app,
+    handoffId: () => ctx.handoffId(call),
     update: (details: unknown) => ctx.onUpdate?.(call.callId, details),
   };
   let result: unknown;

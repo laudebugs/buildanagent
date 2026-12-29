@@ -100,7 +100,7 @@ describe("a person's report", () => {
     const { request, answer } = await waiting({ onHandoffEnd });
     assert.deepEqual(ends, [], "the handoff still waits");
     await answer(report, checkHandoff === undefined ? {} : { checkHandoff });
-    assert.deepEqual(ends, [{ callId: "c1", tool: "checkout", handoff: BANK, requestId: request.id, ending }]);
+    assert.deepEqual(ends, [{ callId: "c1", tool: "checkout", handoff: BANK, handoffId: request.id, ending }]);
   });
 
   test("the function gets the app and a signal, and can change nothing", async () => {
@@ -202,6 +202,8 @@ describe("a person's report", () => {
 });
 
 describe("a handoff that nobody is asked about", () => {
+  /** What the app hears, without the handoff's id, which is random unless a test sets it. */
+  const withoutIds = (ends: readonly HandoffEnd[]) => ends.map(({ handoffId: _id, ...end }) => end);
   const UNASKED = { callId: "c1", tool: "checkout", handoff: BANK, ending: "not_asked" };
 
   test("a request that can't be signed", async () => {
@@ -209,7 +211,7 @@ describe("a handoff that nobody is asked about", () => {
     const checkout = tool("checkout", handingOver(UNSIGNABLE));
     const { result } = await drive(start([checkout], ["checkout"], { onHandoffEnd }).started);
     assert.equal(result.stopReason, "done");
-    assert.deepEqual(ends, [{ ...UNASKED, handoff: UNSIGNABLE }]);
+    assert.deepEqual(withoutIds(ends), [{ ...UNASKED, handoff: UNSIGNABLE }]);
   });
 
   test("a request that can't be signed after the call was approved", async () => {
@@ -222,7 +224,7 @@ describe("a handoff that nobody is asked about", () => {
     const resolutions: Resolution[] = [{ requestId, decision: "allow" }];
     const settings = { model, tools, signer: processSigner(), resolutions, onHandoffEnd, ...determinism() };
     await drive(continueRun(roundTrip(paused.result.context), settings));
-    assert.deepEqual(ends, [{ ...UNASKED, tool: "refund", handoff: UNSIGNABLE }]);
+    assert.deepEqual(withoutIds(ends), [{ ...UNASKED, tool: "refund", handoff: UNSIGNABLE }]);
   });
 
   test("a handoff that waits after the call was approved has not ended", async () => {
@@ -242,7 +244,7 @@ describe("a handoff that nobody is asked about", () => {
     const tools = [tool("checkout", handingOver(BANK)), tool("broken", (() => ({})) as never)];
     const { started } = start(tools, ["checkout", "broken"], { onHandoffEnd });
     await assert.rejects(started.result, (error) => isSdkError(error) && error.code === "invalid_tool_result");
-    assert.deepEqual(ends, [UNASKED]);
+    assert.deepEqual(withoutIds(ends), [UNASKED]);
   });
 
   test("another approved call throws a programmer error in a resumed run", async () => {
@@ -255,7 +257,7 @@ describe("a handoff that nobody is asked about", () => {
     const settings = { model, tools, signer: processSigner(), resolutions, onHandoffEnd, ...determinism() };
     const resumed = continueRun(roundTrip(paused.result.context), settings);
     await assert.rejects(resumed.result, (error) => isSdkError(error) && error.code === "invalid_tool_result");
-    assert.deepEqual(ends, [UNASKED]);
+    assert.deepEqual(withoutIds(ends), [UNASKED]);
   });
 
   test("the tool's own result is malformed", async () => {
@@ -263,7 +265,7 @@ describe("a handoff that nobody is asked about", () => {
     const checkout = tool("checkout", { ...handingOver(BANK), content: "waiting" as never });
     const { started } = start([checkout], ["checkout"], { onHandoffEnd });
     await assert.rejects(started.result, (error) => isSdkError(error) && error.code === "invalid_tool_result");
-    assert.deepEqual(ends, [UNASKED]);
+    assert.deepEqual(withoutIds(ends), [UNASKED]);
   });
 
   test.each<[string, Interceptors["afterToolCall"]]>([
@@ -274,7 +276,7 @@ describe("a handoff that nobody is asked about", () => {
     const checkout = tool("checkout", handingOver(BANK));
     const interceptors = { afterToolCall } as Interceptors;
     await drive(start([checkout], ["checkout"], { onHandoffEnd, interceptors }).started);
-    assert.deepEqual(ends, [UNASKED]);
+    assert.deepEqual(withoutIds(ends), [UNASKED]);
   });
 
   test.each<[string, HandoffDetails, Interceptors]>([
@@ -325,7 +327,7 @@ describe("a handoff that nobody is asked about", () => {
     };
     const checkout = tool("checkout", { content: WAITING });
     await drive(start([checkout], ["checkout"], { onHandoffEnd, interceptors }).started);
-    assert.deepEqual(ends, [{ ...UNASKED, handoff: UNSIGNABLE }]);
+    assert.deepEqual(withoutIds(ends), [{ ...UNASKED, handoff: UNSIGNABLE }]);
   });
 
   test("a run stopped while the tool runs still asks, so the app hears nothing yet", async () => {
@@ -345,6 +347,83 @@ describe("a handoff that nobody is asked about", () => {
     const tools = [tool("checkout", handingOver(BANK)), tool("login", handingOver(UNSIGNABLE))];
     const { result } = await drive(start(tools, ["checkout", "login"], { onHandoffEnd }).started);
     assert.equal(result.stopReason, "awaiting_handoff");
-    assert.deepEqual(ends, [{ ...UNASKED, callId: "c2", tool: "login", handoff: UNSIGNABLE }]);
+    assert.deepEqual(withoutIds(ends), [{ ...UNASKED, callId: "c2", tool: "login", handoff: UNSIGNABLE }]);
+  });
+});
+
+describe("the id of a handoff", () => {
+  /** A checkout that hands over with `handoff` and notes in `seen` the id that it reads, twice. */
+  function noting(handoff: HandoffDetails) {
+    const seen: string[] = [];
+    const checkout = defineTool({
+      name: "checkout",
+      description: "Pays.",
+      inputSchema: { type: "object", properties: {} },
+      execute: async (_input, ctx) => {
+        seen.push(ctx.handoffId());
+        assert.equal(ctx.handoffId(), seen.at(-1), "one call has one id");
+        return handingOver(handoff);
+      },
+    });
+    return { seen, checkout };
+  }
+
+  test("the tool, the request and the app see the same one", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const { seen, checkout } = noting(BANK);
+    const paused = await drive(start([checkout], ["checkout"]).started);
+    const [request] = pendingOf(paused.result);
+    assert.ok(request);
+    assert.deepEqual(seen, [request.id]);
+    const { model } = scripted([text("Done.")]);
+    const resolutions: Resolution[] = [{ requestId: request.id, report: "cancelled" }];
+    const settings = { model, tools: [checkout], signer: processSigner(), resolutions, onHandoffEnd, ...determinism() };
+    await drive(continueRun(roundTrip(paused.result.context), settings));
+    assert.deepEqual(
+      ends.map(({ handoffId }) => handoffId),
+      seen,
+    );
+  });
+
+  test("the app sees the tool's one when nobody is asked, and when the step throws", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const { seen, checkout } = noting(UNSIGNABLE);
+    await drive(start([checkout], ["checkout"], { onHandoffEnd }).started);
+    const broken = tool("broken", (() => ({})) as never);
+    await assert.rejects(start([checkout, broken], ["checkout", "broken"], { onHandoffEnd }).started.result);
+    assert.equal(seen.length, 2);
+    assert.deepEqual(
+      ends.map(({ handoffId }) => handoffId),
+      seen,
+    );
+  });
+
+  test("two calls of a step get two, even from an idGenerator that repeats itself", async () => {
+    const { seen, checkout } = noting(BANK);
+    const { result } = await drive(start([checkout], ["checkout", "checkout"], { idGenerator: () => "same" }).started);
+    assert.equal(new Set(seen).size, 2);
+    assert.deepEqual(
+      pendingOf(result).map(({ id }) => id),
+      seen,
+    );
+  });
+
+  test("two runs whose calls have the same id get two", async () => {
+    const { seen, checkout } = noting(BANK);
+    for (let runs = 0; runs < 2; runs += 1) {
+      const { model } = scripted([step("checkout")]);
+      const { result } = await drive(
+        run({ model, system: "s", input: "Buy it.", tools: [checkout], signer: processSigner() }),
+      );
+      assert.equal(pendingOf(result)[0]?.callId, "c1");
+    }
+    assert.equal(new Set(seen).size, 2);
+  });
+
+  test("a tool that doesn't read it takes none from the idGenerator", async () => {
+    let made = 0;
+    const idGenerator = () => `id-${++made}`;
+    await drive(start([tool("look", { content: WAITING })], ["look"], { idGenerator }).started);
+    assert.equal(made, 1, "only the run's own id");
   });
 });

@@ -567,7 +567,8 @@ async function endUnaskedHandoff(state: LoopState, call: ToolCall): Promise<void
   if (handoff === undefined) return;
   state.unasked.delete(call);
   const { app, signal, onHandoffEnd } = state.setup;
-  await tellNotAsked(call, handoff, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
+  const end = { call, handoff, handoffId: state.hooks.handoffId(call) };
+  await tellNotAsked(end, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
 }
 
 /**
@@ -591,6 +592,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     app,
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
+    handoffId: (call) => state.hooks.handoffId(call),
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
     onHandoff: (call, handoff) => state.unasked.set(call, handoff),
     onPause: (paused) => holdPause(state, paused),

@@ -191,8 +191,9 @@ export interface RunOptions<S = unknown, A = unknown> {
   /**
    * Makes the run's id, then the id of each pending request the run signs. A request id that repeats the run's id or
    * an earlier request's id is replaced by `crypto.randomUUID()`, so a generator that always returns one id still
-   * pauses every call; return a fresh id on every call to keep request ids deterministic. Defaults to
-   * `crypto.randomUUID()`.
+   * pauses every call; return a fresh id on every call to keep request ids deterministic. The id of a handoff's request is made while the
+   * tool runs, if the tool reads `ctx.handoffId()`. An app that tells the handoffs of several runs apart needs a
+   * generator that never repeats an id across them. Defaults to `crypto.randomUUID()`.
    */
   readonly idGenerator?: () => string;
   /**

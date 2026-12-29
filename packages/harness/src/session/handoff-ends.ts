@@ -71,10 +71,10 @@ export function crashedHandoffEnd(path: readonly SessionEntry[], callId: string)
   const asked = sinceCall.findLast((entry) => entry.type === "approval_requested" && entry.request.callId === callId);
   if (asked?.type !== "approval_requested" || asked.request.kind !== "handoff") return undefined;
   if (headMovedAfter(path, asked)) return undefined;
-  const { id: requestId, tool, handoff } = asked.request;
+  const { id: handoffId, tool, handoff } = asked.request;
   const answers = sinceCall.flatMap((entry) => (entry.type === "approval_resolved" ? [entry.resolution] : []));
-  const latest = answers.findLast((answer) => answer.requestId === requestId);
+  const latest = answers.findLast((answer) => answer.requestId === handoffId);
   const isCancelled = latest !== undefined && "report" in latest && latest.report === "cancelled";
   const ending = isCancelled ? "cancelled" : "unknown";
-  return { callId, tool, handoff: handoff as HandoffDetails, requestId, ending };
+  return { handoffId, callId, tool, handoff: handoff as HandoffDetails, ending };
 }

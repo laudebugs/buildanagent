@@ -58,7 +58,7 @@ describe("a turn that resumes", () => {
     assert.deepEqual(heard, [], "the handoff still waits");
     const requestId = await requestIdOf(session);
     await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }], { hostContext });
-    const end = { callId: "c1", tool: "checkout", handoff: LOGIN, requestId, ending: "confirmed" };
+    const end = { callId: "c1", tool: "checkout", handoff: LOGIN, handoffId: requestId, ending: "confirmed" };
     assert.deepEqual(heard, [[end, hostContext]]);
     await session.close();
   });
@@ -119,7 +119,9 @@ describe("a process that dies", () => {
     const { harness } = handoffHarness([say("Hello."), say("Hello again.")], { onHandoffEnd });
     await runTurn(restarted, harness, { input: "Are you there?" });
     await runTurn(restarted, harness, { input: "Still there?" });
-    assert.deepEqual(ends, [{ callId: "c1", tool: "checkout", handoff: LOGIN, requestId, ending: "unknown" }]);
+    assert.deepEqual(ends, [
+      { callId: "c1", tool: "checkout", handoff: LOGIN, handoffId: requestId, ending: "unknown" },
+    ]);
     await session.close();
     await restarted.close();
   });
@@ -263,6 +265,30 @@ describe("a call from the host's own code", () => {
     return { end: ends[0] as HandoffEnd, result: called.result };
   }
 
+  test("each call has a handoff id of its own, which its tool reads too", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const seen: string[] = [];
+    const { harness } = handoffHarness([], {
+      onHandoffEnd,
+      wrap: ({ definition }) => ({
+        ...definition,
+        execute: (input, ctx) => {
+          seen.push(ctx.handoffId());
+          return definition.execute(input, ctx);
+        },
+      }),
+    });
+    const session = await open(memoryBackend());
+    await harness.invokeTool(session, { tool: "checkout", input: {} });
+    await harness.invokeTool(session, { tool: "checkout", input: {} });
+    assert.equal(new Set(seen).size, 2);
+    assert.deepEqual(
+      ends.map(({ handoffId }) => handoffId),
+      seen,
+    );
+    await session.close();
+  });
+
   test("details that hold a function reach the app, and nobody is blamed for them", async () => {
     const onDone = () => {};
     const { end, result } = await endOf({ ...LOGIN, onDone });
@@ -292,7 +318,9 @@ describe("a call from the host's own code", () => {
     const session = await open(memoryBackend());
     const { harness } = handoffHarness([], { onHandoffEnd });
     const { callId } = await harness.invokeTool(session, { tool: "checkout", input: {} });
-    assert.deepEqual(ends, [{ callId, tool: "checkout", handoff: LOGIN, ending: "not_asked" }]);
+    const handoffId = ends[0]?.handoffId;
+    assert.ok(handoffId);
+    assert.deepEqual(ends, [{ callId, tool: "checkout", handoff: LOGIN, handoffId, ending: "not_asked" }]);
     await session.close();
   });
 
