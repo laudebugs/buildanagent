@@ -97,6 +97,8 @@ export type Mistake =
   | "repeatsValueOfOtherFields"
   | "jumpsToFragment"
   | "jumpsToFragmentAsLoad"
+  | "keepsTextOnReload"
+  | "keepsTextOnDrawerReload"
   | "reportsBackAsLoad"
   | "reportsBackAsNewAddress"
   // When it stops
@@ -289,6 +291,7 @@ class OwnShell implements BrowserShellAdapter {
     for (const name of Object.keys(page.cookies ?? {})) jar.add(name);
     if (this.has("countsRefs")) this.refCount = 0;
     const nodes = this.elementsOf(page).map((node) => ({ ...node, ref: this.newRef() }));
+    this.keepTypedText(nodes, shown, page, openedBy);
     const open: OpenPage = { page, partition, requestedUrl: url, openedBy, openedAt: Date.now(), nodes };
     if (shown !== undefined) this.left.push(shown);
     this.open.set(partition, open);
@@ -297,6 +300,18 @@ class OwnShell implements BrowserShellAdapter {
     if (page.movesTo !== undefined && !page.movesDuringFill) this.moveSoon(open);
     if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
+  }
+
+  /** Puts the fields' texts into the page when it opens over itself, as a browser can do for a reload. */
+  private keepTypedText(
+    nodes: readonly SnapshotNode[],
+    shown: OpenPage | undefined,
+    { url }: FakePage,
+    openedBy: OpenPage["openedBy"],
+  ): void {
+    const isMistaken = this.has(openedBy === "drawer" ? "keepsTextOnDrawerReload" : "keepsTextOnReload");
+    if (!isMistaken || shown?.page.url !== url) return;
+    for (const node of nodes) Object.assign(node, { value: shown.nodes.find(({ name }) => name === node.name)?.value });
   }
 
   private pageAfterRedirects(url: string): FakePage {

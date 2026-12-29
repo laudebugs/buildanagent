@@ -683,6 +683,8 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   repeatsValueOfOtherFields: ["snapshotAccessibility() names what a field holds only as its value"],
   jumpsToFragment: ["navigate() loads the same page anew when only the fragment differs"],
   jumpsToFragmentAsLoad: ["navigate() loads the same page anew when only the fragment differs"],
+  keepsTextOnReload: ["navigate() leaves nothing typed when it opens the same address again"],
+  keepsTextOnDrawerReload: ["setDrawerState() leaves nothing typed when it opens the same address again"],
   reportsBackAsLoad: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
   reportsBackAsNewAddress: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
   reloadsForHandoff: ["setHandoffState() leaves the page as it is"],

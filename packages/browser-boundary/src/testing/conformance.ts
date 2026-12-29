@@ -418,6 +418,20 @@ async function holdsTypedText({ shell }: ShellUnderTest): Promise<boolean> {
   return nodes.some(({ value }) => value === SECRET_TEXT);
 }
 
+/** Opens the page that is open already, which a browser can take for a reload that keeps what its fields hold. */
+async function loadsSameAddressAnew(underTest: ShellUnderTest, method: "navigate()" | "setDrawerState()") {
+  const { shell } = underTest;
+  const { url } = SIGN_IN_PAGE;
+  await openWithTypedText(underTest);
+  const reports = recordReports(shell);
+  await (method === "navigate()"
+    ? shell.navigate({ partition: "auth", url })
+    : shell.setDrawerState({ visible: true, url }));
+  const change = reports.at(-1)?.change;
+  check(change === "loaded", `the same address, opened again, was reported as ${change ?? "nothing"}, not as loaded`);
+  check(!(await holdsTypedText(underTest)), "the same address, opened again, still holds the text typed before");
+}
+
 /** A browser can take an address that differs only in its fragment for a jump inside the page, and load nothing. */
 async function loadsNewFragment(underTest: ShellUnderTest): Promise<void> {
   await openWithTypedText(underTest);
@@ -1359,10 +1373,18 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
   ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
   ["navigate() loads the same page anew when only the fragment differs", loadsNewFragment],
+  [
+    "navigate() leaves nothing typed when it opens the same address again",
+    (u) => loadsSameAddressAnew(u, "navigate()"),
+  ],
   ["navigate() keeps the two profiles apart", keepsProfilesApart],
   ["navigate() keeps a sign-in out of the public profile", keepsSignInPrivate],
   ["setDrawerState() opens its address in the signed-in profile", opensDrawerPage],
   ["setDrawerState() reports its page before it resolves", reportsBeforeDrawerResolves],
+  [
+    "setDrawerState() leaves nothing typed when it opens the same address again",
+    (u) => loadsSameAddressAnew(u, "setDrawerState()"),
+  ],
   ["setDrawerState() keeps the page when it names no address", keepsDrawerPage],
   ["setDrawerState() stops a page that never loads", stopsLoadingDrawer],
   ["setDrawerState() opens nothing once its signal has aborted", opensNoDrawerPageOnceAborted],
