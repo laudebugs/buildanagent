@@ -70,7 +70,7 @@ for (const { name, keyName, model, adapter, thinks = false } of CHECKS) {
     console.log(`skip  ${name} (${apiKey === "" ? `${keyName} is not set` : "its model is not set"})`);
     continue;
   }
-  const result = await checkRepeatedId({ adapter: adapter(apiKey), id: model, thinks });
+  const result = await checkRepeatedId({ adapter: adapter(apiKey), modelId: model, thinks });
   if (result.status !== "accepted") failed = true;
   const detail = result.status === "accepted" ? result.callIds.join(", ") : result.detail;
   const verdict = { accepted: "pass", refused: "FAIL", unclear: "unclear", not_tried: "not tried" }[result.status];

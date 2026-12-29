@@ -1,8 +1,9 @@
 /**
  * Gives every tool call of a run an id of its own. Some providers and local servers give two calls of one message the
  * same id, count from zero again in each message, or send no id. Events, gates, approvals, logs and effect keys all go
- * by the id, so a second call with a known one could be taken for the first. The loop asks here as soon as the model's
- * stream names a call, so nothing after it ever sees the id the call lost.
+ * by the id, so a second call with a known one could be taken for the first. The loop asks here when a call's block
+ * ends, before it emits that block. After that, only the warning's `givenCallId` and `raw` events show the id that the
+ * model gave.
  */
 import type { AssistantMessage, ContentBlock, Message } from "@buildanagent/gateway";
 import type { CallIdChangeReason } from "./events.js";
@@ -22,11 +23,14 @@ export interface CallIdChange {
 const ID_LENGTH = 9;
 const ID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-/** A nine-character id made from `text`: a 64-bit FNV-1a hash, so the same text always gives the same id. */
+const FNV_OFFSET = 0xcbf29ce484222325n;
+const FNV_PRIME = 0x100000001b3n;
+
+/** A nine-character id made from `text`: a 64-bit FNV-1a hash over UTF-16 code units, so the same text gives the same id. */
 function shortHash(text: string): string {
-  let hash = 0xcbf29ce484222325n;
-  for (let at = 0; at < text.length; at += 1) {
-    hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(at))) * 0x100000001b3n);
+  let hash = FNV_OFFSET;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(index))) * FNV_PRIME);
   }
   let id = "";
   for (let n = 0; n < ID_LENGTH; n += 1) {
@@ -60,25 +64,28 @@ export class ResponseCallIds {
     this.#onChange = onChange;
   }
 
-  /** The block that ended at `index` of the stream, with the id its call goes by. */
-  ofBlock(index: number, block: ContentBlock): ContentBlock {
+  /** Settles the id of the call in the block that ended at `index` of the stream, and returns the block with it. */
+  settleBlock(index: number, block: ContentBlock): ContentBlock {
     if (block.type !== "tool_call") return block;
     const id = this.#settle(block);
     this.#streamed.set(index, { given: block.callId, id });
     return withId(block, id);
   }
 
-  /** The final message, whose calls keep the ids that their blocks got. */
-  ofMessage(message: AssistantMessage): AssistantMessage {
-    // The message lists its blocks in the order of their stream indexes, whatever order they ended in.
-    const streamed = [...this.#streamed].sort(([a], [b]) => a - b).map(([, call]) => call);
+  /** Gives each call of the final message the id its block got, settles the others, and returns the message. */
+  settleMessage(message: AssistantMessage): AssistantMessage {
+    // Blocks with the same given id are claimed in the order of their stream indexes, which is the message's order too.
+    // A block's place in the message can differ from its index: a failed reply also holds blocks that never ended.
+    const unclaimed = [...this.#streamed].sort(([a], [b]) => a - b).map(([, call]) => call);
     const content = message.content.map((block) => {
       if (block.type !== "tool_call") return block;
-      const at = streamed.findIndex(({ given }) => given === block.callId);
-      const known = at === -1 ? undefined : streamed.splice(at, 1)[0];
-      return withId(block, known?.id ?? this.#settle(block));
+      const match = unclaimed.findIndex(({ given }) => given === block.callId);
+      const streamed = unclaimed[match];
+      if (streamed === undefined) return withId(block, this.#settle(block));
+      unclaimed.splice(match, 1);
+      return withId(block, streamed.id);
     });
-    return content.every((block, at) => block === message.content[at]) ? message : { ...message, content };
+    return content.every((block, index) => block === message.content[index]) ? message : { ...message, content };
   }
 
   #settle({ callId: given, name: tool }: ToolCallBlock): string {
@@ -96,6 +103,7 @@ export class ResponseCallIds {
   }
 
   #newId(given: string): string {
+    // The first use of an id keeps it, so a replacement counts from the second.
     for (let use = 2; ; use += 1) {
       const id = shortHash(`${given}\n${use}`);
       if (!this.#before.has(id) && !this.#inMessage.has(id)) return id;

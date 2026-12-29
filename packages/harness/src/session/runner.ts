@@ -265,10 +265,11 @@ class EntryWriter {
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
 
 /**
- * What each call's runs did, by call id, until its result is queued for the log: the outcome its tool returned, or
- * `unknown` for a write that gave no result, because it threw or its client could not say. The run's events can't tell:
- * the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
- * withheld, and a question to the person takes the place of the result that asked it.
+ * What each call's runs did, by call id, kept for the whole turn: the outcome its tool returned, or `unknown` for a
+ * write that gave no result, because it threw or its client could not say. The SDK gives each new call an id of its
+ * own, so no later call finds an earlier one's entry. The run's events can't tell what a call did: the write cap or a
+ * hook may replace the `details` that say a tool threw, a hook that fails has the whole result withheld, and a question
+ * to the person takes the place of the result that asked it.
  */
 type CallOutcomes = Map<string, CallRuns & { readonly ranInThisTurn?: true }>;
 
@@ -971,6 +972,10 @@ type RunSettings<H> = Pick<
   | "onContextFill"
 >;
 
+/**
+ * The run options that a turn, a resume and an overflow retry all pass. It reads the log for the call ids that the
+ * session has used.
+ */
 async function sharedRunOptions<H>(
   session: Session,
   harness: Harness<H>,
@@ -1449,7 +1454,6 @@ async function retryAfterOverflow<H>(
   // The retry has what the first attempt left of `maxSteps`; with none left there is nothing to retry into.
   const stepsLeft = options.maxSteps === undefined ? undefined : options.maxSteps - first.steps;
   if (stepsLeft !== undefined && stepsLeft < 1) return first;
-  const settings = stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft };
   const plumbing = turnPlumbing(session, harness, options);
   const { signal, newId, writer, outcomes, saver } = plumbing;
   // The first run has ended: a steer sent now waits for the retry's run.
@@ -1478,6 +1482,7 @@ async function retryAfterOverflow<H>(
     spillOf: turnContext.spillOf,
   });
   turnContext.attach(attachment(writer, recorder));
+  const retryOptions = stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft };
   const handle = continueRun(context, {
     model,
     tools: toolsOf(harness, options, plumbing),
@@ -1489,7 +1494,7 @@ async function retryAfterOverflow<H>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...(await sharedRunOptions(session, harness, settings)),
+    ...(await sharedRunOptions(session, harness, retryOptions)),
   });
   options.onRun?.(handle);
   const retried = await settleTurn(handle, plumbing, session);

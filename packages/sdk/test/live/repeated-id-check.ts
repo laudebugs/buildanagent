@@ -44,7 +44,7 @@ const weather = defineTool({
 /** What to check, and with which model. */
 export interface RepeatedIdCheck {
   readonly adapter: ModelAdapter;
-  readonly id: string;
+  readonly modelId: string;
   /** Whether the first message must hold thinking too, which the next request then sends back beside the ids. */
   readonly thinks: boolean;
 }
@@ -59,12 +59,12 @@ const isPassingError = (status: number | undefined): boolean =>
 
 /** Makes one run of two requests, with no retries. The second one answers two calls, with the ids `middleware` left. */
 async function answerTwoCalls(
-  { adapter, id, thinks }: RepeatedIdCheck,
+  { adapter, modelId, thinks }: RepeatedIdCheck,
   middleware: readonly ModelMiddleware[],
 ): Promise<AnsweredCalls> {
   const model = createModel({
     adapter,
-    id,
+    id: modelId,
     retries: 0,
     middleware: [...middleware],
     // Without a catalog entry, the adapter asks for no thinking.

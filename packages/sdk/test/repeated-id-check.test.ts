@@ -14,7 +14,8 @@ const cities = (...names: string[]): AssistantScript => ({
   })),
 });
 
-const check = (adapter: ScriptedModel, thinks = false) => checkRepeatedId({ adapter, id: "scripted-model", thinks });
+const check = (adapter: ScriptedModel, thinks = false) =>
+  checkRepeatedId({ adapter, modelId: "scripted-model", thinks });
 
 test("sends the second request with an id the model never gave", async () => {
   const adapter = new ScriptedModel([cities("Oslo", "Lima"), text("Sunny.")]);

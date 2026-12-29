@@ -142,17 +142,24 @@ const resultsIn = (entries: readonly SessionEntry[]) =>
 const outcomesIn = (entries: readonly SessionEntry[]) =>
   entries.flatMap((e) => (e.type === "tool_result" ? [e.outcome] : []));
 
+const allow = (requestId: string) => ({ requestId, decision: "allow", by: "ada" }) as const;
+
+test("a repeated write whose call has an id of its own goes out, and no warning comes", async () => {
+  const there = world();
+  const steps = [send("bob"), say("Done."), send("bob", { id: "call_1" }), say("Done.")];
+  const { session, go, warnings } = await processOn(memoryBackend(), there, steps);
+  await go();
+  await go();
+  assert.deepEqual(there.sent, ["bob", "bob"]);
+  assert.deepEqual(callsIn(await session.path()), ["call_0", "call_1"]);
+  assert.deepEqual(warnings, []);
+});
+
 describe("a write whose call id the session used before", () => {
   test.each([
     ["in a later step with the same input", [send("bob"), send("bob"), say("Done.")], 1, ["bob", "bob"]],
     ["in a later turn with the same input", [send("bob"), say("Done."), send("bob"), say("Done.")], 2, ["bob", "bob"]],
     ["in a later turn with another input", [send("bob"), say("Done."), send("eve"), say("Done.")], 2, ["bob", "eve"]],
-    [
-      "under an id of its own",
-      [send("bob"), say("Done."), send("bob", { id: "call_1" }), say("Done.")],
-      2,
-      ["bob", "bob"],
-    ],
   ] as [string, Steps, number, string[]][])("goes out %s", async (_name, steps, turns, expected) => {
     const there = world();
     const { session, go } = await processOn(memoryBackend(), there, steps);
@@ -252,8 +259,6 @@ describe("a write whose call id the session used before", () => {
 });
 
 describe("a call that waits keeps its id", () => {
-  const isAllowed = (id: string) => ({ requestId: id, decision: "allow", by: "ada" }) as const;
-
   test("when a person allows it, here or in another process, and goes out once", async () => {
     for (const moves of [false, true]) {
       const there = world();
@@ -264,11 +269,11 @@ describe("a call that waits keeps its id", () => {
       const approvals = createApprovals(after.harness);
       const [waiting] = await approvals.pending(after.session);
       assert.equal(waiting?.request.callId, "call_0");
-      await approvals.resolve(after.session, [isAllowed(waiting.request.id)]);
+      await approvals.resolve(after.session, [allow(waiting.request.id)]);
       assert.deepEqual(there.sent, ["bob"]);
       const [next] = await approvals.pending(after.session);
       assert.notEqual(next?.request.callId, "call_0");
-      await assert.rejects(approvals.resolve(after.session, [isAllowed(waiting.request.id)]));
+      await assert.rejects(approvals.resolve(after.session, [allow(waiting.request.id)]));
       assert.deepEqual(there.sent, ["bob"]);
     }
   });
@@ -285,7 +290,7 @@ describe("a call that waits keeps its id", () => {
     await approvals.resolve(second.session, [{ requestId: question?.request.id ?? "", answer: "Yes" }]);
     const [again] = await approvals.pending(second.session);
     assert.deepEqual([again?.request.kind, again?.request.callId], ["approval", "call_0"]);
-    await approvals.resolve(second.session, [isAllowed(again?.request.id ?? "")]);
+    await approvals.resolve(second.session, [allow(again?.request.id ?? "")]);
     // The tool ran a second time under its id, so the effect store knew the write.
     assert.deepEqual(there.sent, ["bob"]);
   });
@@ -419,7 +424,6 @@ test("a call that the model gave no id goes out, and so does the next one", asyn
 });
 
 describe("two calls that one message gives one id", () => {
-  const isAllowed = (requestId: string) => ({ requestId, decision: "allow", by: "ada" }) as const;
   const message = (...names: string[]) => ({
     usage: {},
     content: names.map((name, index) => ({
@@ -443,7 +447,7 @@ describe("two calls that one message gives one id", () => {
       pending.map(({ request }) => request.tool),
       ["refund"],
     );
-    await approvals.resolve(session, [isAllowed(pending[0]?.request.id ?? "")]);
+    await approvals.resolve(session, [allow(pending[0]?.request.id ?? "")]);
     assert.deepEqual(toolsOfResults(await session.path()), ["export", "refund"]);
     assert.deepEqual(runs, ["export:o1:c1", `refund:o2:${pending[0]?.request.callId}`]);
   });
@@ -458,8 +462,8 @@ describe("two calls that one message gives one id", () => {
     assert.ok(first !== undefined && second !== undefined && third !== undefined);
     const result = await approvals.resolve(session, [
       { requestId: first.request.id, decision: "deny", by: "ada" },
-      isAllowed(second.request.id),
-      isAllowed(third.request.id),
+      allow(second.request.id),
+      allow(third.request.id),
     ]);
     assert.ok("stopReason" in result && result.stopReason === "done");
     assert.deepEqual(runs, [`refund:o2:${second.request.callId}`, `refund:o3:${third.request.callId}`]);

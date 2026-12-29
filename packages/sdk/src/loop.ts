@@ -233,11 +233,11 @@ function dumpedOptions(options: CallOptions): DumpedOptions {
 }
 
 /** Re-emits one model event as a run event, and returns the final message once the terminal event arrives. */
-function forward(state: LoopState, event: GatewayEvent, callIds: ResponseCallIds): AssistantMessage | undefined {
+function forward(state: LoopState, event: GatewayEvent, responseIds: ResponseCallIds): AssistantMessage | undefined {
   switch (event.type) {
     case "done":
     case "error":
-      return callIds.ofMessage(event.message);
+      return responseIds.settleMessage(event.message);
     case "start":
       return undefined;
     case "raw":
@@ -266,7 +266,7 @@ function forward(state: LoopState, event: GatewayEvent, callIds: ResponseCallIds
       state.send({ type: event.type, index: event.index, delta: event.delta });
       return undefined;
     default:
-      state.send({ type: event.type, index: event.index, block: callIds.ofBlock(event.index, event.block) });
+      state.send({ type: event.type, index: event.index, block: responseIds.settleBlock(event.index, event.block) });
       return undefined;
   }
 }
@@ -340,10 +340,10 @@ async function streamRequest(state: LoopState, request: Request): Promise<Assist
   const { model, context } = request;
   const options = sentOptions(state, request.options);
   state.send({ type: "model_call_start", request: { model: model.ref, context, options: dumpedOptions(options) } });
-  const callIds = state.callIds.after(state.messages);
+  const responseIds = state.callIds.after(state.messages);
   let message: AssistantMessage | undefined;
   for await (const event of model.stream(context, { ...options, signal: state.setup.signal })) {
-    message = forward(state, event, callIds) ?? message;
+    message = forward(state, event, responseIds) ?? message;
   }
   if (message === undefined) {
     throw new SdkError("invalid_model_stream", "the model's stream ended without a done or error event");
@@ -427,7 +427,7 @@ async function accept(state: LoopState, original: AssistantMessage): Promise<Ass
     throw error;
   }
   // A hook's own message may hold calls whose ids no stream has settled.
-  if (message !== original) message = state.callIds.after(state.messages).ofMessage(message);
+  if (message !== original) message = state.callIds.after(state.messages).settleMessage(message);
   record(state, message);
   return message;
 }
