@@ -1,45 +1,45 @@
 [
   {
     "id": "docs__agents__custom-agents__10",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__agents__custom-agents__10.ts",
+    "file": "verify/google-adk/extracted/docs__agents__custom-agents__10.ts",
     "source": "docs/agents/custom-agents.md:1249",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4519,
+    "ms": 7823,
     "modelCalls": 7,
     "tail": "{\n  \"topic\": \"a brave kitten exploring a haunted house\",\n  \"current_story\": \"Scripted model: hello from the offline model.\",\n  \"criticism\": \"Scripted model: hello from the offline model.\",\n  \"grammar_suggestions\": \"Scripted model: hello from the offline model.\",\n  \"tone_check_result\": \"Scripted model: hello from the offline model.\"\n}\n-------------------------------"
   },
   {
     "id": "docs__agents__models__google-gemini__index__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__agents__models__google-gemini__index__01.ts",
+    "file": "verify/google-adk/extracted/docs__agents__models__google-gemini__index__01.ts",
     "source": "docs/agents/models/google-gemini/index.md:39",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4587,
+    "ms": 7561,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__apps__index__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__apps__index__01.ts",
+    "file": "verify/google-adk/extracted/docs__apps__index__01.ts",
     "source": "docs/apps/index.md:80",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4566,
+    "ms": 7605,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__get-started__typescript__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__get-started__typescript__01.ts",
+    "file": "verify/google-adk/extracted/docs__get-started__typescript__01.ts",
     "source": "docs/get-started/typescript.md:57",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7267,
+    "ms": 7668,
     "modelCalls": 2,
     "toolCalls": [
       "get_current_time"
@@ -48,12 +48,12 @@
   },
   {
     "id": "docs__human-input__user-choice__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__human-input__user-choice__01.ts",
+    "file": "verify/google-adk/extracted/docs__human-input__user-choice__01.ts",
     "source": "docs/human-input/user-choice.md:51",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7340,
+    "ms": 7610,
     "modelCalls": 1,
     "toolCalls": [
       "get_user_choice"
@@ -62,7 +62,7 @@
   },
   {
     "id": "docs__integrations__adspirer__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__adspirer__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__adspirer__01.ts",
     "source": "docs/integrations/adspirer.md:156",
     "probe": true,
     "outcome": "skipped",
@@ -70,7 +70,7 @@
   },
   {
     "id": "docs__integrations__adspirer__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__adspirer__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__adspirer__02.ts",
     "source": "docs/integrations/adspirer.md:189",
     "probe": true,
     "outcome": "skipped",
@@ -78,7 +78,7 @@
   },
   {
     "id": "docs__integrations__agentmail__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__agentmail__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__agentmail__01.ts",
     "source": "docs/integrations/agentmail.md:82",
     "probe": true,
     "outcome": "skipped",
@@ -86,7 +86,7 @@
   },
   {
     "id": "docs__integrations__agentphone__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__agentphone__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__agentphone__01.ts",
     "source": "docs/integrations/agentphone.md:115",
     "probe": true,
     "outcome": "skipped",
@@ -94,7 +94,7 @@
   },
   {
     "id": "docs__integrations__agentphone__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__agentphone__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__agentphone__02.ts",
     "source": "docs/integrations/agentphone.md:143",
     "probe": true,
     "outcome": "skipped",
@@ -102,7 +102,7 @@
   },
   {
     "id": "docs__integrations__asana__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__asana__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__asana__01.ts",
     "source": "docs/integrations/asana.md:72",
     "probe": true,
     "outcome": "skipped",
@@ -110,7 +110,7 @@
   },
   {
     "id": "docs__integrations__atlan__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__atlan__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__atlan__01.ts",
     "source": "docs/integrations/atlan.md:85",
     "probe": true,
     "outcome": "skipped",
@@ -118,7 +118,7 @@
   },
   {
     "id": "docs__integrations__atlassian__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__atlassian__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__atlassian__01.ts",
     "source": "docs/integrations/atlassian.md:76",
     "probe": true,
     "outcome": "skipped",
@@ -126,7 +126,7 @@
   },
   {
     "id": "docs__integrations__carsxe__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__carsxe__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__carsxe__01.ts",
     "source": "docs/integrations/carsxe.md:81",
     "probe": true,
     "outcome": "skipped",
@@ -134,7 +134,7 @@
   },
   {
     "id": "docs__integrations__cartesia__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__cartesia__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__cartesia__01.ts",
     "source": "docs/integrations/cartesia.md:81",
     "probe": true,
     "outcome": "skipped",
@@ -142,7 +142,7 @@
   },
   {
     "id": "docs__integrations__chroma__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__chroma__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__chroma__01.ts",
     "source": "docs/integrations/chroma.md:96",
     "probe": true,
     "outcome": "skipped",
@@ -150,7 +150,7 @@
   },
   {
     "id": "docs__integrations__clickhouse__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__clickhouse__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__clickhouse__01.ts",
     "source": "docs/integrations/clickhouse.md:119",
     "probe": true,
     "outcome": "skipped",
@@ -158,7 +158,7 @@
   },
   {
     "id": "docs__integrations__couchbase__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__couchbase__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__couchbase__01.ts",
     "source": "docs/integrations/couchbase.md:86",
     "probe": true,
     "outcome": "skipped",
@@ -166,7 +166,7 @@
   },
   {
     "id": "docs__integrations__e2a__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__e2a__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__e2a__01.ts",
     "source": "docs/integrations/e2a.md:89",
     "probe": true,
     "outcome": "skipped",
@@ -174,7 +174,7 @@
   },
   {
     "id": "docs__integrations__elevenlabs__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__elevenlabs__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__elevenlabs__01.ts",
     "source": "docs/integrations/elevenlabs.md:84",
     "probe": true,
     "outcome": "skipped",
@@ -182,18 +182,18 @@
   },
   {
     "id": "docs__integrations__enterprise-web-search__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__enterprise-web-search__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__enterprise-web-search__01.ts",
     "source": "docs/integrations/enterprise-web-search.md:79",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7636,
+    "ms": 7480,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__firecrawl__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__firecrawl__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__firecrawl__01.ts",
     "source": "docs/integrations/firecrawl.md:127",
     "probe": true,
     "outcome": "skipped",
@@ -201,7 +201,7 @@
   },
   {
     "id": "docs__integrations__firecrawl__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__firecrawl__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__firecrawl__02.ts",
     "source": "docs/integrations/firecrawl.md:155",
     "probe": true,
     "outcome": "skipped",
@@ -209,7 +209,7 @@
   },
   {
     "id": "docs__integrations__github__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__github__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__github__01.ts",
     "source": "docs/integrations/github.md:71",
     "probe": true,
     "outcome": "skipped",
@@ -217,7 +217,7 @@
   },
   {
     "id": "docs__integrations__gitlab__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__gitlab__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__gitlab__01.ts",
     "source": "docs/integrations/gitlab.md:86",
     "probe": true,
     "outcome": "skipped",
@@ -225,7 +225,7 @@
   },
   {
     "id": "docs__integrations__google-api-toolsets__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__google-api-toolsets__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__google-api-toolsets__01.ts",
     "source": "docs/integrations/google-api-toolsets.md:114",
     "probe": true,
     "outcome": "skipped",
@@ -233,7 +233,7 @@
   },
   {
     "id": "docs__integrations__google-developer-knowledge__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__google-developer-knowledge__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__google-developer-knowledge__01.ts",
     "source": "docs/integrations/google-developer-knowledge.md:73",
     "probe": true,
     "outcome": "skipped",
@@ -241,40 +241,40 @@
   },
   {
     "id": "docs__integrations__google-maps__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__google-maps__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__google-maps__01.ts",
     "source": "docs/integrations/google-maps.md:83",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5436,
+    "ms": 7516,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__google-maps__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__google-maps__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__google-maps__02.ts",
     "source": "docs/integrations/google-maps.md:218",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5207,
+    "ms": 7566,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__google-search__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__google-search__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__google-search__01.ts",
     "source": "docs/integrations/google-search.md:34",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5439,
+    "ms": 3221,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__grafana-cloud__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__grafana-cloud__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__grafana-cloud__01.ts",
     "source": "docs/integrations/grafana-cloud.md:80",
     "probe": true,
     "outcome": "skipped",
@@ -282,7 +282,7 @@
   },
   {
     "id": "docs__integrations__hugging-face__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__hugging-face__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__hugging-face__01.ts",
     "source": "docs/integrations/hugging-face.md:101",
     "probe": true,
     "outcome": "skipped",
@@ -290,7 +290,7 @@
   },
   {
     "id": "docs__integrations__hugging-face__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__hugging-face__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__hugging-face__02.ts",
     "source": "docs/integrations/hugging-face.md:129",
     "probe": true,
     "outcome": "skipped",
@@ -298,7 +298,7 @@
   },
   {
     "id": "docs__integrations__linear__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__linear__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__linear__01.ts",
     "source": "docs/integrations/linear.md:117",
     "probe": true,
     "outcome": "skipped",
@@ -306,7 +306,7 @@
   },
   {
     "id": "docs__integrations__linear__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__linear__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__linear__02.ts",
     "source": "docs/integrations/linear.md:147",
     "probe": true,
     "outcome": "skipped",
@@ -314,29 +314,29 @@
   },
   {
     "id": "docs__integrations__load-web-page__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__load-web-page__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__load-web-page__01.ts",
     "source": "docs/integrations/load-web-page.md:100",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3763,
+    "ms": 3398,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__load-web-page__03",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__load-web-page__03.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__load-web-page__03.ts",
     "source": "docs/integrations/load-web-page.md:151",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3777,
+    "ms": 3364,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "docs__integrations__mailgun__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__mailgun__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__mailgun__01.ts",
     "source": "docs/integrations/mailgun.md:80",
     "probe": true,
     "outcome": "skipped",
@@ -344,7 +344,7 @@
   },
   {
     "id": "docs__integrations__markifact__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__markifact__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__markifact__01.ts",
     "source": "docs/integrations/markifact.md:126",
     "probe": true,
     "outcome": "skipped",
@@ -352,7 +352,7 @@
   },
   {
     "id": "docs__integrations__markifact__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__markifact__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__markifact__02.ts",
     "source": "docs/integrations/markifact.md:164",
     "probe": true,
     "outcome": "skipped",
@@ -360,7 +360,7 @@
   },
   {
     "id": "docs__integrations__mongodb__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__mongodb__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__mongodb__01.ts",
     "source": "docs/integrations/mongodb.md:92",
     "probe": true,
     "outcome": "skipped",
@@ -368,7 +368,7 @@
   },
   {
     "id": "docs__integrations__n8n__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__n8n__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__n8n__01.ts",
     "source": "docs/integrations/n8n.md:127",
     "probe": true,
     "outcome": "skipped",
@@ -376,7 +376,7 @@
   },
   {
     "id": "docs__integrations__n8n__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__n8n__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__n8n__02.ts",
     "source": "docs/integrations/n8n.md:160",
     "probe": true,
     "outcome": "skipped",
@@ -384,7 +384,7 @@
   },
   {
     "id": "docs__integrations__notion__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__notion__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__notion__01.ts",
     "source": "docs/integrations/notion.md:88",
     "probe": true,
     "outcome": "skipped",
@@ -392,7 +392,7 @@
   },
   {
     "id": "docs__integrations__paypal__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__paypal__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__paypal__01.ts",
     "source": "docs/integrations/paypal.md:116",
     "probe": true,
     "outcome": "skipped",
@@ -400,7 +400,7 @@
   },
   {
     "id": "docs__integrations__pinecone__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__pinecone__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__pinecone__01.ts",
     "source": "docs/integrations/pinecone.md:78",
     "probe": true,
     "outcome": "skipped",
@@ -408,7 +408,7 @@
   },
   {
     "id": "docs__integrations__postman__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__postman__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__postman__01.ts",
     "source": "docs/integrations/postman.md:113",
     "probe": true,
     "outcome": "skipped",
@@ -416,7 +416,7 @@
   },
   {
     "id": "docs__integrations__postman__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__postman__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__postman__02.ts",
     "source": "docs/integrations/postman.md:147",
     "probe": true,
     "outcome": "skipped",
@@ -424,7 +424,7 @@
   },
   {
     "id": "docs__integrations__qdrant__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__qdrant__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__qdrant__01.ts",
     "source": "docs/integrations/qdrant.md:79",
     "probe": true,
     "outcome": "skipped",
@@ -432,7 +432,7 @@
   },
   {
     "id": "docs__integrations__stripe__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__stripe__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__stripe__01.ts",
     "source": "docs/integrations/stripe.md:108",
     "probe": true,
     "outcome": "skipped",
@@ -440,7 +440,7 @@
   },
   {
     "id": "docs__integrations__stripe__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__stripe__02.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__stripe__02.ts",
     "source": "docs/integrations/stripe.md:142",
     "probe": true,
     "outcome": "skipped",
@@ -448,7 +448,7 @@
   },
   {
     "id": "docs__integrations__supermetrics__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__supermetrics__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__supermetrics__01.ts",
     "source": "docs/integrations/supermetrics.md:78",
     "probe": true,
     "outcome": "skipped",
@@ -456,7 +456,7 @@
   },
   {
     "id": "docs__integrations__tool-call-integrity__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__tool-call-integrity__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__tool-call-integrity__01.ts",
     "source": "docs/integrations/tool-call-integrity.md:130",
     "probe": true,
     "outcome": "skipped",
@@ -464,7 +464,7 @@
   },
   {
     "id": "docs__integrations__windsor-ai__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__windsor-ai__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__windsor-ai__01.ts",
     "source": "docs/integrations/windsor-ai.md:73",
     "probe": true,
     "outcome": "skipped",
@@ -472,7 +472,7 @@
   },
   {
     "id": "docs__integrations__zoominfo__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__integrations__zoominfo__01.ts",
+    "file": "verify/google-adk/extracted/docs__integrations__zoominfo__01.ts",
     "source": "docs/integrations/zoominfo.md:79",
     "probe": true,
     "outcome": "skipped",
@@ -480,18 +480,18 @@
   },
   {
     "id": "docs__sessions__state__03",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__sessions__state__03.ts",
+    "file": "verify/google-adk/extracted/docs__sessions__state__03.ts",
     "source": "docs/sessions/state.md:362",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3621,
+    "ms": 3425,
     "modelCalls": 1,
     "tail": "Initial state: {}\nAgent responded.\nState after agent run: {\"last_greeting\":\"Scripted model: hello from the offline model.\"}"
   },
   {
     "id": "docs__tools-custom__mcp-tools__index__01",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__tools-custom__mcp-tools__index__01.ts",
+    "file": "verify/google-adk/extracted/docs__tools-custom__mcp-tools__index__01.ts",
     "source": "docs/tools-custom/mcp-tools/index.md:146",
     "probe": true,
     "outcome": "skipped",
@@ -499,7 +499,7 @@
   },
   {
     "id": "docs__tools-custom__mcp-tools__index__02",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/docs__tools-custom__mcp-tools__index__02.ts",
+    "file": "verify/google-adk/extracted/docs__tools-custom__mcp-tools__index__02.ts",
     "source": "docs/tools-custom/mcp-tools/index.md:348",
     "probe": true,
     "outcome": "skipped",
@@ -507,12 +507,12 @@
   },
   {
     "id": "js__dev__samples__agent_as_tool",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__agent_as_tool.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__agent_as_tool.ts",
     "source": "adk-js/dev/samples/agent_as_tool.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2970,
+    "ms": 11397,
     "modelCalls": 3,
     "toolCalls": [
       "summary_agent"
@@ -521,12 +521,12 @@
   },
   {
     "id": "js__dev__samples__agent_transfer_return",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__agent_transfer_return.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__agent_transfer_return.ts",
     "source": "adk-js/dev/samples/agent_transfer_return.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3537,
+    "ms": 11303,
     "modelCalls": 2,
     "toolCalls": [
       "transfer_to_agent"
@@ -535,12 +535,12 @@
   },
   {
     "id": "js__dev__samples__agent_with_tool",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__agent_with_tool.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__agent_with_tool.ts",
     "source": "adk-js/dev/samples/agent_with_tool.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3759,
+    "ms": 7236,
     "modelCalls": 2,
     "toolCalls": [
       "get_weather"
@@ -549,61 +549,61 @@
   },
   {
     "id": "js__dev__samples__google_search_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__google_search_agent.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__google_search_agent.ts",
     "source": "adk-js/dev/samples/google_search_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3741,
+    "ms": 6681,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "js__dev__samples__loop_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__loop_agent.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__loop_agent.ts",
     "source": "adk-js/dev/samples/loop_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4920,
+    "ms": 8830,
     "modelCalls": 6,
     "toolCalls": [
       "get_temperature"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:03:04.404Z LoopAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nCurrent temperature is:  39.586082799360156\nprobe: 7 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:24.525Z LoopAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nCurrent temperature is:  39.586082799360156\nprobe: 7 events"
   },
   {
     "id": "js__dev__samples__parallel_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__parallel_agent.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__parallel_agent.ts",
     "source": "adk-js/dev/samples/parallel_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2862,
+    "ms": 6536,
     "modelCalls": 3,
     "toolCalls": [
       "get_weather_temperature"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:03:05.553Z ParallelAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:25.180Z ParallelAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nprobe: 4 events"
   },
   {
     "id": "js__dev__samples__sequential_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__dev__samples__sequential_agent.ts",
+    "file": "verify/google-adk/extracted/js__dev__samples__sequential_agent.ts",
     "source": "adk-js/dev/samples/sequential_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2618,
+    "ms": 6932,
     "modelCalls": 4,
     "toolCalls": [
       "roll_dice",
       "check_prime"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:03:05.890Z SequentialAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nprobe: 6 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:31.229Z SequentialAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\nprobe: 6 events"
   },
   {
     "id": "js__samples__a2a__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__a2a__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__a2a__agent.ts",
     "source": "adk-js/samples/a2a/agent.ts",
     "probe": false,
     "outcome": "skipped",
@@ -611,40 +611,40 @@
   },
   {
     "id": "js__samples__agents__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__agents__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__agents__agent.ts",
     "source": "adk-js/samples/agents/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 1926,
+    "ms": 2938,
     "modelCalls": 0,
     "tail": "Caught LlmCallsLimitExceededError: Max number of llm calls limit of 1 exceeded\n\n=== 4. Callback Credential Persistence ===\nLoaded credential type from callback context: apiKey\n\n=== 5. outputSchema with Prefixed BaseToolset ===\nCalled tools: cityGuide_lookupHighlight, set_model_response\nStructured brief output: {\"city\":\"Kyoto\",\"highlight\":\"Kyoto historic temple district\"}"
   },
   {
     "id": "js__samples__apps__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__apps__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__apps__agent.ts",
     "source": "adk-js/samples/apps/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2159,
+    "ms": 2247,
     "modelCalls": 0,
-    "tail": "isApp(app): true\nsummarizer guards: base=true, llm=true\nReserved name rejected: App name cannot be 'user'; reserved for end-user input.\n\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T15:01:44.217Z Plugin 'invocationCounterPlugin' registered.\nDefault runner appName=\"appsDemo\", cacheIntervals=10, compactionInterval=2, resumable=true, compactedEvents=1, replies=[\"Handled request: Check application status\", \"Handled request: Confirm deployment health\"]\n\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T15:01:44.240Z Plugin 'invocationCounterPlugin' registered.\nOverridden runner appName=\"customAppsDemo\", reply=\"Handled request: Check overridden app name\"\nTotal plugin runs observed: 3"
+    "tail": "isApp(app): true\nsummarizer guards: base=true, llm=true\nReserved name rejected: App name cannot be 'user'; reserved for end-user input.\n\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T19:05:17.977Z Plugin 'invocationCounterPlugin' registered.\nDefault runner appName=\"appsDemo\", cacheIntervals=10, compactionInterval=2, resumable=true, compactedEvents=1, replies=[\"Handled request: Check application status\", \"Handled request: Confirm deployment health\"]\n\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T19:05:18.021Z Plugin 'invocationCounterPlugin' registered.\nOverridden runner appName=\"customAppsDemo\", reply=\"Handled request: Check overridden app name\"\nTotal plugin runs observed: 3"
   },
   {
     "id": "js__samples__artifacts__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__artifacts__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__artifacts__agent.ts",
     "source": "adk-js/samples/artifacts/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2265,
+    "ms": 2829,
     "modelCalls": 0,
-    "tail": "{\"id\":\"Zx2nzlxL\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":false,\"functionCalls\":[\"saveAndInspectReportArtifact\"],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"\"}\n{\"id\":\"qmHF5qZw\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":false,\"functionCalls\":[],\"functionResponses\":[\"saveAndInspectReportArtifact\"],\"artifactDelta\":{\"quarterly_report.md\":1,\"user:report_theme.json\":0,\"latest_report_alias.md\":0},\"text\":\"\"}\n{\"id\":\"7S3g8vfI\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":true,\"functionCalls\":[],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"Saved quarterly_report.md revisions [0, 1] (mimeType: text/plain, latest: \\\"# Q1 Report (Final)\\\"), resolved latest_report_alias.md to \\\"# Q1 Report (Final)\\\", and saved user artifact user:report_theme.json. Visible keys in artifacts_sample_app: latest_report_alias.md, quarterly_report.md, user:report_theme.json.\"}\nKeys visible in second session (125d5771-6779-4cde-a94e-2e07190ce128): [\"user:report_theme.json\"]\nUser-scoped keys without sessionId: [\"user:report_theme.json\"]"
+    "tail": "{\"id\":\"Zx2nzlxL\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":false,\"functionCalls\":[\"saveAndInspectReportArtifact\"],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"\"}\n{\"id\":\"qmHF5qZw\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":false,\"functionCalls\":[],\"functionResponses\":[\"saveAndInspectReportArtifact\"],\"artifactDelta\":{\"quarterly_report.md\":1,\"user:report_theme.json\":0,\"latest_report_alias.md\":0},\"text\":\"\"}\n{\"id\":\"7S3g8vfI\",\"author\":\"artifacts_showcase_agent\",\"isFinal\":true,\"functionCalls\":[],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"Saved quarterly_report.md revisions [0, 1] (mimeType: text/plain, latest: \\\"# Q1 Report (Final)\\\"), resolved latest_report_alias.md to \\\"# Q1 Report (Final)\\\", and saved user artifact user:report_theme.json. Visible keys in artifacts_sample_app: latest_report_alias.md, quarterly_report.md, user:report_theme.json.\"}\nKeys visible in second session (0bc84042-daf1-48b2-8303-009fcb2796e3): [\"user:report_theme.json\"]\nUser-scoped keys without sessionId: [\"user:report_theme.json\"]"
   },
   {
     "id": "js__samples__code_execution__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__code_execution__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__code_execution__agent.ts",
     "source": "adk-js/samples/code_execution/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -652,7 +652,7 @@
   },
   {
     "id": "js__samples__code_execution__javascript__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__code_execution__javascript__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__code_execution__javascript__agent.ts",
     "source": "adk-js/samples/code_execution/javascript/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -660,12 +660,12 @@
   },
   {
     "id": "js__samples__confirm_writes__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__confirm_writes__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__confirm_writes__agent.ts",
     "source": "adk-js/samples/confirm_writes/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2916,
+    "ms": 2545,
     "modelCalls": 2,
     "toolCalls": [
       "search_catalog"
@@ -674,18 +674,18 @@
   },
   {
     "id": "js__samples__events__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__events__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__events__agent.ts",
     "source": "adk-js/samples/events/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4246,
+    "ms": 3485,
     "modelCalls": 0,
     "tail": "  artifactDelta: {},\n  text: 'Order ORD-42 has status SHIPPED via FastShip.'\n}\nUpdated session state: {\n  completedTurns: 1,\n  lastOrderId: 'ORD-42',\n  lastOrderStatus: 'SHIPPED'\n}"
   },
   {
     "id": "js__samples__examples__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__examples__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__examples__agent.ts",
     "source": "adk-js/samples/examples/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -693,7 +693,7 @@
   },
   {
     "id": "js__samples__flows__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__flows__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__flows__agent.ts",
     "source": "adk-js/samples/flows/agent.ts",
     "probe": false,
     "outcome": "skipped",
@@ -701,34 +701,34 @@
   },
   {
     "id": "js__samples__memory__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__memory__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__memory__agent.ts",
     "source": "adk-js/samples/memory/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4357,
+    "ms": 6540,
     "modelCalls": 0,
     "tail": "{\"id\":\"TRhPuyDB\",\"author\":\"memory_showcase_agent\",\"isFinal\":false,\"functionCalls\":[\"recallUserMemories\"],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"\"}\n{\"id\":\"SV3FBqd2\",\"author\":\"memory_showcase_agent\",\"isFinal\":false,\"functionCalls\":[],\"functionResponses\":[\"recallUserMemories\"],\"artifactDelta\":{\"memory_digest.json\":0},\"text\":\"\"}\n{\"id\":\"wGyhqv5o\",\"author\":\"memory_showcase_agent\",\"isFinal\":true,\"functionCalls\":[],\"functionResponses\":[],\"artifactDelta\":{},\"text\":\"Recalled 2 memory entries for user-1 in memory_sample_app: [2025-02-10T09:15:00.000Z] user: \\\"We booked flights to Lisbon with Nadia for October 14 and requested vegetarian meals.\\\" | [2025-02-10T09:16:00.000Z] model: \\\"Confirmed Lisbon hotel near Rossio Square with late check-in.\\\"\"}\nMemories visible to unindexed-user: []"
   },
   {
     "id": "js__samples__models__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__models__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__models__agent.ts",
     "source": "adk-js/samples/models/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6466,
+    "ms": 6989,
     "modelCalls": 1,
     "tail": "probe: 1 events"
   },
   {
     "id": "js__samples__planners__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__planners__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__planners__agent.ts",
     "source": "adk-js/samples/planners/agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7049,
+    "ms": 7286,
     "modelCalls": 2,
     "toolCalls": [
       "roll_die"
@@ -737,26 +737,26 @@
   },
   {
     "id": "js__samples__plugins__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__plugins__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__plugins__agent.ts",
     "source": "adk-js/samples/plugins/agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 9222,
+    "ms": 7950,
     "modelCalls": 2,
     "toolCalls": [
       "hello_world"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:57.640Z Method BasePlugin.beforeToolSelection is experimental and may change in the future.\n[Plugin] LLM request count: 1\n** Got event from hello_world\n[Plugin] Tool call count: 1\n** Got event from hello_world\n[Plugin] LLM request count: 2\n** Got event from hello_world\n[Plugin] Closing after 1 agent runs, 2 LLM requests, and 1 tool calls"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:27.942Z Method BasePlugin.beforeToolSelection is experimental and may change in the future.\n[Plugin] LLM request count: 1\n** Got event from hello_world\n[Plugin] Tool call count: 1\n** Got event from hello_world\n[Plugin] LLM request count: 2\n** Got event from hello_world\n[Plugin] Closing after 1 agent runs, 2 LLM requests, and 1 tool calls"
   },
   {
     "id": "js__samples__runners__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__runners__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__runners__agent.ts",
     "source": "adk-js/samples/runners/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 9776,
+    "ms": 7235,
     "modelCalls": 2,
     "toolCalls": [
       "search_archive"
@@ -765,18 +765,18 @@
   },
   {
     "id": "js__samples__sessions__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__sessions__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__sessions__agent.ts",
     "source": "adk-js/samples/sessions/agent.ts",
     "probe": false,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 10363,
+    "ms": 6633,
     "modelCalls": 0,
-    "tail": "  state: {\"turnCount\":1,\"app:totalTurns\":3,\"user:locale\":\"en-US\",\"user:visits\":3}\nCreated session id: \"a5db9f75-eb50-4430-a6d1-215dece0331e\"\n[session_state_agent]: Session a5db9f75-eb50-4430-a6d1-215dece0331e: turn 1 of this session, visit 1 for user user-2 (locale en-US), turn 4 for app sessions_sample_app.\n  state: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":1}\nListed 3 app sessions:\n  user-1/first-session: {\"turnCount\":2,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":3}\n  user-1/80e38520-7097-40fe-8e78-ac8afdb0d90f: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":3}\n  user-2/a5db9f75-eb50-4430-a6d1-215dece0331e: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":1}"
+    "tail": "  state: {\"turnCount\":1,\"app:totalTurns\":3,\"user:locale\":\"en-US\",\"user:visits\":3}\nCreated session id: \"ae4fc8c3-4aa8-47d0-9ccf-5c6c6c167895\"\n[session_state_agent]: Session ae4fc8c3-4aa8-47d0-9ccf-5c6c6c167895: turn 1 of this session, visit 1 for user user-2 (locale en-US), turn 4 for app sessions_sample_app.\n  state: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":1}\nListed 3 app sessions:\n  user-1/first-session: {\"turnCount\":2,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":3}\n  user-1/62f39454-5d13-484c-ae62-23ec20c74ea4: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":3}\n  user-2/ae4fc8c3-4aa8-47d0-9ccf-5c6c6c167895: {\"turnCount\":1,\"app:totalTurns\":4,\"user:locale\":\"en-US\",\"user:visits\":1}"
   },
   {
     "id": "js__samples__tools__apihub_tool__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__apihub_tool__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__apihub_tool__agent.ts",
     "source": "adk-js/samples/tools/apihub_tool/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -784,7 +784,7 @@
   },
   {
     "id": "js__samples__tools__application_integration_tool__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__application_integration_tool__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__application_integration_tool__agent.ts",
     "source": "adk-js/samples/tools/application_integration_tool/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -792,7 +792,7 @@
   },
   {
     "id": "js__samples__tools__computer_use__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__computer_use__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__computer_use__agent.ts",
     "source": "adk-js/samples/tools/computer_use/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -800,7 +800,7 @@
   },
   {
     "id": "js__samples__tools__google_api_tool__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__google_api_tool__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__google_api_tool__agent.ts",
     "source": "adk-js/samples/tools/google_api_tool/agent.ts",
     "probe": false,
     "outcome": "skipped",
@@ -808,7 +808,7 @@
   },
   {
     "id": "js__samples__tools__mcp_tool__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__mcp_tool__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__mcp_tool__agent.ts",
     "source": "adk-js/samples/tools/mcp_tool/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -816,7 +816,7 @@
   },
   {
     "id": "js__samples__tools__openapi_tool__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__openapi_tool__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__openapi_tool__agent.ts",
     "source": "adk-js/samples/tools/openapi_tool/agent.ts",
     "probe": true,
     "outcome": "skipped",
@@ -824,327 +824,327 @@
   },
   {
     "id": "js__samples__tools__retrieval__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__tools__retrieval__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__tools__retrieval__agent.ts",
     "source": "adk-js/samples/tools/retrieval/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 9752,
+    "ms": 6598,
     "modelCalls": 2,
     "toolCalls": [
       "employee_handbook"
     ],
-    "tail": "\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T15:02:07.524Z Loading data from /Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/data\n[sample] search_documents is off: FilesRetrieval needs the optional package '@llamaindex/readers/directory', which is not installed. Install 'llamaindex' and '@llamaindex/readers', or build the retriever yourself and pass it to LlamaIndexRetrieval.\n[sample] install it with: npm install llamaindex @llamaindex/readers @llamaindex/google\nprobe: 3 events"
+    "tail": "\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T19:05:32.676Z Loading data from verify/google-adk/extracted/data\n[sample] search_documents is off: FilesRetrieval needs the optional package '@llamaindex/readers/directory', which is not installed. Install 'llamaindex' and '@llamaindex/readers', or build the retriever yourself and pass it to LlamaIndexRetrieval.\n[sample] install it with: npm install llamaindex @llamaindex/readers @llamaindex/google\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__data_handling__node_output__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__node_output__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__node_output__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/node_output/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8316,
+    "ms": 5461,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:09.916Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:33.695Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__data_handling__routing_output__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__routing_output__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__routing_output__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/routing_output/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 6700,
+    "ms": 4222,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:12.558Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:36.065Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__data_handling__schemas__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__schemas__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__schemas__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/schemas/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5779,
+    "ms": 4401,
     "modelCalls": 2,
     "toolCalls": [
       "search_flights_api",
       "set_model_response"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:13.647Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:36.629Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
   },
   {
     "id": "js__samples__workflows__data_handling__session_state__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__session_state__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__session_state__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/session_state/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5087,
+    "ms": 3860,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:15.361Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:36.681Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__data_handling__structured_access__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__structured_access__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__structured_access__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/structured_access/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4527,
+    "ms": 3958,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:16.991Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:37.600Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__data_handling__structured_output__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__structured_output__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__structured_output__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/structured_output/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5255,
+    "ms": 5151,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:18.641Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:41.023Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__data_handling__user_message__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__data_handling__user_message__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__data_handling__user_message__agent.ts",
     "source": "adk-js/samples/workflows/data_handling/user_message/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 6180,
+    "ms": 5299,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:21.138Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:41.880Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__dynamic__custom_run_ids__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__custom_run_ids__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__custom_run_ids__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/custom_run_ids/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 6195,
+    "ms": 5302,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:23.123Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:41.795Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__dynamic__data_handling__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__data_handling__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__data_handling__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/data_handling/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6496,
+    "ms": 5590,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:25.299Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:43.358Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__dynamic__get_started__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__get_started__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__get_started__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/get_started/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5131,
+    "ms": 4411,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:26.175Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:45.572Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__dynamic__human_input__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__human_input__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__human_input__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/human_input/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5573,
+    "ms": 5381,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:28.841Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:47.426Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__dynamic__loop_route__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__loop_route__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__loop_route__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/loop_route/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5519,
+    "ms": 5365,
     "modelCalls": 4,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:30.741Z Class Workflow is experimental and may change in the future.\nprobe: 9 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:47.393Z Class Workflow is experimental and may change in the future.\nprobe: 9 events"
   },
   {
     "id": "js__samples__workflows__dynamic__nodes__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__nodes__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__nodes__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/nodes/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5120,
+    "ms": 5246,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:31.685Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:48.554Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__dynamic__parallel_route__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__parallel_route__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__parallel_route__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/parallel_route/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5619,
+    "ms": 6160,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:34.528Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:51.570Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__dynamic__sequence_route__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__dynamic__sequence_route__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__dynamic__sequence_route__agent.ts",
     "source": "adk-js/samples/workflows/dynamic/sequence_route/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4834,
+    "ms": 5376,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:35.542Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:52.605Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__graphs__get_started__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__graphs__get_started__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__graphs__get_started__agent.ts",
     "source": "adk-js/samples/workflows/graphs/get_started/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4794,
+    "ms": 4861,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:35.875Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:52.406Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__graphs__process_pipeline__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__graphs__process_pipeline__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__graphs__process_pipeline__agent.ts",
     "source": "adk-js/samples/workflows/graphs/process_pipeline/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3415,
+    "ms": 4763,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:37.898Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:53.441Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__human_input__get_started__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__human_input__get_started__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__human_input__get_started__agent.ts",
     "source": "adk-js/samples/workflows/human_input/get_started/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 3503,
+    "ms": 6759,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:39.210Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:58.630Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__human_input__initial_prompt__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__human_input__initial_prompt__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__human_input__initial_prompt__agent.ts",
     "source": "adk-js/samples/workflows/human_input/initial_prompt/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4007,
+    "ms": 6451,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:40.105Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:58.822Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__human_input__payload_and_schema__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__human_input__payload_and_schema__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__human_input__payload_and_schema__agent.ts",
     "source": "adk-js/samples/workflows/human_input/payload_and_schema/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5078,
+    "ms": 6081,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:42.379Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:58.748Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__human_input__rerun_on_resume__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__human_input__rerun_on_resume__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__human_input__rerun_on_resume__agent.ts",
     "source": "adk-js/samples/workflows/human_input/rerun_on_resume/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8769,
+    "ms": 5945,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:47.668Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:59.493Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__routes__branches__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__branches__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__branches__agent.ts",
     "source": "adk-js/samples/workflows/routes/branches/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 10479,
+    "ms": 7368,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:50.552Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:05.995Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "js__samples__workflows__routes__fan_out_join__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__fan_out_join__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__fan_out_join__agent.ts",
     "source": "adk-js/samples/workflows/routes/fan_out_join/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 9480,
+    "ms": 7294,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:52.503Z Class Workflow is experimental and may change in the future.\nprobe: 5 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:06.033Z Class Workflow is experimental and may change in the future.\nprobe: 5 events"
   },
   {
     "id": "js__samples__workflows__routes__function_node__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__function_node__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__function_node__agent.ts",
     "source": "adk-js/samples/workflows/routes/function_node/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 7300,
+    "ms": 7244,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:54.782Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:06.107Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "js__samples__workflows__routes__loop_escalation__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__loop_escalation__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__loop_escalation__agent.ts",
     "source": "adk-js/samples/workflows/routes/loop_escalation/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5490,
+    "ms": 8115,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:56.052Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:06.848Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
   },
   {
     "id": "js__samples__workflows__routes__nested_workflow__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__nested_workflow__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__nested_workflow__agent.ts",
     "source": "adk-js/samples/workflows/routes/nested_workflow/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4791,
+    "ms": 11449,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:57.525Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:17.326Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "js__samples__workflows__routes__sequence__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/js__samples__workflows__routes__sequence__agent.ts",
+    "file": "verify/google-adk/extracted/js__samples__workflows__routes__sequence__agent.ts",
     "source": "adk-js/samples/workflows/routes/sequence/agent.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 3667,
+    "ms": 11352,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:02:58.928Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:06:17.324Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__a2a__a2a_basic__agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__a2a__a2a_basic__agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__a2a__a2a_basic__agent.ts",
     "source": "adk-docs/examples/typescript/snippets/a2a/a2a_basic/agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3767,
+    "ms": 3143,
     "modelCalls": 3,
     "toolCalls": [
       "transfer_to_agent",
@@ -1154,12 +1154,12 @@
   },
   {
     "id": "snippet__snippets__a2a__a2a_basic__remote_a2a__check_prime_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__a2a__a2a_basic__remote_a2a__check_prime_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__a2a__a2a_basic__remote_a2a__check_prime_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/a2a/a2a_basic/remote_a2a/check_prime_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3474,
+    "ms": 3141,
     "modelCalls": 2,
     "toolCalls": [
       "check_prime"
@@ -1168,23 +1168,23 @@
   },
   {
     "id": "snippet__snippets__agents__custom-agent__storyflow_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__custom-agent__storyflow_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__custom-agent__storyflow_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/custom-agent/storyflow_agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3401,
+    "ms": 3257,
     "modelCalls": 7,
     "tail": "{\n  \"topic\": \"a brave kitten exploring a haunted house\",\n  \"current_story\": \"Scripted model: hello from the offline model.\",\n  \"criticism\": \"Scripted model: hello from the offline model.\",\n  \"grammar_suggestions\": \"Scripted model: hello from the offline model.\",\n  \"tone_check_result\": \"Scripted model: hello from the offline model.\"\n}\n-------------------------------"
   },
   {
     "id": "snippet__snippets__agents__llm-agent__capital_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__llm-agent__capital_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__llm-agent__capital_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/llm-agent/capital_agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4441,
+    "ms": 2932,
     "modelCalls": 6,
     "toolCalls": [
       "get_capital_city",
@@ -1194,67 +1194,67 @@
   },
   {
     "id": "snippet__snippets__agents__models__routing__basic-usage",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__models__routing__basic-usage.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__models__routing__basic-usage.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/models/routing/basic-usage.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4238,
+    "ms": 4599,
     "modelCalls": 1,
-    "tail": "\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T15:00:04.369Z Routing request via RoutedLlm[primary (gemini-flash-latest), fallback (gemini-pro-latest)]\nScripted model: hello from the offline model."
+    "tail": "\u001b[32mINFO\u001b[39m: [ADK] 2026-12-29T19:04:27.758Z Routing request via RoutedLlm[primary (gemini-flash-latest), fallback (gemini-pro-latest)]\nScripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__routing__auto-routing",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__routing__auto-routing.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__routing__auto-routing.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/routing/auto-routing.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4225,
+    "ms": 4220,
     "modelCalls": 2,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__routing__basic-usage",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__routing__basic-usage.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__routing__basic-usage.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/routing/basic-usage.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3117,
+    "ms": 4410,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__routing__fallback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__routing__fallback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__routing__fallback.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/routing/fallback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2737,
+    "ms": 4416,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__routing__planning-mode",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__routing__planning-mode.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__routing__planning-mode.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/routing/planning-mode.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2950,
+    "ms": 3913,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__workflow-agents__hitl_confirmation_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__hitl_confirmation_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__hitl_confirmation_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/workflow-agents/hitl_confirmation_agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2470,
+    "ms": 3928,
     "modelCalls": 2,
     "toolCalls": [
       "get_weather"
@@ -1263,12 +1263,12 @@
   },
   {
     "id": "snippet__snippets__agents__workflow-agents__loop_agent_doc_improv_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__loop_agent_doc_improv_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__loop_agent_doc_improv_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/workflow-agents/loop_agent_doc_improv_agent.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6257,
+    "ms": 4552,
     "modelCalls": 4,
     "toolCalls": [
       "exit_loop"
@@ -1276,60 +1276,60 @@
     "probeState": [
       "initial_topic"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:14.150Z LoopAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\n\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:14.162Z SequentialAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\n  [Tool Call] exit_loop triggered by RefinerAgent with input: [object Object]\nprobe: 5 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:36.176Z LoopAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\n\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:36.181Z SequentialAgent is deprecated in favor of Workflow and will be removed in a future version. Workflow cannot yet be used as an LlmAgent sub-agent.\n  [Tool Call] exit_loop triggered by RefinerAgent with input: [object Object]\nprobe: 5 events"
   },
   {
     "id": "snippet__snippets__agents__workflow-agents__parallel_agent_web_research",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__parallel_agent_web_research.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__parallel_agent_web_research.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/workflow-agents/parallel_agent_web_research.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3221,
+    "ms": 4400,
     "modelCalls": 4,
     "tail": "  [Event] From: RenewableEnergyResearcher, Final: true\n    -> Intermediate Result from RenewableEnergyResearcher: Scripted model: hello from the offline model.\n  [Event] From: EVResearcher, Final: true\n    -> Intermediate Result from EVResearcher: Scripted model: hello from the offline model.\n  [Event] From: CarbonCaptureResearcher, Final: true\n    -> Intermediate Result from CarbonCaptureResearcher: Scripted model: hello from the offline model.\n  [Event] From: SynthesisAgent, Final: true\n<<< Final Synthesized Response (from SynthesisAgent): Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__agents__workflow-agents__sequential_agent_code_development_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__sequential_agent_code_development_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__agents__workflow-agents__sequential_agent_code_development_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/agents/workflow-agents/sequential_agent_code_development_agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6549,
+    "ms": 4826,
     "modelCalls": 3,
     "tail": "\n--- Attempting to retrieve Final Session State ---\n{\n  generated_code: 'Scripted model: hello from the offline model.',\n  review_comments: 'Scripted model: hello from the offline model.',\n  refactored_code: 'Scripted model: hello from the offline model.'\n}\n=================================================="
   },
   {
     "id": "snippet__snippets__callbacks__after_agent_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__after_agent_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__after_agent_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/after_agent_callback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5995,
+    "ms": 4240,
     "modelCalls": 2,
-    "tail": "[Callback] Exiting agent: MySimpleAgentWithAfter (Inv: e-4b65b167-9307-4836-bfa7-8ef62e002dd4)\n[Callback] Current State: State {\n  value: { add_concluding_note: true },\n  delta: {},\n  schema: undefined\n}\n[Callback] State condition \"add_concluding_note=true\" met: Replacing agent MySimpleAgentWithAfter's output.\nFinal Output: [MySimpleAgentWithAfter] Concluding note added by after_agent_callback, replacing original output."
+    "tail": "[Callback] Exiting agent: MySimpleAgentWithAfter (Inv: e-8719078f-6296-4b2c-a931-4a503c010a0a)\n[Callback] Current State: State {\n  value: { add_concluding_note: true },\n  delta: {},\n  schema: undefined\n}\n[Callback] State condition \"add_concluding_note=true\" met: Replacing agent MySimpleAgentWithAfter's output.\nFinal Output: [MySimpleAgentWithAfter] Concluding note added by after_agent_callback, replacing original output."
   },
   {
     "id": "snippet__snippets__callbacks__after_model_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__after_model_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__after_model_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/after_model_callback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 8824,
+    "ms": 4717,
     "modelCalls": 2,
     "tail": "[Callback] Proceeding with original LLM response.\n<<< Agent Response:  Scripted model: hello from the offline model.\n\n>>> Calling Agent with query: \"write a short poem about coding\"\n[Callback] After model call for agent: AfterModelCallbackAgent\n[Callback] Inspecting model response: \"Scripted model: hello from the offline model....\"\n[Callback] Proceeding with original LLM response.\n<<< Agent Response:  Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__callbacks__after_tool_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__after_tool_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__after_tool_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/after_tool_callback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 8170,
+    "ms": 4977,
     "modelCalls": 2,
     "toolCalls": [
       "get_capital_city"
@@ -1338,29 +1338,29 @@
   },
   {
     "id": "snippet__snippets__callbacks__before_agent_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__before_agent_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__before_agent_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/before_agent_callback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7471,
+    "ms": 4730,
     "modelCalls": 1,
-    "tail": "Final Output: [MyControlledAgent] Scripted model: hello from the offline model.\n\n==================== SCENARIO 2: Running Agent on Session \"session_will_skip\" (Should Skip) ====================\n\n[Callback] Entering agent: MyControlledAgent (Inv: e-56e5fe0f-60c7-4287-9a29-7f89ca983787)\n[Callback] Current State: State { value: { skip_llm_agent: true }, delta: {}, schema: undefined }\n[Callback] State condition 'skip_llm_agent=True' met: Skipping agent MyControlledAgent.\nFinal Output: [MyControlledAgent] Agent MyControlledAgent skipped by before_agent_callback due to state."
+    "tail": "Final Output: [MyControlledAgent] Scripted model: hello from the offline model.\n\n==================== SCENARIO 2: Running Agent on Session \"session_will_skip\" (Should Skip) ====================\n\n[Callback] Entering agent: MyControlledAgent (Inv: e-b9739263-9606-4a26-9a8f-5f5f98ae1712)\n[Callback] Current State: State { value: { skip_llm_agent: true }, delta: {}, schema: undefined }\n[Callback] State condition 'skip_llm_agent=True' met: Skipping agent MyControlledAgent.\nFinal Output: [MyControlledAgent] Agent MyControlledAgent skipped by before_agent_callback due to state."
   },
   {
     "id": "snippet__snippets__callbacks__before_model_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__before_model_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__before_model_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/before_model_callback.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 16898,
+    "ms": 4423,
     "modelCalls": 1,
     "tail": "<<< Agent Response:  LLM call was blocked by the before_model_callback.\n\n>>> Calling Agent with query: \"write a short poem\"\n[Callback] Before model call for agent: ModelCallbackAgent\n[Callback] Inspecting last user message: 'write a short poem'\n[Callback] Modified system instruction to: '[Modified by Callback] '\n[Callback] Proceeding with LLM call.\n<<< Agent Response:  Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__callbacks__before_tool_callback",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__before_tool_callback.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__before_tool_callback.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/before_tool_callback.ts",
     "probe": false,
     "outcome": "skipped",
@@ -1368,324 +1368,324 @@
   },
   {
     "id": "snippet__snippets__callbacks__callback_basic",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__callbacks__callback_basic.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__callbacks__callback_basic.ts",
     "source": "adk-docs/examples/typescript/snippets/callbacks/callback_basic.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 16824,
+    "ms": 4261,
     "modelCalls": 1,
     "tail": "Callback running before model call for agent: MyCallbackAgent\nAgent Response:  Scripted model: hello from the offline model."
   },
   {
     "id": "snippet__snippets__graphs__data-handling__node_output",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__node_output.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__node_output.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/node_output.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 16338,
+    "ms": 3499,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:38.010Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:44.390Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__routing_output",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__routing_output.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__routing_output.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/routing_output.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8980,
+    "ms": 4311,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:49.547Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:45.223Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__schemas",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__schemas.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__schemas.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/schemas.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 8995,
+    "ms": 4196,
     "modelCalls": 2,
     "toolCalls": [
       "search_flights_api",
       "set_model_response"
     ],
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:49.643Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:44.980Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__session_state",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__session_state.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__session_state.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/session_state.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8845,
+    "ms": 3603,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:49.651Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:45.064Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__structured_access",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__structured_access.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__structured_access.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/structured_access.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3082,
+    "ms": 4295,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:53.221Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:48.459Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__structured_output",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__structured_output.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__structured_output.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/structured_output.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 3037,
+    "ms": 4005,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:53.041Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:48.999Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__data-handling__user_message",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__data-handling__user_message.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__data-handling__user_message.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/user_message.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2949,
+    "ms": 3956,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:53.048Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:49.204Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__custom_run_ids",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__custom_run_ids.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__custom_run_ids.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/custom_run_ids.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8233,
+    "ms": 4104,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:59.501Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:49.388Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__data_handling",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__data_handling.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__data_handling.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/data_handling.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 8470,
+    "ms": 3802,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:59.622Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:52.533Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__get_started",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__get_started.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__get_started.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/get_started.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 8297,
+    "ms": 3485,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:00:59.647Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:52.595Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__human_input",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__human_input.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__human_input.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/human_input.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4820,
+    "ms": 3410,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:05.962Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:52.631Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__loop_route",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__loop_route.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__loop_route.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/loop_route.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 4685,
+    "ms": 3342,
     "modelCalls": 4,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:05.917Z Class Workflow is experimental and may change in the future.\nprobe: 9 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:52.771Z Class Workflow is experimental and may change in the future.\nprobe: 9 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__nodes",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__nodes.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__nodes.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/nodes.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 4519,
+    "ms": 4161,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:05.956Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:56.673Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__parallel_route",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__parallel_route.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__parallel_route.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/parallel_route.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2606,
+    "ms": 4137,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:08.727Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:56.570Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__dynamic__sequence_route",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__dynamic__sequence_route.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__dynamic__sequence_route.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/sequence_route.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2575,
+    "ms": 4043,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:08.648Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:56.832Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__human-input__get_started",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__human-input__get_started.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__human-input__get_started.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/human-input/get_started.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2726,
+    "ms": 3841,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:08.891Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:56.800Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__human-input__initial_prompt",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__human-input__initial_prompt.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__human-input__initial_prompt.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/human-input/initial_prompt.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2816,
+    "ms": 2713,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:11.587Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:59.553Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__human-input__payload_and_schema",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__human-input__payload_and_schema.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__human-input__payload_and_schema.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/human-input/payload_and_schema.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2792,
+    "ms": 2600,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:11.727Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:59.385Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__index__get_started",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__index__get_started.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__index__get_started.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/index/get_started.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2943,
+    "ms": 2705,
     "modelCalls": 2,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:11.974Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:59.481Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__index__process_pipeline",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__index__process_pipeline.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__index__process_pipeline.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/index/process_pipeline.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 1755,
+    "ms": 2583,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:13.472Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:04:59.479Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__retry__get_started",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__retry__get_started.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__retry__get_started.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/retry/get_started.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2047,
+    "ms": 3200,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:13.476Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:01.850Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__branches",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__branches.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__branches.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/branches.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 1674,
+    "ms": 2323,
     "modelCalls": 1,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:13.697Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:01.899Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__fan_out_join",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__fan_out_join.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__fan_out_join.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/fan_out_join.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5239,
+    "ms": 4236,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:18.312Z Class Workflow is experimental and may change in the future.\nprobe: 5 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:03.637Z Class Workflow is experimental and may change in the future.\nprobe: 5 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__function_node",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__function_node.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__function_node.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/function_node.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5045,
+    "ms": 4181,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:18.682Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:03.635Z Class Workflow is experimental and may change in the future.\nprobe: 2 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__loop_escalation",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__loop_escalation.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__loop_escalation.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/loop_escalation.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 5318,
+    "ms": 4420,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:18.740Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:06.327Z Class Workflow is experimental and may change in the future.\nprobe: 7 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__nested_workflow",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__nested_workflow.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__nested_workflow.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/nested_workflow.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 6637,
+    "ms": 3693,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:25.079Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:06.374Z Class Workflow is experimental and may change in the future.\nprobe: 4 events"
   },
   {
     "id": "snippet__snippets__graphs__routes__sequence",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__graphs__routes__sequence.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__graphs__routes__sequence.ts",
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/sequence.ts",
     "probe": true,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 6691,
+    "ms": 3443,
     "modelCalls": 0,
-    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T15:01:25.060Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
+    "tail": "\u001b[33mWARN\u001b[39m: [ADK] 2026-12-29T19:05:07.135Z Class Workflow is experimental and may change in the future.\nprobe: 3 events"
   },
   {
     "id": "snippet__snippets__runtime__cancel__basic-usage",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__runtime__cancel__basic-usage.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__runtime__cancel__basic-usage.ts",
     "source": "adk-docs/examples/typescript/snippets/runtime/cancel/basic-usage.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6241,
+    "ms": 3081,
     "modelCalls": 1,
     "toolCalls": [
       "get_info"
@@ -1694,12 +1694,12 @@
   },
   {
     "id": "snippet__snippets__runtime__cancel__combined-signal",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__runtime__cancel__combined-signal.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__runtime__cancel__combined-signal.ts",
     "source": "adk-docs/examples/typescript/snippets/runtime/cancel/combined-signal.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7678,
+    "ms": 3647,
     "modelCalls": 2,
     "toolCalls": [
       "get_info"
@@ -1708,12 +1708,12 @@
   },
   {
     "id": "snippet__snippets__runtime__cancel__timeout",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__runtime__cancel__timeout.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__runtime__cancel__timeout.ts",
     "source": "adk-docs/examples/typescript/snippets/runtime/cancel/timeout.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 7633,
+    "ms": 3500,
     "modelCalls": 2,
     "toolCalls": [
       "get_info"
@@ -1722,12 +1722,12 @@
   },
   {
     "id": "snippet__snippets__sessions__memory_example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__sessions__memory_example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__sessions__memory_example.ts",
     "source": "adk-docs/examples/typescript/snippets/sessions/memory_example.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 6063,
+    "ms": 3588,
     "modelCalls": 3,
     "toolCalls": [
       "load_memory"
@@ -1736,12 +1736,12 @@
   },
   {
     "id": "snippet__snippets__tools__confirmation__boolean_confirmation",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__confirmation__boolean_confirmation.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__confirmation__boolean_confirmation.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/confirmation/boolean_confirmation.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5972,
+    "ms": 3656,
     "modelCalls": 1,
     "toolCalls": [
       "reimburse"
@@ -1750,12 +1750,12 @@
   },
   {
     "id": "snippet__snippets__tools__confirmation__confirmation_example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__confirmation__confirmation_example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__confirmation__confirmation_example.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/confirmation/confirmation_example.ts",
     "probe": true,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5320,
+    "ms": 2872,
     "modelCalls": 1,
     "toolCalls": [
       "request_time_off"
@@ -1764,12 +1764,12 @@
   },
   {
     "id": "snippet__snippets__tools__function-tools__agent-as-a-tool-example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__function-tools__agent-as-a-tool-example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__function-tools__agent-as-a-tool-example.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/function-tools/agent-as-a-tool-example.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 5413,
+    "ms": 3128,
     "modelCalls": 3,
     "toolCalls": [
       "summary_agent"
@@ -1778,12 +1778,12 @@
   },
   {
     "id": "snippet__snippets__tools__function-tools__function-tools-example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__function-tools__function-tools-example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__function-tools__function-tools-example.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/function-tools/function-tools-example.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2840,
+    "ms": 2862,
     "modelCalls": 2,
     "toolCalls": [
       "getStockPrice"
@@ -1792,12 +1792,12 @@
   },
   {
     "id": "snippet__snippets__tools__function-tools__long-running-function-tool-example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__function-tools__long-running-function-tool-example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__function-tools__long-running-function-tool-example.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/function-tools/long-running-function-tool-example.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2448,
+    "ms": 2866,
     "modelCalls": 4,
     "toolCalls": [
       "reimburse",
@@ -1807,12 +1807,12 @@
   },
   {
     "id": "snippet__snippets__tools__overview__customer_support_agent",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__overview__customer_support_agent.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__overview__customer_support_agent.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/overview/customer_support_agent.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2582,
+    "ms": 2920,
     "modelCalls": 4,
     "toolCalls": [
       "transfer_to_agent",
@@ -1822,12 +1822,12 @@
   },
   {
     "id": "snippet__snippets__tools__overview__toolset_example",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__overview__toolset_example.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__overview__toolset_example.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/overview/toolset_example.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 1960,
+    "ms": 2928,
     "modelCalls": 2,
     "toolCalls": [
       "greet_user"
@@ -1836,12 +1836,12 @@
   },
   {
     "id": "snippet__snippets__tools__overview__weather_sentiment",
-    "file": "/Users/laudebugs/git/buildanagent.git/deps-sdk-google-adk/verify/google-adk/extracted/snippet__snippets__tools__overview__weather_sentiment.ts",
+    "file": "verify/google-adk/extracted/snippet__snippets__tools__overview__weather_sentiment.ts",
     "source": "adk-docs/examples/typescript/snippets/tools/overview/weather_sentiment.ts",
     "probe": false,
     "outcome": "ran",
     "exit": 0,
-    "ms": 1764,
+    "ms": 2755,
     "modelCalls": 2,
     "toolCalls": [
       "get_weather_report"
