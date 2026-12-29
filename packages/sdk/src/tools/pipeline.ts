@@ -19,7 +19,7 @@ import { preparedSchemaOf } from "./define.js";
 import { formatToolError, REDACTED_MESSAGE } from "./format-error.js";
 import { withOutcome } from "./outcome.js";
 import { type Settled, schedule } from "./scheduler.js";
-import type { ToolCall, ToolDefinition, ToolFailure, ToolResult } from "./types.js";
+import type { ToolCall, ToolContext, ToolDefinition, ToolFailure, ToolResult } from "./types.js";
 
 /** A tool of any input and structured type, as the pipeline holds it. */
 export type AnyTool = ToolDefinition<unknown, unknown>;
@@ -254,8 +254,12 @@ function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): voi
   if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
 }
 
-async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
-  const context = {
+/** What a tool's functions get from the run for `call`. */
+function toolContextOf(
+  call: ToolCall,
+  ctx: Pick<PipelineContext, "runId" | "signal" | "depth" | "maxDepth" | "clock" | "app" | "handoffId" | "onUpdate">,
+): ToolContext {
+  return {
     runId: ctx.runId,
     callId: call.callId,
     signal: ctx.signal,
@@ -266,6 +270,10 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     handoffId: () => ctx.handoffId(call),
     update: (details: unknown) => ctx.onUpdate?.(call.callId, details),
   };
+}
+
+async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
+  const context = toolContextOf(call, ctx);
   let result: unknown;
   try {
     result = await tool.execute(input, context);

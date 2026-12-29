@@ -593,26 +593,34 @@ async function endUnaskedHandoffThenRecord(state: LoopState, entry: ToolCallResu
   recordResult(state, entry);
 }
 
-/** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
-function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
+/** What a tool's functions reach of the run. */
+function toolIoOf(state: LoopState) {
   const { runId, signal, clock, depth, maxDepth, app } = state.setup;
-  const beforeExecute = beforeExecuteOf(state.setup.interceptors);
   return {
-    // An abort ends the wait, because what it waits for may never come.
-    beforeExecute: async ({ callId }, input) => {
-      if (beforeExecute === undefined) return;
-      await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq, signal }), signal);
-    },
     runId,
     signal,
     clock,
     depth,
     maxDepth,
     app,
+    handoffId: (call: ToolCall) => state.hooks.handoffId(call),
+    onUpdate: (callId: string, details: unknown) => state.send({ type: "tool_call_update", callId, details }),
+  };
+}
+
+/** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
+function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
+  const { signal, interceptors } = state.setup;
+  const beforeExecute = beforeExecuteOf(interceptors);
+  return {
+    ...toolIoOf(state),
+    // An abort ends the wait, because what it waits for may never come.
+    beforeExecute: async ({ callId }, input) => {
+      if (beforeExecute === undefined) return;
+      await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq, signal }), signal);
+    },
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
-    handoffId: (call) => state.hooks.handoffId(call),
-    onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
     onHandoff: (call, handoff) => state.unasked.set(call, handoff),
     onPause: (paused) => holdPause(state, paused),
     onResult: async (entry) => {
