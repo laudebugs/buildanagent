@@ -1421,6 +1421,34 @@ ${packages
     assert.equal((await olderPackageProblems(main, evenOlder, registryWith("^4.1.0"))).length, 1);
   });
 
+  test("a parent version that main holds never goes back, though main gives the release to another version", async () => {
+    // parent@1.0.0 depends on `first` and parent@1.1.0 on `second`; both releases of lib are held.
+    const twoParents = (first, second) => `lockfileVersion: '9.0'
+
+packages:
+
+${["lib@4.2.1", "lib@4.3.0", "parent@1.0.0", "parent@1.1.0"].map((base) => `  ${base}:\n    resolution: {integrity: sha512-bGli}\n`).join("\n")}
+snapshots:
+
+  lib@4.2.1: {}
+
+  lib@4.3.0: {}
+
+  parent@1.0.0:
+    dependencies:
+      lib: ${first}
+
+  parent@1.1.0:
+    dependencies:
+      lib: ${second}
+`;
+    const main = twoParents("4.2.1", "4.3.0");
+    assert.deepEqual(await olderPackageProblems(main, twoParents("4.2.1", "4.2.1"), registryWith("^4.1.0")), [
+      "pnpm-lock.yaml: parent@1.1.0 gets lib@4.2.1, although main holds 4.3.0, which its range ^4.1.0 allows",
+    ]);
+    assert.deepEqual(await olderPackageProblems(main, main, registryWith("^4.1.0")), []);
+  });
+
   test("an older release is refused when the registry can't tell the range", async () => {
     const down = async () => {
       throw new Error("npm registry: parent: HTTP 503");

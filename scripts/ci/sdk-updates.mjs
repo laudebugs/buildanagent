@@ -1005,18 +1005,21 @@ function snapshotEdges(text) {
  * Refuses an update that takes a package back to an older release than main holds, given both lockfiles, which passed
  * lockfileProblems. An urgent security fix enters main's lockfile younger than MIN_AGE_DAYS, and an install that
  * honoured only the age limit would put the vulnerable release back. So where a dependency is new or moved, no newer
- * release that main's lockfile holds may fit the range its package declares. It is no step back when main already gives
- * the same release to another version of that package. A peer is left out, because pnpm resolves it to the harness's own
- * copy. `registry(name)` returns the package's registry document.
+ * release that main's lockfile holds may fit the range its package declares. An older release passes for a package
+ * version that main lacks, if main already gives it to another version of that package. A peer is left out, because pnpm
+ * resolves it to the harness's own copy. `registry(name)` returns the package's registry document.
  */
 export async function olderPackageProblems(before, after, registry) {
   const held = heldVersions(before);
-  const edgeOf = ({ parent, name, child }) => `${nameOf(parent)} > ${name} > ${child}`;
-  const mainEdges = new Set([...snapshotEdges(before).values()].map(edgeOf));
+  const mainEdges = snapshotEdges(before);
+  const mainPackages = new Set([...sectionEntries(before, "snapshots").keys()].map(baseOf));
+  const byPackageName = ({ parent, name, child }) => `${nameOf(parent)} > ${name} > ${child}`;
+  const mainEdgesByName = new Set([...mainEdges.values()].map(byPackageName));
   const problems = [];
-  for (const edge of snapshotEdges(after).values()) {
-    if (mainEdges.has(edgeOf(edge))) continue;
+  for (const [key, edge] of snapshotEdges(after)) {
     const { parent, name, child } = edge;
+    const isOnMain = mainPackages.has(parent) ? mainEdges.has(key) : mainEdgesByName.has(byPackageName(edge));
+    if (isOnMain) continue;
     const version = parseVersion(versionOf(child));
     const newer = (held.get(nameOf(child)) ?? []).filter(
       (other) => version && compare(parseVersion(other), version) > 0,
