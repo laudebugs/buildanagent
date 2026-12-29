@@ -144,7 +144,9 @@ Both find the profile by the handoff's id, which is also the id of the signed re
 
 Make only one broker for each window. A second one doesn't know which pages the first one handed over, and it would read them while the person types.
 
-The window may take 30 seconds for each step of a handoff, such as a look at the page. Change the limit with `shellStepTimeoutMs`, which holds for fills too. After that, `checkHandoff` answers `unknown`, and every other call fails with `shell_failed`.
+The window may take 30 seconds for each step of a handoff, such as a look at the page. Change the limit with `shellStepTimeoutMs`, which holds for fills too. After that, `checkHandoff` answers `unknown`. It has up to two steps, so it can take 60 seconds. `handOver`, `onHandoffEnd`, `releaseHandoff` and `restoreHandoffs` fail with `shell_failed`. Two reads are exceptions. When the cookie can't be read in time before the handoff, the handoff goes on, and the sign-in ends `unknown`. When the page can't be read in time after a restart, the window gets no address for the step.
+
+If `handOver` fails or you stop it, the agent may use the page again, but reads nothing that its fields hold. A slow window can still show the handoff afterwards. The broker then tells it again that the turn is over.
 
 #### What each obstacle needs
 
@@ -170,17 +172,19 @@ Choose a cookie that a visitor gets only by signing in. If the cookie is missing
 
 An entry can hold a wildcard, such as `*.shop.example`. When several entries cover a site, the most specific one counts: an exact host before a wildcard, and a longer wildcard before a shorter one.
 
-The person can end on another listed site. The broker then checks the cookie for the site that asked for the sign-in. A new cookie there confirms the sign-in, and anything else is `unknown`. So name a cookie that the host of the sign-in page gets. If `accounts.shop.example` signs people in and only `shop.example` gets the cookie, no sign-in is ever confirmed. A human check that ends on another site is `unknown` too.
+The person can end on another listed site. The broker then checks the cookie for the site that asked for the sign-in. A new cookie confirms the sign-in, unless the page still asks for a sign-in step or a human check. Some sites set their cookie before they ask for a second code. Anything else is `unknown`. So name a cookie that the host of the sign-in page gets. If `accounts.shop.example` signs people in and only `shop.example` gets the cookie, no sign-in is ever confirmed. A human check that ends on another site is `unknown` too.
 
 #### What the agent may do afterwards
 
 After "finished", the agent can read the page again, but no snapshot holds what a field holds. So a card number that the person typed stays hidden there. Once the window reports that a page has loaded anew, the agent reads fields again, whoever caused the load. A page that only changes its address keeps its fields, so they stay hidden.
 
-A browser can bring back a page later, for example when the person goes back, with the typed text still in its fields. Such a page has the same restriction again as when the profile left it. A page that the person cancelled stays closed then, until the agent opens a page itself. The broker knows pages by their address, so of two pages with one address the stricter restriction counts.
+A browser can bring back a page later, for example when the person goes back, with the typed text still in its fields. Such a page has the same restriction again as when the profile left it. A page that the person cancelled is closed again then, also when the agent had opened its address anew. The broker knows pages by their address, so of two pages with one address the stricter restriction counts.
+
+The broker remembers 10,000 addresses for each profile. Of the pages it forgets, the agent reads no field contents. If it must forget a cancelled page, every page that comes back from an address it doesn't know is closed.
 
 **Only field contents are hidden.** What a person typed can still reach the agent in two ways: a page can repeat it as text, such as an order summary with the address, and a form can put it into the page's own address. Neither is removed unless your `secrets` function names it.
 
-After "cancelled", the agent can't read the page or act on it, and gets `handoff_cancelled`. It can open another page, open the same address again, or hand the page over again.
+After "cancelled", the agent can't read the page or act on it, and gets `handoff_cancelled`. It can open another page, open the same address again, or hand the page over again. A page opens the profile only if its call succeeds and the window then still shows that page. For the drawer, it is enough that the call succeeds and a page has loaded.
 
 If nobody will ever answer, call `releaseHandoff(handoffId)`. You need it when a session is given up, and when your tool fails after it has handed over. It counts as a cancel.
 
@@ -210,7 +214,7 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. The error of a shell or of the store is sometimes a cleaned copy, with only the name and the message. The broker cleans it for a step whose address held a known secret, and for a handoff that the window can't show. If your secrets can't be read while a handoff is restored, `cause` says only that the error was left out. Once the broker has read a password, it cleans every such error.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. The error of a shell or of the store is sometimes a cleaned copy, with only the name and the message. The broker cleans it for a step whose address held a known secret, and for a handoff that the window can't show or end. If your secrets can't be read while a handoff is restored or ended, `cause` says only that the error was left out. Once the broker has read a password, it cleans every such error.
 
 | Code | What happened |
 | --- | --- |
@@ -258,7 +262,7 @@ A shell also gives itself a short name in `kind`. The contract has no method yet
 
 ### A shell reports every load before the call returns
 
-The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects.
+The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects. It also comes before any snapshot of the new page, or the agent can read what a person typed there.
 
 A page can also change its own history without a load. Report that when the address changes, a new fragment included. When the address stays the same, report nothing.
 
@@ -287,6 +291,8 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 ### The window tells the person that it is their turn
 
 `setHandoffState` names a profile, a site and an obstacle. Show them until a call without an `obstacle` ends the handoff. Each profile has at most one handoff, and a new one replaces the one before. Leave the page as it is, because the person works on it.
+
+A call can come while an earlier one for the same profile still runs. Apply them in the order they came, so that the last one stays. The broker can also send the same state twice.
 
 The obstacle's `externalUrl` is the real address and can hold a secret. Show it to the person, and write it to no log.
 
@@ -360,7 +366,7 @@ A shell that passes can still break the contract in these ways:
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
 - **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
-- **A page that the drawer opens again.** One case checks that `navigate` loads anew when only the fragment differs. No case checks it for the drawer.
+- **A page that the drawer opens again.** One case checks that `navigate` loads anew when only the fragment differs. For the drawer, a case checks only that the same address loads anew.
 - **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
 - **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 - **The user.** No case has the user change the address or reload the page.

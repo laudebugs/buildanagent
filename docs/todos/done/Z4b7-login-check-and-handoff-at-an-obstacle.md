@@ -156,14 +156,22 @@ Names that no source above covers are proposals.
 - A new broker shows an open page without what its fields hold, until a real load. The app remembers which page was cancelled, and the README says so.
 - The window gets 30 seconds for each answer, and an app can change that. After that, the result is `unknown`.
 - A sign-in or a human check that ends on another site is `unknown`, unless the cookie proves the sign-in.
+- A new cookie proves nothing while the page still asks for a sign-in step or a human check, also on another site: the ending is `unknown`. On a page that asks for nothing, it still confirms. On the sign-in's own site, such a page was `not_done` before and still is.
+- A sign-in that ends on a site off the list is `unknown`, also with a new cookie.
+- A page that the agent opened again after a cancel is closed again when the browser goes back to it.
 
 **Accepted by the coordinator:** The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
 
 **Choices by the builder, which the owner was not asked about:**
 
 - The three cases are `loaded`, `brought_back` and `address_changed`, in the field `change`. A shell that can't tell a load from a page brought back reports `brought_back`. It must always be able to tell a new address, because no case is safe there. When a report names no case, the broker takes the stricter restriction.
-- It doesn't matter who caused a load: the person, the page or the agent. Only after a cancel must the agent have caused it.
+- It doesn't matter who caused a load: the person, the page or the agent. After a cancel, only a call of the agent's opens the profile. It must succeed, and the window must still show the page that it opened. The drawer names no final address, so there a load during a successful call is enough.
 - The broker remembers restrictions by address. Of two pages with one address, the stricter one counts, also after that address was loaded anew. Every page that the person saw during a handoff gets the restriction of its ending.
+- When `handOver()` fails or is stopped after the profile was locked, the page counts as `not_asked`: the agent reads it without what fields hold.
+- When a window answers late, the broker sends it the newest state again. It doesn't hold a call back until the one before is done, because a window that hangs would then keep an ended handoff on the screen. After a handoff that was shown too late, fields stay hidden until the next load.
+- A snapshot, a fill or a step also respects the restriction of the address that the snapshot names, in case the page's report comes late.
+- The broker remembers 10,000 addresses for each profile. Of a forgotten page, the agent reads no field contents. Once a cancelled page is forgotten, every page that comes back from an unknown address is closed.
+- When the window can't end a handoff, its error is cleaned as the one for showing it is, and left out while the app's secrets can't be read.
 - One option, `shellStepTimeoutMs`, holds for fills and handoffs. It was `fillStepTimeoutMs`, and the builder and the coordinator chose the new name.
 - A site whose name holds a known secret isn't handed over, and neither is a page that asks for an address with a wildcard host.
 - `restoreHandoffs()` refuses an address that no signed request holds, and anything but a human check in `public`. It takes an address from the page only if the page is still on the handoff's site.

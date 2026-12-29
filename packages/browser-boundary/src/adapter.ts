@@ -249,10 +249,16 @@ export interface BrowserShellAdapter {
    * Tells the person that it is their turn on the page that a profile shows, and keeps telling them until a state
    * without an `obstacle` ends it. Each profile has at most one handoff, and a new state replaces the one before. The
    * page stays as it is: this method loads nothing. It resolves once the window shows the change.
+   *
+   * A call can come while an earlier one for the same profile still runs. The states apply in the order of the calls,
+   * so the last one stays. The same state can come twice.
    */
   readonly setHandoffState: (state: HandoffState) => Promise<void>;
 
-  /** Reads the page that a profile shows. */
+  /**
+   * Reads the page that a profile shows. The shell reports a page through `onVerifiedOriginChanged()` before it returns
+   * a snapshot of it. The broker relies on that: until the report, it treats the page as the one before.
+   */
   readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<PageSnapshot>;
 
   /**
