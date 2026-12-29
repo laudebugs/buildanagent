@@ -1,18 +1,21 @@
 {
-  "package": "@google/adk@2.5.0",
+  "package": "@google/adk@2.7.0",
   "checks": {
     "llmAgentOptions": {
       "documented": 23,
-      "actual": 33,
+      "actual": 36,
       "undocumented": [
         "disallowTransferToParent",
         "disallowTransferToPeers",
         "globalInstruction",
         "isolationScope",
+        "onModelErrorCallback",
+        "onToolErrorCallback",
         "parentAgent",
         "rerunOnResume",
         "retryConfig",
         "stateSchema",
+        "staticInstruction",
         "timeout",
         "waitForOutput"
       ],
@@ -21,8 +24,11 @@
     "callbacks": {
       "agentOptions": {
         "documented": 6,
-        "actual": 6,
-        "undocumented": [],
+        "actual": 8,
+        "undocumented": [
+          "onModelErrorCallback",
+          "onToolErrorCallback"
+        ],
         "notInPackage": []
       },
       "pluginHooks": {
@@ -114,7 +120,7 @@
     },
     "graphRuntime": {
       "sources": 64,
-      "workflowExports": 69,
+      "workflowExports": 71,
       "importsNotExported": [],
       "workflowRuntimeNamesUsed": [
         "DEFAULT_ROUTE",
@@ -150,24 +156,30 @@
     "runner": {
       "members": {
         "documented": 7,
-        "actual": 14,
+        "actual": 18,
         "undocumented": [
           "agent",
           "autoCreateSession",
           "close",
           "constructor",
+          "contextCacheConfig",
           "credentialService",
+          "eventsCompactionConfig",
           "resumabilityConfig",
+          "rewindAsync",
+          "runDebug",
           "runLive"
         ],
         "notInPackage": []
       },
       "configKeys": {
         "documented": 7,
-        "actual": 10,
+        "actual": 12,
         "undocumented": [
           "autoCreateSession",
+          "contextCacheConfig",
           "credentialService",
+          "eventsCompactionConfig",
           "resumabilityConfig"
         ],
         "notInPackage": []
@@ -175,8 +187,10 @@
     },
     "sessionService": {
       "documented": 3,
-      "actual": 6,
+      "actual": 8,
       "undocumented": [
+        "applyTempState",
+        "commitEventToSession",
         "deleteSession",
         "getOrCreateSession",
         "listSessions"
