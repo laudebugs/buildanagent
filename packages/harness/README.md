@@ -169,7 +169,7 @@ The same opt-in tests run the conformance suite and the lock-down cases against 
 
 By default the sandbox holds no credentials and needs none. Do authenticated work, such as a push, an API call that spends money or a read of production data, in host-side tools behind the permission pipeline, with the loop outside the sandbox. Without an `egress` option, or with an `EgressPolicy` that has no routes, the backend creates no E2B rule, calls no secrets API and injects nothing.
 
-The SDK is an optional peer dependency, pinned at `e2b` 2.63.0. Pass `{ Sandbox, Secret }` from `e2b` as `sdk`, or install `e2b` and let the backend import it on first use. The backend imports no Node module, so it runs wherever the SDK runs; on a bundled target such as Workers, pass `sdk`, because the backend's own import of `e2b` is left for the runtime to resolve. The code below provisions a sandbox that reaches `registry.npmjs.org` and holds no credential:
+The SDK is an optional peer dependency, pinned at `e2b` 2.68.0. Pass `{ Sandbox, Secret }` from `e2b` as `sdk`, or install `e2b` and let the backend import it on first use. The backend imports no Node module, so it runs wherever the SDK runs; on a bundled target such as Workers, pass `sdk`, because the backend's own import of `e2b` is left for the runtime to resolve. The code below provisions a sandbox that reaches `registry.npmjs.org` and holds no credential:
 
 ```ts
 import { e2bSandbox } from "@buildanagent/harness/sandbox/e2b";

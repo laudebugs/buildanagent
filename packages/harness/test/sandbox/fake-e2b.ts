@@ -10,7 +10,7 @@ import type {
 } from "@buildanagent/harness/sandbox/e2b";
 import { inAddressRange, isAddressLiteral } from "../../src/credentials/addresses.js";
 
-// An in-process stand-in for the part of the `e2b` SDK the backend calls, written from the pinned 2.63.0 declarations
+// An in-process stand-in for the part of the `e2b` SDK the backend calls, written from the 2.63.0 declarations
 // and E2B's network and secrets pages (docs/plans/reviews/fact-check-e2b-backend.md). It keeps sandboxes by id, runs a
 // handful of programs on an in-memory file system, and plays E2B's firewall and egress proxy as documented:
 //

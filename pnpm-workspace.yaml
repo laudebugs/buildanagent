@@ -57,6 +57,25 @@ overrides:
   # one once @vercel/queue depends on minimatch >=11.0.1.
   "@oclif/core@4.11.4>minimatch": "11.0.9"
   "@vercel/queue@0.11.0>minimatch": "11.0.9"
+  # The next six overrides, for pi and miniflare, answer alerts from December 2026. Each names the parent's pinned
+  # version, so it stops applying once that parent moves and can then be removed. A newer parent carries the fix, but
+  # brings far more changes with it.
+  # @earendil-works/pi-coding-agent@1.7.0 and @earendil-works/pi-mcp@1.7.0 pin these exactly. cross-spawn <7.1.1 lets a
+  # command run other programs on Windows (GHSA-ghv9-86vm-4v8m, critical; GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f,
+  # high). minimatch 11.0.0 to 11.0.6 compiles long wildcard patterns slowly (GHSA-cf2h-pxjq-68xw, high). pi 1.10.0
+  # pins these same fixed versions, so the weekly SDK update makes the entries unnecessary.
+  "@earendil-works/pi-coding-agent@1.7.0>cross-spawn": "7.1.2"
+  "@earendil-works/pi-mcp@1.7.0>cross-spawn": "7.1.2"
+  "@earendil-works/pi-coding-agent@1.7.0>minimatch": "11.0.9"
+  # miniflare pins ws 8.21.0 exactly, and ws <8.23.0 can run out of memory on unbounded pongs (GHSA-37g9-w4hg-h9qr,
+  # high). The sites get miniflare through wrangler 4.160.1; miniflare 5.20261207.0 pins ws 8.23.1.
+  "miniflare@5.20261103.0-beta>ws": "8.23.0"
+  "miniflare@5.20261110.1-beta>ws": "8.23.0"
+  "miniflare@5.20261119.0-beta>ws": "8.23.0"
+  # css-select@6.0.0, which svgo@4.1.0 (the latest, brought by astro) asks for, wants domutils ^3.2.2, and no 3.x release
+  # fixes the slow handling of large documents (GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr, high). svgo runs while the
+  # sites build. Remove once svgo depends on css-select 7, which asks for domutils 4.
+  "css-select@6.0.0>domutils": "4.1.2"
 # Accepted alerts that `pnpm audit` (the nightly verify.yml) should not fail on. Each must also be recorded as accepted
 # in the README of the harness or app that brings the package in; remove the entry once a fixed release exists.
 auditConfig:

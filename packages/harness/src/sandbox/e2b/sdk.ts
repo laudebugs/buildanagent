@@ -1,7 +1,7 @@
 /**
  * The part of the `e2b` SDK that the E2B backend calls, as structural types. The backend never imports `e2b` by value
  * at load time, so the subpath loads without it and a test can pass an in-process fake. `{ Sandbox, Secret }` from
- * `e2b` 2.63.0 satisfies `E2BSdk`, which `test/sandbox/e2b-types.test.ts` checks against the pinned declarations.
+ * `e2b` 2.68.0 satisfies `E2BSdk`, which `test/sandbox/e2b-types.test.ts` checks against the pinned declarations.
  */
 
 /** Connection options the backend passes to every SDK call. */
