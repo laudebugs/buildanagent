@@ -179,11 +179,17 @@ The chapter's Key points section restates claims the sections above already back
 | 108 | The Pi harness has no playground bundle, so exercise 1's `06-compaction.ts` gets "Run locally" and the steps keep their command | § Exercises, 1 | ✅ | `apps/manual/README.md`, "An exercise opens the playground on its file": the playground bundles five harnesses (`packages/sdk`, `verify/vercel-ai-sdk`, `verify/openai-agents-sdk`, `verify/langchain`, `verify/google-adk`); `verify/pi` is not among them |
 | 109 | Exercise 3 keeps its text and splits into three paragraphs; it states no new fact | § Exercises, 3 | ✅ | Row 65, which rests on row 55 |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 110 | An idle Cloudflare agent leaves memory after about ten seconds while its WebSocket clients stay connected, and state and SQLite rows persist | § HEAD | ✅ | Row 29, checked again at `agents@0.38.0`: [HTTP and WebSockets](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/http-websockets.md), lines 414-419; `08-hibernation.ts` passes |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 94 |
+| ✅ confirmed | 95 |
 | ✏️ corrected | 13 (rows 44, 46, 74, 75, 76, 81, 82, 86, 94, 95, 96, 104 and 106) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 2 (rows 17 and 59) |
-| Total | 109 |
+| Total | 110 |

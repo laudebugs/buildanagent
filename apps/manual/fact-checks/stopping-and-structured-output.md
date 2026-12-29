@@ -266,11 +266,18 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 160 | Exercise 1's clone route: `pnpm test` in `verify/vercel-ai-sdk` rewrites `results/transcripts/` and `results/run-examples.json`, and `git checkout verify/vercel-ai-sdk` restores the example and its results; Exercise 2's route reads `results/transcripts/05-structured-output.json` for the second request | § Exercises, 1 and 2 | ✅ | The text before T86b said the same: `verify/vercel-ai-sdk/package.json` `test` runs `scripts/run-examples.mjs`, which writes the transcripts (the run of 15-write-crash-idempotency on 2026-11-30 left the tree clean after `git checkout`); the file `results/transcripts/05-structured-output.json` exists |
 | 161 | Exercise 3 (paper) keeps its content; the bold title is on its own line and the text is split into three paragraphs: the task, the cap and the ways a run ends, and the schema with three checks | § Exercises, 3 | ✅ | Compared with the text before T86b; no claim changed, so the rows behind the chapter's stop-policy advice are unaffected |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 162 | Cloudflare Think adds a done tool to a workflow step's turn and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0 |
+| 163 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 142 |
-| ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
+| ✅ confirmed | 143 |
+| ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 162) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 161 |
+| Total | 163 |

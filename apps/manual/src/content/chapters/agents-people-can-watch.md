@@ -82,7 +82,7 @@ Think of :analogy[a phone call where either side can cut in]{#phone-call-cut-in}
 ::note[The transport stands in for a WebRTC or WebSocket connection to OpenAI. No model, audio or network is involved.]{#scripted-transport}
 :::
 
-The chained shape is one Cloudflare Durable Object in [[lst:voice-pipeline]]. A turn is transcribed, run through a `streamText` loop with one tool, and spoken. The tool runs inside the turn, before any audio is sent. `agents/voice` is experimental at `agents`{checked=row-48} 0.33.0 as of November 2026, and the docs say it will break between releases.
+The chained shape is one Cloudflare Durable Object in [[lst:voice-pipeline]]. A turn is transcribed, run through a `streamText` loop with one tool, and spoken. The tool runs inside the turn, before any audio is sent. `agents/voice` is experimental at `agents`{checked=row-48} 0.38.0 as of December 2026, and the docs say it will break between releases.
 
 :::listing[A chained voice pipeline: the turn's text goes through an ordinary tool loop, and its signal reaches the speech]{#voice-pipeline file="verify/cloudflare-agents/examples/13-voice-pipeline.ts" region="voice-agent"}
 ::note[The turn's abort signal. The mixin aborts it when the person interrupts.]{#signal}
