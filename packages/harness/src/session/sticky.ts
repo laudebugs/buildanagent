@@ -289,6 +289,9 @@ function ranBy(entry: SessionEntry, requestId: string, callId: string): boolean 
     case "approval_resolved":
       // A second answer to the same request means that the first one was refused with the request left waiting.
       return entry.resolution.requestId === requestId ? false : undefined;
+    case "message_block":
+      // From here on, the id is another call's, and nothing showed that the approved one ran.
+      return entry.block.type === "tool_call" && entry.block.callId === callId ? false : undefined;
     case "approval_requested":
       return entry.request.callId === callId ? entry.request.kind !== "approval" : undefined;
     case "permission_decision":

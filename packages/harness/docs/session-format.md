@@ -247,6 +247,8 @@ A child session exists. It names the tool call or workflow step that started it,
 
 A tool call waits for a person. The entry holds no key bytes: the signature names the key by id.
 
+A provider may use a call id again in a later message. A request belongs to the latest call before it with its `callId`, and an answer counts only for that call.
+
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `request` | object | The SDK's signed pending request, unchanged: `{ id, kind, callId, tool, inputHash, policyVersion?, appHash?, cardHash?, handoff?, outcome?, question?, reason?, keyId, signature, createdAt }`, with `kind` one of `approval`, `clarification` and `handoff`. A handoff has no `cardHash`, `question` or `reason`, and only a handoff has `handoff`: `{ site, obstacle, partition, externalUrl? }`. Only a handoff may have `outcome`, the kind of the outcome its tool reported before it handed off. |

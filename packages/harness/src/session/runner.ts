@@ -51,6 +51,7 @@ import { cardRunOption, currentCardHash } from "./approval-cards.js";
 import { refuseReservedApprover } from "./denial-lockout.js";
 import { sessionScope } from "./effect-scope.js";
 import { guardLostRecheck, isLostRecheck } from "./lost-recheck.js";
+import { PAUSES } from "./open-calls.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { contextOf } from "./rebuild.js";
 import { type EntryNote, policySessionFor, rememberEntry } from "./receipt-memory.js";
@@ -64,7 +65,6 @@ import {
   closeTurn,
   mayHaveWritten,
   outcomeOfRuns,
-  PAUSES,
   settleCutOffCalls,
   settleFailedRun,
   settleOpenCalls,

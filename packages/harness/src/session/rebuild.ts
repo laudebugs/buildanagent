@@ -11,6 +11,7 @@ import type { SessionEntry } from "@buildanagent/protocol";
 import type { CanonicalApprovalCard, Context, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
+import { openCallsOf } from "./open-calls.js";
 
 type Block = Extract<SessionEntry, { type: "message_block" }>;
 type Pending = { role: "user" | "assistant"; id: string; blocks: Block[]; firstId: string };
@@ -134,28 +135,19 @@ export function pendingOf({
  * names, and its requests do not wait.
  */
 export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval[] {
-  const answered = new Set<string>();
-  const latest = new Map<string, PendingApproval>();
-  let lastMessage: string | undefined;
-  let lastCalls = new Set<string>();
-  for (const entry of path) {
-    if (entry.type === "tool_result") answered.add(entry.callId);
-    if (entry.type === "approval_requested") latest.set(entry.request.callId, pendingOf(entry));
-    if (entry.type === "message_block" && entry.role === "assistant") {
-      if (entry.messageId !== lastMessage) lastCalls = new Set();
-      lastMessage = entry.messageId;
-      if (entry.block.type === "tool_call") {
-        lastCalls.add(entry.block.callId);
-        // An earlier step's call can have had the same id.
-        answered.delete(entry.block.callId);
-      }
-    }
-  }
+  const last = path.findLast((entry) => entry.type === "message_block" && entry.role === "assistant");
+  if (last?.type !== "message_block") return [];
   const crashed = crashedApprovals(path);
-  return [...latest.values()].filter(
-    (entry) =>
-      lastCalls.has(entry.request.callId) && !answered.has(entry.request.callId) && !crashed.has(entry.request.id),
+  // A call that was asked about again keeps the place of its first request.
+  const latestByFirst = new Map(
+    openCallsOf(path)
+      .filter(({ messageId }) => messageId === last.messageId)
+      .map(({ requests }) => [requests[0]?.id, requests.at(-1)]),
   );
+  return path.flatMap(({ id }) => {
+    const latest = latestByFirst.get(id);
+    return latest === undefined || crashed.has(latest.request.id) ? [] : [pendingOf(latest)];
+  });
 }
 
 /**

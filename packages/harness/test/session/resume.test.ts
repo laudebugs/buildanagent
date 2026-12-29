@@ -1,6 +1,7 @@
 // Resuming after a crash: a call with no result is settled by what it could have done, and a repeated write is
 // recognised by its effect key.
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { guardedWrite, memoryEffectStore, renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import { createModel, type Model } from "@buildanagent/gateway";
 import { isHarnessError } from "@buildanagent/harness";
@@ -373,6 +374,67 @@ describe("a call whose id an earlier step used", () => {
       outcomesIn(await session.path()).filter(([, , outcome]) => outcome === "unknown"),
       [],
     );
+  });
+
+  /** Turn one asks about `call_0`, which a person allows. Turn two calls `tool` as `call_0` again. */
+  async function askedBefore(tool: string) {
+    const steps = [calls(["call_0", "refund"]), say("Refunded."), calls(["call_0", tool]), say("Done."), say("Hello.")];
+    const set = await setUp(steps);
+    await go(set.session, set.plain);
+    const approvals = createApprovals(set.plain);
+    const request = (await approvals.pending(set.session))[0]?.request;
+    assert.ok(request !== undefined);
+    const answer = { requestId: request.id, decision: "allow", by: "ada" } as const;
+    await approvals.resolve(set.session, [answer]);
+    return { ...set, approvals, answer };
+  }
+  const isNotPending = (error: unknown) => isHarnessError(error) && error.code === "approval_not_pending";
+
+  test.each([
+    ["the gate decided it", "refund", "permission_decision", 3],
+    ["its result was logged", "export", "tool_result", 2],
+  ] as const)(
+    "isn't covered by the earlier call's answer when a crash comes before %s",
+    async (_name, tool, type, nth) => {
+      const { session, plain, backend, runs, approvals, answer } = await askedBefore(tool);
+      await go(session, plain);
+      let seen = 0;
+      const isCut = (entry: SessionEntry) => entry.type === type && ++seen === nth;
+      const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
+      runs.length = 0;
+      assert.deepEqual(await approvals.pending(crashed), []);
+      await assert.rejects(approvals.resolve(crashed, [answer]), isNotPending);
+      await go(crashed, plain);
+      assert.deepEqual(runs, []);
+      assert.deepEqual(outcomesIn(await crashed.path()).at(-1), ["call_0", tool, "unknown"]);
+    },
+  );
+
+  test("isn't covered by the earlier call's answer while it runs", async () => {
+    const { session, plain, approvals } = await askedBefore("export");
+    let pendingAtRun: unknown;
+    const wrap: typeof plain.wrap = ({ definition }) => ({
+      ...definition,
+      async execute(...args: Parameters<typeof definition.execute>) {
+        while ((await session.path()).at(-1)?.type !== "permission_decision") await setImmediate();
+        pendingAtRun = await approvals.pending(session);
+        return definition.execute(...args);
+      },
+    });
+    await go(session, { ...plain, wrap });
+    assert.deepEqual(pendingAtRun, []);
+  });
+
+  test("isn't covered by the earlier call's answer while it waits for its own", async () => {
+    const { session, plain, runs, approvals, answer } = await askedBefore("refund");
+    await go(session, plain);
+    runs.length = 0;
+    const waiting = (await approvals.pending(session)).map(({ request }) => request.id);
+    assert.equal(waiting.length, 1);
+    assert.notEqual(waiting[0], answer.requestId);
+    const logged = (await session.path()).length;
+    await assert.rejects(approvals.resolve(session, [answer]), isNotPending);
+    assert.deepEqual([runs, (await session.path()).length], [[], logged]);
   });
 
   test.each([

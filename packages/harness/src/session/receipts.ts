@@ -11,8 +11,9 @@ import type { ContentBlock } from "@buildanagent/gateway";
 import type { SessionEntry } from "@buildanagent/protocol";
 import { scrubSecrets } from "../credentials/scrub.js";
 import type { ToolRegistry } from "../tools/types.js";
+import { PAUSES } from "./open-calls.js";
 import { callsIn, type EntryOf, escalationIn, type LoggedCall, uniqueCallIds } from "./receipt-calls.js";
-import { isInterruptedResult, mayHaveWritten, PAUSES } from "./resume.js";
+import { isInterruptedResult, mayHaveWritten } from "./resume.js";
 import { sha256Hex } from "./sha256.js";
 import { marksFailedBeforeRun, marksNotRun } from "./sticky.js";
 
