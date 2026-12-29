@@ -235,6 +235,9 @@ export interface BrowserShellAdapter {
    * them apart, and the broker decides by it what the agent may read after a handoff. A wrong `loaded` shows the agent
    * what a person typed. Returns a function that removes the listener.
    *
+   * The shell reports each load and each change as soon as it happens. After a late report, the broker can take a page
+   * where a person has typed since for a new one.
+   *
    * A frame that loads inside a page is no load of the page, so the shell doesn't report it.
    *
    * The report of a load or a change that a call caused comes before the call resolves or rejects. The broker relies on
@@ -251,7 +254,8 @@ export interface BrowserShellAdapter {
    * page stays as it is: this method loads nothing. It resolves once the window shows the change.
    *
    * A call can come while an earlier one for the same profile still runs. The shell applies the states in the order
-   * of the calls, so the last one stays. The same state can come twice.
+   * of the calls, so the last one stays. Each call resolves or rejects, also one that a later call has replaced. The
+   * same state can come twice.
    */
   readonly setHandoffState: (state: HandoffState) => Promise<void>;
 

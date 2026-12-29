@@ -246,13 +246,15 @@ A page that still asks comes first, because some sites set their cookie before t
 | It ended `cancelled` | Nothing. Reading the page or acting on it fails with `handoff_cancelled` |
 | A page loads anew, whoever caused it | The whole page. After a cancel, only a page that the agent's own call loaded |
 | The page changes only its address | What it could read before |
-| The browser brings back a page | What it could read when the profile left that page. So a cancelled page is closed again |
+| The browser brings back a page | What it could read when the profile left that page, but by default without what its fields hold. A cancelled page is closed again |
 
-After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed, and the agent must open a page again.
+After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed. A page that always sends the browser on can stay closed on every try, so the agent must then open the address that it moves to.
 
 **Only field contents are hidden.** What a person typed can still reach the agent in two ways: a page can repeat it as text, such as an order summary with the address, and a form can put it into the page's own address. Neither is removed unless your `secrets` function names it.
 
-The broker knows pages by their address. When it has seen two pages with one address, the stricter restriction counts for both. It remembers 10,000 addresses for each profile. When the browser brings back a page whose address the broker has forgotten, the agent reads no field contents. If the broker must forget a cancelled page, every page that comes back from an address it doesn't know is closed.
+By default, every page that comes back shows no field contents until it loads anew, because the window can hold pages from before the broker was made. If your app always starts with an empty window, pass `startsWithEmptyWindow: true` to `createBrowserBroker()`. A page that no person had in a handoff then keeps its fields when it comes back. Pass it only when neither profile has shown a page yet. Otherwise the agent can read what a person typed there.
+
+The broker knows pages by their address, and can't tell two pages in the history apart when they share one. The stricter restriction then counts for both when either comes back. For each profile, the broker remembers up to 10,000 addresses of pages with a restriction. When it must forget one, its restriction holds for every page that comes back.
 
 #### The window has 30 seconds for each step
 
@@ -263,7 +265,7 @@ A step is a look at the page, a read of its cookies, or a change of what the win
 - **`onHandoffEnd` and `releaseHandoff`** fail with `shell_failed`, but the profile is open already.
 - **`restoreHandoffs`** fails with `shell_failed`, and the profiles stay locked.
 
-Two reads fail no call. When the cookies can't be read before a handoff, the handoff goes on, and the sign-in ends `unknown`. When the page can't be read after a restart, the window gets no address for the step.
+Two reads fail no call. When the cookies can't be read before a handoff, the handoff goes on. A new cookie then can't confirm the sign-in, so it ends `unknown` instead of `confirmed`. When the page can't be read after a restart, the window gets no address for the step.
 
 A slow window can show a handoff that has failed by then. The broker tells it again that the turn is over, and hides what fields hold until a page loads anew.
 
@@ -281,11 +283,13 @@ A new broker knows no handoff. Store `hadLoginCookie` with the handoff's id. Tak
 await broker.restoreHandoffs(waiting);
 ```
 
-The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a sign-in stays `unknown`. When the details hold no address, the broker looks at the page once. If the page still asks for the same step on the same site, the window gets the address that it names now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
+The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a new cookie can't confirm a sign-in, so it ends `unknown` instead of `confirmed`. When the details hold no address, the broker looks at the page once. If the page still asks for the same step on the same site, the window gets the address that it names now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
 
 Pass only handoffs that still wait. If you restore one that has already ended, its profile stays locked until you call `releaseHandoff` with its id.
 
 A new broker doesn't know what a person did with the page that is open. So the agent reads it without what its fields hold, until a page loads anew. That also holds for a page that the person had cancelled, and the agent could then read its text. If you want it to stay closed, remember in your app which page was cancelled, and open another page before the agent reads.
+
+If a person cancels a restored handoff before the broker has looked at its page, the broker doesn't know which address to close. Every page that comes back is then closed, and the agent must open it anew.
 
 ### Treat the text of every page as untrusted
 
@@ -349,7 +353,7 @@ A shell also gives itself a short name in `kind`. The contract has no method yet
 
 ### A shell reports every load before the call returns
 
-The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load, also when the same address loads again. If a call caused the load, the report comes before that call resolves or rejects. It also comes before any snapshot of the new page, or the agent can read what a person typed there.
+The broker learns from `onVerifiedOriginChanged` that a page is new. A shell therefore reports every load as soon as it happens, also when the same address loads again. If a report comes late, the broker can take a page where a person has typed since for a new one. If a call caused the load, the report comes before that call resolves or rejects. It also comes before any snapshot of the new page, or the agent can read what a person typed there.
 
 For steps, a late or missing report is harmless. A step may stop working too soon, but none opens what the page doesn't ask for now. A reload that nobody reports leaves the number as it is, and `openStep` still opens only what the page asks for now.
 
@@ -381,7 +385,7 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 `setHandoffState` names a profile, a site and an obstacle. Show them until a call without an `obstacle` ends the handoff. Each profile has at most one handoff, and a new one replaces the one before. Leave the page as it is, because the person works on it.
 
-A call can come while an earlier one for the same profile still runs. Apply them in the order they came, so that the last one stays. The broker can also send the same state twice.
+A call can come while an earlier one for the same profile still runs. Apply them in the order they came, so that the last one stays. Each call must still resolve or reject, also one that a later call has replaced. The broker can also send the same state twice.
 
 The obstacle's `externalUrl` is the real address and can hold a secret. Show it to the person, and write it to no log.
 

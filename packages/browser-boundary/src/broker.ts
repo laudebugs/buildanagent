@@ -258,9 +258,9 @@ export interface BrowserBroker {
    * read the page and act on it, but no snapshot holds what a field holds until the shell reports that a page has
    * loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
    *
-   * When the browser brings back a page that the profile had left, the page has the restriction again that it had then.
-   * A cancelled page is closed again then, also when the agent had opened its address anew. A new address without a
-   * load changes nothing.
+   * When the browser brings back a page that the profile had left, the page has the restriction again that it had then,
+   * and shows no field contents unless the broker was made with `startsWithEmptyWindow`. A cancelled page is closed
+   * again then, also when the agent had opened its address anew. A new address without a load changes nothing.
    */
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**

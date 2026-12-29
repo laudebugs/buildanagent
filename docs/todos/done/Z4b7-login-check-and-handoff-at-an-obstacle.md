@@ -160,18 +160,24 @@ Names that no source above covers are proposals.
 - A sign-in that ends on a site off the list is `unknown`, also with a new cookie.
 - A page that the agent opened again after a cancel is closed again when the browser goes back to it.
 
+**Owner decisions** (2026-12-29):
+
+- After a cancel, a page that the agent opened can send the browser on by itself. The profile then stays closed until the agent opens that page itself. A redirect by the server changes nothing.
+- After a restart, the window can hold pages that the new broker knows nothing of. By default, a page that the browser goes back to shows no field contents until it loads anew. An app that always starts with an empty window says so with one setting, and then nothing is hidden needlessly.
+
 **Accepted by the coordinator:** The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
 
 **Choices by the builder, which the owner was not asked about:**
 
 - The three cases are `loaded`, `brought_back` and `address_changed`, in the field `change`. A shell that can't tell a load from a page brought back reports `brought_back`. It must always be able to tell a new address, because no case is safe there. When a report names no case, the broker takes the stricter restriction.
-- It doesn't matter who caused a load: the person, the page or the agent. After a cancel, only a call of the agent's opens the profile. The page that the window shows when the call ends must be one that the call loaded. The shell reports that load before the call ends, so a single load is the call's. Of several, `navigate()` finds its own by the final address. The drawer names none, so the profile then stays closed.
-- While a person has the page, no report loosens what the agent may read. Only the ending does.
-- The broker remembers restrictions by address. Of two pages with one address, the stricter one counts, also after that address was loaded anew. Every page that the person saw during a handoff gets the restriction of its ending.
+- The setting is `startsWithEmptyWindow`. It is false by default, and holds for both profiles.
+- It doesn't matter who caused a load: the person, the page or the agent. After a cancel, only a call of the agent's or a finished later handoff opens the profile. After a call, the page that the window shows when the call ends must be one that the call loaded. The shell reports that load before the call ends, so a single load is the call's. Of several, `navigate()` finds its own by the final address. The drawer names none, so the profile then stays closed.
+- An ending decides about the pages that its handoff showed, and about no other page. Only the ending can loosen what the agent may read of them.
+- The broker remembers restrictions by address. Of two pages with one address, the stricter one counts, also after that address was loaded anew.
 - When `handOver()` fails or is stopped after the profile was locked, the page counts as `not_asked`: the agent reads it without what fields hold.
 - When a window answers late, the broker sends it the newest state again. It doesn't hold a call back until the one before is done, because a window that hangs would then keep an ended handoff on the screen. After a handoff that was shown too late, fields stay hidden until the next load.
 - A snapshot, a fill or a step also respects the restriction of the address that the snapshot names, in case the page's report comes late.
-- The broker remembers 10,000 addresses for each profile. Of a forgotten page, the agent reads no field contents. Once a cancelled page is forgotten, every page that comes back from an unknown address is closed.
+- For each profile, the broker remembers up to 10,000 addresses of pages with a restriction. When it must forget one, its restriction holds for every page that comes back. The same holds when a person cancels a page whose address the broker never learned.
 - When the window can't end a handoff, its error is cleaned as the one for showing it is, and left out while the app's secrets can't be read.
 - One option, `shellStepTimeoutMs`, holds for fills and handoffs. It was `fillStepTimeoutMs`, and the builder and the coordinator chose the new name.
 - A site whose name holds a known secret isn't handed over, and neither is a page that asks for an address with a wildcard host.
@@ -185,7 +191,7 @@ Names that no source above covers are proposals.
 - A page that changes while it is handed over isn't handed over.
 - No handoff starts while the app's secrets can't be read.
 - The sites in `loginCookies` are written as in `sites`, wildcards included. The most specific entry that covers the page counts.
-- If the cookie can't be read before the handoff, the handoff goes on, and the sign-in ends `unknown`.
+- If the cookie can't be read before the handoff, the handoff goes on, and a new cookie then doesn't confirm the sign-in.
 - `restoreHandoffs()` locks nothing when one entry is broken. When the window fails, the profiles stay locked, and the app can call it again.
 - `onHandoffEnd()` and `releaseHandoff()` also work after `close()`, so that the window stops asking.
 - The codes `profile_handed_over`, `handoff_cancelled`, `handoff_not_possible`, `invalid_handoff` and `invalid_login_cookies`. A sign-in or a payment in `public` gives `auth_partition_required`.
@@ -199,13 +205,15 @@ Names that no source above covers are proposals.
 - A new broker doesn't know which page a person has cancelled, so it shows the page's text.
 - What a person typed can still reach the agent as text of the page or in an address.
 - The window may have only one broker.
+- The broker can't tell two pages in the history apart when they share an address. The stricter restriction counts for both.
+- A page that always sends the browser on can stay closed after a cancel until the agent opens the address it moves to.
 - A handoff that is restored although it has ended locks its profile until `releaseHandoff()`.
 - The broker opens no page after a restart, so the app brings the window's page back.
 - No case of the suite checks that the drawer loads anew when only the fragment differs.
 
-**Size:** about 1,310 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
+**Size:** about 1,390 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
 
-**Tests:** 176 cases for handoffs in the broker, 16 for what it remembers, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 14 new cases for handoffs. One of them sends two window calls that overlap, and checks that the last one stays.
+**Tests:** 181 cases for handoffs in the broker, 22 for what it remembers, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 14 new cases for handoffs. One of them sends two window calls that overlap, and checks that the last one stays. One more test runs 800 generated orders of handoffs, cancels, restarts and steps back, from a fixed seed. It compares what the agent reads with what the README promises.
 
 The whole repo's tests have not run together on this branch.
 
@@ -216,5 +224,5 @@ The whole repo's tests have not run together on this branch.
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b7`) in the last work commit and added an **Implementation Record**
-- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
