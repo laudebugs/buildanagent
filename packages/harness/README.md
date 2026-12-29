@@ -1665,7 +1665,7 @@ if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, 
 Some endings nobody reports, so give the page back yourself in these cases:
 
 - You give a session up.
-- You leave a branch with a checkout while a handoff waits there.
+- You call `checkout()` while a handoff waits. After any checkout, also one to the current head, nothing reports a handoff from before it.
 - The process dies before the handoff's request is in the log.
 
 Don't start a turn or an `invokeTool()` call on the same session in the function. A code call waits for the function, and the inner call waits for the code call, so neither ends. After a crash, a turn that you start there reports the same handoff again. Do that work once `runTurn()`, `resolve()` or `invokeTool()` has returned.

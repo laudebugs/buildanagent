@@ -125,14 +125,18 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 - The function follows the rule of `checkHandoff` for time: the run sets no limit, and an abort ends the wait. It is called after an abort too, with a signal that has already fired.
 - A handoff that an `afterToolCall` hook replaces counts as `not_asked`. The harness's hooks can replace one and can't take it off, because `composeInterceptors()` drops an undefined field.
 - When the asking turn died, the ending is `unknown`, or `cancelled` if the person's latest answer in the log is a cancel.
-- After a checkout, the next turn reports no handoff from before it. That one has ended on the branch left behind, or still waits there.
+- After any checkout, also one to the current head, the next turn reports no handoff from before it. On a branch left behind, that one has ended or still waits. The entries that the turn reads look the same in both cases. The docs name the rule.
 - `ctx.handoffId()` is a function, so a call that never asks takes no id from the app's `idGenerator`. `HandoffEnd` has `handoffId` and no `requestId`, because the two would be the same.
 - A failure is a `hook_error` event in a run. A code call and a turn that died have no observers, so there the message goes to `details.error` of the logged result, as it does for `approvalCard`. The docs say that the message must hold no secret.
+- When the app's `idGenerator` throws, the call is blocked with `signer_failed`, as before. The app still hears `not_asked`, under a random id that nobody else knows.
+- With `not_asked`, `handoff` may be missing or malformed, as the tool returned it. The TSDoc says so.
 - No capability string was added, because a remote client never sees the function.
 
 **Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
 
-**Tests:** 36 SDK cases, 25 session cases and 1 CLI case. Undoing each of 39 parts of the change made a test fail, three of them only after a test was made stricter.
+**Tests:** 39 SDK cases, 26 session cases and 1 CLI case. Undoing each of 43 parts of the change made a test fail, three of them only after a test was made stricter.
+
+**A crash beside a call that waits:** when a person answers one call of a step, the harness first settles the calls that a crash cut off beside it. No report can come from there today: a handoff whose request is in the log still waits, and one without a logged request has no id to report. A test holds that the app hears only of the answered handoff.
 
 **Limits:**
 
@@ -148,6 +152,6 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 - [x] Follows the applicable guidelines
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a4`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a4`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -60,7 +60,7 @@ function headMovedAfter(path: readonly SessionEntry[], entry: SessionEntry): boo
 
 /**
  * How the handoff of a call that a crash left open ended, or `undefined` when the call waits on none. It is `undefined`
- * too for a handoff from before a checkout: on the branch left behind it has ended, or it still waits. The turn died
+ * too for a handoff from before any checkout: on a branch left behind it has ended, or it still waits. The turn died
  * before it could wait, so what the person did is unknown, unless their latest answer in the log says that they
  * cancelled. An earlier answer doesn't count, because the handoff waited again after it.
  */
