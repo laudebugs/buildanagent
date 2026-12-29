@@ -1,4 +1,4 @@
-// Compare the API surface the ADK TypeScript docs use with @google/adk@2.5.0's .d.ts files.
+// Compare the API surface the ADK TypeScript docs use with @google/adk@2.7.0's .d.ts files.
 // Reads the extracted TypeScript sources (run extract first), so Python, Go, Java and Kotlin tabs are
 // already gone. Checks:
 //   1. LlmAgent options: keys of every `new LlmAgent({…})` / `new Agent({…})` vs LlmAgentConfig and its bases.
@@ -7,7 +7,7 @@
 //   3. Workflow agents: SequentialAgent / ParallelAgent / LoopAgent option keys, and their deprecation.
 //   4. Graph workflow runtime: names the graphs/ and workflows/ sources import, and Workflow option keys.
 //   5. Runner and session services: members called on runners and session services vs the classes.
-//   6. "Supported in ADK" tags on every page: TypeScript versions newer than 2.5.0, and tagged sections
+//   6. "Supported in ADK" tags on every page: TypeScript versions newer than 2.7.0, and tagged sections
 //      that list Python but not TypeScript (the parity signal).
 // Writes results/factcheck-api.json.
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 const TYPES = "node_modules/@google/adk/dist/types";
 const DOCS = "../../docs/reference/google-adk/source/adk-docs/docs";
-const PINNED = "2.5.0";
+const PINNED = "2.7.0";
 const uniq = (xs) => [...new Set(xs)].sort();
 const diff = (documented, actual) => {
   const d = uniq(documented);
