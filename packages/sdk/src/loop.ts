@@ -900,10 +900,10 @@ function closeAborted(state: LoopState): void {
   });
 }
 
-/** The run's open writes as a paused context holds them, left out when there are none or when the run didn't pause. */
-function openWritesField({ repeats }: LoopState, pending: object): Pick<RunResult["context"], "openWrites"> {
+/** The run's open writes as its context holds them, left out when there are none. */
+function openWritesField({ repeats }: LoopState): Pick<RunResult["context"], "openWrites"> {
   const openWrites = repeats?.list() ?? [];
-  return openWrites.length === 0 || !("pending" in pending) ? {} : { openWrites };
+  return openWrites.length === 0 ? {} : { openWrites };
 }
 
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
@@ -915,7 +915,7 @@ function resultOf(state: LoopState, outcome: Outcome): RunResult {
         : {};
   const base = {
     messages: state.added,
-    context: { system: state.setup.system, messages: state.messages, ...pending, ...openWritesField(state, pending) },
+    context: { system: state.setup.system, messages: state.messages, ...pending, ...openWritesField(state) },
     usage: state.usage,
     cost: state.cost ?? { ...NO_COST },
     steps: state.steps,

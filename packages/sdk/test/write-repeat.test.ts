@@ -708,10 +708,46 @@ test("the harness can switch the check off for a run", async () => {
   assert.deepEqual([idsOf(ran), repeatsIn(events)], [["c1", "c2"], []]);
 });
 
-test("a run that ends without a pause saves no open writes", async () => {
-  const { tool } = mailer([lost]);
-  const { result } = await start(tool, [email("c1")]);
-  assert.equal("openWrites" in result.context, false);
+describe("a run that ends without a pause", () => {
+  const openIdsOf = ({ context }: RunResult) => context.openWrites?.map(({ callId }) => callId);
+
+  test("keeps its open writes in the context, and a run that goes on from it holds the next call", async () => {
+    const endings: [string, ScriptStep[], Options][] = [
+      ["done", [], {}],
+      ["max_steps", [], { maxSteps: 1 }],
+      ["error", [{ content: [], error: { kind: "retryable", message: "offline" } }], {}],
+    ];
+    for (const [stopReason, steps, options] of endings) {
+      const { tool, ran } = mailer([lost]);
+      const { result } = await start(tool, [email("c1"), ...steps], options);
+      assert.deepEqual([result.stopReason, openIdsOf(result)], [stopReason, ["c1"]]);
+      const context = {
+        ...result.context,
+        messages: [...result.context.messages, { role: "user" as const, content: text("Go on.").content }],
+      };
+      const again = await resumed(tool, context, { interactive: false }, [email("c2")]);
+      assert.deepEqual([idsOf(ran), reasonOf(again.events, "c2")], [["c1"], "POSSIBLE_REPEAT"]);
+      assert.deepEqual(openIdsOf(again.result), ["c1"]);
+    }
+  });
+
+  test("keeps them when it was aborted", async () => {
+    const abort = new AbortController();
+    const { tool } = mailer([
+      () => {
+        abort.abort();
+        throw new Error("stopped");
+      },
+    ]);
+    const { result } = await start(tool, [email("c1")], { signal: abort.signal });
+    assert.deepEqual([result.stopReason, openIdsOf(result)], ["aborted", ["c1"]]);
+  });
+
+  test("has no `openWrites` when every write is settled", async () => {
+    const { tool } = mailer([lost], { lookUp: async () => writeOutcome({ kind: "applied", operation, next }) });
+    const { result } = await start(tool, [email("c1"), email("c2")]);
+    assert.equal("openWrites" in result.context, false);
+  });
 });
 
 test("`interactive` must be a boolean", () => {

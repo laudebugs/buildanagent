@@ -117,7 +117,7 @@ function checkContext(context: unknown): asserts context is Context {
     invalid("needs pendingCards to be an object of cards by request id");
   }
   if (context.openWrites !== undefined && !isOpenWriteList(context.openWrites)) {
-    invalid("needs openWrites to be the list that the paused run saved");
+    invalid("needs openWrites to be the list that the earlier run saved");
   }
 }
 

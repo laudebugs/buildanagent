@@ -35,9 +35,9 @@ export interface Context {
    */
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
   /**
-   * The writes of a paused run whose outcome is unknown or partial, and that neither a person nor a look-up has settled.
-   * `continueRun()` holds the next call of the same tool because of them, as the paused run would have. Absent when there
-   * are none, and for a run that didn't pause.
+   * The writes whose outcome is unknown or partial, and that neither a person nor a look-up has settled, whatever the
+   * run's stop reason. `continueRun()` holds the next call of the same tool because of them, as the run itself would
+   * have. Store them with the messages: a run without them doesn't know of these writes. Absent when there are none.
    */
   readonly openWrites?: readonly OpenWrite[];
 }
