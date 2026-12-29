@@ -246,19 +246,19 @@ A page that still asks comes first, because some sites set their cookie before t
 | It ended `cancelled` | Nothing. Reading the page or acting on it fails with `handoff_cancelled` |
 | A page loads anew, whoever caused it | The whole page. After a cancel, only a page that the agent's own call loaded |
 | The page changes only its address | What it could read before |
-| The browser brings back a page | What it could read when the profile left that page, but by default without what its fields hold. A cancelled page is closed again |
+| The browser brings back a page | The least that it could read any time the profile left that page, and by default nothing that its fields hold. A cancelled page is closed again, and can be even after a person has finished a later handoff on it |
 
 After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed.
 
-A page that always sends the browser on can stay closed on every try. The agent can then open another page first and this one afterwards, or the address that it moves to if it knows it.
+A page that always sends the browser on can stay closed on every try. The agent can then open another page first and this one afterwards. If the agent knows the address that the page moves to, it can open that one instead.
 
 **Only field contents are hidden.** What a person typed can still reach the agent in two ways: a page can repeat it as text, such as an order summary with the address, and a form can put it into the page's own address. Neither is removed unless your `secrets` function names it.
 
-By default, every page that comes back shows no field contents until it loads anew, because the window can hold pages from before the broker was made. If your app always starts with an empty window, pass `startsWithEmptyWindow: true` to `createBrowserBroker()`. A page that no person had in a handoff then keeps its fields when it comes back. Pass it only when neither profile has shown a page yet. Otherwise the agent can read what a person typed there. Anything but `true` or `false` fails with `invalid_option`, also the text `"false"` from an environment variable.
+By default, every page that comes back shows no field contents until it loads anew, because the window can hold pages from before the broker was made. If your app always starts with an empty window, pass `startsWithEmptyWindow: true` to `createBrowserBroker()`. A page that no person had in a handoff then keeps its fields when it comes back. Pass it only when neither profile has shown a page yet. Otherwise the agent can read what a person typed there. Anything but `true` or `false` fails with `invalid_option`, and so does the text `"false"` from an environment variable.
 
 The broker knows pages by their address, and can't tell two pages in the history apart when they share one. The stricter restriction then counts for both when either comes back. For each profile, the broker remembers up to 10,000 addresses of pages with a restriction. When it must forget one, its restriction holds for every page that comes back.
 
-A page can change its address without a load, and come back under any address that it had. So a restriction of the page holds for all of them. For each profile, the broker remembers up to 10,000 addresses of pages that had several. Above that, it forgets which addresses belong together. If a person then cancels on a page that had come back, every page that comes back is closed.
+A page can change its address without a load, and come back under any address that it had. So a restriction of the page holds for all of them. For each profile, the broker remembers up to 10,000 addresses of pages that had several. An address counts once for each page that may have had it. Above the limit, the broker forgets which addresses belong together. If a person then cancels on a page that had come back, every page that comes back is closed until the agent opens it anew. That holds for as long as this broker runs.
 
 #### The window has 30 seconds for each step
 

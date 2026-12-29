@@ -78,6 +78,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 | --- | --- |
 | `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
 | `packages/browser-boundary/src/page-view.ts` | (new) What the agent may read of each page, also of one that comes back |
+| `packages/browser-boundary/src/page-addresses.ts` | (new) Which addresses belonged to one page |
 | `packages/browser-boundary/src/broker.ts` | The lock during a handoff, and the login check |
 | `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, and its cases |
 | `packages/browser-boundary/test/handoff.test.ts` | (new) Tests, one with a harness session |
@@ -179,7 +180,7 @@ Names that no source above covers are proposals.
 - When a window answers late, the broker sends it the newest state again. It doesn't hold a call back until the one before is done, because a window that hangs would then keep an ended handoff on the screen. After a handoff that was shown too late, fields stay hidden until the next load.
 - A snapshot, a fill or a step also respects the restriction of the address that the snapshot names, in case the page's report comes late.
 - For each profile, the broker remembers up to 10,000 addresses of pages with a restriction. When it must forget one, its restriction holds for every page that comes back. When a person cancels a page whose address the broker never learned, every page that comes back is closed too.
-- What happens to a page holds for each address that it had. The broker remembers up to 10,000 addresses of pages that had several. Above that, a cancel on a page that had come back closes every page that comes back.
+- What happens to a page holds for each address that it had. The broker remembers up to 10,000 addresses of pages that had several. An address counts once for each page that may have had it. Above the limit, a cancel on a page that had come back closes every page that comes back.
 - A page that was shown only in a handoff that nobody was asked about is not closed by it.
 - When the window can't end a handoff, its error is cleaned as the one for showing it is, and left out while the app's secrets can't be read.
 - One option, `shellStepTimeoutMs`, holds for fills and handoffs. It was `fillStepTimeoutMs`, and the builder and the coordinator chose the new name.
@@ -216,7 +217,7 @@ Names that no source above covers are proposals.
 
 **Size:** about 1,500 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
 
-**Tests:** 184 cases for handoffs in the broker, 36 for what it remembers, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 14 new cases for handoffs. One of them sends two window calls that overlap, and checks that the last one stays. One more test runs 800 generated orders of handoffs, cancels, restarts and steps back, from fixed seeds, in a window with a history as a browser keeps it. It compares what the agent reads with the most and the least that the README promises.
+**Tests:** 184 cases for handoffs in the broker, 37 for what it remembers, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 14 new cases for handoffs. One of them sends two window calls that overlap, and checks that the last one stays. One more test runs 800 generated orders of handoffs, cancels, restarts and steps back, from fixed seeds, in a window with a history as a browser keeps it. It compares what the agent reads with the most and the least that the README promises.
 
 The whole repo's tests have not run together on this branch.
 
@@ -228,4 +229,4 @@ The whole repo's tests have not run together on this branch.
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b7`) in the last work commit and added an **Implementation Record**
 - [x] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
-- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
+- [x] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

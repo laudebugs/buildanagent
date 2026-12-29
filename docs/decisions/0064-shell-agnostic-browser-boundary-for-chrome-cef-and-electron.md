@@ -41,7 +41,7 @@ A live macOS ARM64 spike on **CEF 156 (`Chromium 156.0.8078.149`)** verified a H
 
    *Amended (owner, 2026-12-28), on restarts: a profile is locked again for each handoff that the app names. For a sign-in, the app keeps only whether its cookie was there before. When the signed request held no address, the broker looks at the page once for it. An open page is shown without what its fields hold, and the app remembers which page was cancelled.*
 
-   *Amended (owner, 2026-12-29): after a cancel, a page that the agent opened can send the browser on by itself. The profile then stays closed until a call of the agent's ends on a page that it loaded. Only the cancelled page stays closed, so an older page that the browser goes back to is readable at once. After a restart, a page that the browser goes back to shows no field contents until it loads anew, unless the app says that its window started empty.*
+   *Amended (owner, 2026-12-29): after a cancel, a page that the agent opened can send the browser on by itself. The profile then stays closed until a call of the agent's ends on a page that it loaded. Until then, each page that loads is closed too. An older page that nobody cancelled is readable as soon as the browser goes back to it. After a restart, a page that the browser goes back to shows no field contents until it loads anew, unless the app says that its window started empty.*
 
 ## Consequences
 
