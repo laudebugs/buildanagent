@@ -159,3 +159,4 @@ If the library's behaviour differs from its README, ask the owner before working
 
 - **Also not tried, from the first review.** An open prompt may keep the Node process from ending. A Mac may ask again after a Node update, and may open a second prompt after a cancelled one during `save()`. On Linux, making an entry connects to the session bus on the main thread, with a limit of 2 seconds for each call, so a slow keychain service could hold up the app.
 - **Checks on 2026-12-28, before the first review.** The package's suite: 566 passed, 1 skipped (the test above). The docs app's suite: 1312 passed, and one test for the harness's reference pages timed out on a busy machine, then passed when run alone. The full `pnpm test` was not run.
+- **Checks on 2026-12-28, after the first review.** The package's suite: 587 passed, 1 skipped. The docs app's suite: 1311 passed, and two tests timed out on a busy machine. Both files passed when run alone.
