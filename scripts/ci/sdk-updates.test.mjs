@@ -1682,6 +1682,13 @@ describe("sdk-updates.yml's plan step, run for real", () => {
     assert.deepEqual(outputs, ["complete=true", matrix, "any=true"]);
   });
 
+  test("plans every harness that shares a package with a newer release", () => {
+    const { run, outputs } = runPlan({ updated: "shared" });
+    assert.equal(run.status, 0, run.stderr);
+    const include = ["alpha", "beta"].map((harness) => ({ harness, bumps: "shared@1.1.0" }));
+    assert.deepEqual(outputs, ["complete=true", `matrix=${JSON.stringify({ include })}`, "any=true"]);
+  });
+
   test("asks the registry three times before it gives a package up", () => {
     assert.equal(runPlan({ down: /./, failures: 2 }).outputs[0], "complete=true");
     assert.equal(runPlan({ down: /@sdk\/alpha$/, failures: 3 }).outputs[0], "complete=false");
