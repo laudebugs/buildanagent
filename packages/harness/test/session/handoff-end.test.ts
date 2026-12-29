@@ -297,6 +297,21 @@ describe("a checkout to the point where the tool had handed over", () => {
   );
 });
 
+test("a checkout to the current head: the app hears of the handoff once somebody answers it", async () => {
+  const { session, requestId } = await waiting();
+  const head = (await session.path()).at(-1);
+  assert.ok(head);
+  await session.checkout(head.id);
+  const { ends, onHandoffEnd } = listener();
+  const { harness } = handoffHarness([say("Done.")], { onHandoffEnd });
+  await createApprovals(harness).resolve(session, [{ requestId, report: "cancelled" }]);
+  assert.deepEqual(
+    ends.map(({ handoffId, ending }) => [handoffId, ending]),
+    [[requestId, "cancelled"]],
+  );
+  await session.close();
+});
+
 test("a checkout, and then a code call on the new branch: the app still hears nothing of the branch left", async () => {
   const { session } = await waiting();
   const asked = (await session.path()).find(({ type }) => type === "approval_requested");
