@@ -106,6 +106,17 @@ export class ResponseCallIds {
 const withId = (block: ToolCallBlock, callId: string): ToolCallBlock =>
   callId === block.callId ? block : { ...block, callId };
 
+const MAX_QUOTED_LENGTH = 80;
+
+/** What the model wrote, as one short line for a log: quoted, cut, and with every control character escaped. */
+function quoted(text: string): string {
+  const start = JSON.stringify(text.slice(0, MAX_QUOTED_LENGTH)).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return text.length > MAX_QUOTED_LENGTH ? `${start}…` : start;
+}
+
 const WHY: Readonly<Record<CallIdChangeReason, string>> = {
   same_message: "another call of the same message has it",
   earlier_message: "an earlier message used it; further ones like it in this run aren't reported",
@@ -134,7 +145,7 @@ export class CallIds {
     // A server that counts from zero in every message would otherwise warn at almost every step.
     if (reason !== "same_message" && this.#told.has(reason)) return;
     this.#told.add(reason);
-    const given = JSON.stringify(givenCallId);
-    this.#warn(change, `the ${tool} call's id ${given} was replaced with "${callId}", because ${WHY[reason]}`);
+    const [name, given] = [quoted(tool), quoted(givenCallId)];
+    this.#warn(change, `the id ${given} of a call to ${name} was replaced with "${callId}", because ${WHY[reason]}`);
   }
 }

@@ -178,7 +178,8 @@ export type AgentEventBody =
    * The SDK gave a call of `tool` the id `callId`, because `givenCallId`, the one the model gave, was empty or already
    * used. Every other event, the transcript and the next request hold only `callId`, while the provider's own logs and a
    * `raw` event show `givenCallId`. It comes before any event that names the call. A run reports each repeat within one
-   * message, but only its first `earlier_message` and its first `missing` one.
+   * message, but only its first `earlier_message` and its first `missing` one. `tool` and `givenCallId` hold what the model
+   * wrote, at any length and with any characters. `detail` quotes both, cut to one short line.
    */
   | {
       readonly type: "warning";

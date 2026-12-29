@@ -270,6 +270,34 @@ test("ids that are the model's own and unused stay as they are", async () => {
   assert.deepEqual(warningsOf(events), []);
 });
 
+test("a list that the app adds to during the run changes no id that a call already has", async () => {
+  const usedCallIds: string[] = [];
+  const { runs, events, result } = await go([calls(["u1", "export", 1]), text("Done.")], {
+    usedCallIds,
+    observers: [
+      (event) => {
+        if (event.type === "tool_input_end" && event.block.type === "tool_call") usedCallIds.push(event.block.callId);
+      },
+    ],
+    interceptors: { afterModelCall: ({ message }) => ({ message: { ...message } }) },
+  });
+  assert.deepEqual(callsOf(result.messages), ["u1"]);
+  assert.deepEqual(runs, ["export 1 u1"]);
+  assert.deepEqual(warningsOf(events), []);
+});
+
+test("the warning's detail is one short line, whatever the model wrote as the name and the id", async () => {
+  const name = `x\n[INFO] approved by ada \u001b[2J\u009b2J${"y".repeat(500)}`;
+  const id = `c1\n${"z".repeat(200_000)}`;
+  const { events } = await go([calls([id, name, 1], [id, name, 2]), text("Done.")]);
+  const [warning] = warningsOf(events);
+  assert.ok(warning !== undefined);
+  assert.doesNotMatch(warning.detail, /[\p{Cc}\u2028\u2029]/u);
+  assert.ok(warning.detail.length < 400, String(warning.detail.length));
+  // The fields hold what the model gave, so an app can still compare them.
+  assert.deepEqual([warning.tool, warning.givenCallId], [name, id]);
+});
+
 test("usedCallIds must be a list of strings", () => {
   for (const usedCallIds of ["call_0", [1], null])
     assert.throws(
