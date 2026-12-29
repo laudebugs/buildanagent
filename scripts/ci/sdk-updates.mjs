@@ -10,14 +10,17 @@
 //   node scripts/ci/sdk-updates.mjs apply <harness> <bumps>
 //                                                   writes the plan's <bumps> into verify/<harness>/package.json and
 //                                                   prints them
+//   node scripts/ci/sdk-updates.mjs exempt-main     adds every release in main's lockfile to pnpm-workspace.yaml's
+//                                                   exemptions from the age limit
 //   node scripts/ci/sdk-updates.mjs check <harness> <base> <head> <bumps>
 //                                                   checks that the commit <head> on <base> changes only what an
 //                                                   update of <harness> to the plan's <bumps> may, and prints what is
 //                                                   wrong; it reads the registry only for the age of each package the
-//                                                   update adds to the lockfile, and for a workspace peer that
-//                                                   moved to a release no bump names
+//                                                   update adds to the lockfile, for the ranges of a package that
+//                                                   got an older release than main holds, and for a workspace peer
+//                                                   that moved to a release no bump names
 //
-// The script only reads the npm registry, edits package.json and reads git; it installs and runs nothing. It imports
+// The script only reads the npm registry, edits package.json and pnpm-workspace.yaml, and reads git; it installs and runs nothing. It imports
 // only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
 // sdk-updates.yml runs `check` in the job that later holds the token able to write the update branch.
 import { execFileSync } from "node:child_process";
@@ -984,6 +987,87 @@ export async function youngPackageProblems(added, registry, now = Date.now()) {
   return problems;
 }
 
+/** The entries of one of a lockfile's sections, by name. Throws on a lockfile that lockfileProblems would refuse. */
+function sectionEntries(text, section) {
+  const { blocks } = splitAt(text.split("\n"), (line) => /^\S/.test(line));
+  const entries = lockEntries(section, blocks.find((block) => block.key === `${section}:`)?.body ?? []);
+  if (typeof entries === "string") throw new Error(`pnpm-lock.yaml: ${entries}`);
+  return entries;
+}
+
+/** The versions of each package that a lockfile holds, by package name. */
+function heldVersions(lockfile) {
+  const versions = new Map();
+  for (const base of sectionEntries(lockfile, "packages").keys()) {
+    versions.set(nameOf(base), [...(versions.get(nameOf(base)) ?? []), versionOf(base)]);
+  }
+  return versions;
+}
+
+/** Each dependency of a lockfile's snapshots, by a text that names both ends, as `{ parent, name, child }`. */
+function snapshotEdges(text) {
+  const edges = new Map();
+  for (const [key, { body }] of sectionEntries(text, "snapshots")) {
+    const parent = baseOf(key);
+    const read = snapshotDependencies(body);
+    if (typeof read === "string") throw new Error(`pnpm-lock.yaml: the snapshot ${key} ${read}`);
+    for (const [name, { value }] of read.deps) {
+      const child = childKey(name, value);
+      if (child) edges.set(`${parent} > ${name} > ${baseOf(child)}`, { parent, name, child: baseOf(child) });
+    }
+  }
+  return edges;
+}
+
+/**
+ * Refuses an update that takes a package back to an older release than main holds, given both lockfiles, which passed
+ * lockfileProblems. An urgent security fix enters main's lockfile younger than MIN_AGE_DAYS, and an install that
+ * honoured only the age limit would put the vulnerable release back. So where a dependency is new or moved, no newer
+ * release that main's lockfile holds may fit the range its package declares. A peer is left out, because pnpm resolves
+ * it to the harness's own copy. `registry(name)` returns the package's registry document.
+ */
+export async function olderPackageProblems(before, after, registry) {
+  const held = heldVersions(before);
+  const mainEdges = snapshotEdges(before);
+  const problems = [];
+  for (const [edge, { parent, name, child }] of snapshotEdges(after)) {
+    if (mainEdges.has(edge)) continue;
+    const version = parse(versionOf(child));
+    const newer = (held.get(nameOf(child)) ?? []).filter(
+      (other) => version && parse(other) && compare(parse(other), version) > 0,
+    );
+    if (newer.length === 0) continue;
+    let manifest;
+    try {
+      manifest = (await registry(nameOf(parent))).versions?.[versionOf(parent)];
+    } catch (error) {
+      problems.push(`${parent}: ${error?.message ?? error}`);
+      continue;
+    }
+    const range = manifest?.dependencies?.[name] ?? manifest?.optionalDependencies?.[name];
+    const sets = range === undefined ? undefined : parseRange(range);
+    const fitting = sets ? newer.filter((other) => satisfies(other, sets)) : [];
+    if (fitting.length > 0) {
+      problems.push(
+        `pnpm-lock.yaml: ${parent} gets ${child}, although main holds ${fitting.join(" and ")}, which its range ${range} allows`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * The pnpm setting that exempts every package release in a lockfile from the age limit, as YAML lines. pnpm then keeps a
+ * young security fix that main already holds. It reads only the first entry for a package, so one entry names all the
+ * releases of that package.
+ */
+export function ageLimitExemptions(lockfile) {
+  const entries = [...heldVersions(lockfile)].map(
+    ([name, held]) => `  - ${JSON.stringify(`${name}@${held.join(" || ")}`)}\n`,
+  );
+  return `minimumReleaseAgeExclude:\n${entries.join("")}`;
+}
+
 /** Reads the change from `base` to `head` in the git checkout at `root` and returns every problem with it. */
 async function checkUpdate(root, harness, base, head, bumpsText) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -1010,6 +1094,7 @@ async function checkUpdate(root, harness, base, head, bumpsText) {
     if (problems.length === 0) {
       problems.push(...(await releaseProblems(unbumped, registryEntry)));
       problems.push(...(await youngPackageProblems(added, registryEntry)));
+      problems.push(...(await olderPackageProblems(before, after, registryEntry)));
     }
   }
   return problems;
@@ -1135,8 +1220,15 @@ async function apply(harness, bumpsText) {
     process.stdout.write(`| \`${b.name}\` | ${b.from} | ${b.to} | ${b.published.slice(0, 10)} |\n`);
 }
 
+/** Adds the exemptions for main's lockfile to this checkout's pnpm-workspace.yaml, which an update's patch leaves out. */
+function exemptMain() {
+  const lockfile = readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
+  appendFileSync(path.join(root, "pnpm-workspace.yaml"), `\n${ageLimitExemptions(lockfile)}`);
+}
+
 const [command, arg, ...rest] = process.argv.slice(2);
 if (command === "plan") await plan();
+else if (command === "exempt-main" && !arg) exemptMain();
 else if (command === "apply" && arg && rest.length === 1) await apply(arg, rest[0]);
 else if (command === "check" && arg && rest.length === 3) {
   const problems = await checkUpdate(process.cwd(), arg, ...rest);
@@ -1145,7 +1237,7 @@ else if (command === "check" && arg && rest.length === 3) {
   process.stdout.write(`The ${arg} update changes only its pins, its results and the lockfile.\n`);
 } else if (command !== undefined) {
   process.stderr.write(
-    "usage: sdk-updates.mjs plan | apply <harness> <bumps> | check <harness> <base> <head> <bumps>\n",
+    "usage: sdk-updates.mjs plan | exempt-main | apply <harness> <bumps> | check <harness> <base> <head> <bumps>\n",
   );
   process.exit(2);
 }

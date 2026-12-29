@@ -1,6 +1,6 @@
 # Tells the owner how a scheduled run ended. When it failed, this opens a GitHub issue for the workflow, or updates the
-# open one. When it succeeded, it closes that issue, so an open issue always means the last scheduled run failed. Two
-# scheduled workflows once failed for four weeks before anyone noticed (docs/plans/ci.md §3j).
+# open one. When it succeeded, it closes that issue, so an open issue normally means the last scheduled run failed;
+# docs/plans/ci.md §3j lists the exceptions. Two scheduled workflows once failed for four weeks before anyone noticed.
 #
 # A scheduled workflow calls this one as its last job. The token may write issues and nothing else, and the job checks out
 # nothing and runs only gh, so no package's code can reach it. The issue is public, so it links to the run and names no
@@ -31,14 +31,20 @@ jobs:
           REPO: ${{ github.repository }}
           WORKFLOW: ${{ github.workflow }}
           FAILED: ${{ inputs.failed }}
+          ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           export TITLE="Scheduled run failed: $WORKFLOW"
           # Anyone can open an issue with this title, so only the ones that this token's own account opened count. The
           # API lists the newest first.
+          # A later attempt may belong to an old run, so for it only an issue that links to that same run counts. The digit
+          # test keeps run 7 from matching run 71.
           numbers=$(gh api --paginate "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
-            --jq '.[] | select(.title == env.TITLE and .pull_request == null) | .number')
+            --jq '.[] | select(.title == env.TITLE and .pull_request == null)
+              | select(env.ATTEMPT == "1"
+                or ((.body // "") | split(env.RUN_URL)[1:] | any(test("^[0-9]") | not)))
+              | .number')
 
           if [ "$FAILED" = "false" ]; then
             body="The scheduled workflow \`$WORKFLOW\` works again. First successful run, $(date -u +%F): $RUN_URL"
@@ -47,6 +53,11 @@ jobs:
                 -f body="$body" --silent
               echo "Closed issue $number."
             done
+            exit 0
+          fi
+
+          if [ "$ATTEMPT" != "1" ]; then
+            echo "Attempt $ATTEMPT failed. Later attempts neither open nor update an issue."
             exit 0
           fi
 
