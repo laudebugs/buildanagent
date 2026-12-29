@@ -691,6 +691,9 @@ class E2BClient implements E2BSandboxClient {
         if (isSecretNotFound(error)) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
         throw unavailable("E2B could not say whether a secret the egress rules name can be used", error);
       }
+      if (typeof info !== "object" || info === null) {
+        throw unavailable("Secret.getInfo gave no information about a secret the egress rules name");
+      }
       // The rules hold the secret's name, and E2B resolves a secret with a randomized placeholder only through that.
       if (info.randomizedPlaceholder === true) {
         const problem =
@@ -698,7 +701,7 @@ class E2BClient implements E2BSandboxClient {
         throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
       }
       // An E2B installation without such placeholders may not report the kind, so its secrets stay usable.
-      if (info.randomizedPlaceholder === undefined) {
+      if (info.randomizedPlaceholder !== false) {
         const warn = this.options.warn ?? ((message: string) => console.warn(message));
         warn(
           `WARNING: E2B did not say whether the secret ${JSON.stringify(secret)} for the credential ${credential} has a randomized placeholder. If it has one, requests go out without the credential.`,

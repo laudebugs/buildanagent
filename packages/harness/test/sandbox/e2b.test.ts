@@ -335,6 +335,29 @@ test("the backend warns on the console without a warn option, and says nothing a
   }
 });
 
+test("any answer about a secret's kind but true and false warns, null included", async () => {
+  const warnings: string[] = [];
+  const fake = new FakeE2B({ secrets: { github_token: SECRET_VALUE } });
+  const getInfo = async () => ({ randomizedPlaceholder: null as unknown as undefined });
+  const sdk = { ...fake.sdk, Secret: { ...fake.sdk.Secret, getInfo } };
+  const warn = (message: string) => warnings.push(message);
+  const client = e2bSandbox({ sdk, egress: githubPolicy, unscopedInjection: true, warn });
+  await (await client.provision({ root: ROOT }, policyFor(githubAllow))).dispose();
+  assert.equal(warnings.length, 1);
+});
+
+test("a custom sdk that answers with no object is refused as unavailable, and creates nothing", async () => {
+  for (const answer of [undefined, null, "github_token"]) {
+    const fake = new FakeE2B({ secrets: { github_token: SECRET_VALUE } });
+    const getInfo = async () => answer as unknown as { randomizedPlaceholder: boolean };
+    const sdk = { ...fake.sdk, Secret: { ...fake.sdk.Secret, getInfo } };
+    const client = e2bSandbox({ sdk, egress: githubPolicy, unscopedInjection: true });
+    const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+    assert.ok(error instanceof SandboxUnavailableError, String(answer));
+    assert.equal(fake.log.creates.length, 0);
+  }
+});
+
 test("a secrets API that can't answer fails provisioning as unavailable, and creates nothing", async () => {
   const { fake, client } = setup(
     { secrets: { github_token: SECRET_VALUE }, secretInfoFails: true },
