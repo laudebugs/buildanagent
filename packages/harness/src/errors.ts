@@ -83,7 +83,7 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * resumed a sandbox differs from the one requested (`SandboxPolicyMismatchError`). `sandbox_unsupported`: a sandbox was
  * asked to resume, snapshot or pause on a backend that lacks the capability (`SandboxUnsupportedError`).
  * `sandbox_secret_unresolved`: a hosted backend found that a secret its egress rules name doesn't exist or can't be
- * reached by its name, so it refused to provision a sandbox whose requests would go out without the credential
+ * reached by its name, so it refused to start or resume a sandbox whose requests would go out without the credential
  * (`SandboxSecretUnresolvedError`).
  * `egress_secret_unresolved`: a credential an egress route names could not be read, or is not usable as a header
  * value, so the sandbox was not provisioned; the error names the credential, never its value.
