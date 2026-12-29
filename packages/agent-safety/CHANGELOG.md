@@ -1,5 +1,11 @@
 # @buildanagent/agent-safety
 
+## 0.1.0-alpha.70
+
+### Patch Changes
+
+- @buildanagent/gateway@0.1.0-alpha.70
+
 ## 0.1.0-alpha.69
 
 ### Minor Changes
