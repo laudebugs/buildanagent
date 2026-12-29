@@ -829,6 +829,27 @@ describe("a password that the broker has read", () => {
     assert.match(String(cause), /bad entry \[REDACTED\]/);
   });
 
+  test("keeps the code of the password store's error, before and after the first fill", async () => {
+    let failingWith: string | undefined = "keychain_refused";
+    const { fill } = await setUp({
+      changeStore: (memory) => ({
+        siteOf: async (handle) => {
+          if (failingWith !== undefined) throw Object.assign(new Error("no access"), { code: failingWith });
+          return memory.siteOf(handle);
+        },
+      }),
+    });
+    const codeOfRefusal = async () => {
+      const { cause } = await rejects(fill(), "secret_store_failed");
+      return (cause as { readonly code?: unknown }).code;
+    };
+    assert.equal(await codeOfRefusal(), "keychain_refused");
+    failingWith = undefined;
+    await fill();
+    failingWith = "save_incomplete";
+    assert.equal(await codeOfRefusal(), "save_incomplete");
+  });
+
   test("stays known when the fill was stopped or refused", async () => {
     const { broker, shell, fill } = await setUp({
       changeShell: () => ({ blindInsertText: () => new Promise(() => {}) }),

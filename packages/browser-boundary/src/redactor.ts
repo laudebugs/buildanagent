@@ -15,14 +15,35 @@ export function readSecrets(value: unknown): readonly string[] {
 }
 
 /**
- * An error to show in place of one that can hold a known secret. It keeps the name and the message, cleaned, and drops
- * every other field and the stack, because either can repeat the text.
+ * The `code` of an error, or `undefined` unless it is one short word that holds no known secret, whatever the case of its
+ * letters.
+ */
+function safeCodeOf(error: Error, secrets: readonly string[]): string | undefined {
+  let code: unknown;
+  try {
+    code = (error as { readonly code?: unknown }).code;
+  } catch {
+    return undefined;
+  }
+  if (typeof code !== "string" || !/^[A-Za-z_]{1,40}$/.test(code)) return undefined;
+  const lowerCode = code.toLowerCase();
+  const lowerSecrets = secrets.map((secret) => secret.toLowerCase());
+  // Also as written, because an encoded secret, such as one in base64, depends on case.
+  const isSafe = scrubString(code, secrets) === code && scrubString(lowerCode, lowerSecrets) === lowerCode;
+  return isSafe ? code : undefined;
+}
+
+/**
+ * An error to show in place of one that can hold a known secret. It keeps the name and the message, cleaned, and a
+ * `code` that is one short word without a known secret. It drops every other field and the stack, because either can repeat
+ * the text.
  */
 export function cleanedError(error: unknown, secrets: readonly string[]): Error {
   if (!(error instanceof Error)) return new Error("The shell threw something that is no error.");
   const cleaned = new Error(scrubString(String(error.message), secrets));
   cleaned.name = scrubString(String(error.name), secrets);
-  return cleaned;
+  const code = safeCodeOf(error, secrets);
+  return code === undefined ? cleaned : Object.assign(cleaned, { code });
 }
 
 /** A copy of the obstacle with its address cleaned by `clean`. */
