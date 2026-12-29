@@ -276,15 +276,29 @@ test("fails when a mismatch cause covers another doc block, and passes when it c
   assert.match(run.stderr, /mismatch-causes\.json: call-shape: new guide__03/);
 });
 
+/** `count` blocks of the live docs on one page, made by `make(id)`. */
+const many = (count, make) => Array.from({ length: count }, (_, i) => make(`guide__${i + 1}`));
+
 // The Claude docs are fetched on every run, so their blocks move, come and go while nothing of ours changes.
 const LIVE = "claude-agent-sdk";
 
 test("passes when blocks of the live docs move, are added or are removed", () => {
-  committedResult("typecheck-docs.json", [block("guide__01"), block("guide__02", mismatch), block("guide__03")], LIVE);
+  // Enough other blocks that the few which change stay under the share that may go.
+  const rest = many(30, (id) => block(`rest_${id}`, { page: "rest.md" }));
+  committedResult(
+    "typecheck-docs.json",
+    [block("guide__01"), block("guide__02", mismatch), block("guide__03"), block("guide__04"), ...rest],
+    LIVE,
+  );
   // A new first block shifts every number and line after it, and the page's last block is gone.
   writeResult(
     "typecheck-docs.json",
-    [block("guide__01", { status: "fragment" }), block("guide__02"), block("guide__03", { ...mismatch, line: 60 })],
+    [
+      block("guide__01", { status: "fragment" }),
+      block("guide__02"),
+      block("guide__03", { ...mismatch, line: 60 }),
+      ...rest,
+    ],
     LIVE,
   );
   const run = drift();
@@ -357,4 +371,193 @@ test("passes when the live docs now document an option they left out", () => {
   writeResult("factcheck-api.json", factcheck({ documented: 3, undocumented: [] }), LIVE);
   const run = drift();
   assert.equal(run.status, 0, run.stderr);
+});
+
+const liveRun = (id, page, outcome, toolResults = 0) => ({ id, page, outcome, modelRequests: 1, toolResults });
+
+test("fails when a page of the live docs is gone or has no code block left", () => {
+  const guide = many(30, (id) => block(id));
+  committedResult("typecheck-docs.json", [...guide, block("small__01", { page: "small.md" })], LIVE);
+  writeResult("typecheck-docs.json", guide, LIVE);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /typecheck-docs\.json: small\.md: no doc block left \(1 before\)/);
+});
+
+test("fails when the live docs lose more than a tenth of their blocks, and passes at a tenth", () => {
+  committedResult(
+    "typecheck-docs.json",
+    many(20, (id) => block(id)),
+    LIVE,
+  );
+  writeResult(
+    "typecheck-docs.json",
+    many(18, (id) => block(id)),
+    LIVE,
+  );
+  assert.equal(drift().status, 0);
+  writeResult(
+    "typecheck-docs.json",
+    many(17, (id) => block(id)),
+    LIVE,
+  );
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /doc blocks: 20 -> 17, more than 10% fewer/);
+});
+
+test("fails when more than a tenth of the live blocks that passed are now only fragments", () => {
+  committedResult(
+    "typecheck-docs.json",
+    many(20, (id) => block(id)),
+    LIVE,
+  );
+  const fragments = many(20, (id) => block(id, id <= "guide__12" ? { status: "fragment" } : {}));
+  writeResult("typecheck-docs.json", fragments, LIVE);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /pass: 20 -> \d+, more than 10% fewer/);
+});
+
+test("fails when a live block that called the model now ends without a call", () => {
+  committedResult(
+    "run-docs.json",
+    many(30, (id) => liveRun(id, "guide.md", "ran")),
+    LIVE,
+  );
+  const quiet = many(30, (id) => liveRun(id, "guide.md", id === "guide__1" ? "exited-no-model-call" : "ran"));
+  writeResult("run-docs.json", quiet, LIVE);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /guide\.md: 1 block no longer calls the model/);
+});
+
+test("fails when the live blocks no longer use a tool", () => {
+  committedResult("run-docs.json", [liveRun("guide__01", "guide.md", "ran", 3)], LIVE);
+  writeResult("run-docs.json", [liveRun("guide__01", "guide.md", "ran", 0)], LIVE);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /used a tool: 1 -> 0/);
+});
+
+test("passes and prints the counts of each result when a live page gains a block", () => {
+  committedResult("typecheck-docs.json", [block("guide__01")], LIVE);
+  writeResult("typecheck-docs.json", [block("guide__01"), block("guide__02", { status: "fragment" })], LIVE);
+  const run = drift();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /doc blocks: 1 -> 2/);
+  assert.match(run.stdout, /pass: 1 -> 1/);
+  assert.match(run.stdout, /fragment: 0 -> 1/);
+});
+
+/** A block as Cloudflare's harness reports it: the Workers' answers with the block's outcome. */
+const worker = ({ status = 200, mcpInitialized = true, fetchStatus = 200, failures, ...fields } = {}) => ({
+  id: "guide__01",
+  outcome: "ran",
+  modelCalls: 1,
+  report: [{ name: "MyAgent", status, mcp: true, mcpInitialized }],
+  defaultFetch: { status: fetchStatus },
+  ...(failures ? { failures } : {}),
+  ...fields,
+});
+
+test("fails when a Worker of a doc block answers with an error it didn't give", () => {
+  for (const [change, message] of [
+    [{ status: 404 }, /guide__01: MyAgent status: 200 -> 404/],
+    [{ mcpInitialized: false }, /guide__01: MyAgent mcpInitialized: true -> false/],
+    [{ fetchStatus: 404 }, /guide__01: default fetch status: 200 -> 404/],
+    [{ failures: ["MyAgent: no binding"] }, /guide__01: ran -> ran: MyAgent: no binding/],
+    [{ error: "it broke" }, /guide__01: ran -> ran: it broke/],
+  ]) {
+    committedResult("run-docs.json", [worker()]);
+    writeResult("run-docs.json", [worker(change)]);
+    const run = drift();
+    assert.equal(run.status, 1, JSON.stringify(change));
+    assert.match(run.stderr, message);
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("fails when a doc block fails with another text, and passes when one of its failures is gone", () => {
+  const outcome = "needs-binding";
+  committedResult("run-docs.json", [worker({ outcome, failures: ["A: one", "B: two"] })]);
+  writeResult("run-docs.json", [worker({ outcome, failures: ["A: one"] })]);
+  assert.equal(drift().status, 0);
+  writeResult("run-docs.json", [worker({ outcome, failures: ["A: one", "B: three"] })]);
+  assert.equal(drift().status, 1);
+});
+
+test("passes when a Worker that answered with an error now works", () => {
+  committedResult("run-docs.json", [worker({ status: 500, mcpInitialized: false })]);
+  writeResult("run-docs.json", [worker()]);
+  const run = drift();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /MyAgent status: 500 -> 200/);
+});
+
+test("prints every other change of a doc block's result and passes", () => {
+  const ran = { id: "guide__01", outcome: "ran", toolCalls: ["read"], leftOpen: false };
+  committedResult("run-docs.json", [ran]);
+  writeResult("run-docs.json", [{ ...ran, toolCalls: [], leftOpen: true }]);
+  const run = drift();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /guide__01\/toolCalls\/0: "read" -> \(absent\)/);
+  assert.match(run.stdout, /guide__01\/leftOpen: false -> true/);
+});
+
+test("passes when upstream's main branch drops a name again, in the block and in the list of causes", () => {
+  const ahead = { ...mismatch, status: "ahead-of-release", aheadOf: ["x"] };
+  committedResult("typecheck-docs.json", [block("guide__01", ahead)]);
+  writeResult("mismatch-causes.json", {});
+  git("add", ".");
+  git("commit", "--quiet", "-m", "causes");
+  writeResult("typecheck-docs.json", [block("guide__01", mismatch)]);
+  writeResult("mismatch-causes.json", { other: { errors: 1, files: ["guide__01"], example: "guide.md:12" } });
+  const run = drift();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /guide__01: ahead-of-release: .* -> api-mismatch/);
+});
+
+test("passes when a doc block has fewer of the same errors", () => {
+  const second = { ...apiError, message: "Property 'y' does not exist on type 'Options'." };
+  committedResult("typecheck-docs.json", [block("guide__01", { ...mismatch, errors: [apiError, second] })]);
+  writeResult("typecheck-docs.json", [block("guide__01", mismatch)]);
+  const run = drift();
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("fails when a release tracker lost a package", () => {
+  for (const latest of [{}, undefined]) {
+    committedTracker();
+    write("verify/demo/results/latest-releases.json", JSON.stringify({ latest, main: "a".repeat(40) }));
+    const run = drift();
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /latest-releases\.json: demo: no release found \(1\.0\.0 before\)/);
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/** Runs the check as the weekly update job does, which names the versions it raised. */
+const driftAfter = (bumps) =>
+  spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8", env: { ...process.env, BUMPS: bumps } });
+
+test("takes the versions of a planned update as expected, in a fact-check and a transcript", () => {
+  committedHarness();
+  writeResult("factcheck-api.json", { package: "demo@1.0.0", checks: { options: { actual: 3 } } });
+  git("add", ".");
+  git("commit", "--quiet", "-m", "fact-check");
+  writeResult("factcheck-api.json", { package: "demo@1.1.0", checks: { options: { actual: 3 } } });
+  const bumped = transcript("Hello.").replace("demo@1.0.0", "demo@1.1.0");
+  write("verify/demo/results/transcripts/01-call.json", bumped);
+  assert.equal(drift().status, 1, "without the plan, another version is a difference");
+  assert.equal(driftAfter("demo@1.2.0").status, 1, "a version the plan didn't name");
+  const run = driftAfter("other@2.0.0 demo@1.1.0");
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /as planned: demo@1\.0\.0 -> demo@1\.1\.0 in 2 result file\(s\)/);
+
+  write("verify/demo/results/transcripts/01-call.json", bumped.replace("Hello.", "Bye."));
+  const worse = driftAfter("demo@1.1.0");
+  assert.equal(worse.status, 1);
+  assert.match(worse.stderr, /\/events\/1\/message\/parts\/0\/text/);
+  assert.doesNotMatch(worse.stderr, /\/pin/, "only the unexpected difference is listed as worse");
 });
