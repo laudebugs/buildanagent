@@ -69,7 +69,7 @@ Write a new type-checked, mock-run example in `verify/google-adk/examples/` so S
 
 - `verify/google-adk/README.md`: the new example and the new dependency
 - The book plan's §4.3 row for A2A, and T37's listing
-- The [ADK reference fact-check](../../reference/google-adk/fact-check.md#u19-a2a-findings-the-basepath-default-drifts-and-the-guide-uses-the-old-card-path-2026-11-19), if a check shows a finding it records to be wrong
+- The [ADK reference fact-check](../../reference/google-adk/fact-check.md#u19-a2a-findings-the-guide-uses-the-old-card-path-and-270s-typings-state-the-right-basepath-default-2026-11-19), if a check shows a finding it records to be wrong
 
 ## Risks and open questions
 
