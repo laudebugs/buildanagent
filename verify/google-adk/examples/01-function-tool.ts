@@ -1,6 +1,6 @@
 // An LlmAgent with a FunctionTool: the zod schema becomes the function declaration, ADK validates the
 // model's arguments before the tool runs, a non-object result is wrapped as {result}, and the tool result
-// goes back to the model before the final answer. Several calls in one model turn run sequentially.
+// goes back to the model before the final answer. Several calls in one model turn run concurrently.
 // Docs: docs/tools-custom/function-tools.md (return values, lines 350-355); docs/agents/llm-agents.md.
 import { FunctionTool, InMemoryRunner, isFinalResponse, LlmAgent } from "@google/adk";
 import { z } from "zod";
@@ -61,8 +61,8 @@ check(
   "ADK prepends an identity preamble to the instruction",
 );
 
-// Two function calls in one model turn run one after the other in 2.5.0: the second starts after the
-// first ends. Python ADK runs them concurrently since 1.10.0 (docs/tools-custom/performance.md).
+// Two function calls in one model turn run concurrently since 2.6.0 (adk-js #1416): each starts before the
+// other ends. Up to 2.5.0 the second waited for the first.
 {
   const spans: Array<[string, number, number]> = [];
   const slow = (name: string) =>
@@ -101,5 +101,7 @@ check(
   const ev = await turn(r, s.id, "look up both");
   check(responses(ev).length === 2, "both calls from one model turn get a functionResponse");
   const [a, b] = spans;
-  check(a && b && b[1] >= a[2], "the second call starts only after the first finishes (sequential, not parallel)");
+  const lastStart = Math.max(a[1], b[1]);
+  const firstEnd = Math.min(a[2], b[2]);
+  check(lastStart < firstEnd, "both calls are running at the same time (concurrent, not one after the other)");
 }
