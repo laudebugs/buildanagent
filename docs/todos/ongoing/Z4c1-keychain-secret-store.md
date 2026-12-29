@@ -33,6 +33,24 @@ Keep website passwords in the keychain of the person's computer, so that they su
 **What the owner decided on 2026-12-28:**
 
 - A password's site is stored in an entry of its own that holds no secret, and again together with the password. `siteOf()` reads the first without opening the password. `readPassword()` compares both.
+- `@napi-rs/keyring` is also a dev dependency, at exactly 2.1.3. Tests never load it.
+- The store can save and delete, for the app and never for the agent. Saving again replaces the entry, the site included. A password that the broker couldn't type is refused.
+- Listing what is saved is a todo of its own (`Z4c3`).
+- One keychain call runs at a time. The next one waits until the old prompt is answered or its own time limit ends. An answer to an old prompt types nothing.
+- The app must give the `service` name under which the entries appear.
+- The README states the limits: the keychain may not ask before a read, `siteOf()` can still open a prompt, and other scripts under the same Node may be able to read the entries. The app's approval rules decide whether the person is asked. A store that asks for a fingerprint every time is a todo of its own (`Z4c4`).
+
+**Builder's choices:**
+
+- `createKeychainSecretStore({ service })` is async, because it loads the library only then. It fails at once on Linux without a Secret Service.
+- The passwords are under `service`, and the sites under `<service> (sites)`.
+- `save()` writes the site first and the password second, and `remove()` deletes the password first and the site second. So a call that stops halfway never leaves a password under a handle that looks unknown. The brief had named the other order for `save()`.
+- Each entry also holds its handle. As far as we know, Windows ignores case in names, so "Shop" could otherwise open "shop". `save()` refuses a handle whose name finds another handle's entry (`handle_taken`).
+- An empty handle, or one with a NUL character, is unknown without a question to the keychain. `save()` refuses it.
+- All stores in one process share one queue, and a whole `save()` or `remove()` is one turn.
+- A waiting call without a `signal` fails after 60 seconds with `prompt_open`. One with a `signal` waits until that aborts.
+- Errors are a `KeychainError` with a `code`. They pass on the library's code and never its text.
+- The library doesn't get the `signal`, because it can't cancel a call that has started.
 
 ## Scope
 
@@ -58,10 +76,10 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 ## Steps
 
-- [ ] Check the version's age and licence again under the repository's rules for dependencies.
-- [ ] Write the store against a fake of the library, and run `secretStoreConformanceCases()` (from `Z4b3`) on it.
-- [ ] Try it once by hand on macOS with a made-up password, and delete that entry.
-- [ ] Add tests, TSDoc, the README and a changeset (`pnpm changeset`).
+- [x] Check the version's age and licence again under the repository's rules for dependencies.
+- [x] Write the store against a fake of the library, and run `secretStoreConformanceCases()` (from `Z4b3`) on it.
+- [ ] Try it once on macOS with a made-up password, and delete that entry. `test/keyring-store.live.test.ts` does both, and only the owner may switch it on.
+- [x] Add tests, TSDoc and the README. The package is private until `Z4b5`, so it gets no changeset.
 
 ## Edge cases (must be covered)
 
@@ -77,9 +95,9 @@ Keep website passwords in the keychain of the person's computer, so that they su
 
 ## Acceptance criteria
 
-- [ ] The portable entry never imports the library.
+- [x] The portable entry never imports the library.
 - [ ] CI passes on a machine with no keychain.
-- [ ] A test shows that the Linux option is always set.
+- [x] A test shows that the Linux option is always set.
 
 ## Tests
 
@@ -111,7 +129,7 @@ If the library's behaviour differs from its README, ask the owner before working
 ## Definition of done
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4c1`)
-- [ ] Follows the applicable guidelines
+- [x] Follows the applicable guidelines
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4c1`) in the last work commit and added an **Implementation Record**
