@@ -178,7 +178,7 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy: for a step whose address held a known secret, and after every failure once the broker has read a password. The copy has only the name, the message and the `code`. It keeps a `code` only when it is one word of up to 40 letters and underscores, and no known secret is part of it.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy: for a step whose address held a known secret, and for every failure after the broker has read a password. The copy has only the name and the message, and the `code` when that is one word of up to 40 letters and underscores that holds no known secret.
 
 | Code | What happened |
 | --- | --- |

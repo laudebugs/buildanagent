@@ -829,12 +829,12 @@ describe("a password that the broker has read", () => {
     assert.match(String(cause), /bad entry \[REDACTED\]/);
   });
 
-  test("leaves the code of the password store's error, before and after the first fill", async () => {
-    let code: string | undefined = "keychain_refused";
+  test("keeps the code of the password store's error, before and after the first fill", async () => {
+    let failingWith: string | undefined = "keychain_refused";
     const { fill } = await setUp({
       changeStore: (memory) => ({
         siteOf: async (handle) => {
-          if (code !== undefined) throw Object.assign(new Error("no access"), { code });
+          if (failingWith !== undefined) throw Object.assign(new Error("no access"), { code: failingWith });
           return memory.siteOf(handle);
         },
       }),
@@ -844,9 +844,9 @@ describe("a password that the broker has read", () => {
       return (cause as { readonly code?: unknown }).code;
     };
     assert.equal(await codeOfRefusal(), "keychain_refused");
-    code = undefined;
+    failingWith = undefined;
     await fill();
-    code = "save_incomplete";
+    failingWith = "save_incomplete";
     assert.equal(await codeOfRefusal(), "save_incomplete");
   });
 

@@ -14,7 +14,10 @@ export function readSecrets(value: unknown): readonly string[] {
   return secrets;
 }
 
-/** The `code` of an error, or `undefined` unless it is one short word that holds no known secret in any case. */
+/**
+ * The `code` of an error, or `undefined` unless it is one short word that holds no known secret, whatever the case of its
+ * letters.
+ */
 function safeCodeOf(error: Error, secrets: readonly string[]): string | undefined {
   let code: unknown;
   try {
@@ -25,13 +28,14 @@ function safeCodeOf(error: Error, secrets: readonly string[]): string | undefine
   if (typeof code !== "string" || !/^[A-Za-z_]{1,40}$/.test(code)) return undefined;
   const lowerCode = code.toLowerCase();
   const lowerSecrets = secrets.map((secret) => secret.toLowerCase());
+  // Also as written, because an encoded secret, such as one in base64, depends on case.
   const isSafe = scrubString(code, secrets) === code && scrubString(lowerCode, lowerSecrets) === lowerCode;
   return isSafe ? code : undefined;
 }
 
 /**
  * An error to show in place of one that can hold a known secret. It keeps the name and the message, cleaned, and a
- * `code` that is one short word without a secret. It drops every other field and the stack, because either can repeat
+ * `code` that is one short word without a known secret. It drops every other field and the stack, because either can repeat
  * the text.
  */
 export function cleanedError(error: unknown, secrets: readonly string[]): Error {
