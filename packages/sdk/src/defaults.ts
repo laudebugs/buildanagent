@@ -102,6 +102,39 @@ export const SDK_DEFAULTS = deepFreeze({
     cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
   },
+  /** What happens to a call that may repeat a write whose outcome is unknown or partial. */
+  repeats: {
+    /** How long a tool's `lookUp` may take before a person is asked, unless the tool sets its own limit. */
+    lookUpTimeoutMs: 30_000,
+    /** Why a person is asked, as shown beside the earlier write and the new one. */
+    reasons: {
+      unknown:
+        'An earlier "{tool}" call may already have taken effect, and nobody knows whether it did. Running this one ' +
+        "could do it twice.",
+      partial: 'Part of an earlier "{tool}" call took effect. Running this one could repeat that part.',
+      /** `{applied}` lists the effects that hold. */
+      partialWithEffects:
+        'Part of an earlier "{tool}" call took effect: {applied}. Running this one could repeat that part.',
+      several:
+        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Running this one could ' +
+        "repeat them.",
+    },
+    /** The outcome of a call that was refused, because nobody can be asked. */
+    refused: {
+      currentState:
+        "This call did not run. An earlier {tool} call may have taken effect, in whole or in part, and nobody can be " +
+        "asked now.",
+      next: "Go on with the rest of the work, and report that the outcome of the earlier call is not settled.",
+      avoid: "Do not call {tool} again in this run.",
+    },
+    /** The outcome of a call that did not run, because the look-up found the earlier one. */
+    found: {
+      currentState: "This call did not run. An earlier {tool} call was looked up, and it took effect.",
+      next: "Call {tool} again only if a further one is wanted.",
+    },
+    /** What stands before the result of a call that ran after a look-up. */
+    notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
+  },
   /** The text the model reads for a call that handed the browser to a person, by what came of it. */
   handoffs: {
     confirmed:
@@ -166,7 +199,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "412b7c3b3c2422f876a212abcba69f763dfc3b83a8d81b74063d6cff801cf151";
+export const DEFAULTS_HASH = "b6f6ec828927519f8e5e0a7d888f7e8bcad95d464e6886135d080a73b239bf7e";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

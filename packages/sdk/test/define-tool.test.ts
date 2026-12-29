@@ -38,6 +38,32 @@ test("an exposure outside direct, deferred and hidden throws an SdkError", () =>
   assert.throws(() => defineTool(readFile({ exposure: "lazy" })), isDefinitionError);
 });
 
+test("a write's repeat fields of the wrong kind throw an SdkError that names the field", () => {
+  const wrong = {
+    lookUp: ["yes", {}],
+    lookUpTimeoutMs: [0, 1.5, -1, Number.NaN, 2 ** 31, "30"],
+    safeToRepeat: [false, "yes", {}],
+  };
+  for (const [field, values] of Object.entries(wrong)) {
+    for (const value of values) {
+      const effect = { kind: "write", [field]: value } as unknown as ToolEffect<{ path: string }>;
+      assert.throws(
+        () => defineTool(readFile({ effect })),
+        (error) => isDefinitionError(error) && (error as Error).message.includes(`effect.${field}`),
+        `${field}: ${String(value)}`,
+      );
+    }
+  }
+});
+
+test("a write may look an earlier call up and say when a repeat is safe", () => {
+  const lookUp = async () => "not_found" as const;
+  for (const safeToRepeat of [true, () => true] as const) {
+    const effect: ToolEffect<{ path: string }> = { kind: "write", lookUp, lookUpTimeoutMs: 1, safeToRepeat };
+    assert.equal(defineTool(readFile({ effect })).effect, effect);
+  }
+});
+
 test("defineTool returns a frozen copy", () => {
   const definition = readFile();
   const tool = defineTool(definition);

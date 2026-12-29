@@ -1,0 +1,252 @@
+// What happens to a call that may repeat an open write: the look-up with its time limit, the decision, and the sentences.
+import assert from "node:assert/strict";
+import { writeOutcome } from "@buildanagent/agent-safety";
+import { defineTool, type ToolContext, type ToolDefinition, type ToolEffect } from "@buildanagent/sdk";
+import { describe, test } from "vitest";
+import { type OpenWrite, OpenWrites } from "../src/open-writes.js";
+import { decideRepeat, foundResult, notInEffectText, refusedResult, repeatReason } from "../src/repeat-guard.js";
+
+type Input = { readonly to: string };
+type LookUp = NonNullable<ToolEffect<Input>["lookUp"]>;
+
+const next = "Check the outbox.";
+const operation = "send_email";
+
+function mailer(effect: Partial<ToolEffect<Input>> = {}) {
+  return defineTool<Input>({
+    name: "send_email",
+    description: "Sends an email.",
+    inputSchema: { type: "object", properties: { to: { type: "string" } }, required: ["to"] },
+    effect: { kind: "write", ...effect },
+    execute: async () => ({ content: [{ type: "text", text: "Sent." }] }),
+  }) as ToolDefinition<unknown, unknown>;
+}
+
+const first: OpenWrite = {
+  callId: "c1",
+  tool: "send_email",
+  input: { to: "ada" },
+  outcome: "unknown",
+  retry: "reconcile_first",
+  at: "2026-12-29T00:00:00.000Z",
+};
+const second: OpenWrite = { ...first, callId: "c2", input: { to: "bob" } };
+
+const contextOf = (callId: string, signal: AbortSignal) => ({ callId, signal }) as ToolContext;
+
+/** Decides a call that writes to Carol, after `writes`, with a signal that never fires unless one is given. */
+async function decide(tool: ToolDefinition<unknown, unknown>, writes: readonly OpenWrite[], input: unknown = CAROL) {
+  const open = new OpenWrites(writes);
+  const decision = await decideRepeat(open, { tool, input }, { contextOf, signal: new AbortController().signal });
+  return { decision, left: open.list() };
+}
+const CAROL = { to: "carol" };
+
+const lookingUp = (lookUp: LookUp) => mailer({ lookUp });
+const answers = (...results: Awaited<ReturnType<LookUp>>[]) => {
+  const left = [...results];
+  return lookingUp(async () => left.shift() ?? "not_found");
+};
+const outcome = (kind: "applied" | "not_applied" | "compensated" | "unknown") =>
+  writeOutcome({ kind, operation, next });
+
+describe("a call runs", () => {
+  test("when no write is open", async () => {
+    assert.deepEqual((await decide(mailer(), [])).decision, { kind: "run" });
+  });
+
+  test("under the first call's key when the tool calls that safe and the input is the same, with no look-up", async () => {
+    const write: OpenWrite = { ...first, retry: "same_key" };
+    const tool = lookingUp(() => assert.fail("looked up"));
+    const { decision, left } = await decide(tool, [second, write], { to: "ada" });
+    assert.deepEqual(decision, { kind: "same_key", write });
+    assert.deepEqual(left, [second, write]);
+  });
+
+  test("when the look-up shows that the first write isn't in effect, which settles it", async () => {
+    for (const result of ["not_found", outcome("not_applied"), outcome("compensated")] as const) {
+      const { decision, left } = await decide(answers(result), [first]);
+      assert.deepEqual(decision, { kind: "not_in_effect", writes: [first] });
+      assert.deepEqual(left, []);
+    }
+  });
+});
+
+describe("a call doesn't run", () => {
+  test("when the look-up finds the first write, which settles it", async () => {
+    const { decision, left } = await decide(answers(outcome("applied")), [first]);
+    assert.deepEqual(decision, { kind: "found", writes: [first] });
+    assert.deepEqual(left, []);
+  });
+
+  test("when only one of two writes is found, and the other stays open", async () => {
+    const { decision, left } = await decide(answers(outcome("unknown"), outcome("applied")), [first, second]);
+    assert.deepEqual(decision, { kind: "found", writes: [second] });
+    assert.deepEqual(left, [first]);
+  });
+});
+
+describe("a person decides", () => {
+  test("when the tool has no look-up", async () => {
+    const { decision, left } = await decide(mailer(), [first, second]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [first, second] });
+    assert.deepEqual(left, [first, second]);
+  });
+
+  test("when the look-up throws, stays unclear or returns something else", async () => {
+    const broken: LookUp[] = [
+      () => {
+        throw new Error("offline");
+      },
+      () => Promise.reject(new Error("offline")),
+      async () => outcome("unknown"),
+      async () => null as never,
+      async () => "found" as never,
+      async () => ({ kind: "applied" }) as never,
+    ];
+    for (const lookUp of broken) {
+      const { decision, left } = await decide(lookingUp(lookUp), [first]);
+      assert.deepEqual(decision, { kind: "unresolved", writes: [first] });
+      assert.deepEqual(left, [first]);
+    }
+  });
+
+  test("only about the writes that the look-up left open", async () => {
+    const { decision, left } = await decide(answers("not_found", outcome("unknown")), [first, second]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [second] });
+    assert.deepEqual(left, [second]);
+  });
+
+  test("about a part, when the look-up shows that only a part took effect", async () => {
+    const partial = writeOutcome({ kind: "partial", operation, next, applied: ["3 of 5 emails sent"] });
+    const write = { ...first, outcome: "partial", retry: "never", applied: ["3 of 5 emails sent"] };
+    const { decision, left } = await decide(answers(partial), [first]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [write] });
+    assert.deepEqual(left, [write]);
+  });
+
+  test("when the look-up takes longer than its limit, which also fires its signal", async () => {
+    let signal: AbortSignal | undefined;
+    const tool = mailer({
+      lookUpTimeoutMs: 5,
+      lookUp: (_input, ctx) => {
+        signal = ctx.signal;
+        return new Promise(() => {});
+      },
+    });
+    assert.deepEqual((await decide(tool, [first])).decision, { kind: "unresolved", writes: [first] });
+    assert.equal(signal?.aborted, true);
+  });
+
+  test("when the tool's own rule throws, and the caller hears of it", async () => {
+    const failure = new Error("no such field");
+    const tool = mailer({
+      safeToRepeat: () => {
+        throw failure;
+      },
+    });
+    const { decision } = await decide(tool, [first]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [first], ruleError: failure });
+  });
+});
+
+test("the look-up gets the first call's input and id", async () => {
+  const seen: unknown[] = [];
+  const tool = lookingUp(async (input, { callId }) => {
+    seen.push([callId, input]);
+    return "not_found";
+  });
+  await decide(tool, [first, second]);
+  assert.deepEqual(seen, [
+    ["c1", { to: "ada" }],
+    ["c2", { to: "bob" }],
+  ]);
+});
+
+test("an abort ends the look-up, and the write stays open", async () => {
+  const abort = new AbortController();
+  const tool = lookingUp(() => {
+    abort.abort();
+    return new Promise(() => {});
+  });
+  const open = new OpenWrites([first]);
+  const decision = await decideRepeat(open, { tool, input: CAROL }, { contextOf, signal: abort.signal });
+  assert.deepEqual(decision, { kind: "aborted" });
+  assert.deepEqual(open.list(), [first]);
+});
+
+test("a run that was aborted before starts no look-up", async () => {
+  const tool = lookingUp(() => assert.fail("looked up"));
+  const signal = AbortSignal.abort();
+  const decision = await decideRepeat(new OpenWrites([first]), { tool, input: CAROL }, { contextOf, signal });
+  assert.deepEqual(decision, { kind: "aborted" });
+});
+
+describe("the person reads", () => {
+  test("that the outcome of one write is unknown", () => {
+    assert.equal(
+      repeatReason([first]),
+      'An earlier "send_email" call may already have taken effect, and nobody knows whether it did. Running this one ' +
+        "could do it twice.",
+    );
+  });
+
+  test("which part of one write took effect", () => {
+    const partial: OpenWrite = { ...first, outcome: "partial", retry: "never" };
+    const second = "Running this one could repeat that part.";
+    assert.equal(
+      repeatReason([{ ...partial, applied: ["3 of 5 emails sent", "list updated"] }]),
+      `Part of an earlier "send_email" call took effect: 3 of 5 emails sent; list updated. ${second}`,
+    );
+    assert.equal(repeatReason([partial]), `Part of an earlier "send_email" call took effect. ${second}`);
+  });
+
+  test("how many writes are open", () => {
+    assert.equal(
+      repeatReason([first, second]),
+      '2 earlier "send_email" calls may already have taken effect, in whole or in part. Running this one could ' +
+        "repeat them.",
+    );
+  });
+});
+
+describe("the agent reads", () => {
+  const textOf = ({ content }: { content: readonly { type: string }[] }) =>
+    (content[0] as unknown as { text: string }).text;
+
+  test("that a refused call didn't run, and what to do instead", () => {
+    const result = refusedResult("send_email");
+    assert.deepEqual(
+      [result.isError, result.outcome?.kind, result.outcome?.reason],
+      [true, "not_applied", "POSSIBLE_REPEAT"],
+    );
+    assert.equal(
+      textOf(result),
+      "The send_email call did not take effect, and nothing changed. Current state: This call did not run. An earlier " +
+        "send_email call may have taken effect, in whole or in part, and nobody can be asked now. Next: Go on with " +
+        "the rest of the work, and report that the outcome of the earlier call is not settled. Do not retry it. Do " +
+        "not say that it happened. Do not call send_email again in this run.",
+    );
+  });
+
+  test("that the first write was found, and when to call again", () => {
+    const result = foundResult("send_email");
+    assert.deepEqual(
+      [result.isError, result.outcome?.kind, result.outcome?.reason],
+      [true, "not_applied", "FIRST_WRITE_FOUND"],
+    );
+    assert.equal(
+      textOf(result),
+      "The send_email call did not take effect, and nothing changed. Current state: This call did not run. An earlier " +
+        "send_email call was looked up, and it took effect. Next: Call send_email again only if a further one is " +
+        "wanted. Try again only as a new request, and only if the user still wants it. Do not say that it happened.",
+    );
+  });
+
+  test("that the first write isn't in effect, before the new call's own result", () => {
+    assert.equal(
+      notInEffectText("send_email"),
+      "An earlier send_email call was looked up, and it is not in effect. This call ran.",
+    );
+  });
+});

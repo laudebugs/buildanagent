@@ -59,10 +59,26 @@ export type ToolFailure =
  * a run that crashes mid-call may safely run it again. `businessKey` names the real-world operation, such as
  * `refund:<order id>`, so the same write is recognised across retries and sessions.
  */
-export interface ToolEffect<I> {
+export interface ToolEffect<I, A = unknown> {
   readonly kind: "write";
   /** Names the real-world operation this call performs, so a retry of the same operation is recognised. */
   businessKey?(input: I): string;
+  /**
+   * Finds out what became of an earlier call of this tool, when its outcome is `unknown` or `partial` and the model calls
+   * the tool again. `input` and `ctx.callId` are the earlier call's, so an effect key made from `ctx.callId` is the
+   * earlier call's too. Return its outcome, or `"not_found"` only when the write can no longer arrive. It must change
+   * nothing. When it throws, returns `unknown` or `partial`, or takes too long, a person decides.
+   */
+  lookUp?(input: I, ctx: ToolContext<A>): Promise<WriteOutcome | "not_found">;
+  /** How long `lookUp` may take, in milliseconds, before a person is asked. Defaults to 30 seconds. */
+  readonly lookUpTimeoutMs?: number;
+  /**
+   * Says that a repeated call does no harm, such as one that sets a status to "done". `true` holds for every call. A
+   * function gets the input of the earlier call and of the new one, and returns `true` when the new call can't repeat the
+   * earlier one. If it throws, the call counts as a possible repeat.
+   */
+  // The function's type is a method's, so that a tool of any input type stays a `ToolDefinition<unknown>`.
+  readonly safeToRepeat?: true | { rule(first: I, next: I): boolean }["rule"];
 }
 
 /**
@@ -160,7 +176,7 @@ export interface ToolDefinition<I = unknown, S = unknown, A = unknown> {
    */
   readonly exposure?: ToolExposure;
   /** Marks a tool that changes the world. A tool without it counts as read-only. */
-  readonly effect?: ToolEffect<I>;
+  readonly effect?: ToolEffect<I, A>;
   /**
    * How this tool's calls are scheduled. A step's calls start together by default. A tool that sets `sequential`
    * makes every call of its step run one at a time, in the order the model sent them, because it may depend on the

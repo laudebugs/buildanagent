@@ -7,10 +7,13 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/sp
 import { SDK_DEFAULTS } from "../defaults.js";
 import { SdkError } from "../errors.js";
 import { type PreparedSchema, prepareSchema } from "./schema.js";
-import type { ToolDefinition, ToolResult } from "./types.js";
+import type { ToolDefinition, ToolEffect, ToolResult } from "./types.js";
 
 const EXPOSURES: readonly string[] = ["direct", "deferred", "hidden"];
 const EXECUTION_MODES: readonly string[] = ["parallel", "sequential"];
+
+/** The longest delay that a timer takes. A longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 // Keyed by the frozen definition, so a schema is compiled once however many runs use the tool.
 const prepared = new WeakMap<object, PreparedSchema>();
@@ -27,6 +30,20 @@ function checkName(name: unknown): string {
     throw invalid(cause instanceof Error ? cause.message : String(cause), cause);
   }
   return name;
+}
+
+/** Checks the fields of an `effect` that say what a repeated call may do. */
+function checkRepeatFields(name: string, { lookUp, lookUpTimeoutMs, safeToRepeat }: ToolEffect<unknown>): void {
+  if (lookUp !== undefined && typeof lookUp !== "function") {
+    throw invalid(`tool "${name}": effect.lookUp must be a function`);
+  }
+  const isDelay = Number.isInteger(lookUpTimeoutMs) && Number(lookUpTimeoutMs) >= 1;
+  if (lookUpTimeoutMs !== undefined && !(isDelay && lookUpTimeoutMs <= MAX_TIMER_MS)) {
+    throw invalid(`tool "${name}": effect.lookUpTimeoutMs must be a whole number from 1 to ${MAX_TIMER_MS}`);
+  }
+  if (safeToRepeat !== undefined && safeToRepeat !== true && typeof safeToRepeat !== "function") {
+    throw invalid(`tool "${name}": effect.safeToRepeat must be true or a function; leave it out to protect the tool`);
+  }
 }
 
 /**
@@ -52,6 +69,7 @@ export function preparedSchemaOf(tool: ToolDefinition<unknown, unknown>): Prepar
   if (tool.progressKey !== undefined && typeof tool.progressKey !== "function") {
     throw invalid(`tool "${name}": progressKey must be a function`);
   }
+  if (tool.effect !== undefined) checkRepeatFields(name, tool.effect);
   const schema = prepareSchema(name, tool.inputSchema);
   prepared.set(tool, schema);
   return schema;
@@ -62,7 +80,8 @@ export function preparedSchemaOf(tool: ToolDefinition<unknown, unknown>): Prepar
  *
  * Throws an `SdkError`, code `invalid_tool_definition`, when the name breaks the tool-name rule (1 to 64 characters
  * from `A-Z`, `a-z`, `0-9`, `_` and `-`), the description or `execute` is missing, `exposure` is not one of its three
- * values, `executionMode` is neither `parallel` nor `sequential`, `resourceKey` or `progressKey` is not a function,
+ * values, `executionMode` is neither `parallel` nor `sequential`, `resourceKey` or `progressKey` is not a function, `effect`
+ * has a `lookUp`, `lookUpTimeoutMs` or `safeToRepeat` of the wrong kind,
  * a raw JSON Schema does not compile or names a draft other than 2020-12 or 7, or a Standard Schema cannot describe
  * itself as JSON Schema.
  */

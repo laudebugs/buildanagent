@@ -1,0 +1,149 @@
+/**
+ * The open writes of a run: the calls whose outcome is `unknown` or `partial` and that nothing has settled since. The
+ * next call of the same tool may repeat one, so the loop asks here before it lets that call run.
+ */
+import { frozenCopy } from "./freeze.js";
+import type { ToolDefinition } from "./tools/types.js";
+import { canonicalJson } from "./vendor/agent-safety/hash.js";
+import type { WriteOutcome, WriteOutcomeOf } from "./vendor/agent-safety/outcome.js";
+
+type AnyTool = ToolDefinition<unknown, unknown>;
+type OpenOutcome = WriteOutcomeOf<"unknown"> | WriteOutcomeOf<"partial">;
+
+/** An earlier call that may have taken effect, in whole or in part. Nobody has settled yet whether it did. */
+export interface OpenWrite {
+  /** The id of the call. Its effect key is made from this id. */
+  readonly callId: string;
+  /** The tool's name. */
+  readonly tool: string;
+  /** The input that the call ran with. */
+  readonly input: unknown;
+  /** `unknown`: nobody knows whether it took effect. `partial`: only a part of it did. */
+  readonly outcome: OpenOutcome["kind"];
+  /** What the tool says about a retry. `same_key` means that the same input is safe under the same effect key. */
+  readonly retry: OpenOutcome["retry"];
+  /** The effects that hold, as the tool listed them. */
+  readonly applied?: readonly string[];
+  /** When the call started, as an ISO 8601 timestamp. */
+  readonly at: string;
+}
+
+/** How a tool's `execute` ended. */
+export type RunEnd =
+  | { readonly kind: "threw" }
+  | { readonly kind: "returned"; readonly isError: boolean; readonly outcome?: WriteOutcome };
+
+/** One call that ran. */
+export interface WriteRun {
+  readonly tool: AnyTool;
+  /** The id that the call's effect key is made from: for a retry under an earlier call's key, the earlier call's id. */
+  readonly callId: string;
+  readonly input: unknown;
+  readonly startedAt: string;
+  readonly ended: RunEnd;
+}
+
+/** The open writes that a new call may repeat. */
+export interface PossibleRepeats {
+  readonly writes: readonly OpenWrite[];
+  /** What the tool's own `safeToRepeat` threw. The writes it failed for are in `writes`. */
+  readonly ruleError?: unknown;
+}
+
+/** Whether a call of `tool` with an unknown or partial outcome has to be settled before the tool runs again. */
+function isProtected({ effect }: AnyTool): boolean {
+  return effect !== undefined && effect.businessKey === undefined && effect.safeToRepeat !== true;
+}
+
+const isOpen = (outcome: WriteOutcome): outcome is OpenOutcome =>
+  outcome.kind === "unknown" || outcome.kind === "partial";
+
+/** What an open write records of how its run ended, or `undefined` when the outcome isn't open. */
+function openOutcomeOf(ended: RunEnd): Pick<OpenWrite, "outcome" | "retry" | "applied"> | undefined {
+  if (ended.kind === "threw") return { outcome: "unknown", retry: "reconcile_first" };
+  const { outcome } = ended;
+  if (outcome === undefined || !isOpen(outcome)) return undefined;
+  const { kind, retry, applied } = outcome;
+  return { outcome: kind, retry, ...(applied.length === 0 ? {} : { applied }) };
+}
+
+/**
+ * Whether a run shows that its write is settled. A run that changed nothing, or that only says that it failed, doesn't:
+ * an earlier try under the same key may still have taken effect.
+ */
+function isSettledBy(ended: RunEnd): boolean {
+  if (ended.kind === "threw") return false;
+  if (ended.outcome === undefined) return !ended.isError;
+  return ended.outcome.kind === "applied" || ended.outcome.kind === "compensated";
+}
+
+/** Whether two inputs have one canonical JSON form. An input without such a form equals none. */
+function isSameInput(first: unknown, second: unknown): boolean {
+  try {
+    return canonicalJson(first) === canonicalJson(second);
+  } catch {
+    return false;
+  }
+}
+
+/** The open writes of one run, by the id that each one's effect key is made from. */
+export class OpenWrites {
+  readonly #writes = new Map<string, OpenWrite>();
+
+  /** `earlier` holds the open writes that the run starts with. */
+  constructor(earlier: readonly OpenWrite[] = []) {
+    for (const write of earlier) this.#writes.set(write.callId, write);
+  }
+
+  /** Records how a call ended: it leaves an open write, or settles the one that it retried. */
+  note({ tool, callId, input, startedAt, ended }: WriteRun): void {
+    if (!isProtected(tool)) return;
+    const open = openOutcomeOf(ended);
+    if (open !== undefined) {
+      const at = this.#writes.get(callId)?.at ?? startedAt;
+      this.#writes.set(callId, { callId, tool: tool.name, input: frozenCopy(input), ...open, at });
+    } else if (isSettledBy(ended)) {
+      this.#writes.delete(callId);
+    }
+  }
+
+  /** The open writes that a call of `tool` with `input` may repeat, in the order in which they were made. */
+  repeatedBy(tool: AnyTool, input: unknown): PossibleRepeats {
+    if (!isProtected(tool)) return { writes: [] };
+    const sameTool = this.list().filter((write) => write.tool === tool.name);
+    const rule = tool.effect?.safeToRepeat;
+    if (typeof rule !== "function") return { writes: sameTool };
+    let failure: { readonly ruleError: unknown } | undefined;
+    const writes = sameTool.filter((write) => {
+      try {
+        return rule(write.input, frozenCopy(input)) !== true;
+      } catch (ruleError) {
+        failure = { ruleError };
+        return true;
+      }
+    });
+    return { writes, ...failure };
+  }
+
+  /** The open write that a call may retry under its key: the tool calls that safe, and the input is the same. */
+  sameKeyRetryOf(tool: string, input: unknown): OpenWrite | undefined {
+    return this.list().find(
+      (write) => write.tool === tool && write.retry === "same_key" && isSameInput(write.input, input),
+    );
+  }
+
+  /** Replaces open writes with what a look-up learned of them. One that was settled meanwhile stays settled. */
+  update(writes: readonly OpenWrite[]): void {
+    for (const write of writes) if (this.#writes.has(write.callId)) this.#writes.set(write.callId, write);
+  }
+
+  /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
+  settle(callIds: readonly string[]): void {
+    for (const callId of callIds) this.#writes.delete(callId);
+  }
+
+  /** Every open write, in the order in which they were made. */
+  list(): readonly OpenWrite[] {
+    return [...this.#writes.values()];
+  }
+}
