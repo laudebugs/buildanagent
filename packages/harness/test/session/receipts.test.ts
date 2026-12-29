@@ -549,6 +549,27 @@ describe("what the log alone can't say", () => {
     );
   });
 
+  test("a read that this process saw run isn't listed, whatever it claims", async () => {
+    const log = new Log().begin();
+    log.model([{ type: "tool_call", callId: "c1", name: "read", input: {} }]);
+    log.result("c1", { tool: "read", details: { decision: "deny" } });
+    log.end();
+    assert.equal(await log.receipt({ memoryOf: () => ({ ran: true }) }), undefined);
+  });
+
+  test("a call that never ran and that nobody refused isn't listed", async () => {
+    const log = new Log().begin();
+    log.model([buy("c1")]);
+    log.result("c1", { isError: true, details: { failure: { kind: "not_run", reason: "sibling_failed" } } });
+    log.end();
+    assert.equal(await log.receipt({ memoryOf: () => ({ ran: false }) }), undefined);
+  });
+
+  test("a tool that says it did nothing still ran", async () => {
+    const receipt = await (await bought({ outcome: "not_applied" })).receipt();
+    assert.equal(itemsOf(receipt, "effect")[0]?.outcome, "not_applied");
+  });
+
   test("a call that shadow mode recorded did nothing", async () => {
     const log = new Log().begin();
     log.model([buy("c1")]);

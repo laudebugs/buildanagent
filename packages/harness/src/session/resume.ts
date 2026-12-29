@@ -10,7 +10,7 @@ import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
 import type { RegisteredTool } from "../tools/types.js";
-import { crashedResumes } from "./rebuild.js";
+import { crashedApprovals } from "./rebuild.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<SessionEntry, "id" | "parentId" | "timestamp" | "origin" | "seq">;
@@ -103,7 +103,7 @@ export function outcomeOfRuns({ latest, appliedEarlier }: CallRuns): OutcomeKind
  * whose person let it run again before a crash has no latest outcome, because that run may have done something else.
  */
 export function askedCallRuns(path: readonly SessionEntry[]): Map<string, CallRuns> {
-  const crashed = crashedResumes(path);
+  const crashed = crashedApprovals(path);
   const runs = new Map<string, CallRuns>();
   for (const entry of path) {
     if (entry.type === "tool_result") runs.delete(entry.callId);
@@ -163,7 +163,7 @@ export function unansweredCalls(
 ): { callId: string; name: string }[] {
   const answered = new Set(path.flatMap((entry) => (entry.type === "tool_result" ? [entry.callId] : [])));
   // A paused call whose resume started and died counts as a crash: the approved call may have run.
-  const crashed = crashedResumes(path);
+  const crashed = crashedApprovals(path);
   const requestOf = new Map(
     path.flatMap((entry) =>
       entry.type === "approval_requested" ? [[entry.request.callId, entry.request.id] as const] : [],
@@ -252,8 +252,46 @@ export async function settleOpenCalls<H>(
 ): Promise<boolean> {
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
-  const asked = askedCallRuns(path);
   const dangling = await endDanglingMessages(path, harness, write);
+  await writeInterrupted(calls, path, harness, write);
+  const closed = closeTurns ? await closeTurn(path, write, dangling) : false;
+  return dangling > 0 || calls.length > 0 || closed;
+}
+
+/**
+ * Settles the calls of the last message that a crash cut off beside one that still waits, such as a call that a person
+ * had allowed, and returns whether there were any. They may have run, so they aren't run again. `waiting` holds the ids
+ * of the waiting requests.
+ */
+export async function settleCutOffCalls<H>(
+  path: readonly SessionEntry[],
+  waiting: ReadonlySet<string>,
+  harness: Harness<H>,
+  write: WriteEntry,
+): Promise<boolean> {
+  const last = path.findLast((entry) => entry.type === "message_block" && entry.role === "assistant");
+  if (last?.type !== "message_block") return false;
+  const waitingCalls = new Set(
+    path.flatMap((entry) =>
+      entry.type === "approval_requested" && waiting.has(entry.request.id) ? [entry.request.callId] : [],
+    ),
+  );
+  const message = path.slice(
+    path.findIndex((entry) => entry.type === "message_block" && entry.messageId === last.messageId),
+  );
+  const cutOff = unansweredCalls(message, true).filter(({ callId }) => !waitingCalls.has(callId));
+  await writeInterrupted(cutOff, path, harness, write);
+  return cutOff.length > 0;
+}
+
+/** Gives each call the result of one that a crash cut off. */
+async function writeInterrupted<H>(
+  calls: readonly { readonly callId: string; readonly name: string }[],
+  path: readonly SessionEntry[],
+  harness: Harness<H>,
+  write: WriteEntry,
+): Promise<void> {
+  const asked = askedCallRuns(path);
   for (const call of calls) {
     const runs = asked.get(call.callId);
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
@@ -265,8 +303,6 @@ export async function settleOpenCalls<H>(
       ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }
-  const closed = closeTurns ? await closeTurn(path, write, dangling) : false;
-  return dangling > 0 || calls.length > 0 || closed;
 }
 
 async function closeTurn(path: readonly SessionEntry[], write: WriteEntry, justEnded: number): Promise<boolean> {

@@ -309,7 +309,10 @@ export interface ApprovalRequestedEntry {
   card?: CanonicalApprovalCard;
 }
 
-/** A person's answer to a pending request, written before the run that applies it starts. */
+/**
+ * An answer to a pending request, written before the run that applies it starts, or, when the run waits for the answer,
+ * before the call can run.
+ */
 export interface ApprovalResolvedEntry {
   /** The entry type name. @stable */
   type: "approval_resolved";

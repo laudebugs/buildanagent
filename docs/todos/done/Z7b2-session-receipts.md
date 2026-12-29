@@ -86,6 +86,7 @@ Give the owner a record of what the agent did outside, which stays readable when
 **What the owner decided on 2026-12-28, after the third review:**
 
 - A purge leaves a small mark in the log, only in sessions with receipts. It says that something was deleted, not what. Deleted data never comes back in a later receipt.
+- When a turn waits for the answer (`blockingApprovals()`), the answer goes into the log, as for a turn that continues later. The receipt then shows who allowed or refused the call.
 
 **Where the log and the format differ:**
 
@@ -173,6 +174,11 @@ The rows follow the owner's answers above and the builder's choices in the Imple
 | The secrets can't be read, a call is purged, and the secrets can be read again | The receipt shows nothing that was deleted, and the other calls keep their checks |
 | A purge marks a waiting call that had no input | The log notes the purge, and the receipt shows nothing of the call's checks |
 | A tool returns the text that a purge writes | The call doesn't count as purged |
+| A turn waits on the spot, and a person allows or refuses the call | The log and the receipt hold the answer and who gave it |
+| A classifier answers on the spot | The receipt names the classifier, and the denial lockout doesn't count the answer |
+| The turn is stopped while it waits for the answer | The log holds no answer |
+| The process dies right after an allow given on the spot | The call doesn't wait any more, and its outcome is unknown |
+| The process dies with one call allowed and another still waiting | The other one can be answered, and the allowed one doesn't run again |
 | A person allows a call, and the app's own `recheck` then refuses it | The receipt shows the call with no effect |
 | A turn stops because it would lose a gate's `recheck` | The calls that never ran aren't in a receipt |
 | A turn writes a receipt that a crash left, and its own, and the store never answers | The turn waits for one limit, and the app gets both receipts |
@@ -274,6 +280,9 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - A session counts as one with receipts when its log has a `receipts_switched` entry, on or off. `purgeSession()` knows no harness, and only such a session's process keeps anything for a receipt.
 - The marks are written in the same new file as the emptied entries, before the pointer moves to it. A purge that fails halfway therefore leaves the old log, with neither. When there is nothing to empty, the purge only appends the mark, and still returns `purged: false`.
 - No released version writes receipts, so every session with receipts that was purged has the marks. A log that was purged before them reads as it did.
+- An answer given while the turn waits is an `approval_resolved` entry like any other, so no reader needs a new rule. The SDK tells the harness of it through an internal link once the answer has passed its check. If the log can't take it, the call doesn't run.
+- After a crash, a call that was allowed on the spot counts as one that may have run, as after a resume. A resume first gives such a call a result that says so, because the SDK refuses a context with a call that nothing waits for.
+- The denial lockout skips a classifier's answers, as the README already said that only a person's denials count.
 - Once `store`, `secrets` or the signer gave no answer, it isn't asked again for the other receipts that the same turn writes, also those that a crash left. That holds for the turn's helpers too, also when their harness has functions of its own.
 - When a receipt can't be written at the end of a turn, the log saves what only this process knows: the decisions' checks and reasons, whether a tool ran whose result reads as if it hadn't, and that a stopped turn didn't crash. The last two need no secrets.
 - `onError` tells of a purged receipt with the code `receipt_purged`, at the end of the session's next turn, because `purgeSession()` knows no harness. A second `receipt_written` entry with `stored: false` notes it, so the app hears of it once, whatever process goes on.
@@ -286,4 +295,4 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - Reads aren't listed. What the app gave the checks stands in the evidence step, so the facts of a read that a check relied on show there.
 - A tool that claims a refusal after a rule or a person let the call run shows as `not_reported`, with the tool's text.
 
-**Tests:** four tests kill a second process with `SIGKILL`: inside the tool, before the store, after it, and after the store refused the receipt. Before the first review, twenty-two mutations of the main rules were tried, and two survived because another rule gives the same result. After it, more than forty others were tried on the new rules. Seven survived at first. Six of them led to new tests, which now catch them. The last one lists a copied session's waiting code call as missing, and the rule that leaves out inherited entries then gives the same result. The code of the first half was written before its tests. After the review, most tests came first, and those for the lease, for a tool's claim and for a workflow step's id came after the code. After the second review, the tests came first, and they caught all eight mutations tried on the new rules. After the third, they came first again. Of eighteen mutations on the purge and the shared wait, five survived at first, and each led to a new or sharper test.
+**Tests:** four tests kill a second process with `SIGKILL`: inside the tool, before the store, after it, and after the store refused the receipt. Before the first review, twenty-two mutations of the main rules were tried, and two survived because another rule gives the same result. After it, more than forty others were tried on the new rules. Seven survived at first. Six of them led to new tests, which now catch them. The last one lists a copied session's waiting code call as missing, and the rule that leaves out inherited entries then gives the same result. The code of the first half was written before its tests. After the review, most tests came first, and those for the lease, for a tool's claim and for a workflow step's id came after the code. After the second review, the tests came first, and they caught all eight mutations tried on the new rules. After the third, they came first again. Of eighteen mutations on the purge and the shared wait, five survived at first, and each led to a new or sharper test. Then `Z14` was merged, and the answers given on the spot went into the log. Of fourteen mutations on that code, five weren't caught by a fitting test at first. Four led to new tests, and the fifth showed a line that did nothing, which is gone.

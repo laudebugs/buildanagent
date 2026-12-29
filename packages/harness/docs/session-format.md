@@ -256,7 +256,11 @@ A tool call waits for a person. The entry holds no key bytes: the signature name
 
 ### `approval_resolved`
 
-A person's answer to a pending request, written before the run that applies it starts.
+An answer to a pending request, written before it takes effect. The answer of a turn that continues later comes before that run starts. With the SDK's `blockingApprovals()`, the turn waits, and the answer follows its request in the same turn. It then holds only `resolution`, because such an answer covers one call.
+
+`resolution.by` says who answered. One that starts with `classifier:` is not a person's.
+
+A log that ends in a turn with no `turn_end` and an `allow` for it shows a crash. The allowed call may have run, so it doesn't wait any more.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

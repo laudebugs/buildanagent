@@ -130,8 +130,8 @@ export function pendingOf({
 /**
  * The requests on `path` that still wait: the latest request for each call of the last assistant message, while the call
  * has no result. A resolution does not end a wait, because the run that applies it may refuse it or never finish: only
- * the call's result does. A resume that started and died before the result is a crash, which `crashedResumes()` names,
- * and its requests do not wait.
+ * the call's result does. A run that got the answer and died before the result is a crash, which `crashedApprovals()`
+ * names, and its requests do not wait.
  */
 export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval[] {
   const answered = new Set<string>();
@@ -147,7 +147,7 @@ export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval
       if (entry.block.type === "tool_call") lastCalls.add(entry.block.callId);
     }
   }
-  const crashed = crashedResumes(path);
+  const crashed = crashedApprovals(path);
   return [...latest.values()].filter(
     (entry) =>
       lastCalls.has(entry.request.callId) && !answered.has(entry.request.callId) && !crashed.has(entry.request.id),
@@ -155,19 +155,21 @@ export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval
 }
 
 /**
- * The ids of the requests whose resume started and died: the log ends in a `continue` turn that has no end, after
- * allows were written for it. An approved call may have run, so it is settled as a crash and not asked again, even
- * when the run died before it reached that call.
+ * The ids of the requests that a run was allowed and then died: the log ends in a turn that has no end, and an allow was
+ * written for it. A resume gets its answers before it starts, and a run with `blockingApprovals()` while it waits. An
+ * approved call may have run, so it is settled as a crash and not asked again, even when the run died before it
+ * reached that call.
  */
-export function crashedResumes(path: readonly SessionEntry[]): Set<string> {
+export function crashedApprovals(path: readonly SessionEntry[]): Set<string> {
   const start = path.findLastIndex((entry) => entry.type === "turn_start");
   const turn = path[start];
-  if (turn?.type !== "turn_start" || turn.mode !== "continue") return new Set();
+  if (turn?.type !== "turn_start") return new Set();
   if (path.slice(start).some((entry) => entry.type === "turn_end")) return new Set();
   // Only the allows this run was given: a deny or an answer runs nothing, and an earlier run's answers are its own.
-  const since = path.slice(0, start).findLastIndex((entry) => entry.type === "turn_end");
+  const since =
+    turn.mode === "continue" ? path.slice(0, start).findLastIndex((entry) => entry.type === "turn_end") : start;
   return new Set(
-    path.slice(since + 1, start).flatMap((entry) => {
+    path.slice(since + 1).flatMap((entry) => {
       const answer = entry.type === "approval_resolved" && entry.quorum === undefined ? entry.resolution : undefined;
       return answer !== undefined && "decision" in answer && answer.decision === "allow" ? [answer.requestId] : [];
     }),

@@ -12,6 +12,7 @@ import {
   type ApprovalSigner,
   CAPABILITIES,
   type CallOptions,
+  type Context,
   composeInterceptors,
   continueRun,
   DEFAULTS_HASH,
@@ -43,7 +44,7 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withCallsThatRan } from "../permissions/sdk-links.js";
+import { waitsForAnswers, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -62,6 +63,7 @@ import {
   mayHaveWritten,
   outcomeOfRuns,
   PAUSES,
+  settleCutOffCalls,
   settleFailedRun,
   settleOpenCalls,
   unansweredCalls,
@@ -768,6 +770,12 @@ function savingBeforeGate(
   };
 }
 
+/** `hooks` with each answer that `blockingApprovals()` gets written to the log before it takes effect. */
+const loggingAnswers = (hooks: Interceptors, writer: EntryWriter): Interceptors =>
+  withOnAnswer(hooks, async (resolution) => {
+    await writer.write("user", { type: "approval_resolved", resolution });
+  });
+
 /**
  * The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn.
  * `isResume` says that the run starts with the calls that waited for a person.
@@ -820,7 +828,7 @@ function interceptorsOf<H>(
   const turn = { isWaiting, isAskingAgain: () => isBeforeFirstModelCall };
   const composed = guard?.refuseLoss(joined, turn) ?? joined;
   const inner = composed.beforeModelCall;
-  return {
+  const hooks: Interceptors = {
     ...composed,
     async beforeModelCall(event) {
       isBeforeFirstModelCall = false;
@@ -847,6 +855,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
+  return loggingAnswers(hooks, writer);
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;
@@ -1322,19 +1331,18 @@ export async function resumeTurn<H = unknown>(
   return recordedTurn(session, harness, options, () => resumeSignedTurn(session, { ...harness, signer }, options));
 }
 
-/** Resumes a turn on a harness that can check its approvals. */
-async function resumeSignedTurn<H>(
+/** What a resume continues from: the log and its context. Throws for an answer to a request that doesn't wait. */
+async function pausedTurnOf<H>(
   session: Session,
-  harness: Harness<H> & { readonly signer: ApprovalSigner },
-  options: ResumeOptions<H>,
-): Promise<TurnResult> {
-  const plumbing = turnPlumbing(session, harness, options);
-  const { signal, newId, writer, outcomes, saver } = plumbing;
+  harness: Harness<H>,
+  writer: EntryWriter,
+  resolutions: readonly Resolution[],
+): Promise<{ readonly path: readonly SessionEntry[]; readonly context: Context }> {
   const path = await session.path();
   const context = contextOf(path);
   const waiting = new Set((context.pending ?? []).map((request) => request.id));
   const answered = new Set<string>();
-  for (const resolution of options.resolutions) {
+  for (const resolution of resolutions) {
     if (answered.has(resolution.requestId)) {
       throw new HarnessError("approval_not_pending", `request ${resolution.requestId} is answered twice in one resume`);
     }
@@ -1343,6 +1351,22 @@ async function resumeSignedTurn<H>(
       throw new HarnessError("approval_not_pending", `no request ${resolution.requestId} is waiting in this session`);
     }
   }
+  // The run refuses a call that has no result and that no request waits for.
+  const write = (origin: Origin, body: object) => writer.write(origin, body as Body);
+  if (!(await settleCutOffCalls(path, waiting, harness, write))) return { path, context };
+  const settled = await session.path();
+  return { path: settled, context: contextOf(settled) };
+}
+
+/** Resumes a turn on a harness that can check its approvals. */
+async function resumeSignedTurn<H>(
+  session: Session,
+  harness: Harness<H> & { readonly signer: ApprovalSigner },
+  options: ResumeOptions<H>,
+): Promise<TurnResult> {
+  const plumbing = turnPlumbing(session, harness, options);
+  const { signal, newId, writer, outcomes, saver } = plumbing;
+  const { path, context } = await pausedTurnOf(session, harness, writer, options.resolutions);
   // The paused turn's tools: the latest `loadout` names them, and one the registry has lost stops the resume.
   const names = path.findLast((entry) => entry.type === "loadout");
   const toolOptions = {

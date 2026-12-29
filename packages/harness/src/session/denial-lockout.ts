@@ -7,6 +7,7 @@
 import type { SessionEntry } from "@buildanagent/protocol";
 import type { Clock } from "@buildanagent/sdk/testing";
 import { HarnessError } from "../errors.js";
+import { isClassifier } from "../permissions/needs-persons-yes.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
 import type { PendingApproval } from "./rebuild.js";
@@ -126,7 +127,7 @@ class GroupedAnswers {
 
 /**
  * How many times in a row a person denied each case on `path`. The quorum policy's own refusals and expiries don't
- * count, an answer to a clarification or a handoff is neither a denial nor an approval, and an approval or an unlock
+ * count, a classifier's answers count neither way, an answer to a clarification or a handoff is neither a denial nor an approval, and an approval or an unlock
  * starts over.
  */
 function consecutiveDenials(
@@ -139,6 +140,7 @@ function consecutiveDenials(
   const countAnswer = (entry: ApprovalResolved) => {
     const caseId = caseOfRequest.get(entry.resolution.requestId);
     if (caseId === undefined || entry.resolution.by === POLICY_APPROVER || !("decision" in entry.resolution)) return;
+    if (isClassifier(entry.resolution.by)) return;
     // An allow is recorded too, because it also tells where one `resolve()` ends and the next begins.
     const isRepeat = grouped.recordAndCheckRepeat(entry, caseId);
     if (entry.resolution.decision === "allow") denials.delete(caseId);
