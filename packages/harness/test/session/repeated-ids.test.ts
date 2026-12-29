@@ -1,7 +1,13 @@
 // A write without a business key goes by its call id, so a call must not get one that the session used before. The write
 // here goes through `guardedWrite()`, which skips a call whose id it knows. The model counts its calls from zero.
 import assert from "node:assert/strict";
-import { type EffectStore, guardedWrite, memoryEffectStore, writeOutcome } from "@buildanagent/agent-safety";
+import {
+  type EffectStore,
+  guardedWrite,
+  memoryEffectStore,
+  type WriteOutcome,
+  writeOutcome,
+} from "@buildanagent/agent-safety";
 import { createModel, emptyUsage, type Model } from "@buildanagent/gateway";
 import { createContextPolicy, memorySpillStore } from "@buildanagent/harness/context";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
@@ -50,6 +56,10 @@ interface ProcessOptions {
   readonly keyId?: string;
   /** The session to go on with, instead of the one on the backend. */
   readonly session?: Session;
+  /** Runs once a note went out, with the key it went out under. What it throws is an error of the write. */
+  readonly afterSending?: (key: string) => void;
+  /** What the tool makes of an error of the write. */
+  readonly onError?: (error: unknown, key: string) => WriteOutcome;
 }
 
 /** One process: a session on `backend`, and a harness whose `send_note` goes out at most once per effect key. */
@@ -57,7 +67,7 @@ async function processOn(
   backend: Backend,
   { sent, store }: World,
   steps: Steps,
-  { asks = false, keyId = "k1", session: given }: ProcessOptions = {},
+  { asks = false, keyId = "k1", session: given, afterSending, onError }: ProcessOptions = {},
 ) {
   const current: { session?: Session; harness?: Harness } = {};
   const note = defineTool({
@@ -76,11 +86,13 @@ async function processOn(
         operation: "send_note",
         input,
         dedupe: "idempotency_key",
-        async run() {
+        async run(key) {
           sent.push(input.to);
+          afterSending?.(key);
           return "ok";
         },
         toOutcome: () => writeOutcome({ kind: "applied", operation: "send_note", retry: "never", next: "Go on." }),
+        ...(onError === undefined ? {} : { onError }),
       });
       const pause = { kind: "clarification" as const, question: "Was that right?" };
       return {
@@ -117,7 +129,8 @@ async function processOn(
   const observer = (event: AgentEvent) => {
     if (event.type === "warning" && event.code === "call_id_changed") warnings.push(event.reason);
   };
-  const go = (input = "Go.") => runTurn(session, harness, { input, observers: [observer] });
+  const go = (input = "Go.", options: { signal?: AbortSignal } = {}) =>
+    runTurn(session, harness, { input, observers: [observer], ...options });
   return { session, harness, adapter, go, warnings };
 }
 
@@ -125,6 +138,9 @@ const callsIn = (entries: readonly SessionEntry[]) =>
   entries.flatMap((e) => (e.type === "message_block" && e.block.type === "tool_call" ? [e.block.callId] : []));
 const resultsIn = (entries: readonly SessionEntry[]) =>
   entries.flatMap((e) => (e.type === "tool_result" ? [e.callId] : []));
+
+const outcomesIn = (entries: readonly SessionEntry[]) =>
+  entries.flatMap((e) => (e.type === "tool_result" ? [e.outcome] : []));
 
 describe("a write whose call id the session used before", () => {
   test.each([
@@ -310,17 +326,67 @@ test("an old log whose calls share ids reads as before, and a new call gets an i
   assert.deepEqual(there.sent, ["bob", "eve", "mia"]);
 });
 
-test("a write that a crash cut off reads as unknown, and a new call for it is a new write", async () => {
-  const there = world();
-  const backend = memoryBackend();
-  const first = await processOn(backend, there, [send("bob"), say("Done.")]);
-  await first.go();
-  const crashed = await cutBefore(backend, (entry) => entry.type === "tool_result");
-  const { session, adapter, go } = await processOn(crashed, there, [send("bob"), say("Done.")]);
-  await go();
-  assert.ok(JSON.stringify(adapter.calls[0]?.context.messages).includes("reconcile"));
-  assert.equal(new Set(callsIn(await session.path())).size, 2);
-  assert.deepEqual(there.sent, ["bob", "bob"]);
+// Only a business key makes one write of the two calls. The model has read that it must check first.
+describe("a write with an unknown outcome goes out again when the model repeats it", () => {
+  test("when a crash cut the first call off", async () => {
+    const there = world();
+    const backend = memoryBackend();
+    const first = await processOn(backend, there, [send("bob"), say("Done.")]);
+    await first.go();
+    const crashed = await cutBefore(backend, (entry) => entry.type === "tool_result");
+    const { session, adapter, go } = await processOn(crashed, there, [send("bob"), say("Done.")]);
+    await go();
+    assert.ok(JSON.stringify(adapter.calls[0]?.context.messages).includes("reconcile"));
+    assert.equal(new Set(callsIn(await session.path())).size, 2);
+    assert.deepEqual(there.sent, ["bob", "bob"]);
+  });
+
+  test("when the write threw after it went out, as on a timeout", async () => {
+    const there = world();
+    const afterSending = () => {
+      if (there.sent.length === 1) throw new Error("the request timed out");
+    };
+    const steps = [send("bob"), send("bob"), say("Done.")];
+    const { session, adapter, go } = await processOn(memoryBackend(), there, steps, { afterSending });
+    await go();
+    assert.ok(JSON.stringify(adapter.calls[1]?.context.messages).includes("Check whether it took effect"));
+    assert.deepEqual(outcomesIn(await session.path()), ["unknown", "applied"]);
+    assert.deepEqual(there.sent, ["bob", "bob"]);
+  });
+
+  test("when the user stopped the turn while the write was under way", async () => {
+    const there = world();
+    const stop = new AbortController();
+    const afterSending = () => {
+      if (stop.signal.aborted) return;
+      stop.abort();
+      throw new Error("the request was cancelled");
+    };
+    const steps = [send("bob"), send("bob"), say("Done.")];
+    const { session, go } = await processOn(memoryBackend(), there, steps, { afterSending });
+    assert.equal((await go("Go.", { signal: stop.signal })).stopReason, "aborted");
+    await go();
+    assert.deepEqual(outcomesIn(await session.path()), ["unknown", "applied"]);
+    assert.deepEqual(there.sent, ["bob", "bob"]);
+  });
+
+  test("when the outcome allows a retry with the same key, because the new call has another key", async () => {
+    const there = world();
+    const keys: string[] = [];
+    const steps = [send("bob"), send("bob"), say("Done.")];
+    const { adapter, go } = await processOn(memoryBackend(), there, steps, {
+      afterSending: (key) => {
+        keys.push(key);
+        if (keys.length === 1) throw new Error("the request timed out");
+      },
+      onError: (_error, effectKey) =>
+        writeOutcome({ kind: "unknown", operation: "send_note", effectKey, retry: "same_key", next: "Call it again." }),
+    });
+    await go();
+    assert.ok(JSON.stringify(adapter.calls[1]?.context.messages).includes("Retrying this same call is safe"));
+    assert.deepEqual(there.sent, ["bob", "bob"]);
+    assert.equal(new Set(keys).size, 2);
+  });
 });
 
 test("a call that the model gave no id goes out, and so does the next one", async () => {
