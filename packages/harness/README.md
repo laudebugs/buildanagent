@@ -210,7 +210,7 @@ const sandbox = await client.provision({ root: "/home/user/workspace" }, { readR
 
 The backend never reads, holds or logs a secret's value. You store the value in your E2B project with `Secret.create()`, from a trusted process outside the sandbox, and the sandbox's configuration holds only the placeholder. E2B's proxy resolves it for each HTTPS request to the rule's host. Plain HTTP gets no header.
 
-Before it creates a sandbox, `provision()` calls `Secret.exists()` for each secret the rules name. A missing secret throws `SandboxSecretUnresolvedError`, code `sandbox_secret_unresolved`, whose `secret` and `credential` fields hold the two names. Without the check, a misspelled name would surface only as a 401 from the host. A secrets API that can't answer throws `SandboxUnavailableError`, and nothing is created.
+Before it creates a sandbox, `provision()` calls `Secret.exists()` for each secret the rules name. A second call, `Secret.getInfo()`, tells whether the secret was created with `randomizedPlaceholder: true`. Such a secret resolves only through its random placeholder, which the backend doesn't use, so create it without that option. A missing secret or one with a randomized placeholder throws `SandboxSecretUnresolvedError`, code `sandbox_secret_unresolved`, whose `secret` and `credential` fields hold the two names. Without the check, a misspelled name would surface only as a 401 from the host. A secrets API that can't answer throws `SandboxUnavailableError`, and nothing is created.
 
 ### A sandbox that fails or is disposed is killed, and E2B's timeout is the backstop
 

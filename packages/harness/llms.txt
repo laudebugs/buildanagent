@@ -446,7 +446,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `class SandboxDeniedError`: Thrown when the policy refuses a file read or write.
 - `interface SandboxPolicy`: What a sandbox may touch.
 - `class SandboxPolicyMismatchError`: Thrown when the policy a backend read back from what it applied differs from the policy it was asked for, after `provision()` or a resume.
-- `class SandboxSecretUnresolvedError`: Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist.
+- `class SandboxSecretUnresolvedError`: Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist, or exists but can't be reached by its name.
 - `type SandboxStop`: What a backend claims to stop.
 - `type SandboxTier`: How strongly a backend confines a process.
 - `class SandboxUnavailableError`: Thrown by `provision()` when a backend can't start, such as a missing binary.
@@ -502,6 +502,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface E2BSandboxPaginator`: A page of listed sandboxes.
 - `interface E2BSdk`: The SDK the backend runs on: `{ Sandbox, Secret }` from `e2b`, or a fake with the same shape.
 - `interface E2BSecretApi`: The `Secret` class's static methods the backend calls.
+- `interface E2BSecretInfo`: What `Secret.getInfo()` reports about a secret, as far as the backend reads it.
 - `interface E2BSecretReference`: One secret a compiled policy names.
 
 ## Exports from `@buildanagent/harness/sandbox/vercel`

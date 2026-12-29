@@ -287,6 +287,28 @@ test("a secret that doesn't exist fails provisioning with a typed error naming i
   assert.deepEqual(fake.held(), []);
 });
 
+test("a secret with a randomized placeholder fails provisioning and says how to create it, because its name fills nothing", async () => {
+  const { fake, client } = setup(
+    { secrets: { github_token: SECRET_VALUE }, randomizedSecrets: ["github_token"] },
+    { egress: githubPolicy, unscopedInjection: true },
+  );
+  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+  assert.ok(error instanceof SandboxSecretUnresolvedError);
+  assert.equal(error.secret, "github_token");
+  assert.match(error.message, /"github_token".*GITHUB_TOKEN.*without randomizedPlaceholder/);
+  assert.equal(fake.log.creates.length, 0);
+});
+
+test("a secret whose metadata E2B can't report fails provisioning as unavailable, and creates nothing", async () => {
+  const { fake, client } = setup(
+    { secrets: { github_token: SECRET_VALUE }, secretInfoFails: true },
+    { egress: githubPolicy, unscopedInjection: true },
+  );
+  const error = await rejection(client.provision({ root: ROOT }, policyFor(githubAllow)));
+  assert.ok(error instanceof SandboxUnavailableError);
+  assert.equal(fake.log.creates.length, 0);
+});
+
 test("without the check, E2B would have sent the request with the header silently dropped", async () => {
   // This plays what the check prevents: the fake's proxy forwards the request and drops the unresolved header, the
   // sandbox's own header of that name included, as E2B's secrets page documents.

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type {
   E2BCommandHandle,
   E2BCreateOptions,
@@ -51,6 +52,8 @@ export interface FakeE2BLog {
 export interface FakeE2BOptions {
   /** The project's secrets, by name. Names are matched in lower case, as E2B stores them. */
   readonly secrets?: Readonly<Record<string, string>>;
+  /** The names, in lower case, of secrets that were created with a randomized placeholder, so their name fills nothing. */
+  readonly randomizedSecrets?: readonly string[];
   /** The template's environment, which every command starts with. */
   readonly templateEnv?: Readonly<Record<string, string>>;
   /** What the provider applies, enforces and reports instead of the network it was sent. */
@@ -61,6 +64,8 @@ export interface FakeE2BOptions {
   readonly createFails?: "before" | "after";
   /** `Secret.exists()` rejects, as when the API is down. */
   readonly existsFails?: boolean;
+  /** `Secret.getInfo()` rejects, as when the API is down. */
+  readonly secretInfoFails?: boolean;
   /** How many `Sandbox.kill()` calls reject before one succeeds. */
   readonly killFailures?: number;
   /** `files.write()` rejects. */
@@ -225,6 +230,12 @@ export class FakeE2B {
           (this.log.exists as string[]).push(name);
           if (options.existsFails) throw sdkError("SecretError", "the secrets API is unavailable");
           return this.secrets.has(name.toLowerCase());
+        },
+        getInfo: async (name, opts) => {
+          assert.equal(opts?.includePlaceholder, false, "the backend must not ask for a placeholder");
+          if (options.secretInfoFails) throw sdkError("SecretError", "the secrets API is unavailable");
+          if (!this.secrets.has(name.toLowerCase())) throw sdkError("SecretNotFoundError", "no such secret");
+          return { randomizedPlaceholder: options.randomizedSecrets?.includes(name.toLowerCase()) ?? false };
         },
         fill: (name) => {
           if (name === "" || /[{}\p{Cc}]/u.test(name)) throw sdkError("InvalidArgumentError", "bad secret name");
