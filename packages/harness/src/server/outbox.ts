@@ -44,8 +44,9 @@ function sessionOf(message: ServerMessage): string | undefined {
 export class Outbox {
   readonly #deliver: Deliver;
   readonly #limit: number;
-  /** What waits, in two parts. All of `#reversed` goes out before `#incoming`, starting from its end. */
+  /** What goes out first, last element first. */
   #reversed: Queued[] = [];
+  /** What was queued since, in order. It goes out once `#reversed` is empty. */
   #incoming: Queued[] = [];
   readonly #gaps = new Map<string, Gap>();
   #waitingEvents = 0;
@@ -104,8 +105,9 @@ export class Outbox {
   }
 
   /**
-   * Takes the first message that waits, at the same cost however many do. A long replay queues tens of thousands at
-   * once, and `shift()` on so long an array can move all the others for each message.
+   * Takes the first message that waits. On average the cost doesn't grow with the queue, because each message is moved
+   * once, when `#incoming` is reversed. A long replay queues tens of thousands at once, and `shift()` on so long an
+   * array can move all the others for each message.
    */
   #dequeue(): Queued | undefined {
     if (this.#reversed.length === 0) {

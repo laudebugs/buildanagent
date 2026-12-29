@@ -285,7 +285,7 @@ describe("a slow client under a flood of events", () => {
   });
 });
 
-/** A backend with one session, `long`, of `count` entries. The store makes its log up, so a long one costs nothing. */
+/** A backend with one session, `long`, of `count` entries. The store makes its log up, so a long one needs no writes. */
 function longSession(count: number) {
   const entries = [header("e0"), ...Array.from({ length: count - 1 }, (_, i) => record(`e${i + 1}`, `e${i}`))].map(
     (entry, seq) => ({ ...entry, seq }) as SessionEntry,
@@ -348,6 +348,7 @@ describe("a long replay that waits for a slow client", () => {
     };
     await connection.receive(openLong(1, 0));
     await takeUntil(4);
+    // Entries 3 to 5 of the first replay still wait.
     await connection.receive(openLong(2, 4));
     await takeUntil(10);
     const order = taken.map((message) => ("method" in message ? entrySeqs([message])[0] : `response ${message.id}`));
@@ -370,7 +371,8 @@ describe("a long replay that waits for a slow client", () => {
       held.open();
       await until(() => taken === count + 1, "the replay");
     });
-    // Taking each message off the front of one array would move about two million.
+    // Taking each message off the front of one array would move about two million. The queue moves each message once,
+    // and reading the session's path after the open moves each entry once more, so the limit leaves room above that.
     assert.ok(moved < 10 * count, `${moved} elements moved for ${count} messages`);
     connection.close();
   });
