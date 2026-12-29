@@ -1135,6 +1135,18 @@ async function replacesHandoff(underTest: ShellUnderTest): Promise<void> {
   await checkShownHandoffs(underTest, [next, HUMAN_CHECK]);
 }
 
+/** The broker doesn't wait for one state before it sends the next, because a window that hangs would hold it up. */
+async function appliesStatesInOrder(underTest: ShellUnderTest): Promise<void> {
+  const { shell } = underTest;
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  const over: HandoffState = { partition: "auth", site: SHOP };
+  // Nothing is awaited between two calls. Whether the replaced one resolves is not checked here.
+  await Promise.all([rejectionOf(shell.setHandoffState(HANDOFF)), shell.setHandoffState(over)]);
+  await checkShownHandoffs(underTest, []);
+  await Promise.all([rejectionOf(shell.setHandoffState(over)), shell.setHandoffState(HANDOFF)]);
+  await checkShownHandoffs(underTest, [HANDOFF]);
+}
+
 async function keepsPageInHandoff(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
   const reports = recordReports(underTest.shell);
@@ -1406,13 +1418,14 @@ const CHECKS: readonly NamedCheck[] = [
   ["setHandoffState() ends the handoff once no obstacle is named", endsHandoff],
   ["setHandoffState() ends the handoff of one profile and leaves the other's", endsOneHandoff],
   ["setHandoffState() replaces the handoff that a profile had", replacesHandoff],
+  ["setHandoffState() applies calls that overlap in their order", appliesStatesInOrder],
   ["setHandoffState() leaves the page as it is", keepsPageInHandoff],
   ["setHandoffState() shows nothing once its signal has aborted", showsNoHandoffOnceAborted],
   ["setHandoffState() stops when its signal aborts", stopsShowingHandoff],
   ["snapshotAccessibility() lists each element with a ref of its own", listsElements],
   ["snapshotAccessibility() lists the elements in the page's order", keepsElementOrder],
   ["snapshotAccessibility() marks a password field", marksPasswords],
-  ["snapshotAccessibility() names what a field holds only as its value", keepsTypedTextInValue],
+  ["snapshotAccessibility() puts what a field holds only into its value", keepsTypedTextInValue],
   ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
   ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],

@@ -93,6 +93,8 @@ export type Mistake =
   | "keepsEndedHandoff"
   | "reloadsForHandoff"
   | "keepsFirstHandoff"
+  | "endsHandoffsFirst"
+  | "showsHandoffsFirst"
   | "endsBothHandoffs"
   | "repeatsValueOfOtherFields"
   | "jumpsToFragment"
@@ -184,6 +186,9 @@ class OwnShell implements BrowserShellAdapter {
   async setHandoffState({ signal, ...state }: HandoffState): Promise<void> {
     const { partition, site, obstacle } = state;
     await this.work(signal);
+    // A slow way to show or to end one lets a later call overtake it.
+    const isSlow = this.has(obstacle === undefined ? "showsHandoffsFirst" : "endsHandoffsFirst");
+    if (isSlow) await sleep(PAUSE_MS);
     if (this.has("reloadsForHandoff")) this.report(this.current(partition));
     if (this.has("sharesOneHandoff")) this.handoffs.clear();
     if (obstacle === undefined && !this.has("keepsEndedHandoff")) this.handoffs.delete(partition);

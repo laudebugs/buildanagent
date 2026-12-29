@@ -931,6 +931,83 @@ describe("the end of a handoff", () => {
       assert.deepEqual(await heldBy(broker), [undefined, CARD_NUMBER]);
     });
 
+    type Call = (broker: BrowserBroker, url: string) => Promise<unknown>;
+    const inDrawer: Call = (broker, url) => broker.setDrawerState({ visible: true, url });
+    const PAY: FakePage = { ...ORDERS, obstacle: { kind: "payment" } };
+
+    /** The person has typed on the payment page, and the agent's call opens a page while `meanwhile` happens. */
+    async function openWhile(
+      call: Call,
+      url: string,
+      ending: EndedHandoff["ending"],
+      meanwhile: (s: FakeShell) => void,
+    ) {
+      let isRacing = false;
+      const race = (fake: FakeShell) => {
+        if (isRacing) meanwhile(fake);
+      };
+      const { broker } = setUp({
+        pages: [PAY],
+        change: (fake) => ({
+          navigate: async (target) => {
+            const result = await fake.navigate(target);
+            race(fake);
+            return result;
+          },
+          setDrawerState: async (state) => {
+            await fake.setDrawerState(state);
+            race(fake);
+          },
+        }),
+      });
+      await handOverPage(broker, PAY.url);
+      await end(broker, ending);
+      isRacing = true;
+      await call(broker, url);
+      return broker;
+    }
+
+    describe.each([
+      ["the drawer opens another page", inDrawer, CART.url],
+      ["the drawer opens the same address", inDrawer, PAY.url],
+      ["navigate() opens another page", open, CART.url],
+      ["navigate() opens the same address", open, PAY.url],
+    ] as const)("while %s", (_what, call, url) => {
+      test("still hides what the person typed", async () => {
+        const broker = await openWhile(call, url, "unknown", (shell) => shell.goBack("auth"));
+        assert.deepEqual(await heldBy(broker), [undefined, undefined]);
+      });
+
+      test("stays closed after a cancel", async () => {
+        const broker = await openWhile(call, url, "cancelled", (shell) => shell.goBack("auth"));
+        await rejects(read(broker), "handoff_cancelled");
+      });
+    });
+
+    test("stays closed when it loads itself again right after the drawer's page", async () => {
+      const broker = await openWhile(inDrawer, CART.url, "cancelled", (shell) => void personOpens(shell, PAY.url));
+      await rejects(read(broker), "handoff_cancelled");
+    });
+
+    test("stays closed when the person came to it and nobody could be asked", async () => {
+      let hangs = false;
+      const { broker } = setUp({
+        change: (fake) => ({
+          setHandoffState: async (state) => {
+            if (!hangs || state.obstacle === undefined) return fake.setHandoffState(state);
+            fake.goBack("auth");
+            throw new Error("no window");
+          },
+        }),
+      });
+      await open(broker, CART.url);
+      await handOverPage(broker);
+      await end(broker, "cancelled");
+      hangs = true;
+      await rejects(broker.handOver({ partition: "auth", handoffId: "c2" }), "shell_failed");
+      await rejects(read(broker), "handoff_cancelled");
+    });
+
     test("shows everything when no person ever had it", async () => {
       const { broker, shell } = setUp();
       await open(broker, ORDERS.url);

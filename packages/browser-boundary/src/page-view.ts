@@ -31,6 +31,14 @@ export interface ProfileUse {
  */
 export const MAX_REMEMBERED_ADDRESSES = 10_000;
 
+/** A load, as the shell reported it. */
+interface Load {
+  /** Its place among all loads of the profile, from 1. */
+  readonly number: number;
+  /** The address that it loaded. */
+  readonly address: string | undefined;
+}
+
 /** The view of the page that one profile shows, and of the pages it showed before. */
 export class PageViews {
   /** A page that was open before the broker was made can hold what a person typed. */
@@ -42,6 +50,8 @@ export class PageViews {
   #addresses = new Set<string | undefined>([undefined]);
   /** Counts the pages that the shell reported as loaded anew. */
   #loadCount = 0;
+  /** The load that brought the shown page, or `undefined` when none did or a person may have typed there since. */
+  #shownLoad: Load | undefined;
   /**
    * By address, the strictest view that a page there had when the profile left it. The entry `undefined` holds for each
    * address without an entry.
@@ -72,36 +82,46 @@ export class PageViews {
     if (!isSamePage && !isHandedOver) this.#leave();
     this.#addAddress(url);
     if (isSamePage) return;
-    if (change === "loaded") {
-      this.#loadCount += 1;
-      // After a cancel, only a call of the agent's opens the profile again, and only once it has succeeded.
-      if (this.#current !== "none") this.#set("whole");
-      return;
-    }
-    const before = this.#viewWhenLeft(url);
-    // Without a readable answer, the page can be the present one or an old one, so the stricter view counts.
-    this.#set(change === "brought_back" ? before : stricterOf(before, this.#current));
+    if (change === "loaded") this.#loadCount += 1;
+    this.#shownLoad = change === "loaded" ? { number: this.#loadCount, address: keyOf(url) } : undefined;
+    // Only the ending of a handoff may loosen the view of what the person saw.
+    if (!isHandedOver) this.#set(this.#viewOfNewPage(url, change));
   }
 
   /** Sets the view after a handoff, for each page that the person saw. */
   endHandoff(view: AgentView): void {
+    this.#shownLoad = undefined;
     this.#set(view);
   }
 
   /** Hides what fields hold, unless the view is stricter already. */
   hideFields(): void {
+    this.#shownLoad = undefined;
     this.#set(stricterOf(this.#current, "withoutFields"));
   }
 
   /**
-   * Runs a call that opens a page for the agent. It opens the profile again after a cancel if it succeeds, a page has
-   * loaded meanwhile, and `isShown` says that the shown page is the one that the call opened.
+   * Runs a call that opens a page for the agent. After a cancel, it opens the profile again only if the page shown at
+   * its end was loaded by this call. A call that was stopped opens nothing. `finalUrlOf` returns the address where the
+   * call says that its page is, when it says one.
    */
-  async whileOpening<T>(open: () => Promise<T>, isShown: (result: T) => boolean): Promise<T> {
+  async whileOpening<T>(stop: AbortSignal, open: () => Promise<T>, finalUrlOf?: (result: T) => string): Promise<T> {
     const loadCountBefore = this.#loadCount;
     const result = await open();
-    if (this.#loadCount > loadCountBefore && isShown(result)) this.#set("whole");
+    if (!stop.aborted && this.#wasLoadedSince(loadCountBefore, finalUrlOf?.(result))) this.#set("whole");
     return result;
+  }
+
+  /**
+   * Whether a call that ends now has loaded the shown page. The shell reports the call's own load before the call ends,
+   * so a load that is the only one since the call began is the call's. Of several, it is the one of `finalUrl`.
+   */
+  #wasLoadedSince(loadCountBefore: number, finalUrl: string | undefined): boolean {
+    const load = this.#shownLoad;
+    if (load === undefined || load.number <= loadCountBefore) return false;
+    if (finalUrl !== undefined && load.address === keyOf(finalUrl)) return true;
+    const isOnlyLoad = this.#loadCount === loadCountBefore + 1;
+    return isOnlyLoad && (finalUrl === undefined || this.isShownAt(finalUrl));
   }
 
   /** Whether the shown page has this address, or had it before it changed its address without a load. */
@@ -127,6 +147,15 @@ export class PageViews {
     } finally {
       this.#looks.delete(entry);
     }
+  }
+
+  /** The view of a page that the shell reports while nobody has taken over. */
+  #viewOfNewPage(url: unknown, change: PageChange | undefined): AgentView {
+    // After a cancel, only a call of the agent's opens the profile again, once it has ended.
+    if (change === "loaded") return this.#current === "none" ? "none" : "whole";
+    const before = this.#viewWhenLeft(url);
+    // Without a readable answer, the page can be the present one or an old one, so the stricter view counts.
+    return change === "brought_back" ? before : stricterOf(before, this.#current);
   }
 
   #viewWhenLeft(url: unknown): AgentView {

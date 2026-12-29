@@ -506,8 +506,9 @@ class ListedSitesBroker implements BrowserBroker {
       const load = async () =>
         readNavigateResult(await this.#shell.navigate({ partition, url: address.href, signal: stop }));
       const result = await profile.views.whileOpening(
+        stop,
         () => this.#callShell(stop, load),
-        ({ finalUrl }) => !stop.aborted && profile.views.isShownAt(finalUrl),
+        ({ finalUrl }) => finalUrl,
       );
       // A report that came during the load is newer than the result, because a page can move on by itself.
       if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
@@ -541,8 +542,7 @@ class ListedSitesBroker implements BrowserBroker {
           signal: stop,
         };
         const change = () => this.#callShell(stop, () => this.#shell.setDrawerState(state));
-        // The drawer doesn't say where its page ended, so a load during the call has to do.
-        await (address === undefined ? change() : auth.views.whileOpening(change, () => !stop.aborted));
+        await (address === undefined ? change() : auth.views.whileOpening(stop, change));
         // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same,
         // and what any look so far saw can be the old page.
         const isUnreported = address !== undefined && auth.showing === showingBefore;
