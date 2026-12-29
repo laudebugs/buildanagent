@@ -20,7 +20,18 @@ import { receiptStateOf } from "../../src/session/receipt-memory.js";
 import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
 import type { Backend } from "./memory-backend.js";
-import { answer, calls, cutBefore, exporting, go, input, movedTo, setUp, withChecks } from "./receipt-harness.js";
+import {
+  answer,
+  calls,
+  cutBefore,
+  exporting,
+  go,
+  input,
+  movedTo,
+  setUp,
+  withChecks,
+  withSharedIds,
+} from "./receipt-harness.js";
 import { itemsOf, receiptSigner, receiptStore } from "./receipt-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
@@ -634,5 +645,61 @@ describe("the mark that a purge leaves", () => {
     await purge({ store });
     assert.ok(appends.length > 0);
     assert.ok(appends.every((types) => types.at(-1) === "call_purged" && types.includes("tool_result")));
+  });
+});
+
+describe("a log of an earlier version, in which two calls of one message share an id", () => {
+  test("still gets its receipt, with each call's own tool, decision and outcome", async () => {
+    const { session, harness, backend } = await setUp([calls(["c1", "export"], ["c2", "cancel"]), say("Done.")]);
+    await go(session, harness);
+    const unnoted = await cutBefore(backend, (entry) => entry.type === "receipt_written");
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...(await withSharedIds(unnoted, { c2: "c1" })), key: KEY }), next.harness);
+    const [receipt, ...others] = next.all();
+    assert.equal(others.length, 0);
+    assert.deepEqual(
+      itemsOf(receipt, "policy").map(({ callId, tool, decision }) => [callId, tool, decision]),
+      [
+        ["c1", "export", "allow"],
+        ["c1#2", "cancel", "deny"],
+      ],
+    );
+    assert.deepEqual(
+      itemsOf(receipt, "effect").map(({ outcome, status }) => outcome ?? status),
+      ["applied", "none"],
+    );
+  });
+
+  test("shows no evidence of a purged call", async () => {
+    const PRIVATE: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
+    const steps = [calls(["c1", "export"], ["c2", "cancel"], ["c3", "refund"]), say("Done.")];
+    const { session, harness: plain, backend, all } = await setUp(steps);
+    let page = 0;
+    const evidence = () => {
+      page += 1;
+      return `private page ${page}`;
+    };
+    const harness = await withChecks(plain, ["export", "cancel"], [PRIVATE, PRIVATE], evidence);
+    await go(session, harness);
+    const start = (await session.path()).find((entry) => entry.type === "turn_start");
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    const shared = { ...(await withSharedIds(backend, { c2: "c1" })), key: KEY };
+    const before = await openSession(shared);
+    assert.ok(JSON.stringify(dataIn(await before.path())).includes("private page 2"));
+    await before.close();
+    await purgeSession({ ...shared, marks: [{ runId, callId: "c1", tool: "cancel" }] });
+    const reopened = await openSession(shared);
+    await answer(reopened, harness);
+    assert.equal(all().length, 1);
+    assert.deepEqual(
+      itemsOf(all()[0], "policy").map(({ tool }) => tool),
+      ["export", "cancel", "refund"],
+    );
+    // Nothing in such a log tells the two calls apart, so the export's evidence isn't shown either.
+    assert.deepEqual(
+      itemsOf(all()[0], "evidence").map(({ status }) => status),
+      ["lost", "lost", "none"],
+    );
+    assert.ok(!JSON.stringify([all(), await reopened.path()]).includes("private page 2"));
   });
 });
