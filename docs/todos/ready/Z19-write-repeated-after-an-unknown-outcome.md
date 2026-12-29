@@ -1,4 +1,4 @@
-# Z19: Protect a write from going out twice after a crash
+# Z19: Protect a write with an unknown outcome from going out twice
 
 | Field | Value |
 | --- | --- |
@@ -7,32 +7,37 @@
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-1-core-permission-lease-card-hygiene-and-semantic-verifier-upgrades) |
 | Depends on | Z16 |
 | ADRs | None |
-| Branch | `todo/Z19-write-repeated-after-a-crash` |
-| PR title | `feat(harness): protect a write from going out twice after a crash` |
+| Branch | `todo/Z19-write-repeated-after-an-unknown-outcome` |
+| PR title | `feat(harness): protect a write with an unknown outcome from going out twice` |
 | Size | M (200–500 changed lines) |
 | PR | — |
 
 ## Goal
 
-A program can die after a write went out and before its result is in the log. If the model then asks for the same write again, it goes out twice, for example as a second email or a second refund. This todo protects such a write, whichever provider the model comes from. The owner asked for it on 2026-12-28, and chose to merge `Z16` with this case open.
+A write can go out without anyone learning what became of it: the program crashes, the request times out, or the user stops the turn. If the model then asks for the same write again, it goes out twice, for example as a second email or a second refund. This todo protects every write whose outcome is unknown, whichever provider the model comes from. On 2026-12-29, the owner chose to merge `Z16` with these cases open and to build this todo next.
 
 ## Context
 
 **The case, step by step:**
 
 1. The model calls a tool that writes and has no business key. The write goes out.
-2. The process dies before the call's result is logged.
-3. The next turn gives the call the outcome `unknown`. The model reads that the write may have taken effect, and that it must check before it does anything else.
+2. Its result stays unknown, in one of three ways:
+   - **A crash:** the process dies before the result is logged. The next turn gives the call the outcome `unknown`.
+   - **A timeout:** the tool throws, or its own code reports `unknown`. The turn goes on.
+   - **An abort:** the user stops the turn in the middle of the write. The next turn goes on.
+3. The model reads that the write may have taken effect, and that it must check before it does anything else.
 4. The model calls the tool again anyway, with the same input. The call has a new id, so its effect key is new too, and the write goes out a second time.
 
-**Why it is open:** with a provider that sends unique ids, it was always so. With one that counts from zero, the second call could have the first one's id by chance, and `guardedWrite()` then stopped it. `Z16` gives every call its own id, so that chance is gone. A test in `packages/harness/test/session/repeated-ids.test.ts` shows the case.
+**A retry with the same key goes out twice as well.** A tool's `onError` or `toOutcome` can report an `unknown` or `partial` write with `retry: "same_key"`. The model then reads "Retrying this same call is safe; it takes effect at most once." The sentence is wrong without a business key, because the model's new call never has the old key. The same rule is harmless for `not_applied`, since nothing took effect.
+
+**Why it is open:** with a provider that sends unique ids, it was always so. With one that counts from zero, the second call could have the first one's id by chance, and `guardedWrite()` then stopped it. `Z16` gives every call its own id, so that chance is gone. Four tests in `packages/harness/test/session/repeated-ids.test.ts` show the crash, the timeout, the abort and the retry with the same key.
 
 **What already protects a write:** a business key gives both calls the same effect key, so `guardedWrite()` finds the first attempt. The tool's author has to set it.
 
 **What the log knows when the second call arrives:**
 
 - The first call's tool and input, the decision that let it run, and the person's answer if there was one.
-- Its result, with the outcome `unknown` and the reason `WRITE_INTERRUPTED`. `isInterruptedResult()` in `packages/harness/src/session/resume.ts` recognises it.
+- Its result, with the outcome `unknown`. After a crash, its reason is `WRITE_INTERRUPTED`, and `isInterruptedResult()` in `packages/harness/src/session/resume.ts` recognises it.
 - The new call's tool and input. `permission_decision` holds a hash of the input that each decision covers, so two calls can be compared.
 
 **What the log doesn't know:**
@@ -41,20 +46,21 @@ A program can die after a write went out and before its result is in the log. If
 - Whether the second call means the same write. The same input can be a new wish, and other words can be the same message.
 - Whether a check that the model made in between settled the question.
 
-**What the effect store knows:** a tool that uses `guardedWrite()` left a record under the first call's key, with the operation and the hash of the input. The record is `started`, or `settled` if the process died later. `EffectStore` finds a record only by its key, and the new call has another key.
+**What the effect store knows:** a tool that uses `guardedWrite()` left a record under the first call's key, with the operation and the hash of the input. The record is `started` after a crash in the middle of the write, and `settled` as `unknown` when the write threw. `EffectStore` finds a record only by its key, and the new call has another key.
 
 ## Scope
 
 **In scope:**
 
-- A write without a business key that a crash cut off, and a later call that may repeat it.
+- A write without a business key whose outcome is unknown after a crash, a timeout or an abort, and a later call that may repeat it.
+- An `unknown` or `partial` outcome that allows a `same_key` retry, and the sentence that the model reads for it.
+- A repeat in the same turn, as after a timeout, and in a later one.
 - Turns, resumed turns and other processes that go on with the session.
 
 **Out of scope:**
 
 - Writes with a business key. They are protected.
 - A repeat in another session. Only a business key can tell.
-- A write that a tool reported as `unknown` without a crash, unless the owner adds it (see the questions below).
 
 ## Ways to protect it
 
@@ -62,7 +68,7 @@ They can be combined. The owner chooses.
 
 | Way | What it gives | What it costs |
 | --- | --- | --- |
-| **Ask a person first.** A call that may repeat a cut-off write waits for a yes, and the question says why. | It works with every tool and provider, and the decision is a person's. | One more question after a crash. An app with nobody to ask needs another answer. An earlier "allow for the session" must not cover the call. |
+| **Ask a person first.** A call that may repeat a write with an unknown outcome waits for a yes, and the question says why. | It works with every tool and provider, and the decision is a person's. | One more question after each unknown outcome. An app with nobody to ask needs another answer. An earlier "allow for the session" must not cover the call. |
 | **Refuse the call** until something shows what became of the first write. | It works without a person. | A write that never went out stays blocked, unless there is a way to clear it. |
 | **Look the first write up.** The harness hands the first call's effect key to the tool, and `guardedWrite()` then uses the tool's `reconcile`. | It can settle the question without a person. | It works only for tools with `guardedWrite()` and a way to check. The new call has to be tied to the first one, which may be a wrong guess. |
 | **Require a business key** for every tool that writes. | It also covers other sessions, and a changed wording if the key is chosen well. | It breaks tools that have none today, and some writes have no natural key. |
@@ -72,9 +78,10 @@ They can be combined. The owner chooses.
 
 | File | Change |
 | --- | --- |
-| `packages/harness/src/session/resume.ts` | Find the writes that a crash cut off |
+| `packages/harness/src/session/resume.ts` | Find the writes whose outcome is unknown |
+| `packages/agent-safety/src/render.ts` | What the model reads about a `same_key` retry, if the owner chooses to change it |
 | `packages/harness/src/permissions/` | Decide a call that may repeat one, if the owner chooses to ask or refuse |
-| `packages/harness/test/session/repeated-ids.test.ts` | Change the test that shows the case today |
+| `packages/harness/test/session/repeated-ids.test.ts` | Change the four tests that show the cases today |
 
 ## Steps
 
@@ -89,22 +96,27 @@ What each one should do follows from the owner's answers.
 
 | Input | What makes it hard |
 | --- | --- |
-| The model repeats the write with the same input | The plain case |
+| The model repeats the write with the same input after a crash | The plain case |
+| The write timed out, and the model repeats it in the same turn | No new turn starts, so nothing settles open calls first |
+| The user stopped the turn during the write, and the next turn repeats it | The user may have stopped it to prevent the write |
+| The outcome allows a `same_key` retry | The model was told that a retry is safe |
+| A `partial` write is repeated | Some of its effects hold |
 | The input differs in one word | It may be the same message |
 | The model checked first, and the write hadn't gone out | A second question may only annoy |
 | The user asks for the same write again on purpose | It must be possible |
-| An answer "allow for the session" covers the tool | It was given before the crash |
+| An answer "allow for the session" covers the tool | It was given before the outcome became unknown |
 | Nobody can be asked, as in a scheduled run | A question ends or blocks the run |
 | The process dies again while the question waits | The question must still be there |
-| Two writes were cut off in one message | Each needs its own answer |
+| Two writes of one message have an unknown outcome | Each needs its own answer |
 | The app's own code makes the call with `invokeTool()` | The model isn't involved |
 | A compaction took the first call out of the context | The model no longer sees that the outcome is unknown |
 
 ## Acceptance criteria
 
-- [ ] After a crash, no write goes out twice unless the way that the owner chose allows it.
+- [ ] After a crash, a timeout or an abort, no write goes out twice unless the way that the owner chose allows it.
+- [ ] What the model reads about a retry is true for every outcome.
 - [ ] The protection is the same for every provider.
-- [ ] A write that no crash cut off runs as before.
+- [ ] A write that repeats none with an unknown outcome runs as before.
 
 ## Tests
 
@@ -122,7 +134,7 @@ pnpm test
 
 ## Docs to update
 
-- `packages/harness/README.md`, in the part on open calls after a crash, and `packages/agent-safety/README.md`.
+- `packages/harness/README.md`, in the part on open calls and repeated writes, and `packages/agent-safety/README.md`.
 - `docs/plans/security-and-browser-boundary.md` (status note when done).
 
 ## Risks and open questions
@@ -134,7 +146,8 @@ For the owner:
 - For how long: until a person answered once, until the end of the next turn, or for the whole session?
 - What should happen when nobody can be asked?
 - May a check by the model lift the protection? The harness can't tell whether a call was such a check.
-- Should a write whose tool reported `unknown` without a crash be protected in the same way?
+- What should a `same_key` retry of an `unknown` or `partial` write do without a business key? The new call could get the first one's key, the model could read another sentence, or `writeOutcome()` could refuse the rule.
+- Does a `partial` outcome with `reconcile_first` need the same protection as an `unknown` one?
 - Should an app be able to turn it off, for example for a tool whose repeats do no harm?
 - The SDK without the harness has no log. Should it get something too, or only the advice to set a business key?
 

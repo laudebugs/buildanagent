@@ -133,6 +133,8 @@ Two settled outcomes are not final. A `not_applied` outcome that allows a `same_
 
 `toOutcome` and `onError` receive the effect key as their second argument, so an `unknown` or `partial` outcome they build can allow a `same_key` retry. No option lets a caller choose the key, so with a business key an `unknown` write never runs again under a fresh one.
 
+**Allow a `same_key` retry of an `unknown` or `partial` write only with a business key.** The model reads that it can safely retry the call. When it calls the tool again, that call has a new tool call id. Without a business key, the new id gives a new effect key, so the write goes out a second time.
+
 ## Declare a business key for every tool that sends, submits, pays or deletes
 
 `effectKey()` hashes the scope into the key that `run` receives. With a business key, the hash covers only the tenant and that key. A regenerated turn, a new session and a forked branch then all map to the same effect, and one tenant is one user, so the same refund or email is blocked across all of that user's sessions. Without a business key, the hash covers the tenant, session, branch and tool call id, and a regenerated turn's fresh call id starts a fresh write, even after an `unknown` outcome. The reverse can happen too: some providers use a call id again in a later message, and the second write is then skipped as a repeat of the first. Our SDK gives such a call a new id, but other agent SDKs may not. These tools therefore need a business key:

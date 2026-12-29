@@ -1095,7 +1095,7 @@ When a tool has a business key, a model that proposes the same write again reach
 
 Without a business key, the call id tells one write from the next. Some providers use an id again in a later message, so the harness passes every call id in the log to the SDK as `usedCallIds`, and [the SDK gives a repeat a new id](../sdk/README.md#a-tool-call-gets-a-new-id-when-its-own-is-already-used). Two limits remain:
 
-- **After a crash, a repeated write can go out twice.** If the model calls the tool once more for a write that a crash cut off, that call has a new id and counts as a new write. The model has read that it must check first, but only a business key makes sure of it.
+- **If a write's outcome is unknown and the model asks for it again, it goes out twice.** The outcome is unknown after a crash, a timeout or an abort in the middle of the write. The new call has a new id, so it counts as a new write. The model has read that it must check first, but only a business key makes sure of it.
 - **A helper's tools need the helper's own session.** Two helper agents with their own logs can use the same ids. If their tools build the scope with the parent's session, one helper's write can be taken for the other's. Pass the session that the call is logged in, or set a business key.
 
 ## Two cheap layers keep a long run small: a write cap that spills, and masking in steps

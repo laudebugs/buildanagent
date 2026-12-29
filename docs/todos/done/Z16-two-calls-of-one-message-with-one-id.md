@@ -36,6 +36,12 @@ Some providers use a tool call id again. Our code then took a new write for an e
 - `CAPABILITIES` names the behaviour.
 - The case after a crash, described under Limits, stays open here. `Z19` plans real protection.
 
+**What the owner decided on 2026-12-29**, after the first review showed that a timeout or an abort is enough:
+
+- `Z16` merges, and the docs name every case.
+- `Z19` covers every unknown outcome (crash, timeout, abort), and comes next.
+- No tool runs when the log can't be saved, also in a harness without permission rules. That is a fix of its own.
+
 ## Scope
 
 **In scope:**
@@ -95,7 +101,7 @@ Some providers use a tool call id again. Our code then took a new write for an e
 
 - [x] A yes only ever runs the call that its request was about.
 - [x] No message leaves a session that can't go on.
-- [x] No write is skipped because its call id was used before.
+- [x] No write is skipped because an earlier call in the log, or in `usedCallIds`, had its id. A call that never reached the log is a limit (see the Implementation Record).
 - [x] A call that waits, resumes or is asked again after an overflow keeps its id.
 
 ## Tests
@@ -143,7 +149,7 @@ The SDK's loop settles a call's id when the stream ends the call's block, before
 - **Warning:** a `warning` event with `code: "call_id_changed"`, `tool`, `callId`, `givenCallId` and `reason`.
 - **Harness:** a turn, a resume and an overflow retry each pass every call id of the session's path, back through the files it was forked from, and of the other branches of its file.
 - **Changed tests:** eleven tests of the harness made a shared id through a live run, which no longer happens. Those about reading such a log now write one as an earlier version did, with `withSharedIds()`. Those about a live turn now check that each call has its own id.
-- **Live check:** `packages/sdk/test/live/call-ids-live.ts` exits at once unless `SDK_CALL_IDS_LIVE=1`. Its core has an offline test.
+- **Live check:** `packages/sdk/test/live/call-ids-live.ts` exits at once unless `SDK_CALL_IDS_LIVE=1`. Its core has an offline test. When a provider fails the request with the new id, a second run with the provider's own ids shows whether the id was the cause.
 
 **Choices by the builder that a user could notice:**
 
@@ -151,11 +157,15 @@ The SDK's loop settles a call's id when the stream ends the call's block, before
 2. The first call with an id keeps it, whatever its form.
 3. A repeat within a message warns each time, also when an earlier message used the id as well. An empty id warns once per run.
 4. `raw` events and the provider's dashboard keep the id that the model gave. The README says so.
-5. The names `usedCallIds`, `givenCallId`, `call_id_changed` and the three reasons.
+5. A recording made with `recordPairs()` before this change no longer replays if the model used an id twice in it. The changeset says so.
+6. The warning's `detail` shows at most 80 characters of the tool name and of the id. The fields `tool` and `givenCallId` hold them whole.
+7. The names `usedCallIds`, `givenCallId`, `call_id_changed` and the three reasons.
 
 **Limits:**
 
-- **After a crash, a repeated write can go out twice without a business key.** The process dies after a write went out and before its result is in the log. The next turn tells the model that the outcome is unknown and that it must check first. If the model calls again instead, that is a new write. This already held for providers with unique ids. With a provider that counts from zero, the second call could before match the first by chance, and was then skipped. A business key prevents it, and the README says so. `Z19` plans protection without one.
+- **If a write's outcome is unknown (a crash, a timeout, an abort) and the model asks for it again, it goes out twice without a business key.** The model reads that it must check first. If it calls again instead, that is a new write. This already held for providers with unique ids. With a provider that counts from zero, the second call could before match the first by chance, and was then skipped. A business key prevents it, and the README says so. `Z19` plans protection without one.
+- **An outcome that allows a `same_key` retry has the same gap.** The model reads that it can safely retry the call, but its new call has a new id and so a new effect key. A tool gets there only when its own `onError` or `toOutcome` allows that retry for an `unknown` or `partial` write. The agent-safety README says to do so only with a business key, and `Z19` covers it.
+- **A write can still be skipped when its id belongs to a call that never reached the log.** A harness without permission rules runs a tool even when the log can't be saved, for example because the disk is full. After the session is opened again, a new write with the same id is skipped, or refused with `IDEMPOTENCY_KEY_REUSED`. A separate fix makes sure that no tool runs without a log.
 - An app that uses the SDK without the harness, shortens its history and doesn't pass `usedCallIds` can still have a write skipped.
 - Helpers whose tools build the effect key with the parent's session can still share ids. The README says to pass the helper's own session.
 - A `guardedWrite()` under another agent SDK gets that SDK's ids. The agent-safety README says so.
