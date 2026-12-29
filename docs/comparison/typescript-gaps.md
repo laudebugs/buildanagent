@@ -12,7 +12,7 @@ Every reference in this repo covers the TypeScript package, because our stack is
 | [OpenAI Agents SDK](#openai-agents-sdk-typescript-lacks-storage-backends-the-voice-pipeline-and-developer-utilities) | Python | `openai-agents` 0.24.0 vs `@openai/agents` 0.21.0 | 9 | 2 | 0 |
 | [LangChain](#langchain-typescript-lacks-the-shell-and-file-search-middleware-checkpoint-encryption-and-test-suites) | Python | `langchain` 1.4.8 and `langgraph` 1.2.19 vs `langchain` 1.6.1 and `@langchain/langgraph` 1.6.0 | 8 | 2 | 4 |
 | [GitHub Copilot SDK](#github-copilot-sdk-typescript-is-a-first-class-sdk-and-lacks-only-rust-extras) | TypeScript, with five sibling SDKs | Rust and four others vs `@github/copilot-sdk` 1.0.31 | 1 | 2 | 0 |
-| [Claude Agent SDK](#claude-agent-sdk-typescript-leads-python-and-trails-it-in-two-small-places) | TypeScript and Python, both first-party | `claude-agent-sdk` 0.2.183 vs `@anthropic-ai/claude-agent-sdk` 0.3.327 | 0 | 2 | 0 |
+| [Claude Agent SDK](#claude-agent-sdk-typescript-leads-python-and-trails-it-in-one-small-place) | TypeScript and Python, both first-party | `claude-agent-sdk` 0.2.203 vs `@anthropic-ai/claude-agent-sdk` 0.3.355 | 0 | 1 | 0 |
 
 **Lacks** means no `.d.ts` file in the pinned package declares the feature. **Weaker** means TypeScript has it with less behavior or fewer options. **Docs-only** means TypeScript exports it, but the docs show it only for the primary language. For the three new comparisons (OpenAI, LangChain, Claude), I paired each TypeScript pin with the newest primary-language release published on or before the pin's npm publish date. Newer releases exist on both sides; see [what this report could not verify](#what-this-report-could-not-verify).
 
@@ -125,34 +125,35 @@ GitHub ships the Copilot SDK in six languages from one repository, and all six d
 
 The Rust README calls cross-SDK parity for these extras "a post-release conversation" (`rust/README.md`). A TypeScript builder keeps every core feature here and needs only a small permission handler in place of the missing builders.
 
-## Claude Agent SDK: TypeScript leads Python and trails it in two small places
+## Claude Agent SDK: TypeScript leads Python and trails it in one small place
 
-The Claude Agent SDK runs the same Claude Code CLI from both languages, and the TypeScript package is the richer of the two. So this section runs the comparison both ways. I compared `@anthropic-ai/claude-agent-sdk` 0.3.327 (`sdk.d.ts`, published 2026-11-17) with Python `claude-agent-sdk` 0.2.183 at [`anthropics/claude-agent-sdk-python`](https://github.com/anthropics/claude-agent-sdk-python) tag `v0.2.183` (commit `3e19ce8d`, 2026-11-16). Python paths are relative to `src/claude_agent_sdk/`. Docs are cited by URL, because their license bars us from copying them.
+The Claude Agent SDK runs the same Claude Code CLI from both languages, and the TypeScript package is the richer of the two. So this section runs the comparison both ways. I compared `@anthropic-ai/claude-agent-sdk` 0.3.355 (`sdk.d.ts`, published 2026-12-22) with Python `claude-agent-sdk` 0.2.203, read from its source distribution on [PyPI](https://pypi.org/project/claude-agent-sdk/0.2.203/), published the same day. Python paths are relative to `src/claude_agent_sdk/`. Docs are cited by URL, because their license bars us from copying them.
 
-Python `ClaudeSDKClient` (`client.py:26`) and TypeScript's streaming `query()` cover the same ground, and every Python session helper, such as `list_sessions`, `fork_session`, `tag_session` and their `SessionStore` variants, has a TypeScript twin in `sdk.d.ts`. Python's custom `Transport` class (`_internal/transport/__init__.py:8`) maps onto TypeScript's `spawnClaudeCodeProcess` option (`sdk.d.ts:2654`), which can return any process-like stream pair, for example one that runs in a VM.
+Python `ClaudeSDKClient` (`client.py:39`) and TypeScript's streaming `query()` cover the same ground, and every Python session helper, such as `list_sessions`, `fork_session`, `tag_session` and their `SessionStore` variants, has a TypeScript twin in `sdk.d.ts`. Python's custom `Transport` class (`_internal/transport/__init__.py:8`) maps onto TypeScript's `spawnClaudeCodeProcess` option (`sdk.d.ts:2910`), which can return any process-like stream pair, for example one that runs in a VM.
 
-### Weaker: two features
+### Weaker: one feature
 
-| Feature | Python 0.2.183 | TypeScript 0.3.327 |
+| Feature | Python 0.2.203 | TypeScript 0.3.355 |
 |---|---|---|
-| Session-store conformance suite | `run_session_store_conformance` ships in the package (`testing/session_store_conformance.py:54`) | No export. The [session storage page](https://code.claude.com/docs/en/agent-sdk/session-storage) tells TypeScript users to copy `shared/conformance.ts` from the TypeScript repo's examples |
-| Run the CLI as another OS user | `ClaudeAgentOptions.user`, passed to the subprocess as `user=` (`_internal/transport/subprocess_cli.py:835`) | No `user` option on `Options` (`sdk.d.ts:1658`); do it inside `spawnClaudeCodeProcess` |
+| Run the CLI as another OS user | `ClaudeAgentOptions.user`, passed to the subprocess as `user=` (`_internal/transport/subprocess_cli.py:1303`) | No `user` option on `Options` (`sdk.d.ts:1846`); do it inside `spawnClaudeCodeProcess` |
+
+Until 0.3.345, TypeScript users also had to copy a session-store conformance suite from the repo's examples. Both packages now ship one: `runSessionStoreConformance` in `@anthropic-ai/claude-agent-sdk/testing`, tagged `@alpha`, and `run_session_store_conformance` in Python (`testing/session_store_conformance.py:54`).
 
 ### TypeScript-only: most hooks and the runtime control methods
 
 The TypeScript package declares four kinds of surface that Python lacks:
-- **Hooks:** `HOOK_EVENTS` lists 33 events (`sdk.d.ts:1032`), and Python's `HookEvent` lists 10 (`types.py:286`). The [hooks page](https://code.claude.com/docs/en/agent-sdk/hooks) marks the other 23, among them `SessionStart`, `SessionEnd`, `PostToolBatch` and `PermissionDenied`, as TypeScript-only.
-- **Runtime control:** the `Query` interface (`sdk.d.ts:3165`) adds methods that `ClaudeSDKClient` lacks, such as `applyFlagSettings`, `setMcpServers`, `supportedModels` and `reloadPlugins`. The [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript) marks `applyFlagSettings` as TypeScript-only.
-- **Options:** `persistSession` (`sdk.d.ts:1955`), marked TypeScript-only on the [sessions page](https://code.claude.com/docs/en/agent-sdk/sessions), as are binary MCP resource blobs on the [custom tools page](https://code.claude.com/docs/en/agent-sdk/custom-tools).
+- **Hooks:** `HOOK_EVENTS` lists 35 events (`sdk.d.ts:1179`), and Python's `HookEvent` lists 10 (`types.py:333`). Of the other 25, the [hooks page](https://code.claude.com/docs/en/agent-sdk/hooks) marks 24 as TypeScript-only, among them `SessionStart`, `SessionEnd`, `PostToolBatch` and `PermissionDenied`, and omits `PreSkillShellCommand`.
+- **Runtime control:** the `Query` interface (`sdk.d.ts:3551`) adds methods that `ClaudeSDKClient` lacks, such as `applyFlagSettings`, `setMcpServers`, `supportedModels` and `reloadPlugins`. The [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript) marks `applyFlagSettings` as TypeScript-only.
+- **Options:** `persistSession` (`sdk.d.ts:2157`), marked TypeScript-only on the [sessions page](https://code.claude.com/docs/en/agent-sdk/sessions), as are binary MCP resource blobs on the [custom tools page](https://code.claude.com/docs/en/agent-sdk/custom-tools).
 - **Packaging:** browser and bridge entry points (`package.json` `exports`: `./browser`, `./bridge`).
 
-A TypeScript builder on Claude gets the fuller SDK. Copy the conformance file if you write a `SessionStore`, and set the OS user in your spawner.
+A TypeScript builder on Claude gets the fuller SDK. Run `runSessionStoreConformance` if you write a `SessionStore`, and set the OS user in your spawner.
 
 ## What this report could not verify
 
 - **Primary-language behavior.** No Python, Rust or other non-TypeScript code ran. Each "lacks" row rests on a class or option name in the primary source and its absence from the TypeScript `.d.ts`; each "weaker" row rests on declared options.
 - **Separate TypeScript packages outside the pins.** LangChain's JavaScript MCP adapter (`@langchain/mcp-adapters`) and the Postgres, SQLite, MongoDB and Redis checkpointers are separate npm packages that our harness doesn't install. Python's built-in `langchain.mcp.MCPAdapter` (`langchain_v1/langchain/mcp/adapter.py:125`) and its Python-only connection patterns (`langchain/mcp/connections.mdx:41`) therefore stay unclassified.
-- **Newer releases.** As of 2026-11-18, `openai-agents` 0.25.0, `langchain` 1.5.0, `langgraph` 1.2.22 and `claude-agent-sdk` 0.2.184 are out on PyPI, and `@openai/agents` 0.22.0, `langchain` 1.6.6 and `@langchain/langgraph` 1.7.5 are out on npm. Some gaps may have closed or opened since the pins.
+- **Newer releases.** As of 2026-11-18, `openai-agents` 0.25.0, `langchain` 1.5.0, and `langgraph` 1.2.22 are out on PyPI, and `@openai/agents` 0.22.0, `langchain` 1.6.6 and `@langchain/langgraph` 1.7.5 are out on npm. Some gaps may have closed or opened since the pins.
 - **Partner packages.** LangChain's provider middleware (`langchain-anthropic`, `langchain-aws`, `langchain-openai`) and ADK's third-party integrations were read from docs only.
 - **Kotlin, Go and Java ADK, and the non-Rust Copilot siblings,** beyond their READMEs.
 
