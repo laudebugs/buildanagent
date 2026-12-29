@@ -3,19 +3,22 @@
  * the app makes the store, so an app without it can still import the `./node` entry.
  *
  * Every handle has two entries: one with the site, which `siteOf()` reads, and one with the password and the site
- * again. `readPassword()` compares the two sites, so a password never goes with a site it wasn't saved for.
+ * again. Both hold the same id for one save. `readPassword()` compares the sites and the ids, so it never returns a
+ * password with a site it wasn't saved for, or an old password after a save that stopped halfway.
  */
 import type { AsyncEntry, EntryOptions } from "@napi-rs/keyring";
 import { problemOf, readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
 import { isHttpsOrigin } from "./sites.js";
 
 /**
- * Why a keychain call failed. `library_missing`: `@napi-rs/keyring` can't be loaded. `keychain_unavailable`: this
- * computer has no keychain that the library can use. `keychain_refused`: the keychain is locked, or the person or the
- * system refused access. `keychain_failed`: the keychain gave another error, whose code is in the message.
- * `prompt_open`: an earlier call still waits for the keychain. `entry_unreadable`: something else changed the entry.
- * `sites_differ`: a second save stopped halfway, or something else changed the entry. `handle_taken`: the keychain
- * can't tell this handle from another one.
+ * Why a keychain call failed. `library_missing`: `@napi-rs/keyring` isn't installed in the version that this package
+ * needs, or can't be loaded. `keychain_unavailable`: this computer has no keychain that the library can use.
+ * `keychain_refused`: the keychain is locked, or the person or the system refused access. `keychain_failed`: the
+ * keychain gave another error, whose code is in the message. A Mac reports a cancelled prompt like this too, with the
+ * code `PlatformFailure`. `prompt_open`: an earlier call still waits for the keychain. `entry_unreadable`: something
+ * else changed the entry. `sites_differ`: a save with another site stopped halfway. `save_incomplete`: a save with the
+ * same site stopped halfway. `handle_taken`: the keychain finds another handle's entry under this one, such as "shop"
+ * for "Shop" on Windows.
  */
 export type KeychainErrorCode =
   | "library_missing"
@@ -25,6 +28,7 @@ export type KeychainErrorCode =
   | "prompt_open"
   | "entry_unreadable"
   | "sites_differ"
+  | "save_incomplete"
   | "handle_taken";
 
 /** Thrown when the keychain store can't do what it was asked. It never holds a password, a site or a handle. */
@@ -42,7 +46,8 @@ export class KeychainError extends Error {
 export interface KeychainSecretStoreOptions {
   /**
    * The name under which the person sees the passwords in their keychain, such as the app's own name. The sites are
-   * next to it, under the same name with ` (sites)` at the end. Entries saved under one name aren't found under another.
+   * next to it, under the same name with ` (sites)` at the end, so the name itself can't end like that. Entries saved
+   * under one name aren't found under another.
    */
   readonly service: string;
 }
@@ -61,16 +66,30 @@ interface CallOptions {
 export interface KeychainSecretStore extends SecretStore {
   /**
    * Saves a password under a handle, and replaces what was there, the site included. Rejects with a `TypeError` for a
-   * password that no page could be given, and for a site that is no `https` origin. If a save stops halfway, the handle
-   * gives no password until a later save succeeds.
+   * password that no page could be given, for a site that is no `https` origin, and for an entry that is too long for
+   * Windows, on every system. Then nothing has changed. If a save stops between its two entries, the handle gives no
+   * password until a later save succeeds.
    */
   readonly save: (handle: string, entry: StoredPassword, options?: CallOptions) => Promise<void>;
-  /** Deletes the password and the site of a handle, and does nothing for an unknown one. After an error, call it again. */
+  /**
+   * Deletes the password and the site of a handle, and does nothing for an unknown one or one that `save()` refuses.
+   * Rejects with `handle_taken` when the keychain finds another handle's entry. After any other error, call it again.
+   */
   readonly remove: (handle: string, options?: CallOptions) => Promise<void>;
 }
 
 /** Without this option, the library would silently use the Linux kernel's store, which forgets everything on a restart. */
 const ENTRY_OPTIONS = { linux: { store: "secret-service" } } as const satisfies EntryOptions;
+
+/** The only version that this store was built for. The Linux option exists since 2.1.0, and older ones ignore it. */
+const LIBRARY_VERSION = "2.1.3";
+
+/** Windows stores 2,560 bytes in an entry, two for each UTF-16 unit. The limit is the same on every system. */
+const MAX_ENTRY_LENGTH = 1280;
+/** The library's limit for a name on Windows, counted in UTF-8. */
+const MAX_HANDLE_BYTES = 513;
+
+const SITES_SUFFIX = " (sites)";
 
 const MAX_WAIT_WITHOUT_SIGNAL_MS = 60_000;
 
@@ -97,7 +116,8 @@ function keychainErrorFor(error: unknown, advice: string): KeychainError {
       `The keychain is locked, or access to it was refused. ${advice}`.trim(),
     );
   }
-  return new KeychainError("keychain_failed", `The keychain failed with the code ${code}. ${advice}`.trim());
+  const hint = code === "PlatformFailure" ? "It may be locked, or access to it was refused. " : "";
+  return new KeychainError("keychain_failed", `The keychain failed with the code ${code}. ${hint}${advice}`.trim());
 }
 
 /** Settles as `work` does, or rejects as soon as `signal` aborts. */
@@ -156,10 +176,15 @@ class Turns {
 
 /** The keychain takes no empty name, and a NUL character could cut a name short. */
 const isUsableHandle = (handle: unknown): handle is string =>
-  typeof handle === "string" && handle !== "" && !handle.includes("\0");
+  typeof handle === "string" &&
+  handle !== "" &&
+  !handle.includes("\0") &&
+  new TextEncoder().encode(handle).length <= MAX_HANDLE_BYTES;
 
 function requireStorable(handle: unknown, entry: StoredPassword): void {
-  if (!isUsableHandle(handle)) throw new TypeError("the handle must be a text that isn't empty and holds no NUL");
+  if (!isUsableHandle(handle)) {
+    throw new TypeError(`the handle must be a text of 1 to ${MAX_HANDLE_BYTES} bytes without a NUL character`);
+  }
   // An app in plain JavaScript can leave anything out.
   const { site, password } = (entry ?? {}) as Partial<Record<keyof StoredPassword, unknown>>;
   if (!isHttpsOrigin(site)) throw new TypeError("the site is not an https origin such as https://shop.example");
@@ -194,7 +219,9 @@ function readEntry<T>(read: () => T | undefined): T {
 }
 
 /** What the site's entry says about a handle. `other`: the keychain found the entry of another handle. */
-type SiteEntry = { readonly kind: "none" | "other" } | { readonly kind: "own"; readonly site: string };
+type SiteEntry =
+  | { readonly kind: "none" | "other" }
+  | { readonly kind: "own"; readonly site: string; readonly saveId: string };
 
 function parseSiteEntry(text: string | null, handle: string): SiteEntry {
   if (text === null) return { kind: "none" };
@@ -202,7 +229,8 @@ function parseSiteEntry(text: string | null, handle: string): SiteEntry {
   if (typeof entry.handle !== "string") throw unreadable();
   // Windows ignores the case of a name, so "Shop" can find the entry of "shop".
   if (entry.handle !== handle) return { kind: "other" };
-  return { kind: "own", site: readEntry(() => readSite(entry.site)) };
+  if (typeof entry.saveId !== "string") throw unreadable();
+  return { kind: "own", site: readEntry(() => readSite(entry.site)), saveId: entry.saveId };
 }
 
 /** Makes one call to the library after another, and stops between two of them once `signal` has aborted. */
@@ -258,11 +286,15 @@ class KeyringStore implements KeychainSecretStore {
       const text = await calls.make(() => this.#passwordEntry(handle).getPassword());
       if (text === null) return undefined;
       const entry = parseEntry(text);
-      if (entry.handle !== handle) throw unreadable();
+      if (entry.handle !== handle || typeof entry.saveId !== "string") throw unreadable();
       const stored = readEntry(() => readStoredPassword(entry));
       if (stored.site !== siteEntry.site) {
         const message = `The two keychain entries name different sites, so they give no password. ${SAVE_AGAIN}`;
         throw new KeychainError("sites_differ", message);
+      }
+      if (entry.saveId !== siteEntry.saveId) {
+        const message = `The last save stopped halfway, so this handle gives no password. ${SAVE_AGAIN}`;
+        throw new KeychainError("save_incomplete", message);
       }
       return stored;
     });
@@ -271,16 +303,19 @@ class KeyringStore implements KeychainSecretStore {
   readonly save: KeychainSecretStore["save"] = async (handle, entry, { signal } = {}) => {
     signal?.throwIfAborted();
     requireStorable(handle, entry);
-    // The app could change its object while the save waits.
-    const { site, password } = entry;
+    const saveId = crypto.randomUUID();
+    // Written down before the wait, because the app could change its object meanwhile.
+    const siteText = JSON.stringify({ handle, site: entry.site, saveId });
+    const passwordText = JSON.stringify({ handle, site: entry.site, saveId, password: entry.password });
+    if (passwordText.length > MAX_ENTRY_LENGTH) {
+      throw new TypeError("the handle, the site and the password are too long together for a keychain entry");
+    }
     await turns.run(signal, async () => {
       const calls = new KeychainCalls(signal, AFTER_FAILED_SAVE);
-      if (await this.#isTaken(handle, calls)) {
-        throw new KeychainError("handle_taken", "The keychain can't tell this handle from another one. Use another.");
-      }
+      await this.#requireOwnEntries(handle, calls);
       // The site goes first: a save that stops here leaves a known handle, and no password that nobody can see.
-      await calls.make(() => this.#siteEntry(handle).setPassword(JSON.stringify({ handle, site })));
-      await calls.make(() => this.#passwordEntry(handle).setPassword(JSON.stringify({ handle, site, password })));
+      await calls.make(() => this.#siteEntry(handle).setPassword(siteText));
+      await calls.make(() => this.#passwordEntry(handle).setPassword(passwordText));
     });
   };
 
@@ -289,7 +324,7 @@ class KeyringStore implements KeychainSecretStore {
     if (!isUsableHandle(handle)) return;
     await turns.run(signal, async () => {
       const calls = new KeychainCalls(signal, AFTER_FAILED_REMOVE);
-      if (await this.#isTaken(handle, calls)) return;
+      await this.#requireOwnEntries(handle, calls);
       // The password goes first, so the handle stays known until its password is gone.
       await calls.make(() => this.#passwordEntry(handle).deleteCredential());
       await calls.make(() => this.#siteEntry(handle).deleteCredential());
@@ -297,7 +332,7 @@ class KeyringStore implements KeychainSecretStore {
   };
 
   #siteEntry(handle: string): AsyncEntry {
-    return new this.#Entry(`${this.#service} (sites)`, handle, ENTRY_OPTIONS);
+    return new this.#Entry(`${this.#service}${SITES_SUFFIX}`, handle, ENTRY_OPTIONS);
   }
 
   #passwordEntry(handle: string): AsyncEntry {
@@ -308,37 +343,60 @@ class KeyringStore implements KeychainSecretStore {
     return parseSiteEntry(await calls.make(() => this.#siteEntry(handle).getPassword()), handle);
   }
 
-  /** Whether the keychain finds another handle's entry under this one. An entry that can't be read is nobody's. */
-  async #isTaken(handle: string, calls: KeychainCalls): Promise<boolean> {
+  /** Throws `handle_taken` when the keychain finds another handle's entry under this one. */
+  async #requireOwnEntries(handle: string, calls: KeychainCalls): Promise<void> {
+    // The password is opened only when the site's entry can't say whose it is.
+    const owner =
+      (await this.#ownerOf(() => this.#siteEntry(handle), calls)) ??
+      (await this.#ownerOf(() => this.#passwordEntry(handle), calls));
+    if (owner === undefined || owner === handle) return;
+    const message = "The keychain finds the entry of another handle under this one, so nothing was changed.";
+    throw new KeychainError("handle_taken", `${message} Windows doesn't tell upper case from lower case.`);
+  }
+
+  /** The handle that an entry was saved under, or `undefined` when there is no entry or it can't be read. */
+  async #ownerOf(entry: () => AsyncEntry, calls: KeychainCalls): Promise<string | undefined> {
     try {
-      return (await this.#readSiteEntry(handle, calls)).kind === "other";
+      const text = await calls.make(() => entry().getPassword());
+      if (text === null) return undefined;
+      const { handle } = parseEntry(text);
+      return typeof handle === "string" ? handle : undefined;
     } catch (error) {
-      if (error instanceof KeychainError && error.code === "entry_unreadable") return false;
+      if (error instanceof KeychainError && error.code === "entry_unreadable") return undefined;
       throw error;
     }
   }
 }
 
 async function loadEntryClass(): Promise<EntryClass> {
+  const install = `npm install --save-exact @napi-rs/keyring@${LIBRARY_VERSION}`;
+  const needed = `The keychain store needs the package @napi-rs/keyring in version ${LIBRARY_VERSION}`;
+  let version: string;
   try {
-    return (await import("@napi-rs/keyring")).AsyncEntry;
+    const manifest = await import("@napi-rs/keyring/package.json", { with: { type: "json" } });
+    version = manifest.default.version;
+    if (version === LIBRARY_VERSION) return (await import("@napi-rs/keyring")).AsyncEntry;
   } catch (cause) {
-    const message =
-      "The keychain store needs the package @napi-rs/keyring. Install it with: npm install @napi-rs/keyring@2.1.3";
+    const message = `${needed}, and it can't be loaded. Install it with: ${install}. If it is installed, \`cause\` says why.`;
     throw new KeychainError("library_missing", message, { cause });
   }
+  throw new KeychainError("library_missing", `${needed}, and found ${version}. Install it with: ${install}`);
 }
 
 /**
  * Makes a password store on the system keychain: the login keychain on a Mac, the Credential Manager on Windows, and
- * the Secret Service on Linux. Install `@napi-rs/keyring` first. Rejects when the package can't be loaded, and when a
- * Linux computer runs no Secret Service.
+ * the Secret Service on Linux. Install `@napi-rs/keyring` first, in exactly version 2.1.3. Rejects for any other
+ * version, and when a Linux computer runs no Secret Service.
  *
  * The keychain may not ask the person before it gives a password. So let your approval rules decide whether to ask.
  */
 export async function createKeychainSecretStore({ service }: KeychainSecretStoreOptions): Promise<KeychainSecretStore> {
   if (typeof service !== "string" || service.trim() === "" || service.includes("\0")) {
     throw new TypeError("service must be the name under which the keychain shows the entries");
+  }
+  // Windows ignores the case of a name.
+  if (service.toLowerCase().endsWith(SITES_SUFFIX)) {
+    throw new TypeError(`service must not end in "${SITES_SUFFIX}", where another store keeps its sites`);
   }
   const Entry = await loadEntryClass();
   try {

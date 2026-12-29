@@ -403,6 +403,13 @@ describe("a failing keychain", () => {
     await rejectsWith("keychain_failed", store.readPassword("toys"));
   });
 
+  test("gives no library text when an entry can't even be made", async () => {
+    const store = await storeWithToys();
+    keychain.constructorError = libraryError("PlatformFailure", `no session for "toys"`);
+    for (const call of [store.siteOf("toys"), store.save("toys", MALL), store.remove("toys")])
+      await rejectsWith("keychain_failed", call);
+  });
+
   test("doesn't block the next call", async () => {
     const store = await storeWithToys();
     keychain.fail("get", SITES, libraryError("PlatformFailure"));
