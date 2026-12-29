@@ -14,7 +14,7 @@
 
 ## Goal
 
-A write can go out without anyone learning what became of it: the program crashes, the request times out, or the user stops the turn. If the model then asks for the same write again, it goes out twice, for example as a second email or a second refund. This todo protects every write whose outcome is unknown, whichever provider the model comes from. On 2026-12-29, the owner chose to merge `Z16` with these cases open and to build this todo next.
+A write can go out without anyone learning what became of it: the program crashes, the request times out or fails in another way after it was sent, or the user stops the turn. If the model then asks for the same write again, it can go out twice, for example as a second email or a second refund. This todo protects every write without a business key whose outcome is unknown, within its session and whichever provider the model comes from. On 2026-12-29, the owner chose to merge `Z16` with these cases open, and to build this todo after the current work.
 
 ## Context
 
@@ -23,12 +23,12 @@ A write can go out without anyone learning what became of it: the program crashe
 1. The model calls a tool that writes and has no business key. The write goes out.
 2. Its result stays unknown, in one of three ways:
    - **A crash:** the process dies before the result is logged. The next turn gives the call the outcome `unknown`.
-   - **A timeout:** the tool throws, or its own code reports `unknown`. The turn goes on.
+   - **A timeout or another failure after the request was sent**, such as a lost connection or a 5xx answer: the tool throws, or its own code reports `unknown`. The turn goes on.
    - **An abort:** the user stops the turn in the middle of the write. The next turn goes on.
-3. The model reads that the write may have taken effect, and that it must check before it does anything else.
+3. After a crash, or with the outcome that `guardedWrite()` builds itself when the write throws, the model reads that the write may have taken effect and that it must check first. With other tools, it may read less. For example, a tool without `guardedWrite()` that throws only says that it failed.
 4. The model calls the tool again anyway, with the same input. The call has a new id, so its effect key is new too, and the write goes out a second time.
 
-**A retry with the same key goes out twice as well.** A tool's `onError` or `toOutcome` can report an `unknown` or `partial` write with `retry: "same_key"`. The model then reads "Retrying this same call is safe; it takes effect at most once." The sentence is wrong without a business key, because the model's new call never has the old key. The same rule is harmless for `not_applied`, since nothing took effect.
+**A retry with the same key goes out twice as well.** A tool's `onError` or `toOutcome` can report an `unknown` or `partial` write with `retry: "same_key"`. `guardedWrite()` itself reports `unknown` with that rule when it finds the same call still running (`IN_PROGRESS`). Without a business key, only one call that runs twice at once gets there, so that is rare. The model then reads "Retrying this same call is safe; it takes effect at most once." The sentence is wrong without a business key, because the model's new call never has the old key. A `same_key` retry is harmless after `not_applied`, since nothing took effect.
 
 **Why it is open:** with a provider that sends unique ids, it was always so. With one that counts from zero, the second call could have the first one's id by chance, and `guardedWrite()` then stopped it. `Z16` gives every call its own id, so that chance is gone. Four tests in `packages/harness/test/session/repeated-ids.test.ts` show the crash, the timeout, the abort and the retry with the same key.
 
@@ -52,8 +52,8 @@ A write can go out without anyone learning what became of it: the program crashe
 
 **In scope:**
 
-- A write without a business key whose outcome is unknown after a crash, a timeout or an abort, and a later call that may repeat it.
-- An `unknown` or `partial` outcome that allows a `same_key` retry, and the sentence that the model reads for it.
+- A write without a business key whose outcome is unknown after a crash, a timeout or another failure after the request was sent, or an abort, and a later call that may repeat it.
+- An `unknown` or `partial` outcome that allows a `same_key` retry, `IN_PROGRESS` included, and the sentence that the model reads for it.
 - A repeat in the same turn, as after a timeout, and in a later one.
 - Turns, resumed turns and other processes that go on with the session.
 
@@ -113,7 +113,7 @@ What each one should do follows from the owner's answers.
 
 ## Acceptance criteria
 
-- [ ] After a crash, a timeout or an abort, no write goes out twice unless the way that the owner chose allows it.
+- [ ] After a crash, a timeout or another failure after the request was sent, or an abort, no write without a business key goes out twice in its session unless the way that the owner chose allows it.
 - [ ] What the model reads about a retry is true for every outcome.
 - [ ] The protection is the same for every provider.
 - [ ] A write that repeats none with an unknown outcome runs as before.
