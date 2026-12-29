@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type {
   E2BCommandHandle,
   E2BCreateOptions,
@@ -10,8 +11,9 @@ import type {
 } from "@buildanagent/harness/sandbox/e2b";
 import { inAddressRange, isAddressLiteral } from "../../src/credentials/addresses.js";
 
-// An in-process stand-in for the part of the `e2b` SDK the backend calls, written from the pinned 2.63.0 declarations
-// and E2B's network and secrets pages (docs/plans/reviews/fact-check-e2b-backend.md). It keeps sandboxes by id, runs a
+// An in-process stand-in for the part of the `e2b` SDK the backend calls, written from the 2.63.0 declarations
+// and E2B's network and secrets pages (docs/plans/reviews/fact-check-e2b-backend.md). 2.68.0 added
+// `includePlaceholder` and `randomizedPlaceholder` to `Secret.getInfo()`. The fake keeps sandboxes by id, runs a
 // handful of programs on an in-memory file system, and plays E2B's firewall and egress proxy as documented:
 //
 // - egress is open unless `denyOut` holds `0.0.0.0/0` or internet access is off, and an `allowOut` entry beats a deny;
@@ -41,7 +43,8 @@ export interface FakeE2BLog {
   readonly runs: { sandboxId: string; cmd: string; envs: Record<string, string> }[];
   readonly writes: { sandboxId: string; path: string; data: Uint8Array }[];
   readonly kills: string[];
-  readonly exists: string[];
+  /** The names whose metadata the backend asked for. */
+  readonly secretInfos: string[];
   readonly connects: string[];
   readonly lists: number;
   readonly received: ReceivedRequest[];
@@ -51,6 +54,8 @@ export interface FakeE2BLog {
 export interface FakeE2BOptions {
   /** The project's secrets, by name. Names are matched in lower case, as E2B stores them. */
   readonly secrets?: Readonly<Record<string, string>>;
+  /** The names, in lower case, of secrets that were created with a randomized placeholder, so their name fills nothing. */
+  readonly randomizedSecrets?: readonly string[];
   /** The template's environment, which every command starts with. */
   readonly templateEnv?: Readonly<Record<string, string>>;
   /** What the provider applies, enforces and reports instead of the network it was sent. */
@@ -59,8 +64,10 @@ export interface FakeE2BOptions {
   readonly reported?: (applied: unknown) => unknown;
   /** `before`: `create()` rejects and makes nothing. `after`: it makes the sandbox, then rejects, as a lost reply would. */
   readonly createFails?: "before" | "after";
-  /** `Secret.exists()` rejects, as when the API is down. */
-  readonly existsFails?: boolean;
+  /** `Secret.getInfo()` leaves out whether a secret has a randomized placeholder, as E2B may. */
+  readonly placeholderKindUnreported?: boolean;
+  /** `Secret.getInfo()` rejects, as when the API is down. */
+  readonly secretInfoFails?: boolean;
   /** How many `Sandbox.kill()` calls reject before one succeeds. */
   readonly killFailures?: number;
   /** `files.write()` rejects. */
@@ -190,7 +197,7 @@ export class FakeE2B {
     runs: [],
     writes: [],
     kills: [],
-    exists: [],
+    secretInfos: [],
     connects: [],
     lists: 0,
     received: [],
@@ -221,10 +228,13 @@ export class FakeE2B {
         },
       },
       Secret: {
-        exists: async (name) => {
-          (this.log.exists as string[]).push(name);
-          if (options.existsFails) throw sdkError("SecretError", "the secrets API is unavailable");
-          return this.secrets.has(name.toLowerCase());
+        getInfo: async (name, opts) => {
+          this.log.secretInfos.push(name);
+          assert.equal(opts?.includePlaceholder, false, "the backend must not ask for a placeholder");
+          if (options.secretInfoFails) throw sdkError("SecretError", "the secrets API is unavailable");
+          if (!this.secrets.has(name.toLowerCase())) throw sdkError("SecretNotFoundError", "no such secret");
+          if (options.placeholderKindUnreported) return {};
+          return { randomizedPlaceholder: options.randomizedSecrets?.includes(name.toLowerCase()) ?? false };
         },
         fill: (name) => {
           if (name === "" || /[{}\p{Cc}]/u.test(name)) throw sdkError("InvalidArgumentError", "bad secret name");

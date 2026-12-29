@@ -21,7 +21,10 @@ ignoredBuiltDependencies:
   # @github/copilot-sdk -> koffi: FFI loader used only by the experimental in-process transport; its
   # install script only selects a prebuilt binary, and the harness uses the default stdio transport
   - koffi
-# Security overrides (todo X2, AGENTS.md "Versions"): used only when no parent release carries the fix.
+# Security overrides (todo X2, AGENTS.md "Versions"): used when no parent release carries the fix. One exception (owner,
+# 2026-12-28): for a critical or high alert, an override may close the hole at once although a fixed parent exists. The
+# parent's update must follow, tracked by a todo or an open pull request, and a note beside the override says when it
+# can go (docs/plans/ci.md §3b).
 overrides:
   # just-bash@3.6.0 (Think's peer) pins guarded-fetch@0.1.3, which pins undici@7.29.0: 18 advisories
   # (6 high), fixed in undici >=7.30.1 (e.g. GHSA alerts on main, 2026-11-18). Remove once just-bash
@@ -50,13 +53,45 @@ overrides:
   # GHSA-g3hv-75wg-m249: minimatch >=7 <11.0.1 has a denial of service through globparts amplification (Dependabot alert
   # 22, moderate; alert and versions as of November 2026), and no 10.x release carries the fix. @workflow/cli@5.2.0 pins
   # @oclif/core@4.11.4, and @vercel/queue@0.11.0 (the latest) asks for ^10.2.4. 11 rewrote the matcher, but both call
-  # only the named `minimatch(path, pattern)`, which 11 keeps in its ESM and CommonJS entries. 11.0.9 needs Node 20 or
+  # only the named `minimatch(path, pattern)`, which 11 keeps in its ESM and CommonJS entries. 11.0.20 needs Node 20 or
   # >=22 (10 also took 18), and the repo runs 22. Each override names its parent because TypeDoc, the third package that
   # uses minimatch 10, would break: it calls `Minimatch#matchOne`, which 11 made private (see auditConfig below). Remove
   # the @oclif/core override once @workflow/cli moves to @oclif/core 5, which asks for ^11.0.1, and the @vercel/queue
   # one once @vercel/queue depends on minimatch >=11.0.1.
-  "@oclif/core@4.11.4>minimatch": "11.0.9"
-  "@vercel/queue@0.11.0>minimatch": "11.0.9"
+  "@oclif/core@4.11.4>minimatch": "11.0.20"
+  "@vercel/queue@0.11.0>minimatch": "11.0.20"
+  # The next seven overrides use the owner's exception above, for alerts from December 2026. Each names the parent's
+  # pinned version, so it stops applying when the parent moves. Delete it if the parent reached the first fixed release
+  # named here, unless its entry says otherwise. Before that release, rewrite it for the parent's new version, which
+  # still brings the hole.
+  #
+  # @earendil-works/pi-coding-agent@1.7.0 and @earendil-works/pi-mcp@1.7.0 pin these exactly. cross-spawn <7.1.1 lets a
+  # command run other programs on Windows (GHSA-ghv9-86vm-4v8m, critical; GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f,
+  # high). minimatch 11.0.0 to 11.0.6 compiles long wildcard patterns slowly (GHSA-cf2h-pxjq-68xw, high), and
+  # GHSA-3924-r96c-gp9w (low) covers every 11.x before 11.0.10. First fixed release: pi 1.8.0, but its minimatch 11.0.9
+  # still has the low alert, which nobody accepted. So at pi 1.8.0, delete the two cross-spawn overrides and rewrite the
+  # minimatch one for that version. Remove it once pi brings minimatch 11.0.10 or later. Update: the weekly SDK update
+  # of verify/pi.
+  "@earendil-works/pi-coding-agent@1.7.0>cross-spawn": "7.1.2"
+  "@earendil-works/pi-mcp@1.7.0>cross-spawn": "7.1.2"
+  "@earendil-works/pi-coding-agent@1.7.0>minimatch": "11.0.20"
+  # miniflare pins ws 8.21.0 exactly. A peer that floods pings and stops reading makes ws <8.23.0 buffer the automatic
+  # pongs until memory runs out (GHSA-37g9-w4hg-h9qr, high). First fixed release: miniflare 5.20261201.0-beta. Updates,
+  # in the order of the entries:
+  # - 5.20261103.0-beta is pinned by packages/sdk, packages/harness and packages/agent-safety: todo X24.
+  # - 5.20261110.1-beta comes with the sites' wrangler 4.160.1, and wrangler 4.171.0 is the first fixed one: todo X24.
+  # - 5.20261119.0-beta is pinned by verify/cloudflare-agents: its weekly SDK update.
+  "miniflare@5.20261103.0-beta>ws": "8.23.0"
+  "miniflare@5.20261110.1-beta>ws": "8.23.0"
+  "miniflare@5.20261119.0-beta>ws": "8.23.0"
+  # @openai/agents-core@0.22.0 pins tar 7.5.22 exactly, which has 22 high advisories (such as GHSA-25mm-r35j-6hgm). It
+  # imports only `Header` and `Pax`, which tar 8 still exports. First fixed release: agents-core 0.23.2. Update:
+  # #592, the weekly SDK update of verify/openai-agents-sdk, which goes to 0.24.0.
+  "@openai/agents-core@0.22.0>tar": "8.1.10"
+  # Not one of the seven: css-select@6.0.0, which svgo@4.1.0 (the latest, brought by astro) asks for, wants domutils
+  # ^3.2.2, and no 3.x release fixes the slow handling of large documents (GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr,
+  # high). svgo runs while the sites build. Remove once svgo depends on css-select 7, which asks for domutils 4.
+  "css-select@6.0.0>domutils": "4.1.2"
 # Accepted alerts that `pnpm audit` (the nightly verify.yml) should not fail on. Each must also be recorded as accepted
 # in the README of the harness or app that brings the package in; remove the entry once a fixed release exists.
 auditConfig:

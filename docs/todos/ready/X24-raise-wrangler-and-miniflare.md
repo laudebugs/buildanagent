@@ -1,0 +1,101 @@
+# X24: Raise Wrangler in the three sites and miniflare in our packages
+
+| Field | Value |
+| --- | --- |
+| ID | `X24` |
+| Status | `ready` |
+| Plan | [CI §3b](../../plans/ci.md#3b-dependency-security-x2-added-2026-11-18) |
+| Depends on | None |
+| ADRs | [0053](../../decisions/0053-book-stack-and-deploy.md) |
+| Branch | `todo/X24-raise-wrangler-and-miniflare` |
+| PR title | `chore(deps): raise wrangler and miniflare past the ws alert` |
+| Size | S (under 200 changed lines, without the lockfile) |
+| PR | — |
+
+## Goal
+
+Raise the two parents that still bring a weak `ws`, and delete the overrides that stand in for the fix. GHSA-37g9-w4hg-h9qr (high) was closed in December 2026 with overrides, because raising the parents changes more. The owner allows that only if the parents follow, and nothing raises these two by itself: `sdk-updates.yml` covers `verify/` only.
+
+## Context
+
+- [CI §3b](../../plans/ci.md#3b-dependency-security-x2-added-2026-11-18), step 2: the owner's exception and its conditions.
+- `pnpm-workspace.yaml`, the `miniflare@…>ws` overrides: the alert and the first fixed releases. These are `wrangler` 4.171.0 and `miniflare` 5.20261201.0-beta.
+- `wrangler` 4.160.1 is a pin of `apps/docs`, `apps/manual` and `apps/site`. It brings `miniflare` 5.20261110.1-beta, and it deploys all three sites.
+- `miniflare` 5.20261103.0-beta is a pin of `packages/sdk`, `packages/harness` and `packages/agent-safety`, for their tests only.
+
+## Scope
+
+**In scope:**
+
+- `wrangler` in the three sites, all on one version.
+- `miniflare` in the three packages, all on one version.
+- Deleting the overrides for `miniflare@5.20261103.0-beta` and `miniflare@5.20261110.1-beta`.
+
+**Out of scope** (name the todo that covers it):
+
+- `miniflare` 5.20261119.0-beta in `verify/cloudflare-agents`, and its override. The weekly SDK update raises it (CI §3c).
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `apps/{docs,manual,site}/package.json` | The `wrangler` pin |
+| `packages/{sdk,harness,agent-safety}/package.json` | The `miniflare` pin |
+| `pnpm-workspace.yaml` | Delete the two overrides and correct the comment above them |
+| `pnpm-lock.yaml` | Regenerated |
+| `docs/plans/build-book.md`, `docs/plans/reviews/fact-check-build-book.md` | The Wrangler pin and what was checked again |
+
+## Steps
+
+- [ ] Pick the newest `wrangler` that is at least a week old and at 4.171.0 or later, and the `miniflare` that it pins. Read the release notes from 4.160.1 on.
+- [ ] Raise the six pins, delete the two overrides and run `pnpm install`.
+- [ ] Check in the lockfile that no `ws` below 8.23.0 is left under `miniflare`.
+- [ ] Check again what the repository says about Wrangler 4.160.1: `git grep -n "4\.160\.1"` lists the places. The guard's comment on the config search and the shape of the preview URLs matter most, because the deploys depend on them.
+- [ ] Run the verification below, then open the pull request, whose previews exercise `wrangler preview`.
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| The new Wrangler finds its config in another order | `guard-deploy.mjs` still refuses a second config |
+| The new Wrangler prints preview URLs in another form | The preview comment still names the right addresses |
+| The new miniflare needs a newer compatibility date | The packages' Workers tests pass with the date they set, or the change is explained |
+
+## Acceptance criteria
+
+- [ ] `pnpm audit --audit-level high` passes without the two overrides.
+- [ ] Each site's preview for the pull request opens.
+- [ ] The three packages' tests pass, with no test skipped that ran before.
+
+## Tests
+
+The existing ones: `apps/manual/scripts/book-deploy.test.mjs`, `apps/manual/scripts/guard-deploy.test.mjs` and the three packages' suites that run in miniflare. Add a case only where the new Wrangler behaves differently.
+
+## Verification
+
+```sh
+pnpm audit --audit-level high
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+CI plan §3b and §4, and the book plan's pin table with its fact-check.
+
+## Risks and open questions
+
+A production deploy runs only after the merge, so the pull request can't show it. The previews use the same Wrangler and the same config, and `wrangler deploy --dry-run` checks the rest.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim X24`)
+- [ ] Follows the applicable guidelines
+- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish X24`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

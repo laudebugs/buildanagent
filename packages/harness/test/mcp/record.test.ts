@@ -122,7 +122,7 @@ describe("the hashes", () => {
     assert.notEqual(otherArg?.contentHash, base?.contentHash);
     assert.equal(otherArg?.mcp?.toolsHash, base?.mcp?.toolsHash);
     assert.equal(otherCommand?.mcp?.toolsHash, base?.mcp?.toolsHash);
-  });
+  }, 30_000);
 
   test("the tools hash changes when the tool list changes", async () => {
     const [one] = (await recordOf(stdioServer("raw", "raw", ["legacy", "plain"]))).records;

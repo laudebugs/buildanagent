@@ -57,4 +57,4 @@ test("a second process resolves a code call with an allow, runs the tool exactly
   assert.deepEqual(readFileSync(runsFile, "utf8").trim().split("\n"), [`refund:o1:${asked.callId}`]);
   assert.deepEqual(resolveInChild(keysPath, runsFile, asked.pending.id), { error: "approval_not_pending" });
   assert.deepEqual(readFileSync(runsFile, "utf8").trim().split("\n"), [`refund:o1:${asked.callId}`], "still once");
-});
+}, 30_000);

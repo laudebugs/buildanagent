@@ -1,5 +1,63 @@
 # @buildanagent/harness
 
+## 0.1.0-alpha.73
+
+### Minor Changes
+
+- 70e2415: **Fixed: a write could be skipped although the agent said it was done.** Some providers and local servers use a tool call's id again, for example because they count from zero in every message. `guardedWrite()` without a business key tells writes apart by that id. So a second message to the same person could be taken for the first one: it was never sent, and the agent read that it had taken effect. A second write with other content was refused with `IDEMPOTENCY_KEY_REUSED`. Now each call gets an id that no earlier call in the log had, so a later write is no longer taken for one of those. **If you can't update yet, set a business key for every tool that sends, pays, submits or deletes**, such as `email:{threadId}:{draftId}`.
+  
+  **Two cases still need that key after the update:**
+  
+  - **A write with an unknown outcome.** After a crash, a timeout or another failure after the request was sent, or an abort, the model may ask for the write again, and it can then go out twice. With a provider that uses ids again, the second write was sometimes skipped by chance before. That no longer happens.
+  - **A call that the log doesn't hold.** In a harness without permission rules, a tool still runs when the log can't be saved, for example because the disk is full. A later write can then get that call's id and be skipped.
+  
+  Fixed: when one message gave two calls the same id, a person could not answer the question about one of them, and the session could get stuck. The log could also name the wrong tool for a result. Each of the two calls now has its own id, question and result. No call had run without a yes.
+  
+  The SDK replaces an id that is empty or already used with nine letters and digits, before any event, hook, tool or log sees the call. A `warning` event with `code: "call_id_changed"` carries the tool, the new `callId`, the model's `givenCallId` and the `reason`. A run warns for each repeat within one message, but only once for ids from earlier messages and once for empty ids. The provider's dashboard still shows the id that the model gave.
+  
+  `run()` and `continueRun()` have a new option, `usedCallIds`. Pass it the ids of all earlier calls if your app shortens a long conversation or starts a run without its history. The harness does this for you, from the session's log. `CAPABILITIES` lists the new behaviour as `unique_call_ids_v1`. Logs written before this release read as they did.
+  
+  If you test with `recordPairs()` and `replayPairs()`, record again any run in which the model used an id twice or sent an empty one. Such a recording from before this release no longer matches, because the next request now carries the new id. Other recordings still replay.
+
+### Patch Changes
+
+- Updated dependencies [70e2415]
+  - @buildanagent/sdk@0.1.0-alpha.73
+  - @buildanagent/protocol@0.1.0-alpha.73
+  - @buildanagent/agent-safety@0.1.0-alpha.73
+  - @buildanagent/gateway@0.1.0-alpha.73
+
+## 0.1.0-alpha.72
+
+### Patch Changes
+
+- efd7093: A client that opens a very long session with an early `fromSeq` now gets the old entries sooner. Opening a session of 50,000 entries this way now takes the server less than half the processor time, so its other clients wait less too.
+- @buildanagent/agent-safety@0.1.0-alpha.72
+  - @buildanagent/gateway@0.1.0-alpha.72
+  - @buildanagent/protocol@0.1.0-alpha.72
+  - @buildanagent/sdk@0.1.0-alpha.72
+
+## 0.1.0-alpha.71
+
+### Minor Changes
+
+- a1979cb: Breaking Changes: the E2B sandbox backend now needs `e2b` 2.68.0, and a custom `sdk` object needs `Secret.getInfo()`.
+  
+  - **If you use `e2bSandbox()`**, install `e2b` 2.68.0 exactly, in the same step as the harness. With any other version, npm stops with a peer conflict and pnpm warns. The earlier peer, `e2b` 2.63.0, brings tar 7, which has known security problems in how it unpacks archives.
+  - **If you pass your own `sdk`**, add `Secret.getInfo(name, options)`. It resolves with `{ randomizedPlaceholder: false }` for a secret whose name resolves to it, and rejects with an error named `SecretNotFoundError` for a missing one. The backend no longer calls `Secret.exists()`, so `E2BSecretApi` no longer has it. Without `getInfo()`, `provision()` and `resume()` throw a `SandboxUnavailableError`.
+  - **If a secret was created with `randomizedPlaceholder: true`**, an option new in this `e2b`, destroy it and create it again without the option. Such a secret can't be reached by its name, so requests would have gone out without the credential. `provision()` and `resume()` now refuse it with a `SandboxSecretUnresolvedError`.
+  
+  When E2B doesn't say which kind a secret is, the sandbox starts and the backend warns, because requests could go out without the credential. The warning goes to `console.warn`, or to the new `warn` option of `e2bSandbox()`.
+  
+  An existing lockfile can also still hold the older cross-spawn and node-forge that the harness reaches through its dependencies. The version ranges that ask for them already allow the fixed releases, so update to cross-spawn 7.1.1 or later (on 7.x) and node-forge 1.5.0 or later.
+
+### Patch Changes
+
+- @buildanagent/agent-safety@0.1.0-alpha.71
+  - @buildanagent/gateway@0.1.0-alpha.71
+  - @buildanagent/protocol@0.1.0-alpha.71
+  - @buildanagent/sdk@0.1.0-alpha.71
+
 ## 0.1.0-alpha.70
 
 ### Minor Changes

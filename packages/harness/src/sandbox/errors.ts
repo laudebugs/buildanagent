@@ -72,9 +72,10 @@ export class SandboxUnsupportedError extends HarnessError {
 }
 
 /**
- * Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist. The
- * provider would still forward each request to the host, only without the credential, so the backend refuses before it
- * creates or wakes a sandbox. The message and the fields hold names only, never a credential's value.
+ * Thrown by a hosted backend's `provision()` or `resume()` when a secret that its egress rules name doesn't exist, or
+ * exists but can't be reached by its name. The provider would still forward each request to the host, only without the
+ * credential, so the backend refuses before it creates or wakes a sandbox. The message and the fields hold names only,
+ * never a credential's value.
  */
 export class SandboxSecretUnresolvedError extends HarnessError {
   override readonly name = "SandboxSecretUnresolvedError";
@@ -85,10 +86,11 @@ export class SandboxSecretUnresolvedError extends HarnessError {
   /** The `EgressPolicy` credential name the secret stands for, such as `GITHUB_TOKEN`. */
   readonly credential: string;
 
-  constructor(backend: string, secret: string, credential: string, options?: ErrorOptions) {
+  /** `options.problem` completes "the secret for the credential …", and is "does not exist" by default. */
+  constructor(backend: string, secret: string, credential: string, options?: ErrorOptions & { problem?: string }) {
     super(
       "sandbox_secret_unresolved",
-      `the ${backend} secret ${JSON.stringify(secret)} for the credential ${credential} does not exist, so no sandbox was started`,
+      `the ${backend} secret ${JSON.stringify(secret)} for the credential ${credential} ${options?.problem ?? "does not exist"}, so no sandbox was started`,
       options,
     );
     this.backend = backend;
