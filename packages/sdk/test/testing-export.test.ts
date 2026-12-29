@@ -266,9 +266,9 @@ async function recorded(): Promise<{ events: AgentEvent[]; pairs: RecordedPair[]
   return { events, pairs: recorder.pairs() };
 }
 
-/** Records a run whose model gives the id `c1` in two messages, and returns its pairs. */
-async function recordedWithOneId(): Promise<{ events: AgentEvent[]; pairs: RecordedPair[] }> {
-  const call = (order: number) => toolCall("lookup", { order }, "c1");
+/** Records a run whose model gives `id` in two messages, and returns its pairs. */
+async function recordedWithOneId(id: string): Promise<{ events: AgentEvent[]; pairs: RecordedPair[] }> {
+  const call = (order: number) => toolCall("lookup", { order }, id);
   const recorder = recordPairs(scripted([call(1), call(2), text("Done.")]).model, {
     providerVersion: "test",
     expiresAt: LATER,
@@ -283,20 +283,26 @@ async function replayed(pairs: readonly RecordedPair[]) {
   return orderRun(createModel({ adapter: replay, id: replay.modelId, retries: 0 }));
 }
 
-test("a recording whose model used a call id twice replays with the same new id", async () => {
-  const { events, pairs } = await recordedWithOneId();
+test.each(["c1", ""])("a recording whose model gave the call id %j twice replays with the same new ids", async (id) => {
+  const { events, pairs } = await recordedWithOneId(id);
   assert.deepEqual((await replayed(pairs)).events, events);
 });
 
-test("a recording from before calls got new ids no longer matches when the model used an id twice", async () => {
-  const { events, pairs } = await recordedWithOneId();
-  const newId = events.find((event) => event.type === "warning" && event.code === "call_id_changed");
-  assert.ok(newId?.type === "warning" && newId.code === "call_id_changed");
-  const older = JSON.parse(JSON.stringify(pairs).replaceAll(newId.callId, "c1")) as RecordedPair[];
-  const { result } = await replayed(older);
-  assert.ok(result.stopReason === "error");
-  assert.match(result.error.message, /differ|match/);
-});
+test.each(["c1", ""])(
+  "a recording from before calls got new ids no longer matches when the model gave %j twice",
+  async (id) => {
+    const { events, pairs } = await recordedWithOneId(id);
+    const newIds = events.flatMap((event) =>
+      event.type === "tool_call_end" && event.callId !== id ? [event.callId] : [],
+    );
+    assert.notEqual(newIds.length, 0);
+    const olderJson = newIds.reduce((json, newId) => json.replaceAll(newId, id), JSON.stringify(pairs));
+    const older = JSON.parse(olderJson) as RecordedPair[];
+    const { result } = await replayed(older);
+    assert.ok(result.stopReason === "error");
+    assert.match(result.error.message, /differ|match/);
+  },
+);
 
 test("a run recorded on the Anthropic adapter replays through replayPairs() to the same event log", async () => {
   const { events, pairs } = await recorded();
