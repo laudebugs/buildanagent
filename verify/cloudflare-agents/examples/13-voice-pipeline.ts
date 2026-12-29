@@ -12,7 +12,7 @@
 // way. The model's request in
 // turn 2 holds no tool result from turn 1: the mixin keeps only `{ role, content }` text history, so a tool result
 // reaches a later turn only if the agent stores it itself.
-// `agents/voice` is experimental at `agents` 0.33.0 as of November 2026: the docs say it "will break between releases".
+// `agents/voice` is experimental at `agents` 0.38.0 as of December 2026: the docs say it "will break between releases".
 // Local workerd has no Workers AI speech models, so the speech stages are fakes; Flux, Nova 3 and the Workers AI TTS
 // have no local simulation.
 // Docs: agents/docs/agents/voice.md ("withVoice", "onTurn", "Lifecycle Hooks", "Turn metrics", "Conversation History").
@@ -88,7 +88,7 @@ export class Concierge extends VoiceAgent<Env> {
   events: string[] = []; // onTurn, tool and TTS calls in the order they happened
   override tts = new FakeTTS(this.events);
   turnSignals: AbortSignal[] = [];
-  modelFinished = 0; // test only, not part of the voice pattern: the test waits on it (see onFinish below)
+  modelFinished = 0; // test only, not part of the voice pattern: the test waits on it (see consumeStream below)
   interrupts = 0;
 
   override async onTurn(heard: string, context: VoiceTurnContext) {
@@ -111,10 +111,10 @@ export class Concierge extends VoiceAgent<Env> {
       },
       stopWhen: stepCountIs(3),
       abortSignal: context.signal,
-      // Test only: onFinish runs once the model stream has closed; the test waits on it after turn 2 starts.
-      onFinish: () => {
-        this.modelFinished++;
-      },
+    });
+    // Test only: reads the model stream to its end while the mixin still waits for speech, and counts it for the test.
+    result.consumeStream().then(() => {
+      this.modelFinished++;
     });
     return result.fullStream; // book:note stream
   }
@@ -233,8 +233,8 @@ export async function test(env: Env, h: Harness) {
   const mark = inbox.length;
   ws.send(new Uint8Array([1, 0, 0, 0]).buffer);
   // The mixin can speak the first sentence before the model stream has closed, and the transcript records the model's
-  // response when the stream closes. Waiting for onFinish fixes the order. onFinish fires only if the AI SDK reads a few
-  // chunks ahead of the mixin; if an update shrinks that read-ahead, this wait times out instead of silently reordering.
+  // response when the stream closes. This wait fixes the order. The mixin itself stops reading at the end of the text
+  // until the held sentence is spoken, so onTurn reads the stream to its end with consumeStream.
   check(
     await h.until(async () => (await agent.snapshot()).modelFinished === 2, 5000),
     "turn 2's model stream finished before the held sentence is checked",

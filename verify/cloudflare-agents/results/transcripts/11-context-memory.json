@@ -3,8 +3,8 @@
   "example": "11-context-memory",
   "file": "verify/cloudflare-agents/examples/11-context-memory.ts",
   "harness": "verify/cloudflare-agents",
-  "pin": "agents@0.34.0",
-  "mock": "ai@7.0.180",
+  "pin": "agents@0.38.0",
+  "mock": "ai@7.1.17",
   "events": [
     {
       "kind": "request",
@@ -131,6 +131,11 @@
     {
       "kind": "check",
       "message": "the frozen system prompt was rendered before the write, so it lacks the fact",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "message": "after the write, the same instance still gives the prompt it kept",
       "pass": true
     },
     {
