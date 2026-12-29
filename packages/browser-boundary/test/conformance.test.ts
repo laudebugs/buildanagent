@@ -40,6 +40,7 @@ const factoryOf =
         navigate: (target) => shell.navigate(target),
         setDrawerState: (state) => shell.setDrawerState(state),
         onVerifiedOriginChanged: (listener) => shell.onVerifiedOriginChanged(listener),
+        setHandoffState: (state) => shell.setHandoffState(state),
         snapshotAccessibility: (options) => shell.snapshotAccessibility(options),
         blindInsertText: (fill) => shell.blindInsertText(fill),
         blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(upload),
@@ -52,6 +53,7 @@ const factoryOf =
       typed: () => shell.typed,
       uploaded: () => shell.uploaded,
       openedExternally: () => shell.openedExternally,
+      shownHandoffs: () => shell.shownHandoffs,
     };
   };
 
@@ -71,6 +73,7 @@ test("every method and the shell's name have a case that starts with it", () => 
     navigate: "navigate() ",
     setDrawerState: "setDrawerState() ",
     onVerifiedOriginChanged: "onVerifiedOriginChanged() ",
+    setHandoffState: "setHandoffState() ",
     snapshotAccessibility: "snapshotAccessibility() ",
     blindInsertText: "blindInsertText() ",
     blindUploadApprovedFile: "blindUploadApprovedFile() ",
@@ -660,6 +663,11 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
   namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
   hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
+  repeatsValueInName: ["snapshotAccessibility() names what a field holds only as its value"],
+  sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
+  hidesStepOfHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
+  keepsEndedHandoff: ["setHandoffState() ends the handoff once no obstacle is named"],
+  reloadsForHandoff: ["setHandoffState() leaves the page as it is"],
   closesPageWithDrawer: ["setDrawerState() keeps the page when it names no address"],
   readsSignalOnlyFirst: [
     "navigate() stops a page that never loads",
@@ -669,8 +677,10 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindUploadApprovedFile() stops when its signal aborts",
     "openExternal() stops when its signal aborts",
     "readSessionReadySignal() stops when its signal aborts",
+    "setHandoffState() stops when its signal aborts",
   ],
   ignoresSignal: [
+    "setHandoffState() shows nothing once its signal has aborted",
     "snapshotAccessibility() rejects once its signal has aborted",
     "readSessionReadySignal() rejects once its signal has aborted",
   ],

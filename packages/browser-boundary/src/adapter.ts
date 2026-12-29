@@ -89,7 +89,10 @@ export interface SnapshotNode {
   readonly role: string;
   /** The element's accessible name, such as the text of a button or the label of a field. */
   readonly name: string;
-  /** What a field holds now. */
+  /**
+   * What a field holds now. It stands only here, and never in the `name` of this element or another, because the broker
+   * hides what a person typed by leaving `value` out.
+   */
   readonly value?: string;
   /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
   readonly isPassword?: boolean;
@@ -120,6 +123,20 @@ export interface PageSnapshot {
   readonly isTruncated: boolean;
   /** What a person must do on the page as it is now, such as a login box that opened after the page loaded. */
   readonly obstacle?: Obstacle;
+}
+
+/** Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`. */
+export interface HandoffState {
+  readonly partition: BrowserPartition;
+  /** The site where the person takes over, as an `https` origin such as `https://shop.example`. */
+  readonly site: string;
+  /**
+   * What the person must do there. Left out, their turn is over. Its `externalUrl` is the real address, which can hold
+   * a secret, so a shell shows it to the person and writes it to no log.
+   */
+  readonly obstacle?: Obstacle;
+  /** Stops the call when it aborts. The shell may then show the handoff all the same. */
+  readonly signal?: AbortSignal;
 }
 
 /** A password to type, or another text that the agent never sees. */
@@ -185,7 +202,10 @@ export interface BrowserShellAdapter {
   /** A short name for the shell, such as `electron`: 1 to 64 characters. */
   readonly kind: string;
 
-  /** Opens a page in one profile, and resolves once it has loaded. */
+  /**
+   * Opens a page in one profile, and resolves once it has loaded. It loads the page anew each time, also when the
+   * profile shows that address already or only the fragment differs. Nothing that a person typed there stays.
+   */
   readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
 
   /**
@@ -208,6 +228,13 @@ export interface BrowserShellAdapter {
    * included, and reports nothing when the address stays the same.
    */
   readonly onVerifiedOriginChanged: (listener: (origin: VerifiedOrigin) => void) => () => void;
+
+  /**
+   * Tells the person that it is their turn on the page that a profile shows, and keeps telling them until a state
+   * without an `obstacle` ends it. Each profile has at most one handoff, and a new state replaces the one before. The
+   * page stays as it is: this method loads nothing. It resolves once the window shows the change.
+   */
+  readonly setHandoffState: (state: HandoffState) => Promise<void>;
 
   /** Reads the page that a profile shows. */
   readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<PageSnapshot>;

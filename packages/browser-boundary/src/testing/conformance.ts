@@ -6,6 +6,7 @@
 import {
   type BrowserPartition,
   type BrowserShellAdapter,
+  type HandoffState,
   OBSTACLE_KINDS,
   type Obstacle,
   type ObstacleKind,
@@ -23,7 +24,7 @@ import { memorySecretStore } from "./memory-secret-store.js";
  * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
  * With a real shell, a setup intercepts its requests, so that `https://shop.example` never leaves the machine.
  *
- * The three views may return promises. The suite asks again for up to 5 seconds until something it expects has arrived.
+ * The four views may return promises. The suite asks again for up to 5 seconds until something it expects has arrived.
  * Before it concludes that nothing arrived, it waits 50 ms.
  */
 export interface ShellUnderTest {
@@ -38,6 +39,8 @@ export interface ShellUnderTest {
   uploaded(): Received<{ readonly field: string; readonly artifactPath: string }>;
   /** Each address that was opened in the person's own browser. */
   openedExternally(): Received<string>;
+  /** Each handoff that the window shows the person now, with the profile, the site and the obstacle it shows. */
+  shownHandoffs(): Received<Omit<HandoffState, "signal">>;
   /** Closes the shell. The suite calls it once after each case, also when the case failed. */
   dispose?(): void | Promise<void>;
 }
@@ -462,6 +465,16 @@ function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
   const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
   return [pageSite, ...(node.frames ?? [])].join(" > ");
+}
+
+async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
+  const typed = "4111 1111 1111 1111";
+  const field = { role: "textbox", name: "Card number", value: typed };
+  const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/pay`, nodes: [field] }, "auth");
+  const holder = snapshot.nodes.find(isElement(field));
+  check(holder?.value === typed, "the snapshot does not hold the field's content as its value");
+  const isRepeated = snapshot.nodes.some(({ name }) => name.includes(typed));
+  check(!isRepeated, "an element's name repeats what a field holds");
 }
 
 async function namesFrames(underTest: ShellUnderTest): Promise<void> {
@@ -989,6 +1002,61 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
   await checkStopsMidway((signal) => shell.openExternal(OUTSIDE_URL, { signal }), "openExternal()");
 }
 
+const HANDOFF = { partition: "auth", site: SHOP, obstacle: OUTSIDE_SIGN_IN } as const satisfies HandoffState;
+
+/** Waits until the window shows as many handoffs as expected, and checks which ones it shows. */
+async function checkShownHandoffs(underTest: ShellUnderTest, expected: readonly HandoffState[]): Promise<void> {
+  const describe = (handoffs: readonly HandoffState[]) =>
+    handoffs
+      .map(({ partition, site, obstacle }) => [partition, site, obstacle?.kind, obstacle?.externalUrl].join(" "))
+      .sort()
+      .join(", ") || "no handoff";
+  const shown = await readUntil(
+    () => underTest.shownHandoffs(),
+    (handoffs) => describe(handoffs) === describe(expected),
+  );
+  check(describe(shown) === describe(expected), `the window shows ${describe(shown)}, not ${describe(expected)}`);
+}
+
+async function showsHandoffs(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "public");
+  const humanCheck: HandoffState = { partition: "public", site: SHOP, obstacle: { kind: "captcha" } };
+  await underTest.shell.setHandoffState(HANDOFF);
+  await underTest.shell.setHandoffState(humanCheck);
+  await checkShownHandoffs(underTest, [HANDOFF, humanCheck]);
+}
+
+async function endsHandoff(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  await underTest.shell.setHandoffState(HANDOFF);
+  await checkShownHandoffs(underTest, [HANDOFF]);
+  await underTest.shell.setHandoffState({ partition: "auth", site: SHOP });
+  await checkShownHandoffs(underTest, []);
+}
+
+async function keepsPageInHandoff(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  const reports = recordReports(underTest.shell);
+  await underTest.shell.setHandoffState(HANDOFF);
+  await underTest.shell.setHandoffState({ partition: "auth", site: SHOP });
+  await pause(QUIET_MS);
+  check(reports.length === 0, `setHandoffState() made the profile load ${addressesOf(reports)}`);
+}
+
+async function showsNoHandoffOnceAborted(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  const call = underTest.shell.setHandoffState({ ...HANDOFF, signal: AbortSignal.abort() });
+  check((await rejectionOf(call)) !== undefined, "setHandoffState() resolved although its signal had aborted");
+  await pause(QUIET_MS);
+  await checkShownHandoffs(underTest, []);
+}
+
+async function stopsShowingHandoff(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
+  await checkStopsMidway((signal) => underTest.shell.setHandoffState({ ...HANDOFF, signal }), "setHandoffState()");
+}
+
 type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
 type NamedCheck = readonly [name: string, check: CaseCheck];
 
@@ -1223,9 +1291,15 @@ const CHECKS: readonly NamedCheck[] = [
   ["onVerifiedOriginChanged() reports a page that loads again", reportsReload],
   ["onVerifiedOriginChanged() calls every listener, in the order of the changes", callsEveryListener],
   ["onVerifiedOriginChanged() stops calling a removed listener", removesListener],
+  ["setHandoffState() shows the site and the obstacle of each profile", showsHandoffs],
+  ["setHandoffState() ends the handoff once no obstacle is named", endsHandoff],
+  ["setHandoffState() leaves the page as it is", keepsPageInHandoff],
+  ["setHandoffState() shows nothing once its signal has aborted", showsNoHandoffOnceAborted],
+  ["setHandoffState() stops when its signal aborts", stopsShowingHandoff],
   ["snapshotAccessibility() lists each element with a ref of its own", listsElements],
   ["snapshotAccessibility() lists the elements in the page's order", keepsElementOrder],
   ["snapshotAccessibility() marks a password field", marksPasswords],
+  ["snapshotAccessibility() names what a field holds only as its value", keepsTypedTextInValue],
   ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
   ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],

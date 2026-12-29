@@ -6,6 +6,7 @@ import type {
   BrowserPartition,
   BrowserShellAdapter,
   DrawerState,
+  HandoffState,
   NavigateResult,
   NavigateTarget,
   PageSnapshot,
@@ -85,6 +86,11 @@ export type Mistake =
   | "namesOnlyLateObstacle"
   | "hidesPublicObstacle"
   | "closesPageWithDrawer"
+  | "repeatsValueInName"
+  | "sharesOneHandoff"
+  | "hidesStepOfHandoff"
+  | "keepsEndedHandoff"
+  | "reloadsForHandoff"
   // When it stops
   | "readsSignalOnlyFirst"
   | "ignoresSignal";
@@ -127,6 +133,7 @@ class OwnShell implements BrowserShellAdapter {
   private readonly everOpened: OpenPage[] = [];
   private readonly cookies = new Map<string, Set<string>>();
   private readonly lastReported = new Map<BrowserPartition, string>();
+  readonly handoffs = new Map<BrowserPartition, HandoffState>();
   private listeners: ((origin: VerifiedOrigin) => void)[] = [];
   private refCount = 0;
   private readonly traits: Traits;
@@ -163,6 +170,17 @@ class OwnShell implements BrowserShellAdapter {
     };
   }
 
+  async setHandoffState({ signal, ...state }: HandoffState): Promise<void> {
+    const { partition, site, obstacle } = state;
+    await this.work(signal);
+    if (this.has("reloadsForHandoff")) this.report(this.current(partition));
+    if (this.has("sharesOneHandoff")) this.handoffs.clear();
+    if (obstacle === undefined && !this.has("keepsEndedHandoff")) this.handoffs.delete(partition);
+    const isStepHidden = this.has("hidesStepOfHandoff") && obstacle !== undefined;
+    const shown = isStepHidden ? { partition, site, obstacle: { kind: obstacle.kind } } : state;
+    if (obstacle !== undefined) this.handoffs.set(partition, shown);
+  }
+
   async snapshotAccessibility({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> {
     await this.work(signal);
     const open = this.current(partition);
@@ -170,7 +188,10 @@ class OwnShell implements BrowserShellAdapter {
     const isCut = maxNodes !== undefined && open.nodes.length > maxNodes;
     const kept = isCut && this.has("emptiesCutSnapshot") ? [] : open.nodes.slice(0, maxNodes);
     const obstacle = this.obstacleOn(open);
-    const shown = this.has("namesNoFrames") ? kept.map(({ frames: _ignored, ...node }) => node) : kept;
+    const named = this.has("repeatsValueInName")
+      ? kept.flatMap((node) => (node.value ? [node, { ref: this.newRef(), role: "text", name: node.value }] : [node]))
+      : kept;
+    const shown = this.has("namesNoFrames") ? named.map(({ frames: _ignored, ...node }) => node) : named;
     return {
       url: open.page.url,
       ...(this.isWithoutSite(open.page) ? { isWithoutSite: true } : {}),
@@ -451,5 +472,6 @@ export function ownShellUnderTest(traits: Traits = {}, mistakes: readonly Mistak
     typed: async () => [...shell.typed],
     uploaded: async () => [...shell.uploaded],
     openedExternally: async () => [...shell.openedExternally],
+    shownHandoffs: async () => [...shell.handoffs.values()],
   };
 }

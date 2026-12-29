@@ -5,6 +5,7 @@ export {
   type BrowserPartition,
   type BrowserShellAdapter,
   type DrawerState,
+  type HandoffState,
   type NavigateResult,
   type NavigateTarget,
   OBSTACLE_KINDS,

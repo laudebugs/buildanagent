@@ -8,6 +8,7 @@ import type {
   BrowserPartition,
   BrowserShellAdapter,
   DrawerState,
+  HandoffState,
   NavigateResult,
   NavigateTarget,
   Obstacle,
@@ -103,6 +104,8 @@ export interface FakeShell extends BrowserShellAdapter {
   readonly openedExternally: readonly string[];
   /** The last state given to `setDrawerState()` without its signal, or `undefined` before the first. */
   readonly drawer: Omit<DrawerState, "signal"> | undefined;
+  /** Each handoff that the window shows now: at most one for each profile. */
+  readonly shownHandoffs: readonly Omit<HandoffState, "signal">[];
 }
 
 /** A page as one profile shows it, with the refs its elements got when it opened. */
@@ -168,6 +171,7 @@ class ScriptedShell implements FakeShell {
   /** The cookie names that each host has set, by profile and without the port, which browsers ignore for cookies. */
   private readonly cookies = { public: new Map<string, Set<string>>(), auth: new Map<string, Set<string>>() };
   private readonly listeners = new Set<(origin: VerifiedOrigin) => void>();
+  private readonly handoffs = new Map<BrowserPartition, Omit<HandoffState, "signal">>();
   private lastRef = 0;
 
   constructor({ kind = "fake", pages = [] }: FakeShellOptions) {
@@ -206,6 +210,16 @@ class ScriptedShell implements FakeShell {
     return () => {
       this.listeners.delete(entry);
     };
+  }
+
+  get shownHandoffs(): readonly Omit<HandoffState, "signal">[] {
+    return [...this.handoffs.values()];
+  }
+
+  async setHandoffState({ signal, ...state }: HandoffState): Promise<void> {
+    signal?.throwIfAborted();
+    if (state.obstacle === undefined) this.handoffs.delete(state.partition);
+    else this.handoffs.set(state.partition, state);
   }
 
   async snapshotAccessibility({ partition, maxNodes, signal }: SnapshotOptions): Promise<PageSnapshot> {
