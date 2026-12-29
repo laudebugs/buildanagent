@@ -244,6 +244,9 @@ class Scene {
       readSessionReadySignal: async () => ({ cookieNames: [] }),
       blindInsertText: notUsed,
       blindUploadApprovedFile: notUsed,
+      clickElement: notUsed,
+      enterText: notUsed,
+      scrollPage: notUsed,
       openExternal: notUsed,
     };
     const sites = { public: [], auth: [HOST] };

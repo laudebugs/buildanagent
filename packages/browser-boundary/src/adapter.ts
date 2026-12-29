@@ -13,6 +13,9 @@ export const OBSTACLE_KINDS = ["login", "mfa", "payment", "captcha", "oauth"] as
 /**
  * What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the
  * visitor is human (`captcha`), or a sign-in through another company (`oauth`).
+ *
+ * A page is a `payment` when it asks for payment details, and also when one click on it places an order that costs
+ * money, for example with a saved card. Only a person acts there, so a shell that misses such a page lets an agent buy.
  */
 export type ObstacleKind = (typeof OBSTACLE_KINDS)[number];
 
@@ -94,7 +97,7 @@ export interface SnapshotOptions {
 /** One element of a page. */
 export interface SnapshotNode {
   /**
-   * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
+   * The shell's name for this element, which a fill, an upload or an action passes back as `targetRef`. It is unique in its
    * snapshot and holds until the profile loads a page again, the same address included, and after that names nothing.
    * For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
    * valid. A `ref` from the `public` profile names nothing in `auth`.
@@ -106,10 +109,18 @@ export interface SnapshotNode {
   readonly name: string;
   /**
    * What a field holds now. It stands only here, and never in the `name` of this element or another, because the broker
-   * hides what a person typed by leaving `value` out.
+   * hides what a person typed by leaving `value` out. For a tick box, a radio button or a switch, it is `true` or
+   * `false`, or `mixed` for a tick box that is neither. For a list, it is the chosen text.
+   *
+   * Each choice of a list follows the list as an element of its own, with the role `option` and the choice's text as
+   * its name, also while the list is closed. An `option` has no `value`, so it doesn't say whether it is chosen.
    */
   readonly value?: string;
-  /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
+  /**
+   * True for a password field, so that the app can drop its `value`. A field that was one since the page loaded stays
+   * marked, also when a button such as "Show password" has turned it into an ordinary field. Left out for every other
+   * element.
+   */
   readonly isPassword?: boolean;
   /**
    * The sites of the frames that the element is in, outermost first, so the last is the site of its own frame. Left out
@@ -191,6 +202,105 @@ export interface ApprovedUpload {
   readonly artifactPath: string;
   /** Stops the call when it aborts. Nobody then knows whether the file reached the page. */
   readonly signal?: AbortSignal;
+}
+
+/** An element to act on, with what must still be true of it at that moment. */
+export interface ElementTarget {
+  readonly partition: BrowserPartition;
+  /** The element's `ref`, from a snapshot of the page. */
+  readonly targetRef: string;
+  /** The role and the name that the element had when the agent read it. */
+  readonly expected: Pick<SnapshotNode, "role" | "name">;
+  /**
+   * The site of the element's own frame, as an origin such as `https://shop.example`. In the `public` profile, it can
+   * be an `http` one.
+   */
+  readonly site: string;
+  /**
+   * For an element in a frame, the sites of the page and of every frame around the element's own, outermost first.
+   * Empty for an element of the page itself.
+   */
+  readonly sitesAround: readonly string[];
+  /** The obstacles that stop the action when the page names one of them. */
+  readonly refuseAt: readonly ObstacleKind[];
+  /** Stops the call when it aborts. Nobody then knows whether the action was done. */
+  readonly signal?: AbortSignal;
+}
+
+/** A text to put into a field. It is no secret, and the agent wrote it. */
+export interface TextEntry extends ElementTarget {
+  /** What the field holds afterwards, in place of what it held. An empty text clears it. */
+  readonly text: string;
+  /** Whether to press Enter in the field afterwards, which sends many searches and forms. */
+  readonly pressEnter: boolean;
+}
+
+/** Scrolls the page itself by the height of the window. */
+export interface WindowScroll {
+  readonly partition: BrowserPartition;
+  /** The site of the page, as an origin such as `https://shop.example`. */
+  readonly site: string;
+  readonly direction: "up" | "down";
+  /** Stops the call when it aborts. */
+  readonly signal?: AbortSignal;
+}
+
+/** How to scroll: by one window, or until an element can be seen. */
+export type PageScroll = WindowScroll | ElementTarget;
+
+/**
+ * Why a shell did nothing:
+ *
+ * - `element_gone`: the page holds no element with this `ref` now.
+ * - `element_changed`: the element has another role or name than expected.
+ * - `site_changed`: the page, or a frame around the element, has another site than expected, or none.
+ * - `obstacle`: the page names an obstacle that stops the action.
+ * - `not_usable`: a person could not do this with the element, for example because it is disabled, because another
+ *   element covers it, or because it takes no text. A password field takes no ordinary text either.
+ */
+export const ACTION_REFUSALS = ["element_gone", "element_changed", "site_changed", "obstacle", "not_usable"] as const;
+
+/** One of `ACTION_REFUSALS`. */
+export type ActionRefusal = (typeof ACTION_REFUSALS)[number];
+
+/**
+ * What an action set off outside the page, and the shell stopped: a file to save (`download`), a box such as "Really
+ * delete?" (`dialog`), a window to choose a file (`file_picker`), or another program, such as for a `mailto:` address
+ * (`other_app`).
+ */
+export const PREVENTED_EFFECTS = ["download", "dialog", "file_picker", "other_app"] as const;
+
+/** One of `PREVENTED_EFFECTS`. */
+export type PreventedEffect = (typeof PREVENTED_EFFECTS)[number];
+
+/** The answer of a shell that did nothing to the page. */
+export interface ActionRefused {
+  readonly isDone: false;
+  /** When several reasons hold, any of them. */
+  readonly reason: ActionRefusal;
+}
+
+/** The answer of a shell that has clicked. */
+export interface ClickDone {
+  readonly isDone: true;
+  /** What the shell stopped while the action ran. Left out when it stopped nothing. */
+  readonly prevented?: readonly PreventedEffect[];
+}
+
+/** The answer of a shell that has put a text into a field. */
+export interface TextEntryDone extends ClickDone {
+  /**
+   * Whether the field held exactly the text before Enter was pressed. It is false when the page cut the text or wrote
+   * it another way, as many do with a phone number. The field then keeps what the page made of it.
+   */
+  readonly holdsText: boolean;
+}
+
+/** The answer of a shell that has scrolled. */
+export interface ScrollDone {
+  readonly isDone: true;
+  /** False when nothing moved, for example because the page was at its end. */
+  readonly hasMoved: boolean;
 }
 
 /** What a shell can say about a sign-in. The app knows which cookie name means that the user is signed in. */
@@ -290,6 +400,45 @@ export interface BrowserShellAdapter {
    * that `targetRef` must name a file field.
    */
   readonly blindUploadApprovedFile: (upload: ApprovedUpload) => Promise<void>;
+
+  /**
+   * Clicks an element once, as a person does with the mouse. It brings the element into view first. On an `option`, it
+   * chooses that entry of its list, as a person does who opens the list and picks it.
+   *
+   * The shell does nothing and answers with a reason unless all of these hold at the moment it clicks:
+   *
+   * - `targetRef` names an element that the page still holds, with the `expected` role and name;
+   * - the page and the frames that the element is in have exactly the sites that `sitesAround` and then `site` name, in
+   *   that order, by the same rules as for `blindInsertText()`;
+   * - in the `auth` profile, each of those sites has `https`;
+   * - the page names no obstacle from `refuseAt`;
+   * - a person could click there: the element isn't disabled, and no other element covers it.
+   *
+   * A rejection means that nobody knows whether the click was done.
+   *
+   * If the page starts to load another one while it handles the click, the call resolves once that page has loaded. A
+   * page that wants to open in a new window or tab opens in place of the shown one instead, in the same profile.
+   *
+   * While the click runs, the shell saves no file, opens no window to choose one and starts no other program. It answers
+   * a dialog box at once, with Cancel when the box offers it. The answer names what it stopped.
+   */
+  readonly clickElement: (target: ElementTarget) => Promise<ClickDone | ActionRefused>;
+
+  /**
+   * Puts a text into a field in place of what it holds, and tells the page with an `input` and a `change` event. Then it
+   * presses Enter when `pressEnter` says so. It does nothing under the same conditions as `clickElement()`. It also does
+   * nothing unless a person could type there, and for a password field. Loads, new windows and everything that the
+   * shell stops are as for `clickElement()`.
+   */
+  readonly enterText: (entry: TextEntry) => Promise<TextEntryDone | ActionRefused>;
+
+  /**
+   * Scrolls the page by the height of the window, or until the element can be seen. For an element, it does nothing
+   * under the same conditions as `clickElement()`, but a disabled or covered one is fine. By the height of the window,
+   * it does nothing unless the page has exactly the site `site`, and one with `https` in the `auth` profile. It resolves
+   * once the page has stopped moving.
+   */
+  readonly scrollPage: (scroll: PageScroll) => Promise<ScrollDone | ActionRefused>;
 
   /**
    * Reads which cookies the `auth` profile holds for a host, such as `shop.example`. `host` may carry a port, as

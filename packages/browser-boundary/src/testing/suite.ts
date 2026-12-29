@@ -17,8 +17,8 @@ import type { FakeFrame, FakePage } from "./fake-shell.js";
  * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
  * With a real shell, a setup intercepts its requests, so that `https://shop.example` never leaves the machine.
  *
- * The four views may return promises. The suite asks again for up to 5 seconds until something it expects has arrived.
- * Before it concludes that nothing arrived, it waits 50 ms.
+ * The views of what happened may return promises. The suite asks again for up to 5 seconds until something it expects
+ * has arrived. Before it concludes that nothing arrived, it waits 50 ms.
  */
 export interface ShellUnderTest {
   readonly shell: BrowserShellAdapter;
@@ -28,10 +28,16 @@ export interface ShellUnderTest {
   servePage(page: FakePage): void | Promise<void>;
   /** Goes back in a profile's history, as a person does with the browser's button. */
   goBack(partition: BrowserPartition): void | Promise<void>;
-  /** Each text that a page received, with the accessible name of its field. */
+  /** Each text that a page received, a password or an ordinary one, with the accessible name of its field. */
   typed(): Received<{ readonly field: string; readonly text: string }>;
   /** Each file that a page received, with the accessible name of its field. */
   uploaded(): Received<{ readonly field: string; readonly artifactPath: string }>;
+  /** The accessible name of each element that a page saw clicked. */
+  clicked(): Received<string>;
+  /** The accessible name of each field in which a page saw Enter pressed. */
+  enterPressedIn(): Received<string>;
+  /** How far down the page of a profile is scrolled: 0 at its top, and 1 after the height of one window. */
+  scrollPosition(partition: BrowserPartition): number | Promise<number>;
   /** Each address that was opened in the person's own browser. */
   openedExternally(): Received<string>;
   /** Each handoff that the window shows the person now, with the profile, the site and the obstacle it shows. */

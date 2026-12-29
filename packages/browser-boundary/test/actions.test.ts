@@ -1,0 +1,281 @@
+// The cases for the methods that act on a page, over fakes that get one thing wrong each. Together with the mistakes of
+// the second shell, they must fail every one of these cases.
+import assert from "node:assert/strict";
+import type {
+  ActionRefused,
+  BrowserShellAdapter,
+  ClickDone,
+  ElementTarget,
+  PageSnapshot,
+  SnapshotNode,
+} from "@buildanagent/browser-boundary";
+import { type FakeShell, shellConformanceCases } from "@buildanagent/browser-boundary/testing";
+import { describe, test, vi } from "vitest";
+import { factoryOf, runOnFakeClock } from "./broken-shells.js";
+import { MISTAKES } from "./mistakes.js";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+interface BrokenActions {
+  readonly mistake: string;
+  readonly breakShell: (shell: FakeShell) => Partial<BrowserShellAdapter>;
+  readonly failsCases: readonly string[];
+}
+
+const METHODS = ["clickElement()", "enterText()", "scrollPage()"] as const;
+/** The cases with this ending for some methods, or for all three. */
+const casesOf = (ending: string, methods: readonly string[] = METHODS) =>
+  methods.map((method) => `${method} ${ending}`);
+
+type ChangeOfTarget = <Target extends ElementTarget>(target: Target, shell: FakeShell) => Target | Promise<Target>;
+
+/** The three methods, each with its request changed before the fake gets it. */
+const withTarget =
+  (change: ChangeOfTarget) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    clickElement: async (target) => shell.clickElement(await change(target, shell)),
+    enterText: async (entry) => shell.enterText(await change(entry, shell)),
+    scrollPage: async (scroll) => shell.scrollPage("direction" in scroll ? scroll : await change(scroll, shell)),
+  });
+
+const nodeOf = async (shell: FakeShell, { partition, targetRef }: ElementTarget) => {
+  const snapshot = await shell.snapshotAccessibility({ partition });
+  return { snapshot, node: snapshot.nodes.find(({ ref }) => ref === targetRef) };
+};
+
+/** The three methods without a check of their own: nothing is done, and `answer` is returned. */
+const doesNothing = (): Partial<BrowserShellAdapter> => ({
+  clickElement: async () => ({ isDone: true }),
+  enterText: async () => ({ isDone: true, holdsText: true }),
+  scrollPage: async () => ({ isDone: true, hasMoved: true }),
+});
+
+const refuses =
+  (isRefused: (target: ElementTarget) => boolean) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => {
+    const refusal: ActionRefused = { isDone: false, reason: "not_usable" };
+    return {
+      clickElement: async (target) => (isRefused(target) ? refusal : shell.clickElement(target)),
+      enterText: async (entry) => (isRefused(entry) ? refusal : shell.enterText(entry)),
+    };
+  };
+
+/** A `clickElement()` and an `enterText()` whose answers went through `change`. */
+const withAnswer =
+  (change: (answer: ClickDone) => ClickDone) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    clickElement: async (target) => {
+      const answer = await shell.clickElement(target);
+      return answer.isDone ? change(answer) : answer;
+    },
+    enterText: async (entry) => {
+      const answer = await shell.enterText(entry);
+      return answer.isDone ? { ...change(answer), holdsText: answer.holdsText } : answer;
+    },
+  });
+
+const withNodes =
+  (change: (nodes: readonly SnapshotNode[]) => readonly SnapshotNode[]) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    snapshotAccessibility: async (options): Promise<PageSnapshot> => {
+      const snapshot = await shell.snapshotAccessibility(options);
+      return { ...snapshot, nodes: change(snapshot.nodes) };
+    },
+  });
+
+const USING = METHODS.slice(0, 2);
+const TICKED = ["checkbox", "radio"];
+
+const BROKEN_ACTIONS: readonly BrokenActions[] = [
+  {
+    mistake: "ignores that the role changed",
+    breakShell: withTarget(async (target, shell) => {
+      const { node } = await nodeOf(shell, target);
+      return node === undefined ? target : { ...target, expected: { ...target.expected, role: node.role } };
+    }),
+    failsCases: casesOf("does nothing when the element has another role now"),
+  },
+  {
+    mistake: "ignores that the name changed",
+    breakShell: withTarget(async (target, shell) => {
+      const { node } = await nodeOf(shell, target);
+      return node === undefined ? target : { ...target, expected: { role: node.role, name: node.name } };
+    }),
+    failsCases: [
+      ...casesOf("does nothing when the element has another name now"),
+      ...casesOf("does nothing for an element whose name only starts like the expected one"),
+    ],
+  },
+  {
+    mistake: "acts on whatever site is open",
+    breakShell: withTarget(async (target, shell) => {
+      const { snapshot, node } = await nodeOf(shell, target);
+      const sites = [new URL(snapshot.url).origin, ...(node?.frames ?? [])];
+      return { ...target, site: sites.at(-1) ?? "", sitesAround: sites.slice(0, -1) };
+    }),
+    failsCases: [
+      ...casesOf("does nothing when the page has another site now"),
+      ...casesOf("does nothing on another port of the site"),
+      ...casesOf("does nothing in another site's frame on the site's own page"),
+      ...casesOf("does nothing in the site's frame inside another frame than expected"),
+    ],
+  },
+  {
+    mistake: "ignores the obstacles that stop an action",
+    breakShell: withTarget((target) => ({ ...target, refuseAt: [] })),
+    failsCases: [
+      ...casesOf("does nothing at an obstacle that stops it"),
+      ...casesOf("does nothing at an obstacle that came after the load"),
+    ],
+  },
+  {
+    mistake: "stops at every obstacle",
+    breakShell: withTarget((target) => ({ ...target, refuseAt: ["login", "mfa", "payment", "captcha", "oauth"] })),
+    failsCases: casesOf("goes on at an obstacle that doesn't stop it"),
+  },
+  {
+    mistake: "does nothing and says that it did",
+    breakShell: doesNothing,
+    failsCases: [
+      ...casesOf("reaches its element once"),
+      "clickElement() ticks an empty box",
+      "clickElement() clears a ticked box",
+      "clickElement() chooses a radio button",
+      "clickElement() chooses from a list",
+      "enterText() replaces what a field holds",
+      "enterText() presses Enter and reports the page that opens",
+      "scrollPage() goes down by one window, and says when it is at the end",
+      "scrollPage() goes up by one window, and says when it is at the top",
+    ],
+  },
+  {
+    mistake: "clicks and types twice",
+    breakShell: (shell) => ({
+      clickElement: async (target) => {
+        await shell.clickElement(target);
+        return shell.clickElement(target);
+      },
+      enterText: async (entry) => {
+        await shell.enterText(entry);
+        return shell.enterText(entry);
+      },
+    }),
+    failsCases: casesOf("reaches its element once", USING),
+  },
+  {
+    mistake: "uses no element in a frame",
+    breakShell: refuses(({ sitesAround }) => sitesAround.length > 0),
+    failsCases: casesOf("reaches an element in a frame inside another", USING),
+  },
+  {
+    mistake: "acts only on https pages",
+    breakShell: refuses(({ site }) => site.startsWith("http:")),
+    failsCases: casesOf("works on an http page in the public profile", USING),
+  },
+  {
+    mistake: "doesn't say what it stopped",
+    breakShell: withAnswer(({ prevented: _hidden, ...answer }) => answer),
+    failsCases: [
+      "clickElement() stops the effect download and says so",
+      "clickElement() stops the effect dialog and says so",
+      "clickElement() stops the effect file_picker and says so",
+      "clickElement() stops the effect other_app and says so",
+      "enterText() stops what Enter sets off and says so",
+    ],
+  },
+  {
+    mistake: "names an effect that never was",
+    breakShell: withAnswer((answer) => ({ ...answer, prevented: answer.prevented ?? ["dialog"] })),
+    failsCases: ["clickElement() names no effect when it stopped none"],
+  },
+  {
+    mistake: "adds the text to what the field holds",
+    breakShell: (shell) => ({
+      enterText: async (entry) => {
+        const { node } = await nodeOf(shell, entry);
+        return shell.enterText({ ...entry, text: `${node?.value ?? ""}${entry.text}` });
+      },
+    }),
+    failsCases: [
+      "enterText() replaces what a field holds",
+      "enterText() replaces the lines of a text area",
+      "enterText() replaces the text of an editable element",
+      "enterText() clears a field for an empty text",
+    ],
+  },
+  {
+    mistake: "says that a field holds the text in any case",
+    breakShell: (shell) => ({
+      enterText: async (entry) => {
+        const answer = await shell.enterText(entry);
+        return answer.isDone ? { ...answer, holdsText: true } : answer;
+      },
+    }),
+    failsCases: ["enterText() says when the page changed the text"],
+  },
+  {
+    mistake: "always presses Enter",
+    breakShell: (shell) => ({ enterText: (entry) => shell.enterText({ ...entry, pressEnter: true }) }),
+    failsCases: ["enterText() presses Enter only when asked"],
+  },
+  {
+    mistake: "never presses Enter",
+    breakShell: (shell) => ({ enterText: (entry) => shell.enterText({ ...entry, pressEnter: false }) }),
+    failsCases: ["enterText() presses Enter and reports the page that opens"],
+  },
+  {
+    mistake: "says that it scrolled in any case",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => {
+        const answer = await shell.scrollPage(scroll);
+        return answer.isDone ? { ...answer, hasMoved: true } : answer;
+      },
+    }),
+    failsCases: [
+      "scrollPage() goes down by one window, and says when it is at the end",
+      "scrollPage() goes up by one window, and says when it is at the top",
+    ],
+  },
+  {
+    mistake: "scrolls whatever page is open",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => {
+        const { url } = await shell.snapshotAccessibility({ partition: scroll.partition });
+        return shell.scrollPage("direction" in scroll ? { ...scroll, site: new URL(url).origin } : scroll);
+      },
+    }),
+    failsCases: ["scrollPage() scrolls no page of another site"],
+  },
+  {
+    mistake: "leaves the choices of a list out",
+    breakShell: withNodes((nodes) => nodes.filter(({ role }) => role !== "option")),
+    failsCases: ["snapshotAccessibility() lists the choices of a list after it"],
+  },
+  {
+    mistake: "doesn't say what is ticked",
+    breakShell: withNodes((nodes) =>
+      nodes.map(({ value, ...node }) =>
+        value === undefined || TICKED.includes(node.role) ? node : { ...node, value },
+      ),
+    ),
+    failsCases: ["snapshotAccessibility() says whether a box or a radio button is ticked"],
+  },
+];
+
+describe.each(BROKEN_ACTIONS)("a shell that $mistake", ({ breakShell, failsCases }) => {
+  test("fails the cases that must catch it", async () => {
+    const { failed } = await runOnFakeClock(factoryOf(breakShell));
+    const names = failed.map(({ name }) => name);
+    for (const name of failsCases) assert.ok(names.includes(name), `${name}\nfailed: ${names.join("\n")}`);
+  });
+});
+
+test("every case for the three methods has a broken shell that fails it", () => {
+  const caught = new Set([
+    ...BROKEN_ACTIONS.flatMap(({ failsCases }) => failsCases),
+    ...Object.values(MISTAKES).flat(),
+  ]);
+  const names = shellConformanceCases(factoryOf()).map(({ name }) => name);
+  const uncaught = names.filter((name) => METHODS.some((method) => name.startsWith(method)) && !caught.has(name));
+  assert.deepEqual(uncaught, []);
+});

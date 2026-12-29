@@ -16,6 +16,7 @@ import {
 } from "../adapter.js";
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
+import { ACTION_CHECKS } from "./action-cases.js";
 import { rejectionOf, textIn } from "./checks.js";
 import type { FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
@@ -1300,6 +1301,7 @@ const CHECKS: readonly NamedCheck[] = [
   ),
   ...blindChecks(UPLOADING, "gives the file to the field", "uploads nothing"),
   ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field", refusesOrdinaryButton],
+  ...ACTION_CHECKS,
   ["readSessionReadySignal() returns cookie names and no value", returnsCookieNames],
   ["readSessionReadySignal() reads one host", readsOneHost],
   ["readSessionReadySignal() rejects once its signal has aborted", readsNoCookiesOnceAborted],

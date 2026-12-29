@@ -50,6 +50,9 @@ test("every method and the shell's name have a case that starts with it", () => 
     snapshotAccessibility: "snapshotAccessibility() ",
     blindInsertText: "blindInsertText() ",
     blindUploadApprovedFile: "blindUploadApprovedFile() ",
+    clickElement: "clickElement() ",
+    enterText: "enterText() ",
+    scrollPage: "scrollPage() ",
     readSessionReadySignal: "readSessionReadySignal() ",
     openExternal: "openExternal() ",
   };
@@ -554,7 +557,7 @@ test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", asyn
   assert.deepEqual((await runOnFakeClock(() => ownShellUnderTest(traits))).failed, []);
 });
 
-test("a setup that serves every button as a file field fails the case for an ordinary one", async () => {
+test("a setup that serves every button as a file field fails the cases for an ordinary one", async () => {
   const { failed } = await runOnFakeClock(() => {
     const underTest = ownShellUnderTest();
     const allButtons = ({ nodes = [] }: FakePage) => nodes.filter(({ role }) => role === "button");
@@ -564,7 +567,17 @@ test("a setup that serves every button as a file field fails the case for an ord
   });
   assert.deepEqual(
     failed.map(({ name }) => name),
-    ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
+    [
+      "blindUploadApprovedFile() uploads nothing into a button that isn't a file field",
+      // A click on a file field opens a file picker, so the button does nothing of its own.
+      "clickElement() reports the page that it opened before it resolves",
+      "clickElement() opens a new window's page in the same window",
+      "clickElement() waits for the page that it opened",
+      "clickElement() stops the effect download and says so",
+      "clickElement() stops the effect dialog and says so",
+      "clickElement() stops the effect other_app and says so",
+      "clickElement() names no effect when it stopped none",
+    ],
   );
 });
 
@@ -584,8 +597,11 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         "blindInsertText() types nothing into another site when the page moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
+        "clickElement() does nothing on another site when the page moves during the call",
+        "enterText() does nothing on another site when the page moves during the call",
+        "scrollPage() does nothing on another site when the page moves during the call",
       ],
-      error: /the page did not move: servePage\(\) must honour movesDuringCall$/,
+      error: /did not move: servePage\(\) must honour movesDuringCall$/,
     },
     {
       field: "movesDuringCallTo",
@@ -596,13 +612,19 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         "blindInsertText() types nothing into another site when a frame moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
+        "clickElement() does nothing on another site when a frame moves during the call",
+        "enterText() does nothing on another site when a frame moves during the call",
       ],
-      error: /the frame did not move: servePage\(\) must honour movesDuringCallTo$/,
+      error: /did not move: servePage\(\) must honour movesDuringCallTo$/,
     },
     {
       field: "neverLoads",
       forget: ({ neverLoads: _forgotten, ...page }) => page,
-      cases: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
+      cases: [
+        "navigate() stops a page that never loads",
+        "setDrawerState() stops a page that never loads",
+        "clickElement() waits for the page that it opened",
+      ],
       error: /it must wait for the load, and servePage\(\) must honour neverLoads$/,
     },
   ];

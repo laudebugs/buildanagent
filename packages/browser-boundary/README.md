@@ -339,7 +339,7 @@ The copy has only the name and the message. It also keeps the `code` when that i
 
 When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If a page was loading, an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
 
-The broker has no method yet to upload a file.
+The broker has no method yet to upload a file, and none to click, scroll or type ordinary text.
 
 ## A shell implements one interface
 
@@ -354,10 +354,13 @@ The broker has no method yet to upload a file.
 | `snapshotAccessibility` | Returns a page as a list of elements |
 | `blindInsertText` | Types a text that the agent never sees into a password field |
 | `blindUploadApprovedFile` | Gives a file that the user approved to a file field |
+| `clickElement` | Clicks an element, ticks a box or chooses an entry of a list |
+| `enterText` | Puts an ordinary text into a field, and presses Enter if asked |
+| `scrollPage` | Scrolls by the height of the window, or until an element can be seen |
 | `readSessionReadySignal` | Returns the names of the cookies a host would get |
 | `openExternal` | Opens an address in the person's own browser |
 
-A shell also gives itself a short name in `kind`. The contract has no method yet to click, scroll or type ordinary text.
+A shell also gives itself a short name in `kind`.
 
 ### A shell reports every load before the call returns
 
@@ -383,11 +386,13 @@ A shell reports an obstacle when it opens a page, and again when it takes a snap
 
 - **`login`**: a sign-in.
 - **`mfa`**: a second code, such as one from a phone.
-- **`payment`**: a payment.
+- **`payment`**: a page that asks for payment details, or one where a single click places an order that costs money, also with a saved card.
 - **`captcha`**: a check that the visitor is human.
 - **`oauth`**: a sign-in through another company.
 
 A page that refuses with a plain 403 names no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
+
+Look hardest for payments. Only a person may act on a payment page, and your shell alone can tell which page is one. If it misses a "Buy now" button, nothing after it notices.
 
 ### The window tells the person that it is their turn
 
@@ -399,9 +404,13 @@ The obstacle's `externalUrl` is the real address and can hold a secret. Show it 
 
 ### A snapshot still holds the page's secrets
 
-`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
+`PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill, an upload or an action passes the `ref` back to say which element it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
 
 Write what a field holds only into its `value`, and never into the `name` of an element. A browser's own accessibility tree can repeat it as a text inside the field. Leave that text out, or the broker can't hide it.
+
+The agent must see what a click changes. The `value` of a tick box, a radio button or a switch is therefore `true` or `false`, or `mixed` for a tick box that is neither. The `value` of a list is the chosen text. Each choice follows its list as an element with the role `option`, also while the list is closed.
+
+A password field stays marked with `isPassword` when a button such as "Show password" turns it into an ordinary field. Otherwise the next snapshot would show the password to the agent.
 
 An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
 
@@ -424,11 +433,33 @@ Any rejection means that the call failed. No part of it holds the password or it
 
 An upload carries no hash. Your app must check that the file is the approved one before it calls the shell.
 
+### An action happens only on the element that the agent read
+
+`clickElement`, `enterText` and `scrollPage` do what a person does with a mouse and a keyboard. Each names the element's `ref`, and the role and the name that the agent read. It also names the sites as a fill does, and the obstacles that stop it in `refuseAt`. The shell compares all of them with the page at the moment it acts. If something differs, it does nothing, and answers `isDone: false` with one of these reasons:
+
+| Reason | What it means |
+| --- | --- |
+| `element_gone` | The page holds no element with this `ref` now |
+| `element_changed` | The element has another role or name, such as "Delete" in place of "Save" |
+| `site_changed` | The page or a frame has another site or none, or it lacks `https` in the `auth` profile |
+| `obstacle` | The page names an obstacle from `refuseAt` |
+| `not_usable` | A person couldn't do it either: the element is disabled or covered, or takes no text |
+
+`enterText` also answers `not_usable` for a password field, because a password goes in only through `blindInsertText`. Scrolling to a disabled or covered element is fine.
+
+These answers are certain: nothing has happened. A rejection is different, because nobody then knows whether the action was done.
+
+**What a click opens.** If the page starts to load another one while it handles the click, resolve once that page has loaded, and report the load before. A page that wants a new window opens in place of the shown one, in the same profile.
+
+**What a click must not set off.** While an action runs, save no file, open no window to choose one, and start no other program. Answer a box such as "Really delete?" with Cancel at once. Name what you stopped in `prevented`, so that the agent can hand the page over.
+
+**What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`.
+
 ### A signal stops a call that hangs
 
 Every method that returns a promise takes a `signal`. A call whose signal has aborted before it starts does nothing and rejects.
 
-If you stop a fill or an upload while it runs, nobody knows whether the text or the file reached the page. Look at the page before you try again.
+If you stop a fill, an upload or an action while it runs, nobody knows whether it reached the page. Look at the page before you try again.
 
 ### Cookie names can show that the user is signed in
 
@@ -448,9 +479,9 @@ for (const { name, error } of failed) console.error(`${name}: ${error}`);
 You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do seven things:
 
 1. Make a shell with nothing open.
-2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one.
+2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group.
 3. Go back in a profile's history in `ShellUnderTest.goBack`, as a person does with the browser's button.
-4. Show what the pages received and what opened in the person's own browser. The functions for that may return promises.
+4. Show what the pages received: texts, files, clicks and Enter. Show too how far a page is scrolled, and what opened in the person's own browser. The functions for that may return promises.
 5. Show in `ShellUnderTest.shownHandoffs` each handoff that the window shows now.
 6. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
 7. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
@@ -461,7 +492,7 @@ To run each case as a test of its own, loop over `shellConformanceCases()`. Neit
 
 A shell that passes can still break the contract in these ways:
 
-- **A page that moves during a fill.** Two cases move the page or a frame while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page and the frame you checked.
+- **A page that moves during a call.** Some cases move the page or a frame while the shell fills, uploads or acts. A shell that checks the site and acts in two separate steps can still pass, if the move doesn't fall between them. Bind the action to the page and the frame you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
 - **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
@@ -473,12 +504,17 @@ A shell that passes can still break the contract in these ways:
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
+- **An element that changes during a call.** The cases ask for an element under a name that it doesn't have. None changes the name while the shell works, so check it in one step with the click.
+- **Your detection of a payment.** The cases serve a page that is a `payment`, and your setup decides what marks it. They can't see whether you recognise the payment pages of real shops.
+- **Effects that come late.** A page can start a download or open a box some time after a click. The cases set them off at once.
+- **Which button of a dialog box you press.** One case sees that a box wasn't confirmed. No case has one that asks for a text, or that warns before the page closes.
+- **An action in an odd place.** No case has an element that moves, one that a frame's edge hides, or a radio button in a second group. No case scrolls a part of a page.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** Except for a page load, the suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
 - **Late mistakes.** The suite waits 50 milliseconds before it concludes that nothing was typed, uploaded or opened.
 
 ## Script pages with the fake shell
 
-`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. `FakePage` lists every field. The method `fakeShell().goBack()` brings back the page before, with what its fields held.
+`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. With `onClick` and `onEnter`, you say what an action sets off: another page, a download or a dialog box, for example. `FakePage` lists every field. The method `fakeShell().goBack()` brings back the page before, with what its fields held.
 
-After a test, read `typed`, `uploaded`, `openedExternally`, `shownHandoffs` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.
+After a test, read `typed`, `uploaded`, `clicked`, `enterPressedIn`, `openedExternally`, `shownHandoffs` and `drawer` to see what the shell did. `fakeShell().scrollPosition()` says how far a page is scrolled. Those records hold the typed texts, so use made-up passwords in tests.

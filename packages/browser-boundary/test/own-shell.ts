@@ -1,21 +1,30 @@
 // A second shell for the suite's own tests, built unlike the fake: it answers late, has random refs and shows its pages
 // extra elements. `traits` vary it within the contract, so it must still pass. Each entry of `mistakes` breaks one rule.
 import type {
+  ActionRefusal,
+  ActionRefused,
   ApprovedUpload,
   BlindTextFill,
   BrowserPartition,
   BrowserShellAdapter,
+  ClickDone,
   DrawerState,
+  ElementTarget,
   HandoffState,
   NavigateResult,
   NavigateTarget,
   PageChange,
+  PageScroll,
   PageSnapshot,
+  ScrollDone,
   SnapshotNode,
   SnapshotOptions,
+  TextEntry,
+  TextEntryDone,
   VerifiedOrigin,
+  WindowScroll,
 } from "@buildanagent/browser-boundary";
-import type { FakeFrame, FakePage, ShellUnderTest } from "@buildanagent/browser-boundary/testing";
+import type { FakeEffect, FakeFrame, FakePage, ShellUnderTest } from "@buildanagent/browser-boundary/testing";
 
 /** What a correct shell may do and the fake doesn't. */
 export interface Traits {
@@ -103,6 +112,14 @@ export type Mistake =
   | "keepsTextOnDrawerReload"
   | "reportsBackAsLoad"
   | "reportsBackAsNewAddress"
+  // How it acts on a page
+  | "usesAnyElement"
+  | "clicksOnlyInView"
+  | "scrollsOnlyToUsable"
+  | "opensWindowOutside"
+  | "leavesLoadRunning"
+  | "confirmsDialogs"
+  | "unmarksShownPassword"
   // When it stops
   | "readsSignalOnlyFirst"
   | "ignoresSignal";
@@ -114,12 +131,15 @@ interface OpenPage {
   readonly openedBy: "navigate" | "drawer" | "page";
   readonly openedAt: number;
   nodes: SnapshotNode[];
+  scrollPosition: number;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** How long after a call the page moves, and how long the shell that pauses waits: the move falls into the pause. */
 const MOVE_MS = 10;
 const PAUSE_MS = 20;
+
+const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
 
 /** The frame as it is after a fill has set off its move, or the move of a frame in it. */
 const afterMove = (frame: FakeFrame): FakeFrame =>
@@ -140,6 +160,8 @@ class OwnShell implements BrowserShellAdapter {
   readonly pages = new Map<string, FakePage>();
   readonly typed: { field: string; text: string }[] = [];
   readonly uploaded: { field: string; artifactPath: string }[] = [];
+  readonly clicked: string[] = [];
+  readonly enterPressedIn: string[] = [];
   readonly openedExternally: string[] = [];
   private readonly open = new Map<BrowserPartition, OpenPage>();
   private readonly everOpened: OpenPage[] = [];
@@ -247,6 +269,75 @@ class OwnShell implements BrowserShellAdapter {
     this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
   }
 
+  async clickElement(target: ElementTarget): Promise<ClickDone | ActionRefused> {
+    const index = await this.actionIndex(target);
+    if (typeof index !== "number") return index;
+    const open = this.current(target.partition);
+    const node = open.nodes[index];
+    if (node === undefined) return refusedFor("element_gone");
+    const { role, name } = node;
+    const isOutOfView = index === open.nodes.length - 1 && open.page.heightInWindows !== undefined;
+    if (this.isUnusable(open, name) || (this.has("clicksOnlyInView") && isOutOfView)) return refusedFor("not_usable");
+    this.clicked.push(name);
+    if (fileFieldsOf(open.page).includes(name) && role === "button") {
+      return { isDone: true, prevented: ["file_picker"] };
+    }
+    const set = (wanted: (other: SnapshotNode, place: number) => boolean, value: string) => {
+      open.nodes = open.nodes.map((other, place) => (wanted(other, place) ? { ...other, value } : other));
+    };
+    if (role === "checkbox") set((_other, place) => place === index, node.value === "true" ? "false" : "true");
+    if (role === "radio") set((other) => other.role === "radio", "false");
+    if (role === "radio") set((_other, place) => place === index, "true");
+    if (role === "option") set((other) => open.page.choices?.[other.name]?.includes(name) === true, name);
+    return this.carryOut(open.page.onClick?.[name], target);
+  }
+
+  async enterText({ text, pressEnter, ...target }: TextEntry): Promise<TextEntryDone | ActionRefused> {
+    const index = await this.actionIndex(target);
+    if (typeof index !== "number") return index;
+    const { nodes, page } = this.current(target.partition);
+    const node = nodes[index];
+    if (node === undefined) return refusedFor("element_gone");
+    const { role, name, isPassword } = node;
+    const isUsable = role === "textbox" && isPassword !== true && page.unusable?.[name] === undefined;
+    if (!isUsable && !this.has("usesAnyElement")) return refusedFor("not_usable");
+    const kept = text.slice(0, maxLengthsOf(page)[name]);
+    nodes[index] = { ...node, value: kept };
+    this.typed.push({ field: name, text: kept });
+    if (pressEnter) this.enterPressedIn.push(name);
+    const effect = pressEnter ? page.onEnter?.[name] : undefined;
+    return { ...(await this.carryOut(effect, target)), holdsText: kept === text };
+  }
+
+  async scrollPage(scroll: PageScroll): Promise<ScrollDone | ActionRefused> {
+    const wanted = "direction" in scroll ? await this.nextWindow(scroll) : await this.windowOfElement(scroll);
+    if (typeof wanted !== "number") return wanted;
+    const open = this.current(scroll.partition);
+    const before = open.scrollPosition;
+    open.scrollPosition = Math.max(0, Math.min(wanted, (open.page.heightInWindows ?? 1) - 1));
+    return { isDone: true, hasMoved: open.scrollPosition !== before };
+  }
+
+  private async nextWindow(scroll: WindowScroll): Promise<number | ActionRefused> {
+    await this.work(scroll.signal);
+    const open = this.current(scroll.partition);
+    if (!this.isActionSiteRight(open, scroll, [])) return refusedFor("site_changed");
+    return open.scrollPosition + (scroll.direction === "up" ? -1 : 1);
+  }
+
+  private async windowOfElement(target: ElementTarget): Promise<number | ActionRefused> {
+    const index = await this.actionIndex(target);
+    if (typeof index !== "number") return index;
+    const open = this.current(target.partition);
+    const isRefused = this.has("scrollsOnlyToUsable") && this.isUnusable(open, open.nodes[index]?.name ?? "");
+    if (isRefused) return refusedFor("not_usable");
+    return index === open.nodes.length - 1 ? (open.page.heightInWindows ?? 1) - 1 : 0;
+  }
+
+  scrollPosition(partition: BrowserPartition): number {
+    return this.current(partition).scrollPosition;
+  }
+
   async readSessionReadySignal(host: string, { signal }: { readonly signal?: AbortSignal } = {}) {
     await this.work(signal);
     return { cookieNames: [...(this.cookies.get(`auth ${host.replace(/:\d+$/, "")}`) ?? [])] };
@@ -297,7 +388,15 @@ class OwnShell implements BrowserShellAdapter {
     if (this.has("countsRefs")) this.refCount = 0;
     const nodes = this.elementsOf(page).map((node) => ({ ...node, ref: this.newRef() }));
     this.keepTypedText(nodes, shown, page, openedBy);
-    const open: OpenPage = { page, partition, requestedUrl: url, openedBy, openedAt: Date.now(), nodes };
+    const open: OpenPage = {
+      page,
+      partition,
+      requestedUrl: url,
+      openedBy,
+      openedAt: Date.now(),
+      nodes,
+      scrollPosition: 0,
+    };
     if (shown !== undefined) this.left.push(shown);
     this.open.set(partition, open);
     this.everOpened.push(open);
@@ -370,9 +469,11 @@ class OwnShell implements BrowserShellAdapter {
     sites: readonly string[] = [],
     isInSandbox = source.isSandboxed === true,
   ): Omit<SnapshotNode, "ref">[] {
-    const nodes = (source.nodes ?? []).flatMap((node) =>
-      this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }, node] : [node],
-    );
+    const choices = "choices" in source ? source.choices : undefined;
+    const nodes = (source.nodes ?? []).flatMap((node) => {
+      const label = this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }] : [];
+      return [...label, node, ...(choices?.[node.name] ?? []).map((name) => ({ role: "option", name }))];
+    });
     const own = [{ role: "RootWebArea", name: "Document" }, ...nodes];
     const framed = (source.frames ?? []).flatMap((frame) => {
       const isSandboxed = isInSandbox || frame.isSandboxed === true;
@@ -455,6 +556,68 @@ class OwnShell implements BrowserShellAdapter {
     return index;
   }
 
+  /** Where on the page the element of an action is, or why the action may not use it. */
+  private async actionIndex(target: ElementTarget): Promise<number | ActionRefused> {
+    const before = this.current(target.partition);
+    if (before.page.movesDuringCall) this.moveSoon(before);
+    this.moveFramesSoon(before);
+    await this.work(target.signal);
+    const open = this.current(target.partition);
+    const index = this.indexOf(target.targetRef, target.partition);
+    const node = open.nodes[index];
+    if (node === undefined) return refusedFor("element_gone");
+    if (!this.isActionSiteRight(open, target, node.frames ?? [])) return refusedFor("site_changed");
+    const { role, name } = target.expected;
+    if (node.role !== role || node.name !== name) return refusedFor("element_changed");
+    const obstacle = this.obstacleOn(open);
+    if (obstacle !== undefined && target.refuseAt.includes(obstacle.kind)) return refusedFor("obstacle");
+    if (this.has("typesAfterPause")) await sleep(PAUSE_MS);
+    return index;
+  }
+
+  private isActionSiteRight(
+    { page, partition }: OpenPage,
+    { site, sitesAround = [] }: { readonly site: string; readonly sitesAround?: readonly string[] },
+    frames: readonly string[],
+  ): boolean {
+    const shown = [this.isWithoutSite(page) ? "null" : new URL(page.url).origin, ...frames];
+    const isAllowed = (origin: string) => {
+      if (!URL.canParse(origin)) return this.has("acceptsNoSite");
+      return new URL(origin).protocol === "https:" || partition === "public" || this.has("acceptsHttp");
+    };
+    const areAllowed = shown.every(isAllowed);
+    return areAllowed && shown.join() === [...sitesAround, site].join();
+  }
+
+  private isUnusable({ page }: OpenPage, name: string): boolean {
+    const problem = page.unusable?.[name];
+    return (problem === "disabled" || problem === "covered") && !this.has("usesAnyElement");
+  }
+
+  /** Does what the page's script says for a click or for Enter, except what this shell stops. */
+  private async carryOut(
+    effect: FakeEffect | undefined,
+    { partition, signal }: Pick<ElementTarget, "partition" | "signal">,
+  ): Promise<ClickDone> {
+    const { opens, setsOff, showsPassword, wantsNewWindow } = effect ?? {};
+    if (showsPassword !== undefined && this.has("unmarksShownPassword")) {
+      const open = this.current(partition);
+      open.nodes = open.nodes.map((node) => (node.name === showsPassword ? { ...node, isPassword: false } : node));
+    }
+    const isStopped = setsOff !== undefined && !(setsOff === "dialog" && this.has("confirmsDialogs"));
+    if (isStopped) return { isDone: true, prevented: [setsOff] };
+    if (opens === undefined) return { isDone: true };
+    if (wantsNewWindow && this.has("opensWindowOutside")) {
+      this.openedExternally.push(opens);
+      return { isDone: true };
+    }
+    const loading = this.load(partition, opens, "page", signal);
+    // A page that never loads would otherwise reject with nobody listening.
+    if (this.has("leavesLoadRunning")) loading.catch(() => undefined);
+    else await loading;
+    return { isDone: true };
+  }
+
   private leaking(error: Error, text: string): Error {
     if (this.has("leaksInMap")) return Object.assign(error, { context: new Map([["fill", { text }]]) });
     if (this.has("leaksInSet")) return Object.assign(error, { context: new Set([text]) });
@@ -462,14 +625,14 @@ class OwnShell implements BrowserShellAdapter {
     return error;
   }
 
-  private indexOf(ref: string): number {
-    const auth = this.current("auth");
+  private indexOf(ref: string, partition: BrowserPartition = "auth"): number {
+    const shown = this.current(partition);
     const pages = this.everOpened.filter(
       (open) =>
-        open === auth ||
+        open === shown ||
         (this.has("takesPublicRef") && open.partition === "public") ||
         (this.has("takesOldRef") && open.partition === "auth") ||
-        (this.has("takesRefFromBeforeDrawer") && open.partition === "auth" && auth.openedBy === "drawer"),
+        (this.has("takesRefFromBeforeDrawer") && open.partition === "auth" && shown.openedBy === "drawer"),
     );
     return Math.max(...pages.map(({ nodes }) => nodes.findIndex((node) => node.ref === ref)));
   }
@@ -547,6 +710,9 @@ export function ownShellUnderTest(traits: Traits = {}, mistakes: readonly Mistak
     goBack: (partition) => shell.goBack(partition),
     typed: async () => [...shell.typed],
     uploaded: async () => [...shell.uploaded],
+    clicked: async () => [...shell.clicked],
+    enterPressedIn: async () => [...shell.enterPressedIn],
+    scrollPosition: async (partition) => shell.scrollPosition(partition),
     openedExternally: async () => [...shell.openedExternally],
     shownHandoffs: async () => [...shell.handoffs.values()],
   };

@@ -335,3 +335,78 @@ test("a page can't change its address to another site without a load", () => {
   const page = { url: `${SHOP}/list`, changesAddressTo: "https://shop.example.evil.test/list" };
   assert.throws(() => fakeShell({ pages: [page] }), { message: /can't change its address to another site/ });
 });
+
+/** A shell whose `auth` profile shows a page with these fields, and how to act on an element by its name. */
+async function openShop(page: Partial<FakePage>) {
+  const url = `${SHOP}/mugs`;
+  const shell = fakeShell({ pages: [{ url, ...page }, CART] });
+  await shell.navigate({ partition: "auth", url });
+  const read = () => shell.snapshotAccessibility({ partition: "auth" });
+  const { nodes } = await read();
+  const target = (wanted: string) => {
+    const node = nodes.find(({ name }) => name === wanted);
+    assert.ok(node);
+    const { ref: targetRef, role, name } = node;
+    const expected = { role, name };
+    return { partition: "auth", targetRef, expected, site: SHOP, sitesAround: [], refuseAt: [] } as const;
+  };
+  const valueHeldBy = async (wanted: string) => (await read()).nodes.find(({ name }) => name === wanted)?.value;
+  return { shell, target, valueHeldBy };
+}
+
+test("the records tell each click, each ordinary text and each Enter", async () => {
+  const nodes = [
+    { role: "searchbox", name: "Search" },
+    { role: "link", name: "Cart" },
+  ];
+  const { shell, target } = await openShop({ nodes, maxLengths: { Search: 4 } });
+  await shell.enterText({ ...target("Search"), text: "mugs and cups", pressEnter: true });
+  await shell.enterText({ ...target("Search"), text: "mug", pressEnter: false });
+  await shell.clickElement(target("Cart"));
+  assert.deepEqual(shell.typed, [
+    { field: "Search", text: "mugs" },
+    { field: "Search", text: "mug" },
+  ]);
+  assert.deepEqual([shell.enterPressedIn, shell.clicked], [["Search"], ["Cart"]]);
+});
+
+test("a click whose page isn't scripted rejects, after the click was recorded", async () => {
+  const nodes = [{ role: "link", name: "About" }];
+  const { shell, target } = await openShop({ nodes, onClick: { About: { opens: `${SHOP}/about` } } });
+  await assert.rejects(shell.clickElement(target("About")), {
+    message: "no page is scripted for https://shop.example/about",
+  });
+  assert.deepEqual(shell.clicked, ["About"]);
+});
+
+test("a click on a switch turns it, and a ticked radio button stays ticked", async () => {
+  const nodes = [
+    { role: "switch", name: "Dark", value: "false" },
+    { role: "radio", name: "Express", value: "true" },
+  ];
+  const { shell, target, valueHeldBy } = await openShop({ nodes });
+  await shell.clickElement(target("Dark"));
+  await shell.clickElement(target("Express"));
+  assert.deepEqual([await valueHeldBy("Dark"), await valueHeldBy("Express")], ["true", "true"]);
+});
+
+test("a choice changes only the list that it belongs to", async () => {
+  const nodes = [
+    { role: "combobox", name: "Colour", value: "Red" },
+    { role: "combobox", name: "Size", value: "Small" },
+  ];
+  const fieldKinds = { Colour: "list", Size: "list" } as const;
+  const choices = { Colour: ["Red", "Blue"], Size: ["Small", "Large"] };
+  const { shell, target, valueHeldBy } = await openShop({ nodes, fieldKinds, choices });
+  await shell.clickElement(target("Large"));
+  assert.deepEqual([await valueHeldBy("Colour"), await valueHeldBy("Size")], ["Red", "Large"]);
+});
+
+test("a page that comes back is scrolled as it was left, and a new one starts at its top", async () => {
+  const { shell } = await openShop({ heightInWindows: 3 });
+  await shell.scrollPage({ partition: "auth", site: SHOP, direction: "down" });
+  await shell.navigate({ partition: "auth", url: CART.url });
+  assert.equal(shell.scrollPosition("auth"), 0);
+  shell.goBack("auth");
+  assert.equal(shell.scrollPosition("auth"), 1);
+});

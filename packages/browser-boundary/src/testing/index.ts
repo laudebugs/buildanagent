@@ -6,7 +6,14 @@ export {
   type ShellFactory,
   shellConformanceCases,
 } from "./conformance.js";
-export { type FakeFrame, type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
+export {
+  type FakeEffect,
+  type FakeFrame,
+  type FakePage,
+  type FakeShell,
+  type FakeShellOptions,
+  fakeShell,
+} from "./fake-shell.js";
 export { memorySecretStore } from "./memory-secret-store.js";
 /** The cases that every `SecretStore` must pass. */
 export {
