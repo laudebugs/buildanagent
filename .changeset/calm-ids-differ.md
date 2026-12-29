@@ -5,7 +5,10 @@
 
 **Fixed: a write could be skipped although the agent said it was done.** Some providers and local servers use a tool call's id again, for example because they count from zero in every message. `guardedWrite()` without a business key tells writes apart by that id. So a second message to the same person could be taken for the first one: it was never sent, and the agent read that it had taken effect. A second write with other content was refused with `IDEMPOTENCY_KEY_REUSED`. Now each call gets an id that no earlier call in the log had, so a later write is no longer taken for one of those. **If you can't update yet, set a business key for every tool that sends, pays, submits or deletes**, such as `email:{threadId}:{draftId}`.
 
-**One case still needs that key after the update:** a write with an unknown outcome. After a crash, a timeout or another failure after the request was sent, or an abort, the model may ask for the write again, and it can then go out twice. With a provider that uses ids again, the second write was sometimes skipped by chance before. That no longer happens.
+**Two cases still need that key after the update:**
+
+- **A write with an unknown outcome.** After a crash, a timeout or another failure after the request was sent, or an abort, the model may ask for the write again, and it can then go out twice. With a provider that uses ids again, the second write was sometimes skipped by chance before. That no longer happens.
+- **A call that the log doesn't hold.** In a harness without permission rules, a tool still runs when the log can't be saved, for example because the disk is full. A later write can then get that call's id and be skipped.
 
 Fixed: when one message gave two calls the same id, a person could not answer the question about one of them, and the session could get stuck. The log could also name the wrong tool for a result. Each of the two calls now has its own id, question and result. No call had run without a yes.
 

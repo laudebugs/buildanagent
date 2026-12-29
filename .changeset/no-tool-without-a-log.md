@@ -11,3 +11,5 @@ If the app stops a turn during that wait, the tool doesn't run either, and its r
 The turn now also stops, with that error, when `newId` or another step of writing the log throws while an event is being logged. Before, the turn went on and the log lacked the entry.
 
 With a slow store, a tool now starts only once the store has saved the model's message.
+
+This also closes a gap that the notes for `unique_call_ids_v1` named: a later write could be skipped because it got the id of a call that the log lacked. A write with an unknown outcome still needs a business key.
