@@ -101,16 +101,21 @@ export class ReceiptSaver {
     );
   }
 
-  /** Saves the input that a call is about to get, unless the log shows it already. */
-  async saveInput(callId: string, input: unknown): Promise<void> {
+  /**
+   * Saves the input that a call is about to get, unless the log shows it already. Once `signal` is aborted, it writes
+   * nothing: the call won't run, and the log may hold the turn's end by then.
+   */
+  async saveInput(callId: string, input: unknown, signal?: AbortSignal): Promise<void> {
     const copy = jsonCopyOf(input);
     const fingerprint = await fingerprintOf(copy);
     const shown = await Promise.all(this.#shown.get(callId) ?? []);
     if (shown.includes(fingerprint)) return;
     const json = await this.#scrubbedJson(copy);
-    const entryId = await this.#write((append) =>
-      appendReceiptData((body) => append("harness", body), { about: "input", subjectId: callId, json }),
-    );
+    const entryId = await this.#write(async (append) => {
+      if (signal?.aborted) return undefined;
+      return appendReceiptData((body) => append("harness", body), { about: "input", subjectId: callId, json });
+    });
+    if (entryId === undefined) return;
     if (json === "") rememberEntry(this.#session, entryId, { input: copy });
     this.#shown.set(callId, [Promise.resolve(fingerprint)]);
   }

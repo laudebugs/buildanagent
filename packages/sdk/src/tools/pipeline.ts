@@ -46,6 +46,11 @@ export interface PipelineContext {
     readonly input: unknown;
   }): Promise<GateOutcome | undefined>;
   /**
+   * Awaited before each call's last check, and again after a check, right before the call executes. A call whose run
+   * is aborted meanwhile doesn't execute.
+   */
+  beforeExecute?(call: ToolCall, input: unknown): Promise<void>;
+  /**
    * Called with the result of each call that executed, and returns the result to use in its place. It runs inside the
    * call's own task, so a sibling is never left running while it works, and a programmer error it throws cancels the
    * siblings like one from `execute`.
@@ -452,8 +457,11 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
 // cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
 async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
   const cancelled = () => notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
+  // After an abort, nothing may be saved for a call that won't run.
   if (batch.signal.aborted) return cancelled();
   try {
+    await ctx.beforeExecute?.(item.call, item.input);
+    if (batch.signal.aborted) return cancelled();
     const stopped = await item.beforeRun?.();
     if (stopped === "held") return undefined;
     if (stopped !== undefined && "paused" in stopped) {
@@ -461,6 +469,8 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
       return undefined;
     }
     if (stopped !== undefined) return stopped.blocked;
+    // The check may have written something that has to be saved first.
+    if (item.beforeRun !== undefined) await ctx.beforeExecute?.(item.call, item.input);
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
