@@ -1,6 +1,6 @@
 # Building agents with Cloudflare Agents: each agent is a Durable Object, and the AI SDK runs its loop
 
-*Version `agents@0.33.0` with `@cloudflare/think@0.23.0` and `@cloudflare/ai-chat@0.12.2`, on `ai@7.0.173`, TypeScript, November 2026. **[verified: NN]** marks a claim asserted by example `NN` in [`verify/cloudflare-agents/examples/`](../../../verify/cloudflare-agents/examples/), run offline in Cloudflare's local runtime (workerd, through Miniflare) on `MockLanguageModelV4` from `ai/test`. Other claims cite their upstream page in [`source/`](source/): `agents/…` and `think/…` paths sit under `source/agents/docs/` (the `cloudflare/agents` repo at tag `agents@0.33.0`, with Think at `@cloudflare/think@0.23.0`), and `cf/…` paths sit under `source/cloudflare-docs/src/content/docs/agents/` (`developers.cloudflare.com/agents/` at commit `6897a9f`). [fact-check.md](fact-check.md) rates those pages.*
+*Version `agents@0.38.0` with `@cloudflare/think@0.26.1` and `@cloudflare/ai-chat@0.13.0`, on `ai@7.1.17`, TypeScript, December 2026. **[verified: NN]** marks a claim asserted by example `NN` in [`verify/cloudflare-agents/examples/`](../../../verify/cloudflare-agents/examples/), run offline in Cloudflare's local runtime (workerd, through Miniflare) on `MockLanguageModelV4` from `ai/test`. Other claims cite their upstream page in [`source/`](source/): `agents/…` and `think/…` paths sit under `source/agents/docs/` (the `cloudflare/agents` repo at tag `agents@0.38.0`, with Think at `@cloudflare/think@0.26.1`), and `cf/…` paths sit under `source/cloudflare-docs/src/content/docs/agents/` (`developers.cloudflare.com/agents/` at commit `e9e3246`). [fact-check.md](fact-check.md) rates those pages.*
 
 The other five SDKs in this repo give you a loop that runs inside your process. Cloudflare Agents gives you a server instead: every agent is a Durable Object, a named, single-threaded instance with its own SQLite database, WebSockets and alarms, which Cloudflare starts on demand and puts to sleep when idle. The SDK builds on that layer: state that syncs to clients, SQL, scheduling, routing, MCP and hibernation. The model loop comes from the Vercel AI SDK. `AIChatAgent` hands you `streamText` to call yourself, and Think, its opinionated sibling, calls it for you. Two defaults reach further than a reader expects: agents send their instance name to each WebSocket client that connects, and Think offers the model `write`, `edit` and `delete` tools on its workspace in every turn. In this guide, I explain how the Agent class, its two chat subclasses and its MCP pieces fit together on Durable Objects. I then build a gated support-triage agent on Think, whose escalation tool waits for a person's approval.
 
@@ -92,7 +92,7 @@ The callback ran with its payload through a Durable Object alarm in workerd, at 
 - **Still connected.** The WebSocket stays open and is still listed by `getConnections()`, and its `connection.state` survives.
 - **Woken by the client.** The client's next message wakes the agent, and `onMessage` runs on the new instance.
 
-Keep anything that must last in `this.state`, SQL or `connection.state`, never in class fields. Two pages document a `hibernate: false` option that 0.33.0 lacks, so it can't keep an agent in memory (fact-check F10).
+Keep anything that must last in `this.state`, SQL or `connection.state`, never in class fields. The routing page documents a `hibernate` option that 0.38.0 lacks, so `hibernate: false` can't keep an agent in memory (fact-check F10).
 
 ## 8. `AIChatAgent` and Think both run the Vercel AI SDK loop, and they differ in who calls it
 
@@ -117,9 +117,9 @@ export class SupportChat extends AIChatAgent<Env> {
 
 On Think, `getSystemPrompt()` reaches the model as the system message, `getTools()` adds your tools, and `runTurn({ input })` waits for the turn and returns the persisted assistant message. **[verified: 05]** A `beforeToolCall` hook that returns `{ action: "block", reason }` skips the tool's `execute`, and the model receives the reason as the tool's output. **[verified: 05]** A `beforeTurn` hook that returns `output: Output.object({ schema })` with `activeTools: []` asks the model for JSON with no tools, and `TurnResult.output` holds the parsed object. **[verified: 05]**
 
-> **Gotcha.** `RunTurnWait` accepts a `body`, but for a new turn `runTurn({ input, body })` never passes it to `beforeTurn`'s `ctx.body`; only the `continuation: true` path forwards it (`think.js`). **[verified: 05]** The lifecycle page gates structured output on "a body flag set by the caller" (`think/lifecycle-hooks.md`), and that gate never fires for a programmatic turn. Gate on an instance field instead, as examples 05 and 09 do (fact-check F1).
+> **Gotcha.** `RunTurnWait` accepts a `body`, but `runTurn({ input, body })` never passes it to `beforeTurn`'s `ctx.body` (`think.js`). **[verified: 05]** The lifecycle page gates structured output on "a body flag set by the caller" (`think/lifecycle-hooks.md`), and that gate never fires for a programmatic turn. Gate on an instance field instead, as examples 05 and 09 do (fact-check F1).
 
-> **Gotcha.** Think adds workspace tools "on every turn with no configuration" (`think/tools.md`). With two tools from `getTools()`, the model in example 05 was offered nine: `read`, `ls`, `find`, `grep`, `write`, `edit` and `delete`, plus our two. **[verified: 05]** The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host, but they still let the model change files without any gate you wrote. Restrict them with `activeTools` in `beforeTurn`, or block them in `beforeToolCall` (fact-check F4).
+> **Gotcha.** Think adds workspace tools "on every turn with no configuration" (`think/tools.md`). With two tools from `getTools()`, the model in example 05 was offered nine: `read`, `ls`, `find`, `grep`, `write`, `edit` and `delete`, plus our two. **[verified: 05]** When the offered tools change during a conversation, Think adds a note about it to the next user message, so a stable tool list also keeps the prompt cache warm (`think/tools.md`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host, but they still let the model change files without any gate you wrote. Restrict them with `activeTools` in `beforeTurn`, or block them in `beforeToolCall` (fact-check F4).
 
 ## 9. Tool approval reuses the AI SDK's `needsApproval`, and the client answers over the chat protocol
 
@@ -135,11 +135,11 @@ refund: tool({
 
 The turn ends with the call persisted in state `approval-requested`, and the tool has not run. **[verified: 06]** A client answers with `addToolApprovalResponse` from `useAgentChat`, which sends a `cf_agent_tool_approval` frame over the WebSocket. With `approved: true`, the part moves to `output-available`, the tool runs exactly once, and `autoContinue` calls the model again. **[verified: 06]** With `approved: false`, the part moves to `output-denied` and the tool never runs. **[verified: 06]** The pause lives in SQLite, so the answer can arrive on a later connection, as it does in the example. The same flow works on Think (`think/tools.md`). **[verified: 09]**
 
-In ai 7, `needsApproval` on `tool()` is marked `@deprecated` in favor of call-level `toolApproval` (our [Vercel AI SDK guide](../vercel-ai-sdk/guide.md), section 7). The Cloudflare docs still teach it, and it still works in 0.33.0 (fact-check F16).
+In ai 7, `needsApproval` on `tool()` is marked `@deprecated` in favor of call-level `toolApproval` (our [Vercel AI SDK guide](../vercel-ai-sdk/guide.md), section 7). The Cloudflare docs still teach it, and it still works in 0.38.0 (fact-check F16).
 
 ## 10. Serve MCP with `createMcpHandler`, and connect to it with `addMcpServer`
 
-The server side changed in this release. `McpAgent` "is deprecated, but existing servers keep working", and new servers use `createMcpHandler` from `agents/mcp/server` with an MCP SDK v2 `McpServer` (`agents/mcp-servers.md`). The handler is stateless and builds a fresh server per request from your factory:
+`McpAgent` "is deprecated, but existing servers keep working", so new servers use `createMcpHandler` from `agents/mcp/server` with an MCP SDK v2 `McpServer` (`agents/mcp-servers.md`). `McpAgent` also needs MCP SDK v1, which you now install yourself. The new handler is stateless and builds a fresh server per request from your factory:
 
 ```ts
 import { McpServer } from "@modelcontextprotocol/server";
@@ -158,9 +158,9 @@ The handler answered an MCP `initialize` with 200. **[verified: 07]** On the cli
 
 ## 11. Workflows add durable multi-step runs, but we did not verify them offline
 
-For work that spans many steps or waits days for a person, an agent can start a Cloudflare Workflow. A class that extends `AgentWorkflow` gets typed access back to its agent, and `waitForApproval()` pauses until someone approves (`agents/workflows.md`, `agents/human-in-the-loop.md`, "Workflow-Based Approval"). Import these names from `agents/workflows`, as the workflows page does. The human-in-the-loop page and the package README import them from `agents`, which exports none of them (fact-check F7).
+For work that spans many steps or waits days for a person, an agent can start a Cloudflare Workflow. A class that extends `AgentWorkflow` gets typed access back to its agent, and `waitForApproval()` pauses until someone approves (`agents/workflows.md`, `agents/human-in-the-loop.md`, "Workflow-Based Approval"). Import these names from `agents/workflows`, as the workflows page does. The package README imports `AgentWorkflow` from `agents`, which does not export it (fact-check F7).
 
-Our harness configures no Workflows binding, so none of this section is verified, and two doc blocks were skipped. Miniflare has a `workflows` option, so a later harness can cover it.
+Our harness configures no Workflows binding, so none of this section is verified, and three doc blocks were skipped. Miniflare has a `workflows` option, so a later harness can cover it.
 
 ## 12. Tests run in workerd with a mock model
 
