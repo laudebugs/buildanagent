@@ -63,7 +63,10 @@ function compareCommittedDocs(before, after) {
     else worse.push(line);
   }
   for (const block of after) {
-    if (!known.has(block.id)) worse.push(`${block.id}: not in the committed run: ${describe(block)}`);
+    if (known.has(block.id)) continue;
+    const line = `${block.id}: not in the committed run: ${describe(block)}`;
+    if (rankOf(block) === FAILED) worse.push(line);
+    else changed.push(line);
   }
   return { worse, changed };
 }

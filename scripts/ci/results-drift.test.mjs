@@ -254,6 +254,17 @@ test("fails when a doc block that ran now stops with an error, and passes when i
   assert.equal(drift().status, 0);
 });
 
+test("passes when a doc block runs for the first time, and fails when it stops with an error", () => {
+  const first = { id: "guide__01", outcome: "ran", exit: 0 };
+  committedResult("run-docs.json", [first]);
+  writeResult("run-docs.json", [first, { id: "guide__02", outcome: "ran", exit: 0 }]);
+  assert.equal(drift().status, 0);
+  writeResult("run-docs.json", [first, { id: "guide__02", outcome: "error", exit: 1 }]);
+  const run = drift();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /guide__02: not in the committed run: error/);
+});
+
 test("fails when a mismatch cause covers another doc block, and passes when it covers fewer", () => {
   const causes = (files, errors) => ({ "call-shape": { errors, files, example: "guide.md:12 no such call" } });
   committedResult("mismatch-causes.json", causes(["guide__01", "guide__02"], 2));
