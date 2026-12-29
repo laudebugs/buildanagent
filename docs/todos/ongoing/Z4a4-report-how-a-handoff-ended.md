@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4a4` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4a3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
