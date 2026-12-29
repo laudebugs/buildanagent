@@ -40,6 +40,7 @@ const factoryOf =
         navigate: (target) => shell.navigate(target),
         setDrawerState: (state) => shell.setDrawerState(state),
         onVerifiedOriginChanged: (listener) => shell.onVerifiedOriginChanged(listener),
+        setHandoffState: (state) => shell.setHandoffState(state),
         snapshotAccessibility: (options) => shell.snapshotAccessibility(options),
         blindInsertText: (fill) => shell.blindInsertText(fill),
         blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(upload),
@@ -49,9 +50,11 @@ const factoryOf =
       },
       uploadPath: "/private/copies/resume.pdf",
       servePage: (page) => shell.servePage(page),
+      goBack: (partition) => shell.goBack(partition),
       typed: () => shell.typed,
       uploaded: () => shell.uploaded,
       openedExternally: () => shell.openedExternally,
+      shownHandoffs: () => shell.shownHandoffs,
     };
   };
 
@@ -71,6 +74,7 @@ test("every method and the shell's name have a case that starts with it", () => 
     navigate: "navigate() ",
     setDrawerState: "setDrawerState() ",
     onVerifiedOriginChanged: "onVerifiedOriginChanged() ",
+    setHandoffState: "setHandoffState() ",
     snapshotAccessibility: "snapshotAccessibility() ",
     blindInsertText: "blindInsertText() ",
     blindUploadApprovedFile: "blindUploadApprovedFile() ",
@@ -299,6 +303,16 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
     mistake: "reports every address from the public profile",
     breakShell: changedReport((origin) => ({ ...origin, partition: "public" })),
     failsCase: "onVerifiedOriginChanged() reports the address, the host, https and the profile",
+  },
+  {
+    mistake: "reports every new address as a load",
+    breakShell: changedReport((origin) => ({ ...origin, change: "loaded" })),
+    failsCase: "onVerifiedOriginChanged() tells a page that loads from one that only changes its address",
+  },
+  {
+    mistake: "reports every load as a page that was brought back",
+    breakShell: changedReport((origin) => ({ ...origin, change: "brought_back" })),
+    failsCase: "onVerifiedOriginChanged() reports a page that loads again",
   },
   {
     mistake: "reports a host that only starts like the real one",
@@ -660,6 +674,22 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
   namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
   hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
+  repeatsValueInName: ["snapshotAccessibility() puts what a field holds only into its value"],
+  sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
+  hidesStepOfHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
+  keepsEndedHandoff: ["setHandoffState() ends the handoff once no obstacle is named"],
+  keepsFirstHandoff: ["setHandoffState() replaces the handoff that a profile had"],
+  endsHandoffsFirst: ["setHandoffState() applies calls that overlap in their order"],
+  showsHandoffsFirst: ["setHandoffState() applies calls that overlap in their order"],
+  endsBothHandoffs: ["setHandoffState() ends the handoff of one profile and leaves the other's"],
+  repeatsValueOfOtherFields: ["snapshotAccessibility() puts what a field holds only into its value"],
+  jumpsToFragment: ["navigate() loads the same page anew when only the fragment differs"],
+  jumpsToFragmentAsLoad: ["navigate() loads the same page anew when only the fragment differs"],
+  keepsTextOnReload: ["navigate() leaves nothing typed when it opens the same address again"],
+  keepsTextOnDrawerReload: ["setDrawerState() leaves nothing typed when it opens the same address again"],
+  reportsBackAsLoad: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
+  reportsBackAsNewAddress: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
+  reloadsForHandoff: ["setHandoffState() leaves the page as it is"],
   closesPageWithDrawer: ["setDrawerState() keeps the page when it names no address"],
   readsSignalOnlyFirst: [
     "navigate() stops a page that never loads",
@@ -669,8 +699,10 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "blindUploadApprovedFile() stops when its signal aborts",
     "openExternal() stops when its signal aborts",
     "readSessionReadySignal() stops when its signal aborts",
+    "setHandoffState() stops when its signal aborts",
   ],
   ignoresSignal: [
+    "setHandoffState() shows nothing once its signal has aborted",
     "snapshotAccessibility() rejects once its signal has aborted",
     "readSessionReadySignal() rejects once its signal has aborted",
   ],
@@ -716,6 +748,12 @@ test("a setup that serves every button as a file field fails the case for an ord
 /** A page field that a setup may forget, the cases that then test nothing, and what they must say. */
 const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePage; cases: string[]; error: RegExp }[] =
   [
+    {
+      field: "changesAddressTo",
+      forget: ({ changesAddressTo: _forgotten, ...page }) => page,
+      cases: ["onVerifiedOriginChanged() tells a page that loads from one that only changes its address"],
+      error: /servePage\(\) must honour changesAddressTo, and the shell must report it$/,
+    },
     {
       field: "movesDuringFill",
       forget: ({ movesDuringFill, movesTo, ...page }) =>
