@@ -6564,8 +6564,15 @@
     "importsSdk": true,
     "complete": false,
     "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
+    "errors": [
+      {
+        "line": 13,
+        "code": 2345,
+        "kind": "api",
+        "message": "Argument of type '\"balanced\"' is not assignable to parameter of type '\"claude-fable-5\" | \"claude-fable-5-1\" | \"claude-fable-5-2\" | \"claude-haiku-4-5\" | \"claude-haiku-5-5\" | \"claude-opus-4-8\" | \"claude-opus-5\" | \"claude-opus-5-5\" | \"claude-sonnet-5\" | ... 31 more ... | \"recursive/flint\"'."
+      }
+    ],
+    "status": "api-mismatch"
   },
   {
     "id": "pi-ai-README__09",
@@ -8278,8 +8285,15 @@
     "importsSdk": true,
     "complete": true,
     "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
+    "errors": [
+      {
+        "line": 25,
+        "code": 2345,
+        "kind": "api",
+        "message": "Argument of type '\"claude-sonnet-4-5\"' is not assignable to parameter of type '\"claude-fable-5\" | \"claude-fable-5-1\" | \"claude-fable-5-2\" | \"claude-haiku-4-5\" | \"claude-haiku-4-5-20251001\" | \"claude-haiku-5-5\" | \"claude-opus-4-5\" | \"claude-opus-4-5-20251101\" | ... 9 more ... | \"claude-sonnet-5-6\"'."
+      }
+    ],
+    "status": "api-mismatch"
   },
   {
     "id": "example_sdk_13-session-runtime",

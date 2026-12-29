@@ -14,7 +14,7 @@
     "line": 521,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2778,
+    "ms": 4098,
     "fauxReplies": 0,
     "tail": ""
   },
@@ -25,7 +25,7 @@
     "line": 7,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2972,
+    "ms": 4088,
     "fauxReplies": 1,
     "tail": "Faux model: received the tool result, task complete."
   },
@@ -36,7 +36,7 @@
     "line": 44,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2989,
+    "ms": 4101,
     "fauxReplies": 0,
     "tail": ""
   },
@@ -47,9 +47,9 @@
     "line": 1,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2955,
+    "ms": 4006,
     "fauxReplies": 2,
-    "tail": "    totalTokens: 1581,\n    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }\n  },\n  stopReason: 'stop',\n  timestamp: 1795975235198,\n  durationMs: 0,\n  thinkingLevel: 'off'\n}"
+    "tail": "    totalTokens: 1578,\n    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }\n  },\n  stopReason: 'stop',\n  timestamp: 1798547764700,\n  durationMs: 1,\n  thinkingLevel: 'off'\n}"
   },
   {
     "id": "example_sdk_02-custom-model",
@@ -58,7 +58,7 @@
     "line": 1,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2445,
+    "ms": 3237,
     "fauxReplies": 1,
     "tail": "Found model: faux/faux-1\nFound custom model: faux/faux-1\nAvailable models: [ 'faux/faux-1' ]\nFaux model: received the tool result, task complete."
   },
@@ -69,7 +69,7 @@
     "line": 1,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2381,
+    "ms": 3795,
     "fauxReplies": 2,
     "tail": "=== Replace prompt ===\nFaux model: received the tool result, task complete.\n\n=== Modify prompt ===\nFaux model: received the tool result, task complete."
   },
@@ -80,7 +80,7 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2832,
+    "ms": 3364,
     "fauxReplies": 0,
     "tail": "Discovered skills: [ 'my-skill' ]\nSession created with filtered skills"
   },
@@ -91,7 +91,7 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2881,
+    "ms": 3523,
     "fauxReplies": 0,
     "tail": "Read-only session created\nCustom tools session created\nCustom cwd session created\nSpecific tools with custom cwd session created"
   },
@@ -102,7 +102,7 @@
     "line": 1,
     "outcome": "ran",
     "exit": 0,
-    "ms": 2526,
+    "ms": 3593,
     "fauxReplies": 1,
     "tail": "[Inline Extension] Agent starting\nFaux model: received the tool result, task complete."
   },
@@ -113,9 +113,9 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2673,
+    "ms": 3523,
     "fauxReplies": 0,
-    "tail": "Discovered context files:\n  - /tmp/pi-ex-example_sdk_07-context-files-smGdrh/AGENTS.md (48 chars)\n  - /virtual/AGENTS.md (103 chars)\nSession created with 3 context files"
+    "tail": "Discovered context files:\n  - /tmp/pi-ex-example_sdk_07-context-files-cPjpdG/AGENTS.md (48 chars)\n  - /virtual/AGENTS.md (103 chars)\nSession created with 3 context files"
   },
   {
     "id": "example_sdk_08-prompt-templates",
@@ -124,7 +124,7 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2662,
+    "ms": 3383,
     "fauxReplies": 0,
     "tail": "Discovered prompt templates:\n  /deploy: Deploy the application\nSession created with 2 prompt templates"
   },
@@ -135,7 +135,7 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2631,
+    "ms": 3737,
     "fauxReplies": 0,
     "tail": "Session with default model runtime\nSession with custom auth and models locations\nSession with runtime API key override"
   },
@@ -146,7 +146,7 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2653,
+    "ms": 3395,
     "fauxReplies": 0,
     "tail": "Current settings: {\n  \"defaultProvider\": \"faux\",\n  \"defaultModel\": \"faux-1\"\n}\nSession created with custom settings\nTest session created with in-memory settings"
   },
@@ -157,17 +157,9 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2591,
+    "ms": 3371,
     "fauxReplies": 0,
-    "tail": "In-memory session: (none)\nNew session file: /tmp/pi-ex-example_sdk_11-sessions-BQagU6/.pi-agent/sessions/--tmp-pi-ex-example_sdk_11-sessions-BQagU6--/2026-11-29T18-00-42-745Z_01a22877-63f9-70cc-9382-c19bd2193dd4.jsonl\nContinued session: /tmp/pi-ex-example_sdk_11-sessions-BQagU6/.pi-agent/sessions/--tmp-pi-ex-example_sdk_11-sessions-BQagU6--/2026-11-29T18-00-42-848Z_01a22877-6460-70cc-9382-c19ce24899e9.jsonl\n\nFound 0 sessions:"
-  },
-  {
-    "id": "example_sdk_12-full-control",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/pi/extracted/example_sdk_12-full-control.ts",
-    "page": "examples/sdk/12-full-control.ts",
-    "line": 1,
-    "outcome": "skipped",
-    "reason": "real Anthropic credential (static catalog model)"
+    "tail": "In-memory session: (none)\nNew session file: /tmp/pi-ex-example_sdk_11-sessions-1uAPwL/.pi-agent/sessions/--tmp-pi-ex-example_sdk_11-sessions-1uAPwL--/2026-12-29T12-36-15-020Z_01a2c1cd-1e2c-77e9-9d10-e772f666f700.jsonl\nContinued session: /tmp/pi-ex-example_sdk_11-sessions-1uAPwL/.pi-agent/sessions/--tmp-pi-ex-example_sdk_11-sessions-1uAPwL--/2026-12-29T12-36-15-041Z_01a2c1cd-1e41-77e9-9d10-e7749083bb76.jsonl\n\nFound 0 sessions:"
   },
   {
     "id": "example_sdk_13-session-runtime",
@@ -176,9 +168,9 @@
     "line": 1,
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2366,
+    "ms": 3437,
     "fauxReplies": 0,
-    "tail": "Initial session: /tmp/pi-ex-example_sdk_13-session-runtime-uQPS2B/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-uQPS2B--/2026-11-29T18-00-42-969Z_01a22877-64d8-708b-91a8-2f712412fee3.jsonl\nAfter newSession(): /tmp/pi-ex-example_sdk_13-session-runtime-uQPS2B/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-uQPS2B--/2026-11-29T18-00-43-064Z_01a22877-6537-708b-91a8-2f72aba13584.jsonl\nAfter switchSession(): /tmp/pi-ex-example_sdk_13-session-runtime-uQPS2B/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-uQPS2B--/2026-11-29T18-00-42-969Z_01a22877-64d8-708b-91a8-2f712412fee3.jsonl"
+    "tail": "Initial session: /tmp/pi-ex-example_sdk_13-session-runtime-r6bd2n/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-r6bd2n--/2026-12-29T12-36-15-080Z_01a2c1cd-1e67-7016-82e8-5fdde40db39b.jsonl\nAfter newSession(): /tmp/pi-ex-example_sdk_13-session-runtime-r6bd2n/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-r6bd2n--/2026-12-29T12-36-15-142Z_01a2c1cd-1ea6-7016-82e8-5fdf0d370a2f.jsonl\nAfter switchSession(): /tmp/pi-ex-example_sdk_13-session-runtime-r6bd2n/.pi-agent/sessions/--tmp-pi-ex-example_sdk_13-session-runtime-r6bd2n--/2026-12-29T12-36-15-080Z_01a2c1cd-1e67-7016-82e8-5fdde40db39b.jsonl"
   },
   {
     "id": "example_sdk_14-codemode-mcp",
@@ -187,7 +179,7 @@
     "line": 1,
     "outcome": "ran",
     "exit": 0,
-    "ms": 3523,
+    "ms": 4601,
     "fauxReplies": 1,
     "tail": "Active tools: read, bash, edit, write, codemode, tool_search\nFaux model: received the tool result, task complete."
   },

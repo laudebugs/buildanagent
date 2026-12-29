@@ -1,16 +1,17 @@
 {
-  "package": "@earendil-works/pi-coding-agent@1.7.0",
-  "checkedAt": "2026-11-29T23:01:59.328Z",
+  "package": "@earendil-works/pi-coding-agent@1.11.0",
+  "checkedAt": "2026-12-29T12:36:17.418Z",
   "checks": {
     "settings": {
       "documented": 54,
-      "actual": 60,
+      "actual": 61,
       "undocumented": [
         "deviceId",
         "extensionChangelogVersions",
         "lastChangelogVersion",
         "notices",
         "queueMode",
+        "radiusIntroShown",
         "trackingId",
         "websockets"
       ],
