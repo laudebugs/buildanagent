@@ -192,7 +192,7 @@ The `streamText` default `stopWhen = isStepCount(1)`, sits at `dist/index.d.ts:4
 
 ## Update to the 2026-12-29 pins
 
-The weekly update moved `agents` from 0.33.0 to 0.38.0, `@cloudflare/think` from 0.23.0 to 0.26.1, `@cloudflare/ai-chat` from 0.12.2 to 0.13.0 and `ai` from 7.0.173 to 7.1.17, with `miniflare@5.20261217.1` as the runtime. I mirrored both doc sources again, reran `pnpm run verify`, and re-read every finding against the installed packages. The numbers above come from that run, and [its log](../../plans/reviews/fact-check-cloudflare-agents-0-38-0.md) lists each claim that changed.
+The weekly update moved the harness to `agents@0.38.0`, `@cloudflare/think@0.26.1`, `@cloudflare/ai-chat@0.13.0` and `ai@7.1.17`, with `miniflare@5.20261217.1` as the runtime. An earlier update had moved `agents` to 0.34.0 without this page, so the comparison here is with the 0.33.0 release that the page described until now. I mirrored both doc sources again, reran `pnpm run verify`, and re-read every finding against the installed packages. The numbers above come from that run, and [its log](../../plans/reviews/fact-check-cloudflare-agents-0-38-0.md) lists each claim that changed.
 
 Three changes break code that worked on 0.33.0:
 - **Think and `agents` move together.** Think 0.23.0 accepts `agents@0.38.0` as a peer, yet it imports names that `agents/chat` no longer exports, so a bundle of the two fails. Think 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10.
