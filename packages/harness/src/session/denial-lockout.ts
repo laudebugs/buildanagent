@@ -136,8 +136,8 @@ class GroupedAnswers {
 
 /**
  * How many times in a row a person denied each case on `path`. The quorum policy's own refusals and expiries don't
- * count, a classifier's answers count neither way, an answer to a clarification or a handoff is neither a denial nor an approval, and an approval or an unlock
- * starts over.
+ * count, a classifier's answers count neither way, an answer to a clarification or a handoff is neither a denial nor an
+ * approval, and an approval or an unlock starts over.
  */
 function consecutiveDenials(
   path: readonly SessionEntry[],

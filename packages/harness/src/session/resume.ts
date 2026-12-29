@@ -278,10 +278,11 @@ export async function settleCutOffCalls<H>(
       entry.type === "approval_requested" && waiting.has(entry.request.id) ? [entry.request.callId] : [],
     ),
   );
-  const message = path.slice(
+  // A call of an earlier message may still wait, when a turn with a history of its own came after it.
+  const sinceLastMessage = path.slice(
     path.findIndex((entry) => entry.type === "message_block" && entry.messageId === last.messageId),
   );
-  const cutOff = unansweredCalls(message, true).filter(({ callId }) => !waitingCalls.has(callId));
+  const cutOff = unansweredCalls(sinceLastMessage, true).filter(({ callId }) => !waitingCalls.has(callId));
   await writeInterrupted(cutOff, path, harness, write);
   return cutOff.length > 0;
 }

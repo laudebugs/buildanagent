@@ -170,6 +170,7 @@ export function crashedApprovals(path: readonly SessionEntry[]): Set<string> {
   if (turn?.type !== "turn_start") return new Set();
   if (path.slice(start).some((entry) => entry.type === "turn_end")) return new Set();
   // Only the allows this run was given: a deny or an answer runs nothing, and an earlier run's answers are its own.
+  // A resume writes its answers before its `turn_start`, so look back to the last end.
   const since =
     turn.mode === "continue" ? path.slice(0, start).findLastIndex((entry) => entry.type === "turn_end") : start;
   return new Set(

@@ -216,10 +216,10 @@ describe("after a crash", () => {
     const crashed = await cutBefore(backend, at);
     return { harness: later as Harness, session: await openSession({ ...crashed, key: KEY }), backend: crashed, runs };
   };
-  const secondDecision = (entry: SessionEntry) => entry.type === "tool_result";
+  const isResult = (entry: SessionEntry) => entry.type === "tool_result";
 
   test("an allowed call doesn't wait any more, since it may have run", async () => {
-    const { session, harness } = await crashedAfterAnswers([YES], ["c1"], secondDecision);
+    const { session, harness } = await crashedAfterAnswers([YES], ["c1"], isResult);
     const requestId = requestIn(await session.path(), "c1") as string;
     const approvals = createApprovals(harness);
     assert.deepEqual(await approvals.pending(session), []);
@@ -277,7 +277,7 @@ describe("after a crash", () => {
   });
 
   test("a refused call can be asked about again, as after a resume", async () => {
-    const { session, harness } = await crashedAfterAnswers([NO], ["c1"], secondDecision);
+    const { session, harness } = await crashedAfterAnswers([NO], ["c1"], isResult);
     assert.equal((await createApprovals(harness).pending(session)).length, 1);
   });
 
