@@ -88,6 +88,10 @@ Give the owner a record of what the agent did outside, which stays readable when
 - A purge leaves a small mark in the log, only in sessions with receipts. It says that something was deleted, not what. Deleted data never comes back in a later receipt.
 - When a turn waits for the answer (`blockingApprovals()`), the answer goes into the log, as for a turn that continues later. The receipt then shows who allowed or refused the call.
 
+**What the owner decided on 2026-12-28, after the fourth review:**
+
+- An answer given on the spot with `by: "policy"`, the name that stands for the harness's own rules, is refused.
+
 **Where the log and the format differ:**
 
 - A helper's `parent.callId` must be the id that the parent's receipt gives that call, so make it by the same rule, also when the helper's receipt is written first.
@@ -177,8 +181,12 @@ The rows follow the owner's answers above and the builder's choices in the Imple
 | A turn waits on the spot, and a person allows or refuses the call | The log and the receipt hold the answer and who gave it |
 | A classifier answers on the spot | The receipt names the classifier, and the denial lockout doesn't count the answer |
 | The turn is stopped while it waits for the answer | The log holds no answer |
+| An answer on the spot is signed `policy` | The log doesn't get it, the call doesn't run, and the app reads why |
 | The process dies right after an allow given on the spot | The call doesn't wait any more, and its outcome is unknown |
 | The process dies with one call allowed and another still waiting | The other one can be answered, and the allowed one doesn't run again |
+| `resolve()` logs that other call's yes, and the process dies again | The call still waits, so a person can allow it again |
+| One message uses a call id twice, and one of the two calls is purged | The receipt says `lost` for the checks of both |
+| A session goes back to an earlier entry and is then purged | The next turn records no crash |
 | A person allows a call, and the app's own `recheck` then refuses it | The receipt shows the call with no effect |
 | A turn stops because it would lose a gate's `recheck` | The calls that never ran aren't in a receipt |
 | A turn writes a receipt that a crash left, and its own, and the store never answers | The turn waits for one limit, and the app gets both receipts |
@@ -187,6 +195,7 @@ The rows follow the owner's answers above and the builder's choices in the Imple
 | A helper is done, its parent waits, and the process restarts | The helper's receipt shows what its checks saw and said |
 | An input holds half a character | The tool runs as it does without receipts |
 | The store never answers, and three helpers have receipts too | The turn waits for one limit |
+| `secrets` never answers, and three helpers with checks run one after another | The turn waits for one limit, or for one second once it is stopped |
 | A person goes back to an answered pause and answers differently | A second receipt with only what is new |
 | The secrets can't be read | Nothing is stored, the app gets the error, and the next turn tries again |
 | Two processes go on with one session and write the same missing receipt | Both use one id, and the store keeps the first |
@@ -274,7 +283,7 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - When the secrets can't be read as a turn is about to wait, no text goes to the log.
 - The time limit holds for `secrets` and the signer too, and not only for the store.
 - A store that answers late doesn't lead to two receipts: its answer counts at the next turn.
-- The second that a stopped turn leaves is one for all its receipts, its helpers' included. It runs from the stop when that comes while receipts are being written, and otherwise from when the writing begins. A turn that first writes what a crash left has the same second for both.
+- The second that a stopped turn leaves is one for all its receipts, its helpers' included. It runs from the stop when that comes while receipts are being written, and otherwise from when the writing begins. When several helpers write at the same time, it passes once. A turn that first writes what a crash left has the same second for both.
 - When a session is opened again, the process drops what it still holds of each purged call: the evidence, the verdicts, the reason and the changed input. The receipt then says `lost` for that call, and the session's other calls keep theirs. It reads which calls those are from the purge's marks, and never from emptied entries.
 - The mark is an entry of its own, `call_purged`, with the id of the entry that made the call. A call id wouldn't do, because a provider can use one twice.
 - A session counts as one with receipts when its log has a `receipts_switched` entry, on or off. `purgeSession()` knows no harness, and only such a session's process keeps anything for a receipt.
@@ -282,8 +291,12 @@ With `createHarness({ receipts })`, a session now signs a receipt for each turn,
 - No released version writes receipts, so every session with receipts that was purged has the marks. A log that was purged before them reads as it did.
 - An answer given while the turn waits is an `approval_resolved` entry like any other, so no reader needs a new rule. The SDK tells the harness of it through an internal link once the answer has passed its check. If the log can't take it, the call doesn't run.
 - After a crash, a call that was allowed on the spot counts as one that may have run, as after a resume. A resume first gives such a call a result that says so, because the SDK refuses a context with a call that nothing waits for.
+- A resume of a crashed turn first gives that turn its `turn_end`, `aborted`, and only then writes the answers. If the process dies right after them, the calls still wait. A session whose HEAD was moved into the middle of a turn gets no such end, so there a yes that a crash leaves still counts as may have run.
+- An answer signed `policy` is refused for a yes and a no, before the log gets it, and the turn goes on without the call. The app reads why in a `hook_error` event.
+- When calls of one turn share an id and one is purged, the process drops what it holds of each, because nothing says for certain which of them it is about.
+- Refusals given to `blockingApprovals()` count towards the denial lockout. An answer with no `by` counts as a person's.
 - The denial lockout skips a classifier's answers, as the README already said that only a person's denials count.
-- Once `store`, `secrets` or the signer gave no answer, it isn't asked again for the other receipts that the same turn writes, also those that a crash left. That holds for the turn's helpers too, also when their harness has functions of its own.
+- Once `store`, `secrets` or the signer gave no answer, it isn't asked again for the other receipts that the same turn writes, also those that a crash left. That holds for the turn's helpers too, even when their harness has functions of its own. Only a changed input asks `secrets` again, each time with a limit of its own.
 - When a receipt can't be written at the end of a turn, the log saves what only this process knows: the decisions' checks and reasons, whether a tool ran whose result reads as if it hadn't, and that a stopped turn didn't crash. The last two need no secrets.
 - `onError` tells of a purged receipt with the code `receipt_purged`, at the end of the session's next turn, because `purgeSession()` knows no harness. A second `receipt_written` entry with `stored: false` notes it, so the app hears of it once, whatever process goes on.
 - `onError` hears of a refused receipt once in each process, however often it fails.

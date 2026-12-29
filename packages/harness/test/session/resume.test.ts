@@ -364,17 +364,25 @@ describe("a call whose id an earlier step used", () => {
     );
   });
 
-  test("gets an unknown outcome when a crash cut it off", async () => {
-    const steps = [calls(["call_0", "export"]), calls(["call_0", "export"]), say("Done."), say("Hello.")];
-    const { session, plain, backend } = await setUp(steps);
+  test.each([
+    ["it and the one beside it", 2, ["applied", "unknown", "unknown"]],
+    ["the one beside it", 3, ["applied", "applied", "unknown"]],
+  ])("gets its own result when a crash cut off %s", async (_name, cutAtResult, outcomes) => {
+    const steps = [calls(["call_0", "export"]), calls(["call_0", "export"], ["call_1", "export"]), say("Done.")];
+    const { session, plain, backend } = await setUp([...steps, say("Hello.")]);
     await go(session, plain);
     let results = 0;
-    const isSecondResult = (entry: SessionEntry) => entry.type === "tool_result" && ++results === 2;
-    const crashed = await openSession({ ...(await cutBefore(backend, isSecondResult)), key: KEY });
+    const isCut = (entry: SessionEntry) => entry.type === "tool_result" && ++results === cutAtResult;
+    const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
     await go(crashed, plain);
-    assert.deepEqual(outcomesIn(await crashed.path()), [
-      ["call_0", "export", "applied"],
-      ["call_0", "export", "unknown"],
-    ]);
+    const settled = outcomesIn(await crashed.path());
+    assert.deepEqual(
+      settled.map(([callId]) => callId),
+      ["call_0", "call_0", "call_1"],
+    );
+    assert.deepEqual(
+      settled.map(([, , outcome]) => outcome),
+      outcomes,
+    );
   });
 });

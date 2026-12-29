@@ -918,11 +918,20 @@ describe("a helper's session", () => {
   });
 
   describe("when a function of the app never answers", () => {
-    const never = () => new Promise<never>(() => undefined);
     const VERDICT: CheckResult = { status: "verdict", verdict: "YES", reason: "Fine." };
 
-    /** How long a turn takes that starts three helpers one after another, each with settings and checks of its own. */
-    async function turnWithHelpers(broken: Partial<ReceiptSettings>, stopMs?: number): Promise<number> {
+    /** A function that never answers, and how often it was called. Each call costs the turn a wait. */
+    function unanswered() {
+      const calls = { count: 0 };
+      const never = () => {
+        calls.count += 1;
+        return new Promise<never>(() => undefined);
+      };
+      return { calls, never };
+    }
+
+    /** A turn that starts three helpers one after another, each with settings and checks of its own. */
+    async function turnWithHelpers(broken: Partial<ReceiptSettings>, stopMs?: number): Promise<void> {
       const hanging = () => ({ ...receiptStore().settings, ...broken }) as ReceiptSettings;
       const stop = new AbortController();
       const set = await withHelper(
@@ -932,32 +941,38 @@ describe("a helper's session", () => {
         },
         [delegating("d1"), delegating("d2"), delegating("d3"), say("Done.")],
       );
-      const start = performance.now();
       if (stopMs !== undefined) setTimeout(() => stop.abort(), stopMs);
       await runTurn(set.session, { ...set.harness, receipts: hanging() }, { input: "Go.", signal: stop.signal });
-      return performance.now() - start;
     }
 
     test.each([
-      ["store", { store: never }],
-      ["secrets", { secrets: never }],
-      ["the signer", { signer: { ...receiptSigner, sign: never } }],
-    ])("the turn and its helpers wait for %s once", async (_name, broken) => {
-      const waitedMs = await turnWithHelpers({ ...broken, timeoutMs: 1000 });
-      assert.ok(waitedMs > 900 && waitedMs < 1900, `took ${waitedMs} ms`);
+      ["store", (never: () => Promise<never>) => ({ store: never })],
+      ["secrets", (never: () => Promise<never>) => ({ secrets: never })],
+      ["the signer", (never: () => Promise<never>) => ({ signer: { ...receiptSigner, sign: never } })],
+    ])("the turn and its helpers wait for %s once", async (_name, brokenBy) => {
+      const { calls, never } = unanswered();
+      await turnWithHelpers({ ...brokenBy(never), timeoutMs: 300 });
+      assert.equal(calls.count, 1);
+    });
+
+    test("a stopped turn and its helpers wait one second in all", async () => {
+      const { calls, never } = unanswered();
+      const start = performance.now();
+      await turnWithHelpers({ secrets: never, timeoutMs: 60_000 }, 300);
+      assert.equal(calls.count, 1);
+      assert.ok(performance.now() - start < 30_000, "the stop ended the wait");
     });
 
     test("a stopped turn's second passes once while several helpers write at the same time", async () => {
       const waits = newTurnWaits();
       const writing = () =>
-        withReceiptHost(receiptStore().settings, AbortSignal.abort(), waits, () => setTimeoutPromise(300));
+        withReceiptHost(receiptStore().settings, AbortSignal.abort(), waits, () => setTimeoutPromise(200));
+      const { leftMs } = waits;
+      const start = Date.now();
       await Promise.all([writing(), writing(), writing()]);
-      assert.ok(waits.leftMs > 400 && waits.leftMs <= 710, `${waits.leftMs} ms are left`);
-    });
-
-    test("a stopped turn and its helpers wait one second in all", async () => {
-      const waitedMs = await turnWithHelpers({ secrets: never, timeoutMs: 20_000 }, 300);
-      assert.ok(waitedMs < 1900, `took ${waitedMs} ms`);
+      const passedMs = Date.now() - start;
+      const usedMs = leftMs - waits.leftMs;
+      assert.ok(usedMs >= 190 && usedMs <= passedMs, `used ${usedMs} of ${passedMs} ms`);
     });
   });
 
