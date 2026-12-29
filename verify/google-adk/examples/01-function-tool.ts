@@ -61,19 +61,20 @@ check(
   "ADK prepends an identity preamble to the instruction",
 );
 
-// Two function calls in one model turn run concurrently since 2.6.0 (adk-js #1416): each starts before the
-// other ends. Up to 2.5.0 the second waited for the first.
+// Two function calls in one model turn run concurrently since 2.6.0 (adk-js #1416), so their runs overlap.
+// Up to 2.5.0 the second waited for the first.
 {
-  const spans: Array<[string, number, number]> = [];
+  const SLOW_MS = 100; // long enough that both starts fall inside it
+  const spans: Array<{ name: string; startedAt: number; endedAt: number }> = [];
   const slow = (name: string) =>
     new FunctionTool({
       name,
       description: `Slow lookup ${name}.`,
       parameters: z.object({}),
       execute: async () => {
-        const start = performance.now();
-        await new Promise((r) => setTimeout(r, 100));
-        spans.push([name, start, performance.now()]);
+        const startedAt = performance.now();
+        await new Promise((r) => setTimeout(r, SLOW_MS));
+        spans.push({ name, startedAt, endedAt: performance.now() });
         return { ok: name };
       },
     });
@@ -100,8 +101,8 @@ check(
   const s = await r.sessionService.createSession({ appName: "par", userId: "u1" });
   const ev = await turn(r, s.id, "look up both");
   check(responses(ev).length === 2, "both calls from one model turn get a functionResponse");
-  const [a, b] = spans;
-  const lastStart = Math.max(a[1], b[1]);
-  const firstEnd = Math.min(a[2], b[2]);
+  check(spans.length === 2, "both tools ran");
+  const lastStart = Math.max(...spans.map((s) => s.startedAt));
+  const firstEnd = Math.min(...spans.map((s) => s.endedAt));
   check(lastStart < firstEnd, "both calls are running at the same time (concurrent, not one after the other)");
 }

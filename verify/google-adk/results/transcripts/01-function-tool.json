@@ -198,7 +198,7 @@
     },
     {
       "kind": "request",
-      "line": 101,
+      "line": 102,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -228,7 +228,7 @@
     },
     {
       "kind": "response",
-      "line": 101,
+      "line": 102,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -251,7 +251,7 @@
     },
     {
       "kind": "request",
-      "line": 101,
+      "line": 102,
       "model": "model-2",
       "repeated": 3,
       "messages": [
@@ -284,7 +284,7 @@
     },
     {
       "kind": "response",
-      "line": 101,
+      "line": 102,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -299,13 +299,19 @@
     },
     {
       "kind": "check",
-      "line": 102,
+      "line": 103,
       "message": "both calls from one model turn get a functionResponse",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 106,
+      "line": 104,
+      "message": "both tools ran",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 107,
       "message": "both calls are running at the same time (concurrent, not one after the other)",
       "pass": true
     }
