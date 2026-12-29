@@ -11,6 +11,7 @@ import type { ApprovalPolicy, PermissionMode, SandboxTier } from "@buildanagent/
 import type {
   ApprovalSigner,
   HandoffCheck,
+  HandoffEndListener,
   Interceptors,
   Observer,
   Recheck,
@@ -150,6 +151,19 @@ export interface HarnessOptions<H = unknown> {
    * model reads that nobody confirmed the step.
    */
   readonly checkHandoff?: HandoffCheck;
+  /**
+   * Hears how each handoff ended, for example to let the agent use the page again: `"confirmed"`, `"not_done"`,
+   * `"unknown"`, `"cancelled"` or `"not_asked"`. It gets the host context as `app`. The report comes before the call's
+   * result reaches the log. So when the process dies in between, the handoff waits again and its next answer is
+   * reported too, and the function must bear being called twice. A turn that dies before it could wait for the person
+   * leaves its handoff to the next turn, which reports `"unknown"`, or `"cancelled"` after a logged cancel. A handoff
+   * from a code call is `"not_asked"`.
+   *
+   * A function that throws changes nothing for the model. Its error goes to a turn's observers as a `hook_error` event,
+   * and to `details.error` of the call's `tool_result` entry for a code call and for a turn that died. The harness sets
+   * no time limit, so set your own; an abort ends the wait. Nothing is reported for a session that you give up.
+   */
+  readonly onHandoffEnd?: HandoffEndListener;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */

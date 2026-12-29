@@ -27,7 +27,13 @@ export {
   type ResolutionRejectionCause,
   type WarningCode,
 } from "./events.js";
-export type { HandoffCheck, HandoffCheckDetails } from "./handoffs.js";
+export type {
+  HandoffCheck,
+  HandoffCheckDetails,
+  HandoffEnd,
+  HandoffEndDetails,
+  HandoffEndListener,
+} from "./handoffs.js";
 export type {
   CallOptions,
   ConfirmAsk,

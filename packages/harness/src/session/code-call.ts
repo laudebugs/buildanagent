@@ -28,6 +28,7 @@ import { buildCard, currentCardHash } from "./approval-cards.js";
 import { type CodeCallRecord, codeCallsOf, type WaitingCodeCall } from "./code-call-log.js";
 import { type ToolRun, writeCodeCallResult } from "./code-call-result.js";
 import { effectScope, sessionScope } from "./effect-scope.js";
+import { type EndSettings, tellHandoffEnd } from "./handoff-ends.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
@@ -290,10 +291,18 @@ function thrownResult(tool: RegisteredTool, error: unknown): ToolResult<unknown>
 
 /**
  * `result`, or an error in its place when the tool asked a person to take over, because a code call has no turn that
- * could wait for the person. The error keeps the outcome that the tool reported, because the tool already ran.
+ * could wait for the person. The error keeps the outcome that the tool reported, because the tool already ran. The app
+ * hears that nobody was asked.
  */
-function withoutHandoff(tool: string, result: ToolResult<unknown>): ToolResult<unknown> {
+async function withoutHandoff<H>(
+  harness: Harness<H>,
+  { callId, tool }: { readonly callId: string; readonly tool: string },
+  result: ToolResult<unknown>,
+  settings: EndSettings<H>,
+): Promise<ToolResult<unknown>> {
   if (result?.pause?.kind !== "handoff") return result;
+  const end = { callId, tool, handoff: result.pause.handoff, ending: "not_asked" } as const;
+  const failure = await tellHandoffEnd(harness, end, settings);
   const text =
     `Tool "${tool}" asked a person to take over, but a call from the host's own code can't wait for that, so nobody ` +
     "was asked. Check what the call already did before you try again.";
@@ -301,6 +310,7 @@ function withoutHandoff(tool: string, result: ToolResult<unknown>): ToolResult<u
     content: [{ type: "text", text }],
     isError: true,
     ...(result.outcome === undefined ? {} : { outcome: result.outcome }),
+    ...(failure === undefined ? {} : { details: failure }),
   };
 }
 
@@ -329,7 +339,10 @@ async function runTool<H>(
   // A wrapper that throws is recorded like a tool that throws, so the call that was let run still gets a result.
   try {
     const definition = harness.wrap === undefined ? tool.definition : harness.wrap(tool, options.hostContext as H);
-    const result = withOutcome(withoutHandoff(tool.canonicalName, await definition.execute(call.input, ctx)));
+    const returned = await definition.execute(call.input, ctx);
+    const named = { callId: call.callId, tool: tool.canonicalName };
+    const endSettings = { hostContext: options.hostContext, signal: ctx.signal };
+    const result = withOutcome(await withoutHandoff(harness, named, returned, endSettings));
     ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
     ran = { result: thrownResult(tool, error), outcome: mayHaveWritten(tool) ? "unknown" : undefined };

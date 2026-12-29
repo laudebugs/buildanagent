@@ -1,0 +1,146 @@
+# Z4a4: Tell the app how each handoff ended
+
+| Field | Value |
+| --- | --- |
+| ID | `Z4a4` |
+| Status | `done` |
+| Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
+| Depends on | Z4a3 |
+| ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
+| Branch | `todo/Z4a4-report-how-a-handoff-ended` |
+| PR title | `feat(sdk): tell the app how each handoff ended` |
+| Size | M (200-400) |
+| PR | — |
+
+**Dependency note:** this part was split from `Z4b7` on 2026-12-28. `Z4b7` locks a browser profile while a person works in it, and it needs this report to unlock the profile again.
+
+## Goal
+
+A tool can hand the browser to a person, and the app then holds the page back from the agent. The app needs to hear when that ends, whatever the ending. This todo adds one function, `onHandoffEnd`, to the SDK, the harness and `runCli()`. Without it, a page stays locked after a cancel, or when nobody was ever asked.
+
+## Context
+
+- `packages/sdk/src/handoffs.ts`: turns a person's report into what the model reads.
+- `packages/sdk/src/loop.ts`: signs the requests of a step's handoffs, and resumes a paused run.
+- `packages/harness/src/session/code-call.ts`: refuses a handoff from the host's own code.
+- `packages/harness/src/session/resume.ts`: settles the calls that a crash left open.
+
+**What the owner decided on 2026-12-28:** the SDK reports every ending of a handoff to the app through one new function: confirmed, not done, unknown, cancelled and never asked.
+
+## Scope
+
+**In scope:**
+
+- Add `onHandoffEnd` to `run()`, `continueRun()`, `createHarness()` and `runCli()`.
+- Report each handoff once, however its run ends.
+- Say in the docs what a restart does to the report.
+
+**Out of scope** (name the todo that covers it):
+
+- The lock itself, and the check of a sign-in (`Z4b7`).
+- A session that the app gives up: nothing in the SDK or the harness can see that, so the app tells the broker (`Z4b7`).
+
+## Target files
+
+| File | Change |
+| --- | --- |
+| `packages/sdk/src/handoffs.ts` | The types, and the call of the app's function |
+| `packages/sdk/src/loop.ts`, `run.ts`, `tools/pipeline.ts`, `index.ts`, `events.ts` | The option, and the handoffs that nobody is asked about |
+| `packages/harness/src/harness.ts`, `session/runner.ts`, `session/code-call.ts`, `session/resume.ts` | The option, passed to turns and resumes, and the endings outside a run |
+| `packages/cli/src/options.ts`, `cli.ts`, `host.ts` | The option, passed on |
+| `packages/sdk/test/handoff-end.test.ts`, `packages/harness/test/session/handoff-end.test.ts`, `packages/cli/test/handoff.test.ts` | Tests |
+
+## Steps
+
+- [x] Report the endings that a person's report leads to.
+- [x] Report the handoffs that nobody is asked about.
+- [x] Pass the function through the harness and the CLI, and report the endings outside a run.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+| --- | --- |
+| The request can't be signed | `not_asked`, once |
+| Another call of the step throws a programmer error | `not_asked`, once, and the run still rejects with that error |
+| An `afterToolCall` hook takes the handoff off the result | `not_asked`, once |
+| The run is stopped before or during `checkHandoff` | `unknown`, once |
+| The function throws | A `hook_error`, and the model reads the same text |
+| The function never answers, and the run is stopped | The run ends |
+| A call from the host's own code hands off | `not_asked`, once |
+| The process dies between the answer and the logged result | The handoff waits again, and its next answer is reported too |
+| The process dies before the turn that asked has ended | The next turn reports `unknown` |
+
+## Acceptance criteria
+
+- [x] Each handoff that ends in a run, a resume or a code call is reported exactly once.
+- [x] The report on an answered handoff comes before the result reaches the log, so a crash can repeat it and never lose it.
+- [x] No entry that the log has today changes. Only a failure of the new function adds something: its message, in `details.error`.
+
+## Tests
+
+At least 12 SDK cases, 6 session cases and 1 CLI case, all offline.
+
+## Verification
+
+```sh
+pnpm check
+pnpm check:todos
+pnpm check:links
+pnpm check:deps
+pnpm check:ids
+pnpm typecheck
+pnpm test
+```
+
+## Docs to update
+
+- `packages/sdk/README.md`, `packages/harness/README.md`, `packages/cli/README.md` and their `llms.txt` (`--write`).
+- `docs/plans/security-and-browser-boundary.md` (status note when done).
+
+## Risks and open questions
+
+None open. The names and the shape were proposed by the builder and accepted by the coordinator.
+
+## Implementation Record
+
+An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs that to let the agent use a page again.
+
+**Owner decision** (2026-12-28): one new function reports every ending to the app: confirmed, not done, unknown, cancelled and never asked.
+
+**What was built:**
+
+- `run()`, `continueRun()`, `createHarness()` and `runCli()` take the function. It gets the call id, the tool, the handoff's details, the request id if there was one, and the ending. It also gets the host's data as `app` and a `signal`.
+- The run tells the app before the call has a result. A crash in between leaves the handoff waiting, so its next answer is reported too. The docs say that the function must bear being called twice.
+- The pipeline notes a handoff as soon as its tool returns, before the result is checked. After each step, and also when the step throws, the run reports every noted handoff that no person was asked about.
+- A code call reports `not_asked`. When a process died before the asking turn had ended, the next turn settles that call, and it now reports the ending as well.
+
+**Choices by the coordinator:** the split from `Z4b7`, the name and the shape of the function, and two reports being better than none after a crash.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- The function follows the rule of `checkHandoff` for time: the run sets no limit, and an abort ends the wait. It is called after an abort too, with a signal that has already fired.
+- A handoff that an `afterToolCall` hook takes off the result counts as `not_asked`.
+- When the asking turn died, the ending is `unknown`, or `cancelled` if the log holds a cancel.
+- A failure is a `hook_error` event in a run. A code call and a turn that died have no observers, so there the message goes to `details.error` of the logged result, as it does for `approvalCard`.
+- No capability string was added, because a remote client never sees the function.
+
+**Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
+
+**Tests:** 26 SDK cases, 11 session cases and 1 CLI case. Undoing each of 15 parts of the change made a test fail, two of them only after a test was made stricter.
+
+**Limits:**
+
+- Nobody can report a session that the app gives up, or a tool that throws after it handed a page over. The docs name both.
+- When a process dies before anybody was asked, nothing reports it later. A lock that lives in the process is gone by then.
+- A run that throws after it announced a request leaves that handoff waiting. An app without a session log then has the request from `approval_request` alone.
+
+## Definition of done
+
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4a4`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
+- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a4`) in the last work commit and added an **Implementation Record**
+- [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
+- [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -10,6 +10,7 @@ import { renderOutcome, writeOutcome } from "@buildanagent/agent-safety";
 import type { SessionEntry, ToolResultEntry } from "@buildanagent/protocol";
 import type { Harness } from "../harness.js";
 import type { RegisteredTool } from "../tools/types.js";
+import { crashedHandoffEnd, type EndSettings, tellHandoffEnd } from "./handoff-ends.js";
 import { crashedResumes } from "./rebuild.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -237,13 +238,15 @@ export async function settleFailedRun(
 
 /**
  * Settles what a crash left open and returns whether it wrote anything. `closeTurns` is false when HEAD was moved by
- * a checkout, because a turn that has no end on the branch left behind was not interrupted.
+ * a checkout, because a turn that has no end on the branch left behind was not interrupted. The app hears how each
+ * handoff among the calls ended, with `endSettings`, before the call's result is written.
  */
 export async function settleOpenCalls<H>(
   path: readonly SessionEntry[],
   harness: Harness<H>,
   write: WriteEntry,
   closeTurns: boolean,
+  endSettings: EndSettings<H>,
 ): Promise<boolean> {
   if (path.length === 0) return false;
   const calls = unansweredCalls(path);
@@ -252,11 +255,15 @@ export async function settleOpenCalls<H>(
   for (const call of calls) {
     const runs = asked.get(call.callId);
     const outcome = runs === undefined ? undefined : outcomeOfRuns(runs);
+    const interrupted = interruptedResult(harness, call.name);
+    const end = crashedHandoffEnd(path, call.callId);
+    const failure = end === undefined ? undefined : await tellHandoffEnd(harness, end, endSettings);
     await write("tool", {
       type: "tool_result",
       callId: call.callId,
       tool: call.name,
-      ...interruptedResult(harness, call.name),
+      ...interrupted,
+      ...(failure === undefined ? {} : { details: { ...(interrupted.details as object | undefined), ...failure } }),
       ...(outcome === undefined ? {} : { outcome }),
     } as Body);
   }

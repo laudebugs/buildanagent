@@ -880,6 +880,7 @@ function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, his
     ...(harness.signer === undefined ? {} : { signer: harness.signer }),
     ...cardRunOption(harness),
     ...(harness.checkHandoff === undefined ? {} : { checkHandoff: harness.checkHandoff }),
+    ...(harness.onHandoffEnd === undefined ? {} : { onHandoffEnd: harness.onHandoffEnd }),
   };
 }
 
@@ -1008,6 +1009,7 @@ async function runTurnOnce<H = unknown>(
     harness,
     (origin, body) => writer.write(origin, body as Body),
     !session.headMoved(),
+    { hostContext: options.hostContext, signal },
   );
   if (wrote) path = await session.path();
   await recordLoadout(harness, writer, model, tools, path);

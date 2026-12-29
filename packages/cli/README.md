@@ -151,7 +151,7 @@ Keep standard input open until the turn's `turn/settled` arrives: the command ex
 
 `runCli()` runs one command line and resolves with its exit status. A `CliIo` gives it the terminal: standard output and error, a line reader, the environment and the working folder. `CliOptions` can also pass a model you built, extra tools, and `HostRules` that add deny, ask and allow rules.
 
-Its `checkHandoff` finds out what happened after you report a handoff as finished, [as the harness does](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened). The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
+Its `checkHandoff` finds out what happened after you report a handoff as finished, [as the harness does](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/README.md#a-tool-can-hand-a-step-to-a-person-and-checkhandoff-says-what-really-happened). Its `onHandoffEnd` hears how each handoff ended, also as the harness does. The tools run in process: the CLI has no client side for a `client_request` tool, so a call to one fails with an error the model reads. `PACKAGE_NAME` is the package's name. This program runs one turn and reads its JSON lines:
 
 ```ts
 // Runs one turn with `buildanagent run --json` from a program and reads its events, one JSON object per line.
