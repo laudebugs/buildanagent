@@ -133,7 +133,7 @@ Two settled outcomes are not final. A `not_applied` outcome that allows a `same_
 
 `toOutcome` and `onError` receive the effect key as their second argument, so an `unknown` or `partial` outcome they build can allow a `same_key` retry. No option lets a caller choose the key, so with a business key an `unknown` write never runs again under a fresh one.
 
-**Allow a `same_key` retry of an `unknown` or `partial` write only with a business key.** The model reads that it can safely retry the call. When it calls the tool again, that call has a new tool call id. Without a business key, the new id gives a new effect key, so the write goes out a second time.
+**Allow a `same_key` retry of an `unknown` or `partial` write only with a business key, or within one run of our SDK.** The model reads that it can safely retry the call. When it calls the tool again, that call has a new tool call id. Without a business key, the new id gives a new effect key, so the write goes out a second time. Within a run, the SDK gives an identical retry the first call's id as `ctx.callId`, so both have one key. The harness, a later run and other agent SDKs don't.
 
 ## Declare a business key for every tool that sends, submits, pays or deletes
 

@@ -19,6 +19,7 @@ export const CONFIG = {
   // own functions.
   notExports: {
     AsyncLocalStorage: "Node's node:async_hooks class",
+    POSSIBLE_REPEAT: "an outcome reason",
     Tracer: "OpenTelemetry's tracer type",
     assertCardMatchesSource: "a function of the @buildanagent/agent-safety package",
     assertComplete: "a ScriptedModel, ReplayModel and scriptedApprovals() method",
@@ -29,6 +30,7 @@ export const CONFIG = {
     drive: "a function of the reference loop in reference-loop/",
     execute: "a function of the reference loop in reference-loop/",
     failedCheck: "a function of the reference loop in reference-loop/",
+    guardedWrite: "a function of the @buildanagent/agent-safety package",
     on: "a Run method",
     pause: "a function of the reference loop in reference-loop/",
     runCall: "a function of the reference loop in reference-loop/",
