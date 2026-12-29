@@ -80,6 +80,15 @@ export const isListed = (url: URL, list: readonly HostPattern[]): boolean =>
 export const isOnOwnComputer = (url: URL): boolean =>
   url.protocol in DEFAULT_PORTS && isLoopbackHost(canonicalHost(url.hostname) ?? "");
 
+/** Whether an address holds a user name or a password. */
+export const hasUserInfo = ({ username, password }: URL): boolean => username !== "" || password !== "";
+
+/** Whether an address may open as a step. A page chose it, so only `https` without a user name or a password counts. */
+export function mayBeStep(address: string): boolean {
+  const url = parseAddress(address);
+  return url !== undefined && url.protocol === "https:" && !hasUserInfo(url);
+}
+
 /** Why a profile may not show an address, and the address's host when it is a web address. */
 export interface BlockedAddress {
   readonly problem: "scheme" | "site";

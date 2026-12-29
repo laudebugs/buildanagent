@@ -28,9 +28,11 @@ import {
   type BrowserSites,
   explainHiddenPage,
   explainRefusal,
+  hasUserInfo,
   isListed,
   isOnOwnComputer,
   judgeAddress,
+  mayBeStep,
   type ParsedSites,
   parseAddress,
   parseSites,
@@ -255,14 +257,6 @@ function checkTimeout(
   if (Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= MAX_TIMEOUT_MS) return;
   const problem = `${option} must be a whole number from 1 to ${MAX_TIMEOUT_MS}`;
   throw new BrowserBoundaryError("invalid_timeout", problem);
-}
-
-const hasUserInfo = ({ username, password }: URL): boolean => username !== "" || password !== "";
-
-/** Whether an address may open as a step. A page chose it, so only `https` without a user name or a password counts. */
-function mayBeStep(address: string): boolean {
-  const url = parseAddress(address);
-  return url !== undefined && url.protocol === "https:" && !hasUserInfo(url);
 }
 
 /** Asks the app for something, and settles as its answer does. It rejects as soon as `signal` aborts. */
