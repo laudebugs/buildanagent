@@ -1,5 +1,12 @@
 # @buildanagent/protocol
 
+## 0.1.0-alpha.68
+
+### Patch Changes
+
+- @buildanagent/gateway@0.1.0-alpha.68
+  - @buildanagent/sdk@0.1.0-alpha.68
+
 ## 0.1.0-alpha.67
 
 ### Patch Changes
