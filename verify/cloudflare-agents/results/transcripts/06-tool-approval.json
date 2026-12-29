@@ -165,11 +165,6 @@
       "pass": true
     },
     {
-      "kind": "check",
-      "message": "approved: false moves the part to 'output-denied'",
-      "pass": true
-    },
-    {
       "kind": "request",
       "model": "model-2",
       "repeated": 2,
@@ -204,6 +199,11 @@
         ]
       },
       "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "message": "approved: false moves the part to 'output-denied'",
+      "pass": true
     },
     {
       "kind": "check",
