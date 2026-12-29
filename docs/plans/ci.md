@@ -318,12 +318,13 @@ The owner decided on 2026-12-27 that every pull request tests [checks](../../pac
 `verify.yml` and `sdk-updates.yml` failed from the end of November until 2026-12-28, and nobody noticed. The nightly run was red after almost every upstream release and every edit to Claude's online docs, so its red said nothing. The owner decided on 2026-12-28 that it fails only when something gets worse, and that a failed scheduled run opens a GitHub issue.
 
 - **What fails.** `scripts/ci/results-worse.mjs` decides it for the files that hold what a run read from the internet:
-  - A doc block with a worse result than the committed run, with another error, or no longer checked.
+  - In docs the repository holds: a block with a worse result than the committed run, with another error, or no longer checked.
+  - In Claude's docs: a page with a type or run error it didn't have.
   - A mismatch cause that covers more doc blocks than before.
-  - An option, hook or message that Claude's docs name and the pinned package lacks, or one that the docs stopped naming.
+  - A function, option, hook, message or tool that Claude's docs newly name and the pinned package lacks, or that the package has and the docs no longer name.
   - Any change to our own examples, their transcripts or another harness's API fact-check, as before.
 - **What passes and is printed.** New upstream releases, a doc block that got better, and Claude's docs when they only moved.
-- **Claude's docs are compared page by page.** They are fetched on every run, and one new block renumbers all that follow it. So the check counts each problem on a page, and fails when a page has one more often than the committed run. No block's code is stored, so the check can't tell a new fragment from a block that used to compile. It treats both as harmless, and prints how many blocks the docs hold.
+- **Claude's docs are compared page by page.** They are fetched on every run, and one new block renumbers all that follow it. So the check counts how often each error occurs on a page, and fails when that number rises. No block's code is stored, so the check can't tell a new fragment from a block that used to compile. It treats both as harmless, and prints how many blocks the docs hold.
 - **A page that can't be fetched fails the run.** `fetch-docs.mjs` used to skip it, and its blocks then dropped out unnoticed.
 - **Two jobs.** The audit has a job of its own, so the run shows whether results or alerts failed.
 - **The issue.** The last job of both workflows calls `report-failed-run.yml` when another job of a scheduled run failed or ran out of time. It opens an issue titled "Scheduled run failed: verify" or "Scheduled run failed: sdk-updates", or puts the newest run's link and date into the open one. The issue is public, so it names no finding. Runs started by hand open none.
