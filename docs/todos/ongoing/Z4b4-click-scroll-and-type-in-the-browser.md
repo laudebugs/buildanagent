@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4b4` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b1, Z4b2, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -28,12 +28,20 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 
 - Clicking, scrolling and typing ordinary text come in a todo of their own, because which clicks need an approval is a security design.
 
+**What the owner decided on 2026-12-29:**
+
+- In the `auth` profile, the agent asks before its first action on a site, and the person can allow that site for the session. In `public`, it acts without a question.
+- A step on a payment page always goes to the person.
+- Typing ordinary text follows the same rule as clicking, and one yes covers both on that site.
+- Ordinary text for a password field is always refused. The agent reads that it should use the password fill or hand the page over.
+- The agent may act inside a frame only if the frame's own site, the page and every frame around the element are on the profile's list.
+
 ## Scope
 
 **In scope:**
 
 - Methods in the contract to click an element, scroll a page and type a text that isn't secret, each with its cases in the conformance suite and its place in the fake shell.
-- The broker's checks before each one, as the owner settles below.
+- The broker's checks before each one, as the owner decided above.
 
 **Out of scope** (name the todo that covers it):
 
@@ -51,7 +59,7 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 
 ## Steps
 
-- [ ] Get the owner's answers to the questions marked **before the start** below.
+- [x] Get the owner's answers to the questions marked **before the start**.
 - [ ] Add the methods to the contract, then to the fake shell and the suite.
 - [ ] Add the broker's checks.
 - [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
@@ -61,11 +69,11 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 | Input | Expected |
 | --- | --- |
 | A click that opens a site off the list | The agent is stopped, and the page's content is never returned |
-| A click that needs an approval, without one | As the owner settles below |
-| A click on "Pay now" | As the owner settles below |
-| Ordinary text for a password field | As the owner settles below |
+| The first action on a site in `auth`, without a person's yes | Refused, and nothing is clicked or typed |
+| An action on a payment page | Refused, and the agent hands the page to the person |
+| Ordinary text for a password field | Refused. The agent reads that it should use the password fill or hand the page over |
 | An element that is gone since the snapshot | Nothing is clicked or typed, and the call fails |
-| A click or a text for an element in a frame from a site off the list | As the owner settles below |
+| A click or a text for an element in a frame from a site off the list, or with one around it | Refused |
 | Any action while a handoff waits | Refused until the person answers (`Z4b7`) |
 
 ## Acceptance criteria
@@ -98,17 +106,13 @@ pnpm test
 
 ## Risks and open questions
 
-The owner decides each question below.
-
-- **Before the start: which clicks need an approval?** A click can open a menu, and it can also place an order or delete an account. The page's own text says which, and that text can lie.
-- **Before the start: may the agent type ordinary text into a password field?** The model would then see the text it types.
-- **Before the start: may the agent act on an element inside a frame?** Since `Z4b3`, a snapshot names the site of every frame around an element, so a click can land on a site off the list. A: yes, if the frame's own site, the page and every frame around the element are on the profile's list. B: yes, on every listed page. C: never. Recommendation: A, because B lets the agent act on sites the app never listed, and C shuts out ordinary shops.
+The owner answered the three questions from before the start on 2026-12-29, under **Context**. The design's remaining choices are with the owner.
 
 Names that neither a question nor a source above covers are proposals.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b4`)
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b4`)
 - [ ] Follows the applicable guidelines
 - [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
