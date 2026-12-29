@@ -558,6 +558,28 @@ function needsPerson({ pause, isError }: ToolResult): boolean {
   return pause !== undefined && isError !== true;
 }
 
+/**
+ * Tells the app about the handoff that `call` returned, when it did and no person was asked about it. A hook replaced
+ * the handoff, its request couldn't be signed, or the step failed.
+ */
+async function endUnaskedHandoff(state: LoopState, call: ToolCall): Promise<void> {
+  const handoff = state.unasked.get(call);
+  if (handoff === undefined) return;
+  state.unasked.delete(call);
+  const { app, signal, onHandoffEnd } = state.setup;
+  const end = { call, handoff, handoffId: state.hooks.handoffId(call) };
+  await tellNotAsked(end, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
+}
+
+/**
+ * Records the result of a call that no person is asked about. The app hears first of a handoff the call returned:
+ * observers may store the result, and a crash after that would lose the report.
+ */
+async function recordEndedCall(state: LoopState, entry: ToolCallResult): Promise<void> {
+  await endUnaskedHandoff(state, entry.call);
+  recordResult(state, entry);
+}
+
 /** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
 function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
   const { runId, signal, clock, depth, maxDepth, app } = state.setup;
@@ -570,12 +592,13 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
     app,
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
+    handoffId: (call) => state.hooks.handoffId(call),
     onUpdate: (callId, details) => state.send({ type: "tool_call_update", callId, details }),
     onHandoff: (call, handoff) => state.unasked.set(call, handoff),
     onPause: (paused) => holdPause(state, paused),
-    onResult: (entry) => {
+    onResult: async (entry) => {
       if (needsPerson(entry.result)) asks.push(entry);
-      else recordResult(state, entry);
+      else await recordEndedCall(state, entry);
     },
   };
 }
@@ -606,6 +629,8 @@ async function askPerson(
   const replaced = new Map<ToolCallResult, ToolCallResult>();
   for (const entry of asks) {
     const { pause, outcome: reported } = entry.result;
+    // A hook can put a question in a handoff's place. The question's request is stored too, so the app hears first.
+    if (pause?.kind !== "handoff") await endUnaskedHandoff(state, entry.call);
     const outcome =
       pause?.kind === "handoff"
         ? await state.hooks.handOff(entry.call, entry.ranWith, pause.handoff, reported?.kind)
@@ -615,24 +640,16 @@ async function askPerson(
       if (pause?.kind === "handoff") state.unasked.delete(entry.call);
     } else if ("blocked" in outcome) {
       const blocked = { call: entry.call, result: withOutcomeOf(entry, outcome.blocked) };
-      recordResult(state, blocked);
+      await recordEndedCall(state, blocked);
       replaced.set(entry, blocked);
     }
   }
   return results.map((entry) => replaced.get(entry) ?? entry);
 }
 
-/**
- * Tells the app about each handoff that no person was asked about, once the calls of a step or of a resume are done or
- * one of them threw. The request couldn't be signed, a hook took the handoff off the result, or the step failed.
- */
+/** Tells the app about the handoffs that a step left without a result or a request, because one of its calls threw. */
 async function endUnaskedHandoffs(state: LoopState): Promise<void> {
-  const { app, signal, onHandoffEnd } = state.setup;
-  const unasked = [...state.unasked];
-  state.unasked.clear();
-  for (const [call, handoff] of unasked) {
-    await tellNotAsked(call, handoff, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
-  }
+  for (const call of [...state.unasked.keys()]) await endUnaskedHandoff(state, call);
 }
 
 /** Runs the response's tool calls as the pipeline schedules them, recording each result in model order. */

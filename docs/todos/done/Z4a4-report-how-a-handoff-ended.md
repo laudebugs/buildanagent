@@ -108,11 +108,14 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 
 **Owner decision** (2026-12-28): one new function reports every ending to the app: confirmed, not done, unknown, cancelled and never asked.
 
+**Owner decision** (2026-12-28): every handover gets a unique number of its own. The tool sees it when it hands the page over, and the app sees it again in `HandoffEnd`.
+
 **What was built:**
 
-- `run()`, `continueRun()`, `createHarness()` and `runCli()` take the function. It gets the call id, the tool, the handoff's details, the request id if there was one, and the ending. It also gets the host's data as `app` and a `signal`.
+- `run()`, `continueRun()`, `createHarness()` and `runCli()` take the function. It gets the handoff's id, the call id, the tool, the handoff's details and the ending. It also gets the host's data as `app` and a `signal`.
 - The run tells the app before the call has a result. A crash in between leaves the handoff waiting, so its next answer is reported too. The docs say that the function must bear being called twice.
-- The pipeline notes a handoff as soon as its tool returns, before the result is checked. After each step, and also when the step throws, the run reports every noted handoff that no person was asked about.
+- The pipeline notes a handoff as soon as its tool returns, before the result is checked. When nobody will be asked, the run reports the handoff before it records the call's result. When a step throws, it reports the noted handoffs that are left.
+- The handoff's id is the id of its signed request, made before the request: when the tool first asks `ctx.handoffId()` for it. So no format changed, and a request from an older log has one too.
 - A code call reports `not_asked`. When a process died before the asking turn had ended, the next turn settles that call, and it now reports the ending as well.
 
 **Choices by the coordinator:** the split from `Z4b7`, the name and the shape of the function, and two reports being better than none after a crash.
@@ -120,20 +123,24 @@ An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs
 **Choices by the builder, which the owner was not asked about:**
 
 - The function follows the rule of `checkHandoff` for time: the run sets no limit, and an abort ends the wait. It is called after an abort too, with a signal that has already fired.
-- A handoff that an `afterToolCall` hook takes off the result counts as `not_asked`.
-- When the asking turn died, the ending is `unknown`, or `cancelled` if the log holds a cancel.
-- A failure is a `hook_error` event in a run. A code call and a turn that died have no observers, so there the message goes to `details.error` of the logged result, as it does for `approvalCard`.
+- A handoff that an `afterToolCall` hook replaces counts as `not_asked`. The harness's hooks can replace one and can't take it off, because `composeInterceptors()` drops an undefined field.
+- When the asking turn died, the ending is `unknown`, or `cancelled` if the person's latest answer in the log is a cancel.
+- After a checkout, the next turn reports no handoff from before it. That one has ended on the branch left behind, or still waits there.
+- `ctx.handoffId()` is a function, so a call that never asks takes no id from the app's `idGenerator`. `HandoffEnd` has `handoffId` and no `requestId`, because the two would be the same.
+- A failure is a `hook_error` event in a run. A code call and a turn that died have no observers, so there the message goes to `details.error` of the logged result, as it does for `approvalCard`. The docs say that the message must hold no secret.
 - No capability string was added, because a remote client never sees the function.
 
 **Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
 
-**Tests:** 26 SDK cases, 11 session cases and 1 CLI case. Undoing each of 15 parts of the change made a test fail, two of them only after a test was made stricter.
+**Tests:** 36 SDK cases, 23 session cases and 1 CLI case. Undoing each of 37 parts of the change made a test fail, three of them only after a test was made stricter.
 
 **Limits:**
 
+- An app's own `idGenerator` that repeats an id in another run gives two handoffs the same one. The docs name it.
 - Nobody can report a session that the app gives up, or a tool that throws after it handed a page over. The docs name both.
-- When a process dies before anybody was asked, nothing reports it later. A lock that lives in the process is gone by then.
-- A run that throws after it announced a request leaves that handoff waiting. An app without a session log then has the request from `approval_request` alone.
+- When a process dies before anybody was asked, nothing reports it later. A lock that lives in the process is gone by then. The docs name it.
+- A run that throws after it announced a request leaves that handoff waiting. An app without a session log then has the request from `approval_request` alone. The docs name it.
+- A function that waits for `invokeTool()` on its own session never ends. The docs forbid it, because the harness can't detect it: telling that call from another caller that waits its turn needs `AsyncLocalStorage`. Portable code may not import that from Node.
 
 ## Definition of done
 

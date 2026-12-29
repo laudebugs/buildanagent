@@ -58,7 +58,7 @@ describe("a turn that resumes", () => {
     assert.deepEqual(heard, [], "the handoff still waits");
     const requestId = await requestIdOf(session);
     await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }], { hostContext });
-    const end = { callId: "c1", tool: "checkout", handoff: LOGIN, requestId, ending: "confirmed" };
+    const end = { callId: "c1", tool: "checkout", handoff: LOGIN, handoffId: requestId, ending: "confirmed" };
     assert.deepEqual(heard, [[end, hostContext]]);
     await session.close();
   });
@@ -119,7 +119,9 @@ describe("a process that dies", () => {
     const { harness } = handoffHarness([say("Hello."), say("Hello again.")], { onHandoffEnd });
     await runTurn(restarted, harness, { input: "Are you there?" });
     await runTurn(restarted, harness, { input: "Still there?" });
-    assert.deepEqual(ends, [{ callId: "c1", tool: "checkout", handoff: LOGIN, requestId, ending: "unknown" }]);
+    assert.deepEqual(ends, [
+      { callId: "c1", tool: "checkout", handoff: LOGIN, handoffId: requestId, ending: "unknown" },
+    ]);
     await session.close();
     await restarted.close();
   });
@@ -135,6 +137,65 @@ describe("a process that dies", () => {
     await runTurn(second, next, { input: "Are you there?" });
     assert.deepEqual(endingsOf(ends), ["cancelled"]);
     for (const opened of [session, first, second]) await opened.close();
+  });
+
+  test("again and again, after a cancel and then a finished: the latest answer decides", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const { session, requestId } = await waiting();
+    const first = await crashedBefore(session, ({ type }) => type === "turn_end");
+    const { harness } = handoffHarness([say("Stopped."), say("Paid.")]);
+    await createApprovals(harness).resolve(first, [{ requestId, report: "cancelled" }]);
+    const second = await crashedBefore(first, ({ type }) => type === "tool_result");
+    await createApprovals(harness).resolve(second, [{ requestId, report: "finished" }]);
+    const third = await crashedBefore(second, ({ type }) => type === "tool_result");
+    const next = handoffHarness([say("Hello.")], { onHandoffEnd }).harness;
+    await runTurn(third, next, { input: "Are you there?" });
+    assert.deepEqual(endingsOf(ends), ["unknown"]);
+    for (const opened of [session, first, second, third]) await opened.close();
+  });
+
+  test("with two handoffs open: a cancel counts only for its own", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const { session, requestId } = await waiting({}, [calls("checkout", "checkout")]);
+    const first = await crashedBefore(session, ({ type }) => type === "turn_end");
+    const { harness } = handoffHarness([]);
+    await createApprovals(harness).resolve(first, [{ requestId, report: "cancelled" }]);
+    const second = await crashedBefore(first, ({ type }) => type === "tool_result");
+    const next = handoffHarness([say("Hello.")], { onHandoffEnd }).harness;
+    await runTurn(second, next, { input: "Are you there?" });
+    const heard = ends.map(({ callId, ending }) => [callId, ending]);
+    assert.deepEqual(heard, [
+      ["c1", "cancelled"],
+      ["c2", "unknown"],
+    ]);
+    for (const opened of [session, first, second]) await opened.close();
+  });
+
+  test("before the asking turn has ended: the function gets the next turn's host context", async () => {
+    const { session } = await waiting();
+    const restarted = await crashedBefore(session, ({ type }) => type === "turn_end");
+    const seen: unknown[] = [];
+    const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd: (_end, { app }) => void seen.push(app) });
+    const hostContext = { user: "ada" };
+    await runTurn(restarted, harness, { input: "Are you there?", hostContext });
+    assert.deepEqual(seen, [hostContext]);
+    await session.close();
+    await restarted.close();
+  });
+
+  test("a function that never answers after such a crash doesn't hold a stopped turn", async () => {
+    const { session } = await waiting();
+    const restarted = await crashedBefore(session, ({ type }) => type === "turn_end");
+    const stop = new AbortController();
+    const onHandoffEnd = () => {
+      queueMicrotask(() => stop.abort());
+      return new Promise<void>(() => {});
+    };
+    const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd });
+    const { stopReason } = await runTurn(restarted, harness, { input: "Are you there?", signal: stop.signal });
+    assert.equal(stopReason, "aborted");
+    await session.close();
+    await restarted.close();
   });
 
   test("a function that fails after such a crash leaves its error in the result's details", async () => {
@@ -153,13 +214,113 @@ describe("a process that dies", () => {
   });
 });
 
+describe("a checkout to the point where the tool had handed over", () => {
+  test.each(["finished", "cancelled", undefined] as const)(
+    "after the answer %s: the app hears nothing",
+    async (report) => {
+      const { session, requestId } = await waiting({}, [calls("checkout"), say("Done.")]);
+      if (report !== undefined) {
+        const { harness } = handoffHarness([say("Done.")]);
+        await createApprovals(harness).resolve(session, [{ requestId, report }]);
+      }
+      const asked = (await session.path()).find(({ type }) => type === "approval_requested");
+      assert.ok(asked);
+      await session.checkout(asked.id);
+      const { ends, onHandoffEnd } = listener();
+      const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd });
+      await runTurn(session, harness, { input: "Try another shop." });
+      assert.deepEqual(ends, []);
+      assert.equal(resultsOf(await session.path()).length, 1, "the call still gets its result on the new branch");
+      await session.close();
+    },
+  );
+});
+
+test("a checkout, and then a code call on the new branch: the app still hears nothing of the branch left", async () => {
+  const { session } = await waiting();
+  const asked = (await session.path()).find(({ type }) => type === "approval_requested");
+  assert.ok(asked);
+  await session.checkout(asked.id);
+  const { ends, onHandoffEnd } = listener();
+  const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd });
+  await harness.invokeTool(session, { tool: "look", input: {} });
+  await runTurn(session, harness, { input: "Try another shop." });
+  assert.deepEqual(ends, []);
+  await session.close();
+});
+
 describe("a call from the host's own code", () => {
+  /** What the app hears of a code call whose tool hands over with `handoff`, and the call's result. */
+  async function endOf(handoff: unknown) {
+    const { ends, onHandoffEnd } = listener();
+    const handedOver = { content: [{ type: "text" as const, text: "waiting" }], pause: { kind: "handoff", handoff } };
+    const { harness } = handoffHarness([], {
+      onHandoffEnd,
+      wrap: ({ definition }) => ({ ...definition, execute: async () => handedOver as never }),
+    });
+    const session = await open(memoryBackend());
+    const called = await harness.invokeTool(session, { tool: "checkout", input: {} });
+    await session.close();
+    assert.ok(called.status === "done" && ends.length === 1);
+    return { end: ends[0] as HandoffEnd, result: called.result };
+  }
+
+  test("each call has a handoff id of its own, which its tool reads too", async () => {
+    const { ends, onHandoffEnd } = listener();
+    const seen: string[] = [];
+    const { harness } = handoffHarness([], {
+      onHandoffEnd,
+      wrap: ({ definition }) => ({
+        ...definition,
+        execute: (input, ctx) => {
+          seen.push(ctx.handoffId());
+          return definition.execute(input, ctx);
+        },
+      }),
+    });
+    const session = await open(memoryBackend());
+    await harness.invokeTool(session, { tool: "checkout", input: {} });
+    await harness.invokeTool(session, { tool: "checkout", input: {} });
+    assert.equal(new Set(seen).size, 2);
+    assert.deepEqual(
+      ends.map(({ handoffId }) => handoffId),
+      seen,
+    );
+    await session.close();
+  });
+
+  test("details that hold a function reach the app, and nobody is blamed for them", async () => {
+    const onDone = () => {};
+    const { end, result } = await endOf({ ...LOGIN, onDone });
+    assert.deepEqual(end.handoff, { ...LOGIN, onDone });
+    assert.equal(result.details, undefined);
+  });
+
+  test("the function can't change what it hears, nor the tool's own details", async () => {
+    const handoff = { ...LOGIN };
+    const { end } = await endOf(handoff);
+    assert.ok(Object.isFrozen(end) && Object.isFrozen(end.handoff));
+    assert.ok(!Object.isFrozen(handoff));
+  });
+
+  test("the function gets the call's host context", async () => {
+    const seen: unknown[] = [];
+    const { harness } = handoffHarness([], { onHandoffEnd: (_end, { app }) => void seen.push(app) });
+    const session = await open(memoryBackend());
+    const hostContext = { user: "ada" };
+    await harness.invokeTool(session, { tool: "checkout", input: {}, hostContext });
+    assert.deepEqual(seen, [hostContext]);
+    await session.close();
+  });
+
   test("nobody is asked, and the app hears so once", async () => {
     const { ends, onHandoffEnd } = listener();
     const session = await open(memoryBackend());
     const { harness } = handoffHarness([], { onHandoffEnd });
     const { callId } = await harness.invokeTool(session, { tool: "checkout", input: {} });
-    assert.deepEqual(ends, [{ callId, tool: "checkout", handoff: LOGIN, ending: "not_asked" }]);
+    const handoffId = ends[0]?.handoffId;
+    assert.ok(handoffId);
+    assert.deepEqual(ends, [{ callId, tool: "checkout", handoff: LOGIN, handoffId, ending: "not_asked" }]);
     await session.close();
   });
 

@@ -296,12 +296,12 @@ function thrownResult(tool: RegisteredTool, error: unknown): ToolResult<unknown>
  */
 async function withoutHandoff<H>(
   harness: Harness<H>,
-  { callId, tool }: { readonly callId: string; readonly tool: string },
+  { handoffId, callId, tool }: { readonly callId: string; readonly tool: string; handoffId(): string },
   result: ToolResult<unknown>,
   settings: EndSettings<H>,
 ): Promise<ToolResult<unknown>> {
   if (result?.pause?.kind !== "handoff") return result;
-  const end = { callId, tool, handoff: result.pause.handoff, ending: "not_asked" } as const;
+  const end = { handoffId: handoffId(), callId, tool, handoff: result.pause.handoff, ending: "not_asked" } as const;
   const failure = await tellHandoffEnd(harness, end, settings);
   const text =
     `Tool "${tool}" asked a person to take over, but a call from the host's own code can't wait for that, so nobody ` +
@@ -325,6 +325,7 @@ async function runTool<H>(
   call: CodeCallEntry,
   options: RunOptions<H> & { readonly effectKey: string },
 ): Promise<CodeCallResult> {
+  let handoffId: string | undefined;
   const ctx: ToolContext<unknown> = {
     runId: call.callId,
     callId: call.callId,
@@ -333,6 +334,10 @@ async function runTool<H>(
     maxDepth: MAX_DEPTH,
     clock: io.clock,
     app: options.hostContext,
+    handoffId: () => {
+      handoffId ??= io.newId();
+      return handoffId;
+    },
     update: () => undefined,
   };
   let ran: ToolRun;
@@ -340,7 +345,7 @@ async function runTool<H>(
   try {
     const definition = harness.wrap === undefined ? tool.definition : harness.wrap(tool, options.hostContext as H);
     const returned = await definition.execute(call.input, ctx);
-    const named = { callId: call.callId, tool: tool.canonicalName };
+    const named = { callId: call.callId, tool: tool.canonicalName, handoffId: ctx.handoffId };
     const endSettings = { hostContext: options.hostContext, signal: ctx.signal };
     const result = withOutcome(await withoutHandoff(harness, named, returned, endSettings));
     ran = { result, outcome: result.outcome?.kind };
