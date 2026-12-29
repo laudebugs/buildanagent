@@ -7,5 +7,7 @@ declare global {
   const makeShell: ShellFactory;
   const shell: BrowserShellAdapter;
   const broker: import("@buildanagent/browser-boundary").BrowserBroker;
+  const passwords: import("@buildanagent/browser-boundary").SecretStore;
+  const targetRef: string;
   const vault: { knownSecrets(): Promise<readonly string[]> };
 }

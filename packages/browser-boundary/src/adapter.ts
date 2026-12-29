@@ -68,8 +68,8 @@ export interface VerifiedOrigin {
 export interface SnapshotOptions {
   readonly partition: BrowserPartition;
   /**
-   * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it returns
-   * none. The snapshot names the page's address and its obstacle whatever the limit is.
+   * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it
+   * returns none. The snapshot names the page's address and its obstacle whatever the limit is.
    */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
@@ -81,7 +81,8 @@ export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill or an upload passes back as `targetRef`. It is unique in its
    * snapshot and holds until the profile loads a page again, the same address included, and after that names nothing.
-   * Another snapshot leaves it valid. A `ref` from the `public` profile names nothing in `auth`.
+   * For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
+   * valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -92,6 +93,13 @@ export interface SnapshotNode {
   readonly value?: string;
   /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
   readonly isPassword?: boolean;
+  /**
+   * The sites of the frames that the element is in, outermost first, so the last is the site of its own frame. Left out
+   * for an element of the page itself. Each site is the origin that the browser itself uses for the frame, written as
+   * `https://shop.example`, whatever the frame's address says. The text `null` stands for a frame without a site, such
+   * as one sandboxed without `allow-same-origin`, and for a frame whose site the shell can't tell.
+   */
+  readonly frames?: readonly string[];
 }
 
 /**
@@ -101,6 +109,11 @@ export interface SnapshotNode {
 export interface PageSnapshot {
   /** The address the profile shows. */
   readonly url: string;
+  /**
+   * True when the browser gives the page no site of its own, whatever its address says, and when the shell can't tell.
+   * A server can sandbox a whole page, often one that holds a file from a user. Left out for every other page.
+   */
+  readonly isWithoutSite?: boolean;
   /** The elements, in the page's order. */
   readonly nodes: readonly SnapshotNode[];
   /** True when the page has more elements than `nodes` holds. */
@@ -114,8 +127,16 @@ export interface BlindTextFill {
   readonly partition: "auth";
   /** The `ref` of a password field, from a snapshot of the page. */
   readonly targetRef: string;
-  /** The site the text belongs to, as an `https` origin such as `https://shop.example`. */
+  /**
+   * The site the text belongs to, as an `https` origin such as `https://shop.example`. For a field in a frame, it is
+   * the site of the field's own frame.
+   */
   readonly site: string;
+  /**
+   * For a field in a frame, the sites of the page and of every frame around the field's own, outermost first. Empty for
+   * a field of the page itself.
+   */
+  readonly sitesAround: readonly string[];
   /** The text itself. */
   readonly text: string;
   /** Stops the call when it aborts. Nobody then knows whether the text reached the page. */
@@ -127,8 +148,13 @@ export interface ApprovedUpload {
   readonly partition: "auth";
   /** The `ref` of the file field, from a snapshot of the page. */
   readonly targetRef: string;
-  /** The site the user approved, as an `https` origin such as `https://jobs.example`. */
+  /**
+   * The site the user approved, as an `https` origin such as `https://jobs.example`. For a field in a frame, it is the
+   * site of the field's own frame.
+   */
   readonly site: string;
+  /** The sites around the field's own frame, as in a `BlindTextFill`. */
+  readonly sitesAround: readonly string[];
   /** The path of the private copy to upload. The app has already compared its fingerprint with the approved one. */
   readonly artifactPath: string;
   /** Stops the call when it aborts. Nobody then knows whether the file reached the page. */
@@ -173,6 +199,8 @@ export interface BrowserShellAdapter {
    * of the address without a load. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
    * Returns a function that removes the listener.
    *
+   * A frame that loads inside a page is no load of the page, so the shell doesn't report it.
+   *
    * The report of a load or a change that a call caused comes before the call resolves or rejects. The broker relies on
    * that: a report that comes later makes it take the page for a new one.
    *
@@ -188,9 +216,19 @@ export interface BrowserShellAdapter {
    * Types a text into a password field of the page that the `auth` profile shows. The shell types nothing and rejects
    * unless all of these hold at the moment it types:
    *
-   * - `partition` is `auth`, and `site` is an `https` origin;
-   * - the page is `https`, and its origin is exactly `site`;
-   * - `targetRef` names a password field of that page.
+   * - `partition` is `auth`;
+   * - `site` and each of `sitesAround` are `https` origins;
+   * - `targetRef` names a password field that the page still holds;
+   * - the page and the frames that the field is in have exactly the sites that `sitesAround` and then `site` name, in
+   *   that order. The site of each is the origin that the browser itself uses for the document, and never the one in
+   *   its address. A page or a frame without a site, or with one that the shell can't tell, matches nothing.
+   *
+   * A shell that sets the field's value itself then sends the field an `input` and a `change` event, because the page
+   * doesn't notice the new value otherwise.
+   *
+   * A page can change a text as it is typed, for example cut it off. So the shell compares the field with `text` once
+   * it has typed and sent any events. When they differ, it empties the field and rejects. It keeps the comparison to itself: the rejection
+   * holds no part of the text, not even its length.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 

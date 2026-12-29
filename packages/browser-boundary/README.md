@@ -40,7 +40,7 @@ Three more calls have rules of their own:
 
 - **`openExternal`** opens an `https` page of a site on either list. A listed address on the person's own computer, such as `http://localhost:3000`, opens over `http` too. It opens no other address, and none with a user name or a password in it, such as `https://name:password@shop.example`.
 - **`openStep`** opens a step that a page asks for, such as a sign-in at another company. The next section explains it.
-- **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. When the shell returns anything but a list of cookie names, the call fails with `invalid_login_signal`.
+- **`readSessionReadySignal`** answers only for sites on the `auth` list. Give it the port too when your list names one. A site chooses the names of its cookies, so the broker removes your known secrets from them. If your secrets can't be read, the call fails with `snapshot_not_cleaned`. When the shell returns anything but a list of cookie names, it fails with `invalid_login_signal`.
 
 For the first two, the broker checks only the address it hands over. It can't see where the person's browser goes from there, such as after a redirect.
 
@@ -71,8 +71,58 @@ The broker can't remove these:
 
 - **A secret you didn't name.** Only password fields are cleaned without your help.
 - **A secret in another form.** The broker misses one in another Unicode form, and one that a page splits over two elements. It finds one in lower case only in the host of an address, because browsers write hosts so, and misses any other change of case. It also misses some JSON escapes, such as `\u00e4` for `ä` or `\/` for a slash.
-- **A secret that ends with a line break**, when the page holds it without one. Trim what you read from a file.
-- **Text in a frame from another site.** The broker checks the address of the whole page only.
+- **A secret that ends with a line break**, when the page holds it without one. When you read it from a file, cut off the line break at the end.
+- **Text in a frame from another site.** The broker compares only the page's own address with your list. Each element in a frame names its frame's site in `frames`, so your app and the agent can tell where the text comes from.
+
+### The agent can fill in a password without seeing it
+
+Give the broker a `SecretStore` as `passwords`, and the agent asks for a password by its name in that store, the `handle`:
+
+```ts
+import { createBrowserBroker } from "@buildanagent/browser-boundary";
+
+const sites = { public: [], auth: ["shop.example"] };
+const broker = createBrowserBroker({ shell, sites, secrets: () => [], passwords });
+await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
+```
+
+`targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password. The broker can't type a user name or submit the form yet.
+
+You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow four rules:
+
+- **`siteOf` asks nobody and reads no password.** Keep the site where it can be read by itself. Otherwise the person is asked for two fingerprints, the first before the broker has compared any site.
+- **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
+- **Both stop when their `signal` says so.** A call whose signal has aborted before it starts asks nobody and rejects. When the signal aborts later, the call rejects and closes the prompt that it opened, if it can. This happens when the call is stopped, when the broker is closed and when the time is up.
+- **No error holds a password.** The broker cleans an error only of passwords that it has already read.
+
+Run `secretStoreConformanceCases()` on your store in its tests. The cases only pass a signal that has already aborted. So they can't see three things: whether `siteOf` asks the person or reads the password, what an error holds when the store itself fails, and whether a running call rejects and closes its prompt when the signal aborts. Check these yourself. For tests of your app, `memorySecretStore()` holds made-up passwords in memory.
+
+Each password belongs to one exact site, written as `https://shop.example` or `https://shop.example:8443`. Host and port must match in full, and there is no wildcard. If a shop signs in on a second host, store a second entry. A path, a slash at the end or `:443` makes the entry unusable, and the fill fails with `secret_store_failed`.
+
+A password with a line break in it fails in the same way. A browser drops the line break, so the broker could not find the password on the page again. When you read it from a file, cut off the line break at the end.
+
+The broker compares the site of the form with the site of the password first. If they differ, the fill fails with `secret_host_mismatch`, and the store is never asked for the password. The broker looks at the page again right before the shell types.
+
+A form can sit in a frame from another site. Then these rules apply:
+
+- The site of the form's own frame must be the password's site. A copycat's form inside the shop's own page gets nothing.
+- The page and every frame around the form must be on the `auth` list. The form's own site doesn't have to be.
+
+Six more things to know:
+
+- **The store may take 60 seconds for each fill.** The limit covers both of its answers together, and gives a person time for a fingerprint. A wait for an earlier fill or a look at the page doesn't count. Change the limit with `passwordsTimeoutMs`. After that, nothing is typed, even if the answer still comes. The `signal` that your store gets aborts then.
+- **The shell may take 30 seconds for each step.** The steps are the two looks at the page and the typing. Change the limit with `fillStepTimeoutMs`. After that, the fill fails with `shell_failed`. When a look took too long, the agent reads that nothing was typed. When the typing took too long, it reads that nobody knows whether the password reached the page. A slow shell can still type it later. It then compares the sites at that moment, so the password can only land in a form of its own site.
+- **A page can change a password.** Some pages cut off a long one as it is typed. The shell then empties the field, and the fill fails with `shell_failed`. The agent reads what it reads whenever the shell rejects a call: that the browser failed, and that it should read the page before it goes on.
+- **Fills run one after the other.** If you stop one, or its limit has passed, the next gets its turn at once.
+- **A password stays hidden after it was read.** The broker removes it from every later snapshot, address, cookie name and error, also when `secrets` doesn't name it. A new broker doesn't know it, so name your passwords in `secrets` too when they may show up after a restart.
+- **Your app's rules still decide.** The broker asks nobody before it fills in a password.
+
+Let the person type a very short password, such as a PIN of four digits, and keep it out of the store. The broker fills it in, but two things can go wrong afterwards:
+
+- **The page can break for the agent.** The broker replaces the same digits everywhere, also in a `ref`. The next fill then finds no field.
+- **The agent can guess the password.** It can open addresses such as `?q=4711`, and see which one comes back with `[REDACTED]`.
+
+The same holds for a very short text in `secrets`.
 
 ### Treat the text of every page as untrusted
 
@@ -82,23 +132,28 @@ A page can hold sentences meant to steer your agent, on a listed site too. A 403
 
 The broker throws a `BrowserBoundaryError`, which `isBrowserBoundaryError()` recognises. The agent may read its `message`, which holds no full address and no text from a page. When a profile shows a page off its list, the message names the host. A bad page can choose a name that contains words for your agent. So the broker removes known secrets from the name, and says that the page chose it.
 
-When the shell fails, or your `secrets` function fails for a snapshot or a step, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. For a step whose address held a known secret, `cause` is a cleaned copy with only the name and the message.
+When the shell, your `secrets` function or your password store fails, the original error is in `cause`. Keep `cause` for your app, because it can hold page text or a secret. In two cases a shell's or the store's error is a cleaned copy with only the name and the message: for a step whose address held a known secret, and after every failure once the broker has read a password.
 
 | Code | What happened |
 | --- | --- |
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
 | `step_gone` | No page asks for a step with this number now, or no step ever had it |
-| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot or a step, or the shell's snapshot is broken |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a step or the names of cookies, or the shell's snapshot is broken |
+| `auth_partition_required` | A password was meant for the `public` profile |
+| `password_field_not_found` | The page has no password field with this `ref` now |
+| `secret_not_found` | The store knows no password under this handle, or the broker has no store |
+| `secret_host_mismatch` | The form belongs to another site than the password |
+| `secret_store_failed` | The password store failed, took too long or gave an answer that can't be used |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
-| `shell_failed` | The shell rejected a call, or its answer to `navigate` is broken |
+| `shell_failed` | The shell rejected a call, took too long for a step of a fill, or its answer to `navigate` is broken |
 | `invalid_sites` | A list of sites is missing or malformed |
-| `invalid_timeout` | `secretsTimeoutMs` isn't a whole number from 1 to 2147483647 |
+| `invalid_timeout` | `secretsTimeoutMs`, `passwordsTimeoutMs` or `fillStepTimeoutMs` isn't a whole number from 1 to 2147483647 |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
-When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, nobody knows whether it opened, and the error says so.
+When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
 
-The broker has no method yet to fill in a password or upload a file.
+The broker has no method yet to upload a file.
 
 ## A shell implements one interface
 
@@ -141,22 +196,26 @@ A page that refuses with a plain 403 names no obstacle. When the person must act
 
 `PageSnapshot` lists the page's elements, each with a `ref`, a role and a name. A fill or an upload passes the `ref` back to say which field it means. The shell passes on what the page holds and marks password fields with `isPassword`. After a fill, the field's `value` can hold the password. The broker removes it, so let the agent read snapshots only through the broker.
 
+An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
+
+A whole page can lack a site too, when its server sends it with `Content-Security-Policy: sandbox` without `allow-same-origin`. Sites often do that with files from their users. Set `isWithoutSite` in the snapshot of such a page, and of one whose site you can't tell.
+
 ### A password goes only to the site it belongs to
 
-A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page at the moment it acts. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. The scheme and the port must match too.
+A fill and an upload name the site they are meant for, such as `https://shop.example`. The shell compares that site with the page at the moment it acts. For a field in a frame, `site` is the site of the field's own frame, and `sitesAround` names the page and every frame around it. All of them must match, in that order. The site is always the origin that the browser itself uses, so a page or a frame without one matches nothing. If the page has moved to `https://shop.example.evil.test`, the shell types nothing and rejects. The scheme and the port must match too.
 
 A shell also refuses these by itself:
 
-- a page or a site without `https`;
+- a page, a frame or a site without `https`;
 - the `public` profile;
 - a password for any field that isn't a password field;
 - a file for anything that isn't a file field.
 
-Any rejection means that the call failed. No part of it holds the password.
+A page can change a password as it is typed. `maxlength` cuts it off, for example, and the snapshot would then show a text that the broker doesn't know. So the shell compares the field with the password once it has typed. If they differ, it empties the field and rejects.
+
+Any rejection means that the call failed. No part of it holds the password or its length, and the result of the comparison stays in the shell.
 
 An upload carries no hash. Your app must check that the file is the approved one before it calls the shell.
-
-The contract compares the site of the whole page. It has no rule yet for a field inside a frame from another site, so don't fill one.
 
 ### A signal stops a call that hangs
 
@@ -170,7 +229,7 @@ If you stop a fill or an upload while it runs, nobody knows whether the text or 
 
 ## Test your shell with the conformance suite
 
-`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken. Seven cases run your shell behind the broker, and their names say so:
+`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken. Nine cases run your shell behind the broker, and their names say so:
 
 ```ts
 import { runShellConformance } from "@buildanagent/browser-boundary/testing";
@@ -193,11 +252,16 @@ To run each case as a test of its own, loop over `shellConformanceCases()`. Neit
 
 A shell that passes can still break the contract in these ways:
 
-- **A page that moves during a fill.** One case moves the page while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page you checked.
+- **A page that moves during a fill.** Two cases move the page or a frame while the shell works. A shell that checks the site and types in two separate steps can still pass, if the move doesn't fall between them. Bind the typing to the page and the frame you checked.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
-- **Frames.** No case has a field in a frame from another site.
+- **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
+- **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
+- **A broken certificate.** The contract asks only for `https`. If a person can accept a page whose certificate is broken, no case notices, so refuse to type there.
+- **Other frames.** No case has a frame that loads again before the fill, one with a `data:` address, or one that the page adds later.
 - **The user.** No case has the user change the address or reload the page.
 - **The history.** No case has a page change its own history without a load.
+- **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
+- **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
 - **A parent domain's cookies.** No case sets one.
 - **A call stopped midway.** Except for a page load, the suite stops a call right after it starts. If your shell has finished by then, the case passes without testing the stop.
@@ -205,6 +269,6 @@ A shell that passes can still break the contract in these ways:
 
 ## Script pages with the fake shell
 
-`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, or grow an obstacle after it has opened. `FakePage` lists every field.
+`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. `FakePage` lists every field.
 
 After a test, read `typed`, `uploaded`, `openedExternally` and `drawer` to see what the shell did. Those records hold the typed texts, so use made-up passwords in tests.

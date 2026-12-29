@@ -54,22 +54,32 @@ export function readNavigateResult(value: unknown): NavigateResult {
   };
 }
 
+/** The site of a frame, or the text `null` for a frame without one. */
+function siteOfFrame(value: unknown): string {
+  const site = textOf(value, "a frame's site");
+  const isOrigin = site === "null" || (URL.canParse(site) && new URL(site).origin === site);
+  if (!isOrigin) throw new TypeError("a frame's site is not an origin");
+  return site;
+}
+
 function readNode(value: unknown): SnapshotNode {
-  const { ref, role, name, value: held, isPassword } = fieldsOf(value, "an element");
+  const { ref, role, name, value: held, isPassword, frames } = fieldsOf(value, "an element");
   return {
     ref: textOf(ref, "an element's ref"),
     role: textOf(role, "an element's role"),
     name: textOf(name, "an element's name"),
     ...(held === undefined ? {} : { value: textOf(held, "an element's value") }),
     ...(isPassword === undefined ? {} : { isPassword: booleanOf(isPassword, "isPassword") }),
+    ...(frames === undefined ? {} : { frames: listOf(frames, "an element's frames").map(siteOfFrame) }),
   };
 }
 
 /** The answer of `snapshotAccessibility()`. */
 export function readSnapshot(value: unknown): PageSnapshot {
-  const { url, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
+  const { url, isWithoutSite, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
   return {
     url: textOf(url, "the snapshot's address"),
+    ...(isWithoutSite === undefined ? {} : { isWithoutSite: booleanOf(isWithoutSite, "isWithoutSite") }),
     nodes: listOf(nodes, "the snapshot's elements").map(readNode),
     isTruncated: booleanOf(isTruncated, "isTruncated"),
     ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),

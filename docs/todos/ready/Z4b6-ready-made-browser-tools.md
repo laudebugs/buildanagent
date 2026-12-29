@@ -5,14 +5,14 @@
 | ID | `Z4b6` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b3, Z4b4 |
+| Depends on | Z4b3, Z4b4, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4b6-ready-made-browser-tools` |
 | PR title | `feat(browser-boundary): add ready-made browser tools for the agent` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills and the handoff, and `Z4b4` adds clicks, scrolling and typing. The tools call all of them.
+**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills, `Z4b7` the handoff, and `Z4b4` clicks, scrolling and typing. The tools call all of them.
 
 ## Goal
 
@@ -23,6 +23,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 - `packages/browser-boundary/src/broker.ts`: `BrowserBroker`, the calls that the tools wrap, and `BrowserBoundaryError`, whose `message` the agent may read.
 - `packages/sdk/src/tools/types.ts`: what a tool is, and the handoff pause that a tool returns.
 - `packages/harness/src/permissions/`: the rules and approvals that each tool call passes. The broker checks only which sites open.
+- A password fill names the field's `ref` and the password's handle in the app's store, as in `fillPassword()` (`Z4b3`). It returns nothing about the password.
 
 **What the owner decided on 2026-12-28:**
 
@@ -40,7 +41,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 
 **Out of scope** (name the todo that covers it):
 
-- New checks in the broker (`Z4b3`, `Z4b4`).
+- New checks in the broker (`Z4b3`, `Z4b4`, `Z4b7`).
 - Uploads (`Z4c2`).
 - The shells (`Z5`, `Z6`).
 
@@ -67,10 +68,13 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 | The shell fails | The model reads the fixed sentence, and nothing of `cause` |
 | A page whose text gives the model orders | The text arrives marked as untrusted |
 | A page with more elements than the limit | The model reads that the page was cut |
-| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b3` |
+| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b7` |
 | A page that asks for a sign-in elsewhere | The model reads the step and its number, and opens the step by that number |
 | The model names a number from an earlier page | Nothing opens, and the model reads the message of `step_gone` |
 | The app can't give its secrets | The model reads that the page opened and can't be shown |
+| A password fill with a handle that the store doesn't know | The model reads the message of `secret_not_found` |
+| A password fill into a form of another site | The model reads the message of `secret_host_mismatch`, and no password was read |
+| A password fill into a field that is gone | The model reads that it needs a new snapshot |
 | The run is stopped during a call | The `signal` reaches the broker |
 
 ## Acceptance criteria
@@ -110,6 +114,8 @@ The owner decides each question below.
 - **Before the start: may the model choose the profile?** A: yes, with every call, and the lists of sites limit it. B: no, the app fixes one profile for each set of tools. Recommendation: B, because the model then can't reach the signed-in profile by itself.
 - **Before the start: how much of a page does the model read at once?** A page can hold thousands of elements, and each one costs tokens. A: a fixed limit that the app can change. B: no limit unless the app sets one. Recommendation: A. The owner also decides the number.
 - **Before the start: which risk does each tool declare?** Opening and looking change nothing on most sites, but an address alone can place an order on a careless one. The answer decides which calls ask for an approval by default.
+- **Before the start: does "sign in" ask for an approval?** The broker asks nobody before it fills in a password. A: yes by default, and "allow for this session" covers one handle. B: no, the site of the password and the lists of sites are enough. Recommendation: A, because a sign-in opens the person's account to the agent.
+- **Before the start: how does the model learn which passwords exist?** A: the app lists the handles in the tool's description. B: `SecretStore` gets a method that lists them, which every store must then support. Recommendation: A, because the app then decides what the model sees.
 - **Before the start: may the agent open a step, or a listed address, in the person's own browser by itself?** A: only after an approval. B: yes, within the broker's rules. Recommendation: A, because a window that opens by itself startles people.
 
 Names that neither a question nor a source above covers are proposals.

@@ -41,7 +41,7 @@ Publish `@buildanagent/browser-boundary` to npm as the seventh package of the fi
 
 **Out of scope** (name the todo that covers it):
 
-- Any change to the contract (`Z4b2`, `Z4b3`, `Z4b4`).
+- Any change to the contract (`Z4b2`, `Z4b3`, `Z4b4`, `Z4b7`).
 - Every `npm` command that writes, which only the owner runs.
 
 ## Target files
