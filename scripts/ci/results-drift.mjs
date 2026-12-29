@@ -1,14 +1,16 @@
 // Compares each committed verify/*/results/*.json with the working copy after a run, ignoring what
 // legitimately varies between runs: timings ("ms", "checkedAt"), raw stdout ("tail"), the checkout path
-// and temp dirs. For our own examples (run-examples.json) it compares only each example's verdict. For the release
-// trackers (latest-releases.json) it compares only the released versions, not the upstream main branch.
+// and temp dirs. For our own examples (run-examples.json) it compares only each example's verdict. Some files also hold what
+// a run read from the internet; results-worse.mjs decides whether a change to one of those is worse. If it isn't, the
+// change is printed and passes.
 // Transcripts (results/transcripts/*.json, in verify/* and in our own packages/*) are written normalised, so they
 // are compared byte for byte; a transcript a run wrote that is not committed, a committed one the run deleted, and a
 // committed one whose example no longer exists also count as drift.
-// Exits 1 and lists the files whose normalized content changed, so a scheduled verify flags drift.
+// Exits 1 and lists the files that drifted, so a scheduled verify flags them.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { comparisonFor } from "./results-worse.mjs";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 // "tail" is a run's raw stdout (process ids, interleaved logs), so it is diagnostic, not a result.
@@ -19,9 +21,7 @@ const VERDICT = ["file", "outcome", "exit"];
 const verdicts = (v) =>
   Array.isArray(v) ? v.map((e) => Object.fromEntries(VERDICT.filter((k) => k in e).map((k) => [k, e[k]]))) : v;
 // latest-releases.json also records an upstream main branch: its head commit ("main") and, for ADK, the names main
-// exports that the pinned release lacks. Both move whenever upstream pushes, so every nightly would drift on them.
-// typecheck-docs.json and mismatch-causes.json record separately whether a failing doc block uses only names from main,
-// so this file is compared on its released versions ("latest") alone.
+// exports that the pinned release lacks. Both move whenever upstream pushes, so they aren't worth a line in the log.
 // The export list's key names the pinned release (`exportsOnMainNotIn250` for ADK 2.5.0), so it is matched by prefix.
 const upstreamMain = (key) => key === "main" || key.startsWith("exportsOnMainNotIn");
 const releases = (v) =>
@@ -65,6 +65,14 @@ function diff(a, b, at, out) {
   out.push(`${at || "/"}: ${show(a)} -> ${show(b)}`);
 }
 
+const MAX_LINES = 12;
+
+/** Prints the first differences of `file` with `log`, and how many more there are. */
+function show(file, lines, log) {
+  for (const line of lines.slice(0, MAX_LINES)) log(`  ${file}: ${line}`);
+  if (lines.length > MAX_LINES) log(`  ${file}: … ${lines.length - MAX_LINES} more`);
+}
+
 const git = (...args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
     .split("\n")
@@ -92,8 +100,7 @@ for (const file of changed) {
       "",
       diffs,
     );
-    for (const d of diffs.slice(0, 12)) console.error(`  ${file}: ${d}`);
-    if (diffs.length > 12) console.error(`  ${file}: … ${diffs.length - 12} more`);
+    show(file, diffs, console.error);
     if (diffs.length === 0)
       console.error(`  ${file}: same JSON, different bytes; regenerate it with the harness's pnpm test`);
     continue;
@@ -109,12 +116,20 @@ for (const file of changed) {
   }
   const after = JSON.parse(readFileSync(path.join(root, file), "utf8"));
   const pick = PICKERS[path.basename(file)] ?? ((v) => v);
+  const [committed, current] = [norm(pick(before)), norm(pick(after))];
   const diffs = [];
-  diff(norm(pick(before)), norm(pick(after)), "", diffs);
-  if (diffs.length) {
+  diff(committed, current, "", diffs);
+  if (diffs.length === 0) continue;
+  const compare = comparisonFor(file);
+  const { worse, changed } = compare ? compare(committed, current) : { worse: diffs };
+  const harmless = changed ?? (worse.length > 0 ? [] : diffs);
+  if (worse.length > 0) {
     drifted.push(file);
-    for (const d of diffs.slice(0, 12)) console.error(`  ${file}: ${d}`);
-    if (diffs.length > 12) console.error(`  ${file}: … ${diffs.length - 12} more`);
+    show(file, worse, console.error);
+  }
+  if (harmless.length > 0) {
+    console.log("changed, but not worse:");
+    show(file, harmless, console.log);
   }
 }
 
@@ -136,4 +151,4 @@ if (drifted.length) {
   console.error("Review the diff, decide whether the docs, the SDK or the harness changed, then commit or fix.");
   process.exit(1);
 }
-console.log(`results-drift: ${changed.length} result file(s) touched, none drifted after normalization`);
+console.log(`results-drift: ${changed.length} result file(s) touched, none drifted`);

@@ -30,3 +30,5 @@ for (const url of urls) {
 }
 await writeFile(join(outDir, "_manifest.json"), JSON.stringify({ index: INDEX, fetchedAt, pages: manifest }, null, 2));
 console.log(`${manifest.filter((p) => p.file).length}/${urls.length} pages -> ${outDir}`);
+// A page that didn't arrive would drop out of the checks unnoticed, so the run stops here.
+if (manifest.some((p) => !p.file)) process.exitCode = 1;
