@@ -10,31 +10,31 @@
 //   node scripts/ci/sdk-updates.mjs apply <harness> <bumps>
 //                                                   writes the plan's <bumps> into verify/<harness>/package.json and
 //                                                   prints them
+//   node scripts/ci/sdk-updates.mjs exempt-main     adds every release in main's lockfile to pnpm-workspace.yaml's
+//                                                   exemptions from the age limit
 //   node scripts/ci/sdk-updates.mjs check <harness> <base> <head> <bumps>
 //                                                   checks that the commit <head> on <base> changes only what an
 //                                                   update of <harness> to the plan's <bumps> may, and prints what is
-//                                                   wrong; it reads the registry only for a workspace peer that moved
-//                                                   to a release no bump names
+//                                                   wrong; it reads the registry only for the age of each package the
+//                                                   update adds to the lockfile, for the ranges of a package that
+//                                                   got an older release than main holds, and for a workspace peer
+//                                                   that moved to a release no bump names
 //
-// The script only reads the npm registry, edits package.json and reads git; it installs and runs nothing. It imports
-// only node: modules and version-pr.mjs, which imports only node: modules and the two scripts beside it, because
-// sdk-updates.yml runs `check` in the job that later holds the token able to write the update branch.
+// The script only reads the npm registry, edits package.json and pnpm-workspace.yaml, and reads git; it installs and
+// runs nothing. It imports only node: modules, planned-bumps.mjs and version-pr.mjs, which import only node: modules and
+// the scripts beside them, because sdk-updates.yml runs `check` in the job that later holds the token able to write the
+// update branch.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { PACKAGE_NAME, parseBumps, parseVersion } from "./planned-bumps.mjs";
 import { parseRawDiff } from "./version-pr.mjs";
 
 const MIN_AGE_DAYS = 7;
 const REGISTRY = "https://registry.npmjs.org";
 const root = path.resolve(import.meta.dirname, "../..");
 const verifyDir = path.join(root, "verify");
-
-/** Parses `1.2.3` or `1.2.3-beta.4` into comparable parts; returns undefined for other shapes. */
-function parse(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(version);
-  if (!m) return undefined;
-  return { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] };
-}
 
 function comparePre(a, b) {
   if (a === b) return 0;
@@ -66,12 +66,12 @@ function compare(a, b) {
  * deprecated, newest first.
  */
 function eligibleReleases(pinned, versions, times, now, deprecated) {
-  const pin = parse(pinned);
+  const pin = parseVersion(pinned);
   if (!pin) return [];
   const cutoff = now - MIN_AGE_DAYS * 24 * 60 * 60 * 1000;
   const found = [];
   for (const version of versions) {
-    const v = parse(version);
+    const v = parseVersion(version);
     const published = Date.parse(times[version] ?? "");
     if (!v || deprecated.has(version) || Number.isNaN(published) || published > cutoff) continue;
     if (v.pre !== undefined && (pin.pre === undefined || v.nums[0] !== pin.nums[0])) continue;
@@ -171,7 +171,7 @@ export function parseRange(range) {
  * option of that name does.
  */
 export function satisfies(version, sets, { includePrerelease = false } = {}) {
-  const v = parse(version);
+  const v = parseVersion(version);
   if (!v) return false;
   return sets.some((set) => {
     const holds = set.every(({ op, v: bound }) => {
@@ -227,7 +227,7 @@ export async function planBumps(manifest, main, registry, now = Date.now()) {
   const fits = (name, version, ranges) => {
     const sets = ranges.map(parseRange);
     if (sets.includes(undefined)) return undefined;
-    const includePrerelease = parse(pins[name])?.pre !== undefined;
+    const includePrerelease = parseVersion(pins[name])?.pre !== undefined;
     return sets.every((set) => satisfies(version, set, { includePrerelease }));
   };
 
@@ -352,27 +352,6 @@ export function updateProblems(entries, harness) {
     }
   }
   return problems;
-}
-
-const PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
-
-/**
- * Parses the plan job's `bumps`, such as `"ai@7.0.170 @ai-sdk/openai@3.0.2"`, into `[{ name, version }]`. Throws on
- * anything else, because the check compares the change with them.
- */
-export function parseBumps(text) {
-  const bumps = String(text ?? "")
-    .split(" ")
-    .filter(Boolean)
-    .map((bump) => {
-      const at = bump.lastIndexOf("@");
-      const name = bump.slice(0, at);
-      const version = bump.slice(at + 1);
-      if (at <= 0 || !PACKAGE_NAME.test(name) || !parse(version)) throw new Error(`${bump} isn't a planned bump`);
-      return { name, version };
-    });
-  if (bumps.length === 0) throw new Error("no bumps were planned");
-  return bumps;
 }
 
 /**
@@ -725,7 +704,7 @@ function workspacePolicy(graph, bumps, own) {
   };
   const isNewerPeerInRange = ({ peer, from, to }) => {
     const range = parseRange(peer.range);
-    const [was, now] = [parse(versionOf(baseOf(from ?? ""))), parse(versionOf(baseOf(to)))];
+    const [was, now] = [parseVersion(versionOf(baseOf(from ?? ""))), parseVersion(versionOf(baseOf(to)))];
     return Boolean(
       own.bases.has(baseOf(to)) &&
         graph.integrity(baseOf(to)) &&
@@ -807,9 +786,10 @@ function importerShapeProblem(name, prior, entry) {
  * - New and changed entries must be plain lines, so no YAML construct can make them read differently to pnpm than to
  *   this check.
  * A workspace peer that moves to a release no bump names is added to `unbumped`, a Map from `name@version` to the
- * integrity the lockfile gives it, for releaseProblems to check against the registry.
+ * integrity the lockfile gives it, for releaseProblems to check against the registry. Each `name@version` that main's
+ * lockfile lacks is added to `added`, a Set, for youngPackageProblems.
  */
-export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map()) {
+export function lockfileProblems(before, after, harness, bumps = [], unbumped = new Map(), added = new Set()) {
   const file = "pnpm-lock.yaml";
   if (/[\t\r]/.test(after)) return [`${file}: holds a tab or a carriage return`];
   const top = (text) => splitAt(text.split("\n"), (line) => /^\S/.test(line));
@@ -839,6 +819,7 @@ export function lockfileProblems(before, after, harness, bumps = [], unbumped = 
     if (section === "importers") continue;
     for (const [name, entry] of newEntries) {
       const prior = oldEntries.get(name);
+      if (section === "packages" && !prior) added.add(name);
       if (prior && entry.key === prior.key && entry.body === prior.body) continue;
       const read = section === "snapshots" ? snapshotDependencies(entry.body) : undefined;
       if (prior && section === "packages") problems.push(`${file}: changes packages ${name}`);
@@ -925,7 +906,7 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
   for (const [base, integrity] of unbumped) {
     const [name, version] = [nameOf(base), versionOf(base)];
     // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
-    if (!PACKAGE_NAME.test(name) || !parse(version)) {
+    if (!PACKAGE_NAME.test(name) || !parseVersion(version)) {
       problems.push(`pnpm-lock.yaml: a workspace peer moves to ${base}, which isn't a registry package and version`);
       continue;
     }
@@ -949,6 +930,132 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
   return problems;
 }
 
+/**
+ * Refuses each package in `added`, from lockfileProblems, that is younger than MIN_AGE_DAYS or whose age the registry
+ * doesn't tell. The plan applies that age only to the bumps, and pnpm's own limit runs in the job that the new releases'
+ * code could tamper with, so this check covers the packages they bring along. `registry(name)` returns the package's
+ * registry document.
+ */
+export async function youngPackageProblems(added, registry, now = Date.now()) {
+  const problems = [];
+  for (const base of added) {
+    const [name, version] = [nameOf(base), versionOf(base)];
+    // The name comes from the patch's lockfile, so only a package name may reach the registry's URL.
+    if (!PACKAGE_NAME.test(name) || !parseVersion(version)) {
+      problems.push(`pnpm-lock.yaml: the new package ${base} isn't a registry package and version`);
+      continue;
+    }
+    let doc;
+    try {
+      doc = await registry(name);
+    } catch (error) {
+      problems.push(`${base}: ${error?.message ?? error}`);
+      continue;
+    }
+    const published = Date.parse(doc?.time?.[version] ?? "");
+    if (Number.isNaN(published)) {
+      problems.push(`pnpm-lock.yaml: the registry gives no date for the new package ${base}`);
+    } else if (now - published < MIN_AGE_DAYS * 86_400_000) {
+      problems.push(`pnpm-lock.yaml: the new package ${base} is younger than ${MIN_AGE_DAYS} days`);
+    }
+  }
+  return problems;
+}
+
+/** The entries of one of a lockfile's sections, by name. Throws on a lockfile that lockfileProblems would refuse. */
+function sectionEntries(text, section) {
+  const { blocks } = splitAt(text.split("\n"), (line) => /^\S/.test(line));
+  const entries = lockEntries(section, blocks.find((block) => block.key === `${section}:`)?.body ?? []);
+  if (typeof entries === "string") throw new Error(`pnpm-lock.yaml: ${entries}`);
+  return entries;
+}
+
+/**
+ * The versions of each package that a lockfile takes from the registry, by package name. Other entries, such as
+ * `a@https://…` or `a@file:…`, name no version and are left out.
+ */
+function heldVersions(lockfile) {
+  const { blocks } = splitAt(lockfile.split("\n"), (line) => /^\S/.test(line));
+  const versions = new Map();
+  for (const line of blocks.find((block) => block.key === "packages:")?.body ?? []) {
+    const base = /^ {2}(\S+):(?: \{\})?$/.exec(line)?.[1].replace(/^'(.*)'$/, "$1");
+    if (!base) continue;
+    const [name, version] = [nameOf(base), versionOf(base)];
+    if (PACKAGE_NAME.test(name) && parseVersion(version)) versions.set(name, [...(versions.get(name) ?? []), version]);
+  }
+  return versions;
+}
+
+/** Each dependency of a lockfile's snapshots, by a text that names both ends, as `{ parent, name, child }`. */
+function snapshotEdges(text) {
+  const edges = new Map();
+  for (const [key, { body }] of sectionEntries(text, "snapshots")) {
+    const parent = baseOf(key);
+    const read = snapshotDependencies(body);
+    if (typeof read === "string") throw new Error(`pnpm-lock.yaml: the snapshot ${key} ${read}`);
+    for (const [name, { value }] of read.deps) {
+      const child = childKey(name, value);
+      if (child) edges.set(`${parent} > ${name} > ${baseOf(child)}`, { parent, name, child: baseOf(child) });
+    }
+  }
+  return edges;
+}
+
+/**
+ * Refuses an update that takes a package back to an older release than main holds, given both lockfiles, which passed
+ * lockfileProblems. An urgent security fix enters main's lockfile younger than MIN_AGE_DAYS, and an install that
+ * honoured only the age limit would put the vulnerable release back. So where a dependency is new or moved, no newer
+ * release that main's lockfile holds may fit the range its package declares. An older release passes for a package
+ * version that main lacks, if main already gives it to another version of that package. A peer is left out, because pnpm
+ * resolves it to the harness's own copy. `registry(name)` returns the package's registry document.
+ */
+export async function olderPackageProblems(before, after, registry) {
+  const held = heldVersions(before);
+  const mainEdges = snapshotEdges(before);
+  const mainPackages = new Set([...sectionEntries(before, "snapshots").keys()].map(baseOf));
+  const byPackageName = ({ parent, name, child }) => `${nameOf(parent)} > ${name} > ${child}`;
+  const mainEdgesByName = new Set([...mainEdges.values()].map(byPackageName));
+  const problems = [];
+  for (const [key, edge] of snapshotEdges(after)) {
+    const { parent, name, child } = edge;
+    const isOnMain = mainPackages.has(parent) ? mainEdges.has(key) : mainEdgesByName.has(byPackageName(edge));
+    if (isOnMain) continue;
+    const version = parseVersion(versionOf(child));
+    const newer = (held.get(nameOf(child)) ?? []).filter(
+      (other) => version && compare(parseVersion(other), version) > 0,
+    );
+    if (newer.length === 0) continue;
+    let manifest;
+    try {
+      manifest = (await registry(nameOf(parent))).versions?.[versionOf(parent)];
+    } catch (error) {
+      problems.push(`${parent}: ${error?.message ?? error}`);
+      continue;
+    }
+    const range = manifest?.dependencies?.[name] ?? manifest?.optionalDependencies?.[name];
+    const sets = range === undefined ? undefined : parseRange(range);
+    const fitting = sets ? newer.filter((other) => satisfies(other, sets)) : [];
+    if (fitting.length > 0) {
+      problems.push(
+        `pnpm-lock.yaml: ${parent} gets ${child}, although main holds ${fitting.join(" and ")}, which its range ${range} allows`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * The pnpm setting that exempts every package release in a lockfile from the age limit, as YAML lines. pnpm then keeps a
+ * young security fix that main already holds. pnpm reads only the first entry for a package, so one entry names all the
+ * releases of that package.
+ */
+export function ageLimitExemptions(lockfile) {
+  const entries = [...heldVersions(lockfile)].map(
+    ([name, held]) => `  - ${JSON.stringify(`${name}@${held.join(" || ")}`)}\n`,
+  );
+  return `minimumReleaseAgeExclude:\n${entries.join("")}`;
+}
+
 /** Reads the change from `base` to `head` in the git checkout at `root` and returns every problem with it. */
 async function checkUpdate(root, harness, base, head, bumpsText) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -968,16 +1075,35 @@ async function checkUpdate(root, harness, base, head, bumpsText) {
   problems.push(...manifestProblems(show(base, manifest), show(head, manifest), bumps).map((p) => `${manifest}: ${p}`));
   if (changed.has("pnpm-lock.yaml")) {
     const unbumped = new Map();
-    problems.push(
-      ...lockfileProblems(show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml"), harness, bumps, unbumped),
-    );
+    const added = new Set();
+    const [before, after] = [show(base, "pnpm-lock.yaml"), show(head, "pnpm-lock.yaml")];
+    problems.push(...lockfileProblems(before, after, harness, bumps, unbumped, added));
     // Only a lockfile that passes needs the registry, so a refused patch makes no request.
-    if (problems.length === 0) problems.push(...(await releaseProblems(unbumped, registryEntry)));
+    if (problems.length === 0) {
+      problems.push(...(await releaseProblems(unbumped, registryEntry)));
+      problems.push(...(await youngPackageProblems(added, registryEntry)));
+      problems.push(...(await olderPackageProblems(before, after, registryEntry)));
+    }
   }
   return problems;
 }
 
+// The waits before the second and the third try of a registry request, so that one error doesn't fail the job.
+const RETRY_WAITS_MS = [2_000, 10_000];
+
+/** Reads a package's registry document, trying again after each of RETRY_WAITS_MS, and throws the last try's error. */
 async function registryEntry(name) {
+  for (const wait of RETRY_WAITS_MS) {
+    try {
+      return await requestEntry(name);
+    } catch {
+      await sleep(wait);
+    }
+  }
+  return await requestEntry(name);
+}
+
+async function requestEntry(name) {
   // A stalled registry fails the request after a minute rather than holding the job to its own time limit.
   const res = await fetch(`${REGISTRY}/${name.replace("/", "%2F")}`, {
     headers: { accept: "application/json" },
@@ -1033,7 +1159,8 @@ const logLine = (command, harness, message) => commandLine(command, `verify/${ha
 /**
  * Plans every harness in `names`. `load(harness)` returns its `{ manifest, main }`. A harness whose plan throws, as on
  * a registry error, gets an `::error::` line and is left out, so the others' updates still reach the matrix. Returns
- * the matrix, the lines for the job log, and whether every harness failed.
+ * the matrix, the lines for the job log, whether the plan is complete (no harness failed) and whether every harness
+ * failed.
  */
 export async function planMatrix(names, load, registry, now = Date.now()) {
   const include = [];
@@ -1056,7 +1183,7 @@ export async function planMatrix(names, load, registry, now = Date.now()) {
     const { bumps } = planned;
     if (bumps.length > 0) include.push({ harness, bumps: bumps.map((b) => `${b.name}@${b.to}`).join(" ") });
   }
-  return { matrix: { include }, log, allFailed: failed > 0 && failed === names.length };
+  return { matrix: { include }, log, complete: failed === 0, allFailed: failed > 0 && failed === names.length };
 }
 
 async function plan() {
@@ -1064,12 +1191,14 @@ async function plan() {
     manifest: JSON.parse(readFileSync(manifestPath(harness), "utf8")),
     main: mainPackage(harness),
   });
-  const { matrix, log, allFailed } = await planMatrix(harnesses(), load, registryEntry);
+  const { matrix, log, complete, allFailed } = await planMatrix(harnesses(), load, registryEntry);
   // stdout carries only the matrix the workflow reads, so the log goes to stderr.
   for (const line of log) process.stderr.write(`${line}\n`);
   process.stdout.write(`${JSON.stringify(matrix)}\n`);
   // sdk-updates.yml runs `matrix=$(… plan)` under bash -e, so a non-zero exit would drop every harness's update. The
-  // plan therefore fails only when no harness could be planned, and otherwise leaves each failure as an annotation.
+  // plan therefore fails only when no harness could be planned. When some couldn't, it says so in the step's
+  // `complete` output, and the workflow's every-harness-planned job fails the run.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `complete=${complete}\n`);
   if (allFailed) process.exitCode = 1;
 }
 
@@ -1094,8 +1223,15 @@ async function apply(harness, bumpsText) {
     process.stdout.write(`| \`${b.name}\` | ${b.from} | ${b.to} | ${b.published.slice(0, 10)} |\n`);
 }
 
+/** Adds the exemptions for main's lockfile to this checkout's pnpm-workspace.yaml, which an update's patch leaves out. */
+function exemptMain() {
+  const lockfile = readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
+  appendFileSync(path.join(root, "pnpm-workspace.yaml"), `\n${ageLimitExemptions(lockfile)}`);
+}
+
 const [command, arg, ...rest] = process.argv.slice(2);
 if (command === "plan") await plan();
+else if (command === "exempt-main" && !arg) exemptMain();
 else if (command === "apply" && arg && rest.length === 1) await apply(arg, rest[0]);
 else if (command === "check" && arg && rest.length === 3) {
   const problems = await checkUpdate(process.cwd(), arg, ...rest);
@@ -1104,7 +1240,7 @@ else if (command === "check" && arg && rest.length === 3) {
   process.stdout.write(`The ${arg} update changes only its pins, its results and the lockfile.\n`);
 } else if (command !== undefined) {
   process.stderr.write(
-    "usage: sdk-updates.mjs plan | apply <harness> <bumps> | check <harness> <base> <head> <bumps>\n",
+    "usage: sdk-updates.mjs plan | exempt-main | apply <harness> <bumps> | check <harness> <base> <head> <bumps>\n",
   );
   process.exit(2);
 }

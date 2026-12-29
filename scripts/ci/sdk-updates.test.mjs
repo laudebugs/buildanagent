@@ -20,18 +20,21 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { FAKE_GH } from "./fake-gh.mjs";
+import { parseBumps } from "./planned-bumps.mjs";
 import {
+  ageLimitExemptions,
   commandLine,
   lockfileProblems,
   manifestProblems,
   newestEligible,
-  parseBumps,
+  olderPackageProblems,
   parseRange,
   planBumps,
   planMatrix,
   releaseProblems,
   satisfies,
   updateProblems,
+  youngPackageProblems,
 } from "./sdk-updates.mjs";
 
 const NOW = Date.parse("2026-11-19T00:00:00Z");
@@ -294,13 +297,22 @@ describe("planMatrix", () => {
   };
 
   test("leaves a harness that fails out of the matrix with an error, and plans the others", async () => {
-    const { matrix, log, allFailed } = await planMatrix(["ok", "broken", "unmapped"], load, registry, NOW);
+    const { matrix, log, complete, allFailed } = await planMatrix(["ok", "broken", "unmapped"], load, registry, NOW);
     assert.deepEqual(matrix, { include: [{ harness: "ok", bumps: "main@1.1.0" }] });
     assert.deepEqual(log, [
       "::error::verify/broken: npm registry: down: HTTP 503",
       "::error::verify/unmapped: names no package for unmapped",
     ]);
+    assert.equal(complete, false);
     assert.equal(allFailed, false);
+  });
+
+  test("is complete when every harness could be planned, with or without an update", async () => {
+    const current = { manifest: { dependencies: { main: "1.1.0" } }, main: "main" };
+    const loadBoth = (harness) => (harness === "current" ? current : pinning("main"));
+    const { matrix, complete } = await planMatrix(["ok", "current"], loadBoth, registry, NOW);
+    assert.deepEqual(matrix, { include: [{ harness: "ok", bumps: "main@1.1.0" }] });
+    assert.equal(complete, true);
   });
 
   test("registry text and error messages can't start a workflow command of their own", async () => {
@@ -1183,6 +1195,31 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
     assert.equal(asked, false, "a name that isn't a package's never reaches the registry");
   });
 
+  test("hands the age check every package main's lockfile lacks, and none it holds", () => {
+    const added = new Set();
+    assert.deepEqual(lockfileProblems(MAIN, honest(), "pi", bumps, new Map(), added), []);
+    assert.deepEqual([...added].sort(), ["@anthropic-ai/sdk@1.12.0", "pi-ai@1.6.0", "undici@8.12.4"]);
+  });
+
+  test("youngPackageProblems refuses a new package younger than seven days, or whose age it can't tell", async () => {
+    const now = Date.parse("2026-11-29T00:00:00Z");
+    const published = { left: "2026-11-22T00:00:00Z", right: "2026-11-22T00:00:01Z" };
+    const registry = async (name) => {
+      if (name === "down") throw new Error("npm registry: down: HTTP 503");
+      return { time: { "1.0.0": published[name] } };
+    };
+    const check = (...added) => youngPackageProblems(new Set(added), registry, now);
+    assert.deepEqual(await check("left@1.0.0"), []);
+    assert.deepEqual(await check("left@1.0.0", "right@1.0.0", "gone@1.0.0", "down@1.0.0"), [
+      "pnpm-lock.yaml: the new package right@1.0.0 is younger than 7 days",
+      "pnpm-lock.yaml: the registry gives no date for the new package gone@1.0.0",
+      "down@1.0.0: npm registry: down: HTTP 503",
+    ]);
+    assert.deepEqual(await check("a/../x@1.0.0"), [
+      "pnpm-lock.yaml: the new package a/../x@1.0.0 isn't a registry package and version",
+    ]);
+  });
+
   for (const [name, edit, message] of [
     [
       "hides a version change of a workspace tool's dependency behind the new hash",
@@ -1320,7 +1357,125 @@ ${[...new Set([undici, workspaceUndici])].map((v) => `\n  undici@${v}: {}\n`).jo
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const workflowText = readFileSync(path.join(root, ".github/workflows/sdk-updates.yml"), "utf8");
 const workflow = parse(workflowText);
-const { jobs } = workflow;
+// The job that reports the run calls a workflow of its own, which report-scheduled-run.test.mjs covers.
+const { "report-run": _reportRun, ...jobs } = workflow.jobs;
+
+// The start of a module for node's --import, under which a script waits no time between its tries.
+const NO_WAITS = `import { syncBuiltinESMExports } from "node:module";
+      import timers from "node:timers/promises";
+      timers.setTimeout = async () => {};
+      syncBuiltinESMExports();`;
+
+describe("packages that main already holds", () => {
+  // A lockfile whose tool `parent` depends on `lib`, and which also holds `other`.
+  const lockfile = (libVersion, { parentVersion = "1.0.0", others = [] } = {}) => {
+    const packages = [`lib@${libVersion}`, ...others, `parent@${parentVersion}`];
+    return `lockfileVersion: '9.0'
+
+packages:
+
+${packages.map((base) => `  ${base}:\n    resolution: {integrity: sha512-bGli}\n`).join("\n")}
+snapshots:
+
+${packages
+  .map((base) =>
+    base.startsWith("parent@") ? `  ${base}:\n    dependencies:\n      lib: ${libVersion}\n` : `  ${base}: {}\n`,
+  )
+  .join("\n")}`;
+  };
+  const registryWith =
+    (range, field = "dependencies") =>
+    async () => ({
+      versions: { "1.0.0": { [field]: { lib: range } }, "1.1.0": { [field]: { lib: range } } },
+    });
+  const fixed = lockfile("4.3.0");
+  const updated = (libVersion, others) => lockfile(libVersion, { parentVersion: "1.1.0", others });
+
+  test("a package never goes back to an older release than main's, where its range allows main's", async () => {
+    assert.deepEqual(await olderPackageProblems(fixed, updated("4.2.1"), registryWith("^4.1.0")), [
+      "pnpm-lock.yaml: parent@1.1.0 gets lib@4.2.1, although main holds 4.3.0, which its range ^4.1.0 allows",
+    ]);
+    const optional = registryWith("^4.1.0", "optionalDependencies");
+    assert.equal((await olderPackageProblems(fixed, updated("4.2.1"), optional)).length, 1);
+    const stillHeld = updated("4.2.1", ["lib@4.3.0"]);
+    assert.equal((await olderPackageProblems(fixed, stillHeld, registryWith("^4.1.0"))).length, 1);
+  });
+
+  test("an older release passes when main's is outside the range, a peer, or already used that way on main", async () => {
+    assert.deepEqual(await olderPackageProblems(fixed, updated("4.2.1"), registryWith("~4.2.0")), []);
+    assert.deepEqual(
+      await olderPackageProblems(fixed, updated("4.2.1"), registryWith("^4.1.0", "peerDependencies")),
+      [],
+    );
+    const main = lockfile("4.2.1", { others: ["lib@4.3.0"] });
+    const unasked = async () => assert.fail("asked the registry about an unchanged dependency");
+    assert.deepEqual(await olderPackageProblems(main, main, unasked), []);
+    assert.deepEqual(await olderPackageProblems(fixed, updated("4.4.0"), unasked), []);
+  });
+
+  test("an older release passes when main already gives it to another version of the same package", async () => {
+    const main = lockfile("4.2.1", { others: ["lib@4.3.0"] });
+    const after = updated("4.2.1", ["lib@4.3.0"]);
+    assert.deepEqual(await olderPackageProblems(main, after, registryWith("^4.1.0")), []);
+    const evenOlder = updated("4.1.0", ["lib@4.3.0"]);
+    assert.equal((await olderPackageProblems(main, evenOlder, registryWith("^4.1.0"))).length, 1);
+  });
+
+  test("a parent version that main holds never goes back, though main gives the release to another version", async () => {
+    // parent@1.0.0 depends on `first` and parent@1.1.0 on `second`; both releases of lib are held.
+    const twoParents = (first, second) => `lockfileVersion: '9.0'
+
+packages:
+
+${["lib@4.2.1", "lib@4.3.0", "parent@1.0.0", "parent@1.1.0"].map((base) => `  ${base}:\n    resolution: {integrity: sha512-bGli}\n`).join("\n")}
+snapshots:
+
+  lib@4.2.1: {}
+
+  lib@4.3.0: {}
+
+  parent@1.0.0:
+    dependencies:
+      lib: ${first}
+
+  parent@1.1.0:
+    dependencies:
+      lib: ${second}
+`;
+    const main = twoParents("4.2.1", "4.3.0");
+    assert.deepEqual(await olderPackageProblems(main, twoParents("4.2.1", "4.2.1"), registryWith("^4.1.0")), [
+      "pnpm-lock.yaml: parent@1.1.0 gets lib@4.2.1, although main holds 4.3.0, which its range ^4.1.0 allows",
+    ]);
+    assert.deepEqual(await olderPackageProblems(main, main, registryWith("^4.1.0")), []);
+  });
+
+  test("an older release is refused when the registry can't tell the range", async () => {
+    const down = async () => {
+      throw new Error("npm registry: parent: HTTP 503");
+    };
+    assert.deepEqual(await olderPackageProblems(fixed, updated("4.2.1"), down), [
+      "parent@1.1.0: npm registry: parent: HTTP 503",
+    ]);
+  });
+
+  test("the exemption from the age limit names each package once, with every release main holds", () => {
+    assert.deepEqual(parse(ageLimitExemptions(lockfile("4.2.1", { others: ["lib@4.3.0", "'@a/b@1.0.0'"] }))), {
+      minimumReleaseAgeExclude: ["lib@4.2.1 || 4.3.0", "@a/b@1.0.0", "parent@1.0.0"],
+    });
+  });
+
+  // pnpm refuses the whole setting when one entry names no exact version.
+  test("the exemption leaves out packages that main doesn't take from the registry by version", () => {
+    const others = [
+      "lib@https://codeload.github.com/o/lib/tar.gz/0123abc",
+      "'@a/b@git+ssh://git@github.com/a/b.git#0123abc'",
+      "local@file:tools/local",
+    ];
+    assert.deepEqual(parse(ageLimitExemptions(lockfile("4.2.1", { others }))), {
+      minimumReleaseAgeExclude: ["lib@4.2.1", "parent@1.0.0"],
+    });
+  });
+});
 
 describe("sdk-updates.yml", () => {
   test("only open-pr's last step reads a secret, a personal access token, and the run's own token only reads", () => {
@@ -1377,15 +1532,51 @@ describe("sdk-updates.yml", () => {
     ]);
     assert.equal(job.env.BUMPS, `\${{ matrix.bumps }}`, "the check compares the patch with the plan's bumps");
     assert.doesNotMatch(push.run, /summary\.md|SUMMARY/, "the pull request's body is the one the commit step wrote");
-    assert.equal(push.if, "steps.commit.outputs.changed == 'true'");
+    assert.equal(push.if, undefined, "runs whenever the check passed");
     assert.doesNotMatch(push.run, /git push|x-access-token|gh pr merge|--auto/);
     assert.ok(push.run.indexOf("version-commit.mjs") < push.run.indexOf("gh pr list"));
+  });
+
+  test("a harness left out of the plan fails a job that no pull request waits for", () => {
+    const job = jobs["every-harness-planned"];
+    assert.equal(job.needs, "plan");
+    assert.equal(job.if, undefined);
+    assert.equal(jobs.plan.outputs.complete, `\${{ steps.plan.outputs.complete }}`);
+    const [step] = job.steps;
+    assert.deepEqual(step.env, { COMPLETE: `\${{ needs.plan.outputs.complete }}` });
+    const statusFor = (complete) =>
+      spawnSync("bash", ["-e", "-c", step.run], { env: { PATH: process.env.PATH, COMPLETE: complete } }).status;
+    assert.equal(statusFor("true"), 0);
+    assert.equal(statusFor("false"), 1);
+    assert.equal(statusFor(""), 1, "a missing answer is no proof");
+    for (const name of ["update", "open-pr"]) {
+      assert.ok(![jobs[name].needs].flat().includes("every-harness-planned"), name);
+    }
+  });
+
+  test("a failed install fails the update job, but only after its patch is uploaded for the pull request", () => {
+    const { steps } = jobs.update;
+    const fail = steps.findIndex((step) => step.if === "steps.install.outcome != 'success'");
+    assert.match(steps[fail].run, /exit 1/);
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    assert.ok(upload !== -1 && upload < fail);
   });
 
   test("the update job writes the plan's bumps rather than asking the registry again", () => {
     const step = jobs.update.steps.find((s) => /sdk-updates\.mjs apply/.test(s.run ?? ""));
     assert.equal(step.run, 'node scripts/ci/sdk-updates.mjs apply "$HARNESS" "$BUMPS" > bumps.md');
     assert.equal(step.env.BUMPS, `\${{ matrix.bumps }}`);
+  });
+
+  test("the update job fills its store from main's lockfile first, and installs nothing younger than seven days", () => {
+    const runs = jobs.update.steps.map((step) => step.run ?? "");
+    const fetch = runs.indexOf("pnpm fetch --ignore-scripts");
+    const apply = runs.findIndex((run) => run.includes("sdk-updates.mjs apply"));
+    const exempt = runs.indexOf("node scripts/ci/sdk-updates.mjs exempt-main");
+    const install = runs.indexOf("pnpm install --no-frozen-lockfile --config.minimumReleaseAge=10080");
+    assert.ok(exempt !== -1 && exempt < install, "keeps the releases main already holds");
+    assert.ok(fetch !== -1 && fetch < apply, "fetches main's packages before it bumps a pin");
+    assert.ok(apply < install, "installs the bumped pins with pnpm's age limit, seven days in minutes");
   });
 
   test("runs only from main, and opens the other harnesses' pull requests when one harness's update fails", () => {
@@ -1414,11 +1605,77 @@ describe("sdk-updates.yml", () => {
     visit("version-commit.mjs");
     assert.deepEqual([...seen].sort(), [
       "changeset-gate.mjs",
+      "planned-bumps.mjs",
       "release-plan.mjs",
       "sdk-updates.mjs",
       "version-commit.mjs",
       "version-pr.mjs",
     ]);
+  });
+});
+
+// Runs the plan job's own step with the repository's harnesses, against a stand-in fetch.
+describe("sdk-updates.yml's plan step, run for real", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sdk-updates-plan-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  // Every version the harnesses pin, by package, as a registry that holds no newer release.
+  const pinned = {};
+  for (const harness of readdirSync(path.join(root, "verify"))) {
+    const { dependencies } = JSON.parse(readFileSync(path.join(root, "verify", harness, "package.json"), "utf8"));
+    for (const [name, version] of Object.entries(dependencies)) {
+      pinned[name] ??= { versions: {}, time: {} };
+      pinned[name].versions[version] = {};
+      pinned[name].time[version] = OLD_TIME;
+    }
+  }
+
+  /**
+   * Runs the step while the registry fails the first `failures` requests for each package whose name matches `down`.
+   * Returns its run and outputs.
+   */
+  function runPlan(down, failures = Number.MAX_SAFE_INTEGER) {
+    const fakeFetch = path.join(dir, "fetch.mjs");
+    writeFileSync(
+      fakeFetch,
+      `${NO_WAITS}
+      const pinned = ${JSON.stringify(pinned)};
+      const tries = {};
+      globalThis.fetch = async (url) => {
+        const name = decodeURIComponent(new URL(url).pathname.slice(1));
+        tries[name] = (tries[name] ?? 0) + 1;
+        if (${down}.test(name) && tries[name] <= ${failures}) return { ok: false, status: 503 };
+        return { ok: true, json: async () => pinned[name] };
+      };`,
+    );
+    const output = path.join(dir, "output");
+    writeFileSync(output, "");
+    const step = jobs.plan.steps.find((s) => s.id === "plan");
+    const env = { PATH: process.env.PATH, NODE_OPTIONS: `--import=${fakeFetch}`, GITHUB_OUTPUT: output };
+    const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: root, env, encoding: "utf8" });
+    return { run, outputs: readFileSync(output, "utf8").trim().split("\n") };
+  }
+
+  test("says that the plan is complete when the registry answers for every harness", () => {
+    const { run, outputs } = runPlan(/^$/);
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(outputs, ["complete=true", 'matrix={"include":[]}', "any=false"]);
+  });
+
+  test("asks the registry three times before it gives a package up", () => {
+    assert.equal(runPlan(/./, 2).outputs[0], "complete=true");
+    assert.equal(runPlan(/@google\/adk$/, 3).outputs[0], "complete=false");
+  });
+
+  test("passes and says that the plan is incomplete when one harness fails", () => {
+    const { run, outputs } = runPlan(/@google\/adk$/);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /::error::verify\/google-adk: /);
+    assert.deepEqual(outputs, ["complete=false", 'matrix={"include":[]}', "any=false"]);
+  });
+
+  test("fails when no harness could be planned", () => {
+    assert.equal(runPlan(/./).run.status, 1);
   });
 });
 
@@ -1468,7 +1725,13 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     write("verify/pi/results/run-docs.json", '{"pass":1}\n');
     write("verify/pi/results/old.json", "{}\n");
     write("pnpm-lock.yaml", LOCK);
-    for (const script of ["sdk-updates.mjs", "version-pr.mjs", "changeset-gate.mjs", "release-plan.mjs"]) {
+    for (const script of [
+      "sdk-updates.mjs",
+      "planned-bumps.mjs",
+      "version-pr.mjs",
+      "changeset-gate.mjs",
+      "release-plan.mjs",
+    ]) {
       write(`scripts/ci/${script}`, readFileSync(path.join(root, "scripts/ci", script), "utf8"));
     }
     write("scripts/ci/version-commit.mjs", readFileSync(path.join(root, "scripts/ci/version-commit.mjs"), "utf8"));
@@ -1499,7 +1762,7 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     );
   };
 
-  // Runs open-pr's commit step in a fresh clone of main, then its token step when the commit step says there is a change.
+  // Runs open-pr's commit step in a fresh clone of main, then its token step when the commit step passed.
   function runOpenPr(repo, extraEnv = {}) {
     const clone = path.join(repo.dir, `pr-${Math.random().toString(36).slice(2)}`);
     repo.git(repo.dir, "clone", "-q", "-b", "main", repo.remote, clone);
@@ -1524,7 +1787,7 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
         .filter(Boolean)
         .map((line) => line.split(/=(.*)/s).slice(0, 2)),
     );
-    if (commitRun.status !== 0 || outputs.changed !== "true") return { commit: commitRun, outputs, gh: [], clone };
+    if (commitRun.status !== 0) return { commit: commitRun, outputs, gh: [], clone };
     const pushRun = spawnSync("bash", ["-e", "-c", push.run], {
       cwd: clone,
       env: {
@@ -1700,12 +1963,138 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     assert.deepEqual(run.gh, []);
   });
 
-  test("an empty patch opens nothing", () => {
+  test("opens the pull request after a failed install too, whose patch leaves the lockfile as it was", () => {
+    const repo = setup();
+    artifact(repo, ({ write }) => write("verify/pi/package.json", manifest("1.1.0")));
+    const run = runOpenPr(repo);
+    assert.equal(run.commit.status, 0, run.commit.stderr);
+    assert.equal(run.push.status, 0, run.push.stderr);
+    assert.ok(run.gh.some((call) => call.startsWith("pr create ")));
+  });
+
+  /** Runs open-pr on an update whose pi-ai 1.1.0 brings `name` along, published at `published`, for the range `range`. */
+  function runWithNewDependency({ name, version, range, published = OLD_TIME }) {
+    const repo = setup();
+    const documents = {
+      "pi-ai": { time: { "1.1.0": OLD_TIME }, versions: { "1.1.0": { dependencies: { [name]: range } } } },
+      [name]: { time: { [version]: published }, versions: { [version]: {} } },
+    };
+    const fakeFetch = path.join(repo.dir, "fetch.mjs");
+    writeFileSync(
+      fakeFetch,
+      `const documents = ${JSON.stringify(documents)};
+      globalThis.fetch = async (url) => {
+        const document = documents[new URL(url).pathname.slice(1)];
+        return { ok: document !== undefined, status: 404, json: async () => document };
+      };`,
+    );
+    repo.env.NODE_OPTIONS = `--import=${fakeFetch}`;
+    const packages = `  pi-ai@1.1.0:
+    resolution: {integrity: sha512-cGktYWky}
+    peerDependencies:
+      peer: ^1.0.0 || ^2.0.0
+
+  ${name}@${version}:
+    resolution: {integrity: sha512-bmV3}
+
+`;
+    const snapshots = `  pi-ai@1.1.0(peer@1.0.0):
+    dependencies:
+      ${name}: ${version}
+      peer: 1.0.0
+
+  ${name}@${version}: {}
+
+`;
+    artifact(repo, (r) => {
+      bump(r);
+      const lock = readFileSync(path.join(r.work, "pnpm-lock.yaml"), "utf8")
+        .replace("\npackages:\n\n", `\npackages:\n\n${packages}`)
+        .replace("\nsnapshots:\n\n", `\nsnapshots:\n\n${snapshots}`);
+      r.write("pnpm-lock.yaml", lock);
+    });
+    return runOpenPr(repo);
+  }
+
+  test("refuses an update that brings along a package younger than seven days", () => {
+    const added = { name: "added", version: "1.0.0", range: "^1.0.0" };
+    const refused = runWithNewDependency({ ...added, published: new Date().toISOString() });
+    assert.equal(refused.commit.status, 1);
+    assert.match(refused.commit.stderr, /the new package added@1\.0\.0 is younger than 7 days/);
+    assert.deepEqual(refused.gh, []);
+
+    const passed = runWithNewDependency(added);
+    assert.equal(passed.commit.status, 0, passed.commit.stderr);
+  });
+
+  test("refuses an update that takes a package back to an older release than main holds", () => {
+    const refused = runWithNewDependency({ name: "typescript", version: "6.9.0", range: ">=6.0.0" });
+    assert.equal(refused.commit.status, 1);
+    assert.match(refused.commit.stderr, /gets typescript@6\.9\.0, although main holds 7\.0\.2/);
+    assert.deepEqual(refused.gh, []);
+  });
+
+  test("a docs page that can't be fetched shows in the summary and fails the job after the upload", () => {
+    const { steps } = workflow.jobs.update;
+    const docs = steps.find((step) => step.id === "docs");
+    assert.match(docs.run, /run fetch-docs$/);
+    assert.equal(docs["continue-on-error"], true);
+    const summary = steps.find((step) => step.run?.includes("> summary.md"));
+    assert.equal(summary.env.DOCS, `\${{ steps.docs.outcome }}`);
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    const fail = steps.findIndex((step) => step.if === "steps.docs.outcome == 'failure'");
+    assert.ok(upload !== -1 && fail > upload);
+    assert.match(steps[fail].run, /exit 1/);
+  });
+
+  test("leaves Claude's results out of the patch when a docs page is missing, but not the update itself", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sdk-updates-patch-"));
+    dirs.push(dir);
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    const write = (file, text) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    };
+    git("init", "--quiet");
+    write("pnpm-lock.yaml", "old\n");
+    write("bumps.md", "");
+    write("verify/claude-agent-sdk/package.json", "old\n");
+    write("verify/claude-agent-sdk/results/run-docs.json", "old\n");
+    git("add", ".");
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "main");
+    write("pnpm-lock.yaml", "new\n");
+    write("verify/claude-agent-sdk/package.json", "new\n");
+    write("verify/claude-agent-sdk/results/run-docs.json", "new\n");
+    write("verify/claude-agent-sdk/results/extra.json", "new\n");
+    const step = workflow.jobs.update.steps.find((s) => s.run?.includes("> summary.md"));
+    const patched = (docs) => {
+      const outcomes = { INSTALL: "success", VERIFY: "success", DRIFT: "success", DOCS: docs };
+      const env = { PATH: process.env.PATH, HARNESS: "claude-agent-sdk", ...outcomes };
+      const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: dir, env, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const patch = readFileSync(path.join(dir, "update.patch"), "utf8");
+      return [...patch.matchAll(/^diff --git a\/(\S+)/gm)].map((match) => match[1]);
+    };
+    const update = ["pnpm-lock.yaml", "verify/claude-agent-sdk/package.json"];
+    assert.deepEqual(patched("failure"), update);
+    const summary = readFileSync(path.join(dir, "summary.md"), "utf8");
+    assert.match(summary, /Claude docs: \*\*failure\*\*.*left out/);
+    assert.match(summary, /committed run: \*\*no\*\*, including the Claude results left out of this update/);
+    const results = ["extra.json", "run-docs.json"].map((name) => `verify/claude-agent-sdk/results/${name}`);
+    assert.deepEqual(patched("success"), [...update, ...results]);
+  });
+
+  test("the comparison knows the planned versions, so it doesn't call them worse", () => {
+    const drift = workflow.jobs.update.steps.find((step) => step.id === "drift");
+    assert.deepEqual(drift.env, { BUMPS: `\${{ matrix.bumps }}` });
+  });
+
+  test("an empty patch fails the job, because the plan found an update", () => {
     const repo = setup();
     artifact(repo, () => {});
     const run = runOpenPr(repo);
-    assert.equal(run.commit.status, 0, run.commit.stderr);
-    assert.equal(run.outputs.changed, "false");
+    assert.equal(run.commit.status, 1);
+    assert.match(run.commit.stdout, /::error::The update of pi changed nothing/);
     assert.deepEqual(run.gh, []);
   });
 });
