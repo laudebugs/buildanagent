@@ -2,7 +2,7 @@
 // and for a copied one.
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as setTimeoutPromise } from "node:timers/promises";
 import { type ApprovalSigner, receiptHash, type SignedReceipt } from "@buildanagent/agent-safety";
 import { createChecks, createPermissionPipeline } from "@buildanagent/harness/permissions";
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
@@ -19,6 +19,7 @@ import {
 import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool, hmacSigner } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import { newTurnWaits, withReceiptHost } from "../../src/session/receipt-host.js";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
 import type { Backend } from "./memory-backend.js";
 import {
@@ -916,19 +917,48 @@ describe("a helper's session", () => {
     assert.ok(!JSON.stringify(set.all()).includes("private"));
   });
 
-  test("costs the turn one limit with the others when a function never answers, whatever their settings", async () => {
+  describe("when a function of the app never answers", () => {
     const never = () => new Promise<never>(() => undefined);
-    for (const broken of [{ store: never }, { secrets: never }, { signer: { ...receiptSigner, sign: never } }]) {
-      const hanging = () => ({ ...receiptStore().settings, timeoutMs: 1000, ...broken }) as ReceiptSettings;
+    const VERDICT: CheckResult = { status: "verdict", verdict: "YES", reason: "Fine." };
+
+    /** How long a turn takes that starts three helpers one after another, each with settings and checks of its own. */
+    async function turnWithHelpers(broken: Partial<ReceiptSettings>, stopMs?: number): Promise<number> {
+      const hanging = () => ({ ...receiptStore().settings, ...broken }) as ReceiptSettings;
+      const stop = new AbortController();
       const set = await withHelper(
-        (child, { pipeline: _pipeline, ...helper }) => go(child, { ...helper, receipts: hanging() }),
+        async (child, helper) => {
+          const checked = await withChecks(helper, ["export"], [VERDICT]);
+          await runTurn(child, { ...checked, receipts: hanging() }, { input: "Go.", signal: stop.signal });
+        },
         [delegating("d1"), delegating("d2"), delegating("d3"), say("Done.")],
       );
       const start = performance.now();
-      await go(set.session, { ...set.harness, receipts: hanging() });
-      const waitedMs = performance.now() - start;
-      assert.ok(waitedMs > 900 && waitedMs < 2900, `${Object.keys(broken)} took ${waitedMs} ms`);
+      if (stopMs !== undefined) setTimeout(() => stop.abort(), stopMs);
+      await runTurn(set.session, { ...set.harness, receipts: hanging() }, { input: "Go.", signal: stop.signal });
+      return performance.now() - start;
     }
+
+    test.each([
+      ["store", { store: never }],
+      ["secrets", { secrets: never }],
+      ["the signer", { signer: { ...receiptSigner, sign: never } }],
+    ])("the turn and its helpers wait for %s once", async (_name, broken) => {
+      const waitedMs = await turnWithHelpers({ ...broken, timeoutMs: 1000 });
+      assert.ok(waitedMs > 900 && waitedMs < 1900, `took ${waitedMs} ms`);
+    });
+
+    test("a stopped turn's second passes once while several helpers write at the same time", async () => {
+      const waits = newTurnWaits();
+      const writing = () =>
+        withReceiptHost(receiptStore().settings, AbortSignal.abort(), waits, () => setTimeoutPromise(300));
+      await Promise.all([writing(), writing(), writing()]);
+      assert.ok(waits.leftMs > 400 && waits.leftMs <= 710, `${waits.leftMs} ms are left`);
+    });
+
+    test("a stopped turn and its helpers wait one second in all", async () => {
+      const waitedMs = await turnWithHelpers({ secrets: never, timeoutMs: 20_000 }, 300);
+      assert.ok(waitedMs < 1900, `took ${waitedMs} ms`);
+    });
   });
 
   test("a code call made while a turn runs gets its receipt when the turn ends", async () => {

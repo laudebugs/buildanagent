@@ -48,6 +48,7 @@ import { waitsForAnswers, withCallsThatRan, withOnAnswer } from "../permissions/
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
+import { refuseReservedApprover } from "./denial-lockout.js";
 import { sessionScope } from "./effect-scope.js";
 import { guardLostRecheck, isLostRecheck } from "./lost-recheck.js";
 import { hasPersonsYes } from "./persons-yes.js";
@@ -60,6 +61,7 @@ import {
   askedCallRuns,
   type CallRuns,
   callsThatRan,
+  closeTurn,
   mayHaveWritten,
   outcomeOfRuns,
   PAUSES,
@@ -68,7 +70,6 @@ import {
   settleOpenCalls,
   unansweredCalls,
 } from "./resume.js";
-
 import type { Session } from "./session.js";
 import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
@@ -773,6 +774,7 @@ function savingBeforeGate(
 /** `hooks` with each answer that `blockingApprovals()` gets written to the log before it takes effect. */
 const loggingAnswers = (hooks: Interceptors, writer: EntryWriter): Interceptors =>
   withOnAnswer(hooks, async (resolution) => {
+    refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
 
@@ -1353,7 +1355,11 @@ async function pausedTurnOf<H>(
   }
   // The run refuses a call that has no result and that no request waits for.
   const write = (origin: Origin, body: object) => writer.write(origin, body as Body);
-  if (!(await settleCutOffCalls(path, waiting, harness, write))) return { path, context };
+  const isSettled = await settleCutOffCalls(path, waiting, harness, write);
+  // The answers are logged before the resumed turn starts. Without this end, an answer that a crash left there would read
+  // as one that the crashed turn got and acted on.
+  const isClosed = !session.headMoved() && (await closeTurn(path, write, 0));
+  if (!isSettled && !isClosed) return { path, context };
   const settled = await session.path();
   return { path: settled, context: contextOf(settled) };
 }

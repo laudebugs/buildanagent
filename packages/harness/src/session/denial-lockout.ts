@@ -17,6 +17,15 @@ const DEFAULT_MAX_CONSECUTIVE_DENIALS = 3;
 /** Who the harness signs its own refusals and expiries as. They don't count towards the denial lockout. */
 export const POLICY_APPROVER = "policy";
 
+/** Throws for an answer that is signed with the name the harness keeps for its own refusals. */
+export function refuseReservedApprover({ by }: { readonly by?: string }): void {
+  if (by !== POLICY_APPROVER) return;
+  throw new HarnessError(
+    "approver_name_reserved",
+    `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
+  );
+}
+
 /** The call a request asks about, as `DenialLockoutOptions.denialCaseId` receives it. */
 export interface DenialCaseCall {
   /** The tool's canonical name. */

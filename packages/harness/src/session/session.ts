@@ -265,9 +265,12 @@ export class Session {
     return path.reverse();
   }
 
-  /** Whether the log's last entry is a `checkout`, so HEAD was moved and the path's end is not where the log ends. */
+  /**
+   * Whether the log ends with a `checkout`, so HEAD was moved and the path's end is not where the log ends. A purge's
+   * marks after it don't count, because a purge does nothing in the session.
+   */
   headMoved(): boolean {
-    return this.#entries.at(-1)?.type === "checkout";
+    return this.#entries.findLast(({ type }) => type !== "call_purged")?.type === "checkout";
   }
 
   /**

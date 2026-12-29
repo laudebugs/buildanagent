@@ -83,9 +83,21 @@ async function inputHashOf({ input, changedInput }: Draft): Promise<string | und
   }
 }
 
-/** The call a decision or a request is about. When calls of one message share an id, the hash of the input decides. */
-async function callForInput(calls: readonly Draft[], callId: string, inputHash: string): Promise<Draft | undefined> {
-  const open = openCalls(calls, callId);
+/** What a decision or a request says about the call it belongs to. */
+interface CallRef {
+  readonly callId: string;
+  readonly tool: string;
+  readonly inputHash: string;
+}
+
+/**
+ * The call a decision or a request is about. When calls of one message share an id, the tool and then the hash of the
+ * input decide. A purge changes the input, but not the tool.
+ */
+async function callFor(calls: readonly Draft[], { callId, tool, inputHash }: CallRef): Promise<Draft | undefined> {
+  const withId = openCalls(calls, callId);
+  const withTool = withId.filter((call) => call.tool === tool);
+  const open = withTool.length === 0 ? withId : withTool;
   if (open.length < 2) return open[0];
   const hashes = await Promise.all(open.map(inputHashOf));
   const sameInput = open.filter((_, index) => hashes[index] === inputHash);
@@ -119,12 +131,12 @@ async function addEntry(reading: Reading, entry: SessionEntry): Promise<void> {
       addReceiptData(reading, entry);
       return;
     case "permission_decision": {
-      const call = await callForInput(calls, entry.callId, entry.inputHash);
+      const call = await callFor(calls, entry);
       call?.events.push(entry);
       return;
     }
     case "approval_requested": {
-      const call = await callForInput(calls, entry.request.callId, entry.request.inputHash);
+      const call = await callFor(calls, entry.request);
       if (call === undefined) return;
       call.events.push(entry);
       asked.set(entry.request.id, call);
@@ -134,7 +146,7 @@ async function addEntry(reading: Reading, entry: SessionEntry): Promise<void> {
       asked.get(entry.resolution.requestId)?.events.push(entry);
       return;
     case "shadow_call": {
-      const call = await callForInput(calls, entry.callId, entry.inputHash);
+      const call = await callFor(calls, entry);
       if (call !== undefined) call.shadowed = true;
       return;
     }

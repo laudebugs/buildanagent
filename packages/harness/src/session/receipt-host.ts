@@ -26,9 +26,15 @@ export interface TurnWaits {
   readonly unanswered: Map<string, unknown>;
   /** How long the app's functions may still take in all once a person stops the turn. */
   leftMs: number;
+  /** The writings that go on after the stop, and since when there is one. Time in which several do passes once. */
+  readonly afterStop: { count: number; since: number };
 }
 
-export const newTurnWaits = (): TurnWaits => ({ unanswered: new Map(), leftMs: STOPPED_TURN_MS });
+export const newTurnWaits = (): TurnWaits => ({
+  unanswered: new Map(),
+  leftMs: STOPPED_TURN_MS,
+  afterStop: { count: 0, since: 0 },
+});
 
 /**
  * Runs `write` with the app's functions for writing receipts during a turn. The receipt of a stopped turn matters too, so
@@ -41,12 +47,16 @@ export async function withReceiptHost<T>(
   write: (host: ReceiptHost) => Promise<T>,
 ): Promise<T> {
   const end = new AbortController();
+  const { afterStop } = waits;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let stoppedAt: number | undefined;
+  let isStopped = false;
   const endSoon = () => {
-    stoppedAt = Date.now();
-    if (waits.leftMs <= 0) end.abort();
-    else timer = setTimeout(() => end.abort(), waits.leftMs);
+    isStopped = true;
+    if (afterStop.count === 0) afterStop.since = Date.now();
+    afterStop.count += 1;
+    const leftMs = waits.leftMs - (Date.now() - afterStop.since);
+    if (leftMs <= 0) end.abort();
+    else timer = setTimeout(() => end.abort(), leftMs);
   };
   if (signal?.aborted === true) endSoon();
   else signal?.addEventListener("abort", endSoon, { once: true });
@@ -55,7 +65,8 @@ export async function withReceiptHost<T>(
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", endSoon);
-    if (stoppedAt !== undefined) waits.leftMs -= Date.now() - stoppedAt;
+    if (isStopped) afterStop.count -= 1;
+    if (isStopped && afterStop.count === 0) waits.leftMs -= Date.now() - afterStop.since;
   }
 }
 
@@ -138,9 +149,9 @@ export class ReceiptHost {
     const isOver = this.isOver();
     const { timeoutMs = DEFAULT_RECEIPT_TIMEOUT_MS } = this.settings;
     return new Promise<T>((resolve, reject) => {
-      const stopped = () => endWait(timeout(what, "in the second that a stopped turn leaves"));
+      const stopped = () => endWait(timeout(what, "before the stopped turn had to end"));
       if (isOver) {
-        reject(timeout(what, "in the second that a stopped turn leaves"));
+        reject(timeout(what, "before the stopped turn had to end"));
         return;
       }
       let isWaiting = true;

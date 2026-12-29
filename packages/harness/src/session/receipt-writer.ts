@@ -9,7 +9,7 @@
 import type { Harness } from "../harness.js";
 import { type OwnLog, ownLogOf } from "./own-log.js";
 import { newTurnWaits, withReceiptHost } from "./receipt-host.js";
-import { receiptStateOf, waitingHelper, withReceiptState } from "./receipt-memory.js";
+import { receiptStateOf, waitingHelper, waitsOfParent, withReceiptState } from "./receipt-memory.js";
 import { helperStartOf, isParentTurnOpen } from "./receipt-parent.js";
 import { forgetPurged } from "./receipt-purged.js";
 import { type RecordingOptions, type Scope, Series, type SeriesContext } from "./receipt-series.js";
@@ -153,7 +153,7 @@ export async function recordingReceipts<H, T>(
       queue = state.queue;
       await queue;
     }
-    if (state.running === 0) state.waits = newTurnWaits();
+    if (state.running === 0) state.waits = waitsOfParent(session) ?? newTurnWaits();
     state.running += 1;
     try {
       // The turn can save its notes to the log before its end writes a receipt.

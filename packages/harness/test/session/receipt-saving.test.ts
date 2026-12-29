@@ -419,7 +419,7 @@ describe("a purge in the process that still knows what was checked", () => {
   async function purgedWhileLocked(
     steps: Parameters<typeof setUp>[0],
     tools: string[],
-    { isPurged = true, adapt = (harness: Harness) => harness } = {},
+    { isPurged = true, purged = tools, adapt = (harness: Harness) => harness } = {},
   ) {
     let isLocked = true;
     const secrets = () => {
@@ -437,7 +437,7 @@ describe("a purge in the process that still knows what was checked", () => {
     const start = (await set.session.path()).find((entry) => entry.type === "turn_start");
     const runId = start?.type === "turn_start" ? start.runId : "";
     await set.session.close();
-    const marks = tools.map((tool) => ({ runId, callId: "c1", tool }));
+    const marks = purged.map((tool) => ({ runId, callId: "c1", tool }));
     if (isPurged) await purgeSession({ ...set.backend, key: KEY, marks });
     isLocked = false;
     return { ...set, harness, session: await openSession({ ...set.backend, key: KEY }) };
@@ -453,6 +453,25 @@ describe("a purge in the process that still knows what was checked", () => {
     ]);
     assert.equal(itemsOf(all()[0], "policy")[0]?.reason, undefined);
     assert.ok(!JSON.stringify([all(), await session.path()]).includes("private page 1"));
+  });
+
+  test("keeps it out when two calls of one message share an id and only the second was purged", async () => {
+    const steps = [calls(["c1", "export"], ["c1", "cancel"]), say("Done."), say("Hello.")];
+    const { session, harness, all } = await purgedWhileLocked(steps, ["export", "cancel"], { purged: ["cancel"] });
+    await go(session, harness);
+    assert.deepEqual(
+      itemsOf(all()[0], "policy").map(({ callId, tool }) => [callId, tool]),
+      [
+        ["c1", "export"],
+        ["c1#2", "cancel"],
+      ],
+    );
+    // The log can't tell which note belongs to which of the two, so neither is shown.
+    assert.deepEqual(itemsOf(all()[0], "evidence"), [
+      { callId: "c1", status: "lost" },
+      { callId: "c1#2", status: "lost" },
+    ]);
+    assert.ok(!JSON.stringify([all(), await session.path()]).includes("private"));
   });
 
   test("keeps the deleted input of an app's change out too", async () => {
@@ -577,6 +596,21 @@ describe("the mark that a purge leaves", () => {
     const path = await (await openSession({ ...backend, key: KEY })).path();
     assert.equal(marksOf(path).length, 2);
     assert.ok(path.some(({ id }) => id === lastEntryId));
+  });
+
+  test("doesn't hide that HEAD was moved, so the next turn records no crash", async () => {
+    const { session, harness, backend } = await setUp([...exporting(), say("Hello.")]);
+    await go(session, harness);
+    const path = await session.path();
+    const start = path.find((entry) => entry.type === "turn_start");
+    await session.checkout(path.find((entry) => entry.type === "tool_result")?.id as string);
+    await session.close();
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    await purgeSession({ ...backend, key: KEY, marks: [{ runId, callId: "c1", tool: "export" }] });
+    const reopened = await openSession({ ...backend, key: KEY });
+    await go(reopened, harness);
+    const ends = (await reopened.path()).flatMap((entry) => (entry.type === "turn_end" ? [entry.stopReason] : []));
+    assert.deepEqual(ends, ["done"]);
   });
 
   test("isn't written in a session without receipts", async () => {

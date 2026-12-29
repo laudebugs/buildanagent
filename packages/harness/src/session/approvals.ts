@@ -32,6 +32,7 @@ import {
   type LockedAnswer,
   lockedAnswers,
   POLICY_APPROVER,
+  refuseReservedApprover,
 } from "./denial-lockout.js";
 import { type PendingApproval, pendingApprovals } from "./rebuild.js";
 import { recordingReceipts } from "./receipt-writer.js";
@@ -267,12 +268,7 @@ export function checkAnswers<H>(
     if (request === undefined) {
       throw new HarnessError("approval_not_pending", `no request ${resolution.requestId} is waiting in this session`);
     }
-    if (resolution.by === POLICY_APPROVER) {
-      throw new HarnessError(
-        "approver_name_reserved",
-        `an answer may not be signed as "${POLICY_APPROVER}", the name the harness signs its own refusals with`,
-      );
-    }
+    refuseReservedApprover(resolution);
     // The person who asked the agent is usually the one who signs in, so they may answer a handoff. The request decides
     // that, never the answer: a report added to an allow would otherwise let them approve their own request.
     if (requesterId !== undefined && resolution.by === requesterId && request.kind !== "handoff") {

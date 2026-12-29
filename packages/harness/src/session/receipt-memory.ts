@@ -48,7 +48,7 @@ export interface ReceiptState {
   queue: Promise<unknown>;
   /** How many turns and code calls run now. No one else may append to the log while one does. */
   running: number;
-  /** What the app's functions may still take while turns run. It starts anew with the first turn after a break. */
+  /** What the app's functions may still take while turns run. It starts anew when a turn or code call begins while no other runs. */
   waits: TurnWaits;
   /** How many callers hold this state. It is dropped with the last one, unless it still has something to say. */
   holders: number;
@@ -107,6 +107,19 @@ export async function withReceiptState<T>(session: Session, task: (state: Receip
 /** The helper `sessionId` of `parent`, when this process ran it and its receipts wait for the parent's turn. */
 export function waitingHelper(parent: Session, sessionId: string): OpenHelper | undefined {
   return statesFor(parent).get(stateKey({ userId: parent.key.userId, sessionId }))?.helper;
+}
+
+/**
+ * What the app's functions may still take in the turn that started this helper, or `undefined` when this process runs no
+ * such turn.
+ */
+export function waitsOfParent(session: Session): TurnWaits | undefined {
+  const header = storageOf(session).entries[0];
+  if (header?.type !== "session_header" || header.spawn === undefined) return undefined;
+  const parentId = header.parent?.sessionId;
+  if (parentId === undefined) return undefined;
+  const parent = statesFor(session).get(stateKey({ userId: session.key.userId, sessionId: parentId }));
+  return parent !== undefined && parent.running > 0 ? parent.waits : undefined;
 }
 
 /** Keeps what this process knows about an entry it has written. */

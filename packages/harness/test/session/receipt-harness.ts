@@ -92,7 +92,7 @@ export async function withChecks(
       policyVersion: "p1",
       hooks: [hook],
       ask: [{ tool: "refund" }],
-      allow: [{ tool: "export" }, { tool: "lookup" }],
+      allow: [{ tool: "export" }, { tool: "cancel" }, { tool: "lookup" }],
     },
     harness.registry,
   );

@@ -4,7 +4,13 @@ import assert from "node:assert/strict";
 import type { SignedReceipt } from "@buildanagent/agent-safety";
 import type { Harness } from "@buildanagent/harness/server";
 import { createApprovals, openSession, runTurn, type SessionEntry } from "@buildanagent/harness/session";
-import { type ApprovalHandler, blockingApprovals, composeInterceptors, type Resolution } from "@buildanagent/sdk";
+import {
+  type AgentEvent,
+  type ApprovalHandler,
+  blockingApprovals,
+  composeInterceptors,
+  type Resolution,
+} from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import type { Backend } from "./memory-backend.js";
 import { calls, cutBefore, go, setUp } from "./receipt-harness.js";
@@ -155,6 +161,20 @@ describe("an answer given while the turn waits", () => {
     assert.equal(shownIn(all()[0]).flat()[0]?.by, "classifier:prices");
   });
 
+  test("signed with the name the harness keeps for itself is refused before it is logged, and the app reads why", async () => {
+    for (const decision of ["allow", "deny"] as const) {
+      const { session, harness, runs, all } = await refunding(answering({ decision, by: "policy" }));
+      const errors: string[] = [];
+      const observer = (event: AgentEvent) => void (event.type === "hook_error" && errors.push(event.error));
+      const turn = await runTurn(session, harness, { input: "Go.", observers: [observer] });
+      assert.equal(turn.stopReason, "done");
+      assert.deepEqual([answersIn(await session.path()), runs], [[], []]);
+      assert.equal(errors.length, 1);
+      assert.match(errors[0] as string, /may not be signed as "policy"/);
+      assert.deepEqual(shownIn(all()[0]).flat(), []);
+    }
+  });
+
   test("isn't logged when it doesn't fit the request", async () => {
     const { session, harness, runs } = await refunding(() => ({ requestId: "another", decision: "allow" }));
     await go(session, harness);
@@ -190,10 +210,11 @@ describe("an answer given while the turn waits", () => {
 
 describe("after a crash", () => {
   const crashedAfterAnswers = async (answers: Answer[], callIds: string[], at: (entry: SessionEntry) => boolean) => {
-    const { session, harness, backend } = await refunding(answering(...answers), callIds);
+    const { session, harness, backend, runs } = await refunding(answering(...answers), callIds);
     await go(session, harness);
     const { interceptors: _blocking, ...later } = harness;
-    return { harness: later as Harness, session: await afterCrash(backend, at) };
+    const crashed = await cutBefore(backend, at);
+    return { harness: later as Harness, session: await openSession({ ...crashed, key: KEY }), backend: crashed, runs };
   };
   const secondDecision = (entry: SessionEntry) => entry.type === "tool_result";
 
@@ -220,6 +241,32 @@ describe("after a crash", () => {
     assert.deepEqual([waiting?.request.callId, others.length], ["c2", 0]);
     await approvals.resolve(session, [{ requestId: waiting?.request.id ?? "", ...YES }]);
     const results = (await session.path()).filter((entry) => entry.type === "tool_result");
+    assert.deepEqual(
+      results.map(({ callId, isError }) => [callId, isError]),
+      [
+        ["c1", true],
+        ["c2", false],
+      ],
+    );
+  });
+
+  test("a yes that was logged right before a second crash isn't lost, since its call can't have started", async () => {
+    let answered = 0;
+    const isSecondAnswer = (entry: SessionEntry) => entry.type === "approval_resolved" && ++answered === 2;
+    const { session, harness, runs, backend } = await crashedAfterAnswers([YES, YES], ["c1", "c2"], isSecondAnswer);
+    const [waiting] = await createApprovals(harness).pending(session);
+    await createApprovals(harness).resolve(session, [{ requestId: waiting?.request.id ?? "", ...YES }]);
+    let starts = 0;
+    const isResume = (entry: SessionEntry) => entry.type === "turn_start" && ++starts === 2;
+    const crashedAgain = await afterCrash(backend, isResume);
+    assert.equal(answersIn(await crashedAgain.path()).length, 2);
+    const approvals = createApprovals(harness);
+    const [stillWaiting, ...others] = await approvals.pending(crashedAgain);
+    assert.deepEqual([stillWaiting?.request.id, others.length], [waiting?.request.id, 0]);
+    runs.length = 0;
+    await approvals.resolve(crashedAgain, [{ requestId: waiting?.request.id ?? "", ...YES }]);
+    assert.deepEqual(runs, ["refund:o1:c2"]);
+    const results = (await crashedAgain.path()).filter((entry) => entry.type === "tool_result");
     assert.deepEqual(
       results.map(({ callId, isError }) => [callId, isError]),
       [

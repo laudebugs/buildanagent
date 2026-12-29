@@ -307,7 +307,8 @@ async function writeInterrupted<H>(
   }
 }
 
-async function closeTurn(path: readonly SessionEntry[], write: WriteEntry, justEnded: number): Promise<boolean> {
+/** Gives the last turn an end as an aborted one, unless it has one, and returns whether it wrote that. */
+export async function closeTurn(path: readonly SessionEntry[], write: WriteEntry, justEnded: number): Promise<boolean> {
   const start = path.findLast((entry) => entry.type === "turn_start");
   if (start?.type !== "turn_start") return false;
   const after = path.slice(path.indexOf(start));
