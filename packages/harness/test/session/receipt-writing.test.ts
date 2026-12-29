@@ -627,7 +627,11 @@ describe("two processes with one session", () => {
     assert.equal(kept.all().length, 1);
     await assertSeries(kept.all());
     assert.equal(notesIn(await loadAll(backend)).length, 1);
-    assert.equal(kept.failures.length, 1, "the slower one couldn't note its receipt");
+    // The slower one could neither note its receipt nor save what a later try needs.
+    assert.deepEqual(
+      kept.failures.map(({ error }) => (error as { code?: unknown }).code),
+      ["session_conflict", "session_conflict"],
+    );
   });
 });
 

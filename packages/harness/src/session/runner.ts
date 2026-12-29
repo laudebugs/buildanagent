@@ -1216,6 +1216,19 @@ async function runTurnWithCompletion<H>(
   return recordCompletion(session, harness, settings, start, options, result);
 }
 
+/** Tells the app of an entry that the log lacks. An error of the app's own is ignored, because the turn is over. */
+function reportLogError<H>(
+  { onLogError }: Harness<H>,
+  ...failure: Parameters<NonNullable<Harness<H>["onLogError"]>>
+): void {
+  try {
+    const returned: unknown = onLogError?.(...failure);
+    Promise.resolve(returned).catch(() => undefined);
+  } catch {
+    // The app's own report failed, and the turn must not.
+  }
+}
+
 /**
  * Runs the completion check after a `done` turn and writes its entry. The result's stop reason is left as it is, and a
  * check that throws (a sandbox error, a disposed sandbox) is recorded as a failed entry instead of losing the result.
@@ -1239,9 +1252,10 @@ async function recordCompletion<H>(
   let entry: SessionEntry;
   try {
     entry = await writer.write("harness", { type: "completion_check", ...outcome });
-  } catch {
+  } catch (error) {
     // A failed append (a lost lock, a store conflict) must not turn a `done` turn into a rejection: the turn's own
     // entries are written, and the result stands without the check's entry.
+    reportLogError(harness, error, { sessionId: session.key.sessionId, entry: "completion_check" });
     return result;
   }
   options.onCompletionCheck?.(entry);

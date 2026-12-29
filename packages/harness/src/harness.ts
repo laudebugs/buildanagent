@@ -180,6 +180,19 @@ export interface HarnessOptions<H = unknown> {
    * from before it is reported only if somebody still answers it.
    */
   readonly onHandoffEnd?: HandoffEndListener;
+  /**
+   * Hears of a log entry that couldn't be written after its turn had ended, for example because the disk is full. The
+   * turn stays `done`, and `runTurn()` returns its result as usual. `entry` is the type of the lost entry. Today that is
+   * only `"completion_check"`, but expect further values. Without this function, nobody hears of it. A failure of
+   * receipts goes to `receipts.onError` instead.
+   *
+   * The harness doesn't wait for the function and ignores its errors.
+   */
+  readonly onLogError?: (
+    error: unknown,
+    // `string & {}` allows further values and keeps the known ones in an editor's suggestions.
+    failure: { readonly sessionId: string; readonly entry: "completion_check" | (string & {}) },
+  ) => void;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */

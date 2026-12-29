@@ -101,8 +101,8 @@ async function runPass(pass: Pass, harness: Harness<never> | undefined): Promise
   }
   if (pass.withRetries) await series.retryUnstored();
   const areAllWritten = await series.writeMissing(logUnits.units);
-  // The app has heard of a failure already, and the log's own is often the same one.
-  if (!areAllWritten) await series.saveUnwritten().catch(() => undefined);
+  // The app has heard why a receipt failed, but not that the log can't keep what a later try needs.
+  if (!areAllWritten) await series.saveUnwritten().catch((error: unknown) => pass.host.report({ error }));
   const isDone = areAllWritten && series.isStored();
   // The parent's next turn writes what is left of a helper's receipts, with the helper's own harness.
   if (isDone) delete state.helper;

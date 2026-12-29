@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createModel, type Model } from "@buildanagent/gateway";
 import { HarnessError, isHarnessError } from "@buildanagent/harness";
 import type { ExecOptions, ExecResult, Sandbox, SandboxPolicy } from "@buildanagent/harness/sandbox";
-import { createHarness } from "@buildanagent/harness/server";
+import { createHarness, type HarnessOptions } from "@buildanagent/harness/server";
 import {
   ABORTED_EXIT_CODE,
   type CompletionSettings,
@@ -624,7 +624,8 @@ async function turn(
   maxSteps?: number,
   turnSignal?: AbortSignal,
   onLookup?: () => Promise<void>,
-  failCheckAppend = false,
+  /** The store refuses the turn's `completion_check` entry, and the harness has these options. */
+  refusal?: Pick<HarnessOptions, "onLogError">,
 ) {
   const registry = createToolRegistry();
   registry.register({
@@ -640,10 +641,15 @@ async function turn(
       },
     }) as never,
   });
-  const harness = createHarness({ registry, model: model(new ScriptedModel(steps)), system: "You fix bugs." });
+  const harness = createHarness({
+    registry,
+    model: model(new ScriptedModel(steps)),
+    system: "You fix bugs.",
+    ...refusal,
+  });
   const backend = memoryBackend();
   // A store that refuses the completion entry, as a lost lock or a conflict would.
-  const store: typeof backend.store = failCheckAppend
+  const store: typeof backend.store = refusal
     ? {
         append: (key, entries, options) =>
           entries.some((entry) => entry.type === "completion_check")
@@ -669,7 +675,40 @@ async function turn(
 }
 
 describe("a turn that checks its completion", () => {
-  test("a completion entry the store refuses leaves the done turn's result, with no callback", async () => {
+  const heard: Parameters<NonNullable<HarnessOptions["onLogError"]>>[] = [];
+  const hear = (...failure: (typeof heard)[number]) => void heard.push(failure);
+  test.each<[string, Pick<HarnessOptions, "onLogError">]>([
+    ["nobody listens", {}],
+    ["the app hears of it", { onLogError: hear }],
+    [
+      "the app's function throws",
+      {
+        onLogError(...failure) {
+          hear(...failure);
+          throw new Error("and so is the app");
+        },
+      },
+    ],
+    [
+      "the app's function rejects",
+      {
+        async onLogError(...failure) {
+          hear(...failure);
+          throw new Error("and so is the app");
+        },
+      },
+    ],
+    [
+      "the app's function never settles",
+      {
+        onLogError(...failure) {
+          hear(...failure);
+          return new Promise<void>(() => undefined);
+        },
+      },
+    ],
+  ])("a completion entry the store refuses leaves the done turn's result when %s", async (_who, refusal) => {
+    heard.length = 0;
     const { sandbox } = await sandboxWith({ ".agents/harness.json": JSON.stringify({ completionChecks: ["true"] }) });
     const { result, entries, events } = await turn(
       settingsOf(sandbox, { snapshotter: scriptedDiff(snap({})) }),
@@ -677,12 +716,20 @@ describe("a turn that checks its completion", () => {
       undefined,
       undefined,
       undefined,
-      true,
+      refusal,
     );
     assert.equal(result.stopReason, "done");
     assert.equal(entries.at(-1)?.type, "turn_end");
     assert.equal(result.lastEntryId, entries.at(-1)?.id);
     assert.deepEqual(events, []);
+    const expected = [
+      String(new Error("store refused the append")),
+      { sessionId: KEY.sessionId, entry: "completion_check" },
+    ];
+    assert.deepEqual(
+      heard.map(([error, failure]) => [String(error), failure]),
+      refusal.onLogError === undefined ? [] : [expected],
+    );
   });
 
   test("an added it.skip( is flagged and a failing check recorded, and the run still ends done", async () => {
