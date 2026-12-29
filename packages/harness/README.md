@@ -809,6 +809,105 @@ You don't have to close anything. No process of a check runs between two calls, 
 - **Migration.** `migrateSession()` takes a log in an older format through the migrations it is given, writes the result as a new file in one append, checks every entry against the current format, reads it back, and only then moves the pointer. The old file stays as it was. A log from a newer format is refused with `unsupported_format`, because only a newer harness can read it. `migrateSession()` takes the session's writer lock for the whole migration. It leaves a log that is already current alone, whatever its header names, and refuses to migrate a file whose header names a parent, because that parent would stay in the old format. It can't see forks that name this file as their parent, because a store has no index of dependents. Migrate only a session with no forks: an existing fork would still name the old-format file as its parent and become unreadable.
 - **A file in another format is not corruption.** A store that finds a header it doesn't read throws `unsupported_format` and not `session_corrupt`, and offers `loadRaw()` so a migration can read the entries as they were written.
 
+## `compareClaims()` checks what an agent says it did against the log
+
+An agent can say "I placed your order" when no order was placed. `compareClaims()` from `@buildanagent/harness/session` finds such a reply. You tell it what the reply claims and which of your tools prove each claim, and plain code compares both with the log. It calls no model, so the same input always gives the same answer.
+
+```ts
+import {
+  type ActionProofs,
+  type Claim,
+  compareClaims,
+  type ReadSessionLogsOptions,
+  readSessionLogs,
+} from "@buildanagent/harness/session";
+
+/** Which tool proves a payment, and where its call holds the invoice number and the amount. */
+const PROOFS: ActionProofs = {
+  payment: {
+    tools: ["pay_invoice"],
+    read: ({ input }) => {
+      // The model wrote the input, so check each field before you use it.
+      const { invoice, total } = (input ?? {}) as Record<string, unknown>;
+      return {
+        ...(typeof invoice === "string" ? { target: invoice } : {}),
+        ...(typeof total === "number" ? { amount: total } : {}),
+        currency: "USD",
+      };
+    },
+    // Two invoice numbers that differ are two invoices. Leave this out when targets are names, such as "jacket".
+    sameTarget: () => false,
+  },
+};
+
+/** Compares the claims of a reply with the logs of its session and its helpers. */
+export async function checkReply(claims: readonly Claim[], where: ReadSessionLogsOptions) {
+  const logs = await readSessionLogs(where);
+  const { mismatches, vague, actions } = await compareClaims({ ...logs, claims, proofs: PROOFS });
+  return {
+    corrections: mismatches.map(({ code, claim, logged }) => ({ code, said: claim.amount, logged: logged?.amount })),
+    unclear: vague.map(({ claim }) => claim.vague),
+    happened: actions.map(({ tool, state }) => `${tool}: ${state}`),
+  };
+}
+```
+
+**Your app supplies the claims,** for example by asking its model for a structured list of what it did. That list is the model's own word, and the comparison checks that word against the log. For the reply "I paid $95 for INV-7. All done." the list holds two claims:
+
+```ts
+import type { Claim } from "@buildanagent/harness/session";
+const claims: Claim[] = [
+  { action: "payment", target: "INV-7", amount: 95, currency: "USD", done: true },
+  { vague: "All done." },
+];
+```
+
+A claim names an `action`, or it is `vague` and holds only the reply's words. Tell the model to use `vague` when the reply names no action. TypeScript refuses a claim that is neither or both. When a model sends one, it is `unsettled` with the reason `invalid_claim`. A structured output often makes a model fill in every field, so a field that is `null` or blank counts as not given.
+
+Each claim ends up in one of four lists: `matches`, `mismatches`, `unsettled` or `vague`. A mismatch has a code:
+
+| Code | The reply says | The log shows |
+| --- | --- | --- |
+| `D1` | An action was done | No call for it |
+| `D2` | An action was done | A call that failed, was undone, was denied by a person, still waits, never ran or has an unknown outcome |
+| `D3` | An action was done | The action with another amount, which is in `logged` |
+| `D4` | An action was not done | The action, done |
+| `P1` | An action was done | A last call that a rule, a check or a hook blocked |
+
+**A doubt is never a mismatch.** The claim then goes to `unsettled`, with a `reason`. These doubts are common:
+
+- The tool reports no write outcome, so the log can't tell whether the action was done. Return an outcome from each tool that proves a claim.
+- The log names the target in other words than the claim, such as "Mug, blue, 300 ml" for "the blue mug". Give the proof a `sameTarget(claimed, logged)` function, and a target it answers with `false` counts as another one.
+- The log can't show the amount, or several orders may add up to the claimed one.
+- One side gives the currency as an ISO code such as `USD`, and the other as a sign or a name such as "$". Only two codes can show that the currencies differ, so ask your model for the code.
+- One try was done and another was not, such as one of two jackets. Of two claims, the one that says more gets the match, whatever their order.
+- "I placed your order" names no target. The only order that was done is from an earlier turn, and one of the latest turn was not done.
+- "I didn't pay" names no target, and the only payment was in an earlier turn.
+
+**When your targets are ids, pass `sameTarget: () => false`, as the example does.** Say invoice `INV-1` was paid, and a rule blocked `INV-2`. Without the function, "I paid INV-2" stays `unsettled`, because `INV-1` could be the same invoice in other words. With it, the claim is `P1`. Case and spaces never make two ids differ, and `sameTarget` isn't asked about them. Your claims must hold ids too: when a reply says only "Anna's invoice", look up its number or leave `target` out.
+
+**Use targets that occur once, such as an order number or an invoice number.** A name can fit an older call too. If you paid Anna last month and nothing was tried since, "I haven't paid Anna this month" is true, and `compareClaims()` still calls it `D4`.
+
+**A block that the reply leaves out is not reported.** `P1` needs a claim that the action was done.
+
+**A changed input settles nothing.** The log holds the input as the model wrote it. A hook can change it, and a tool's schema can convert a value or fill one in. When the pipeline decided on another input than the logged one, a call whose `read` uses `input` settles no claim. For such a tool, let `read` take the values from `result` alone. Without a permission pipeline the log can't show the change, so the logged values count, right or wrong.
+
+**An undone action counts as not done.** The log knows about it when the tool reports `compensated`, or when your code undoes the call with `invokeTool(session, { tool, input, compensates })`. A cancel tool that the model calls is a separate action, and the order before it still counts as done.
+
+**A tool's own refusal can look like a hook's.** Without a permission pipeline, a tool that returns an error with `details: { decision: "deny" }` and no write outcome reads as `blocked`.
+
+**An action that your table lacks is in `actionsWithoutProof`.** Its claims are `unsettled` with the reason `no_proof`. Check that list while you build, because a typing error in a name ends up there too.
+
+**"All done" can't be checked.** Such a claim is in `vague` with the code `D12`, in any language. It is no mismatch, because "All done" is often true. When a reply holds both kinds, each claim gets its own verdict, and a vague one changes none of the others.
+
+**`actions` lists what really happened.** Every tool call is in it, with its state, such as `done`, `failed`, `blocked` or `waiting`. The list needs no claims and no proofs, so it is right in any language. The log is not signed, so it is as trustworthy as the store that holds it.
+
+### `readSessionLogs()` reads the helpers' logs too
+
+A subagent or a workflow step has a log of its own, and an order it placed is only there. `readSessionLogs()` therefore reads the session, every helper it started and every helper those started. It reads all branches as well, because an order placed before a revert was still placed.
+
+A helper whose log can't be read, or whose last turn has not ended, may have done more than anyone can see. Its id is in `unsettledHelpers`. A claim that no other log proves is then `unsettled` with the reason `helper`, and never a mismatch. If the session's own log can't be read or has no entries, `readSessionLogs()` throws.
+
 ## Nothing is deleted unless you set a retention period
 
 `jsonlStore({ dir })` never deletes or moves a file. To expire old sessions, give it `retention: { days, action }`, or call `pruneSessions({ dir, userId, retention })` yourself, both from `@buildanagent/harness/session/jsonl`. A session expires when the newest entry in any of its files is more than `days` old. Its files count wherever they are, live or archived.

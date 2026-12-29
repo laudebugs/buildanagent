@@ -109,6 +109,25 @@ export {
   type TurnResult,
 } from "./runner.js";
 export {
+  type ActionClaim,
+  type ActionDetails,
+  type ActionProof,
+  type ActionProofs,
+  type CantTellReason,
+  type Claim,
+  type ClaimComparison,
+  type ClaimMatch,
+  type ClaimMismatch,
+  type CompareClaimsOptions,
+  compareClaims,
+  type MismatchCode,
+  type UnsettledClaim,
+  type VagueClaim,
+  type VagueFinding,
+} from "./say-do.js";
+export type { ActionState, HelperLog, LoggedAction, LoggedActions, SessionLog } from "./say-do-actions.js";
+export { type ReadSessionLogsOptions, readSessionLogs, type SessionLogs } from "./say-do-logs.js";
+export {
   type ProcessScheduler,
   type ProcessSchedulerOptions,
   processScheduler,

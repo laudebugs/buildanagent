@@ -5,7 +5,7 @@
  * same marks. The old files are deleted only after the new ones read back, and the pointer moves between the two, so
  * a crash leaves the session readable from the old files or the new.
  */
-import type { SessionEntry } from "@buildanagent/protocol";
+import type { SessionEntry, SessionHeaderEntry, ToolResultEntry } from "@buildanagent/protocol";
 import { HarnessError } from "../errors.js";
 import type { SessionLock } from "./lock.js";
 import type { SessionIndex } from "./pointer.js";
@@ -34,6 +34,10 @@ export interface PurgeMark {
 
 /** The text that replaces the content of a purged entry. A replay of a purged session reads it where the content was. */
 export const PURGED_TEXT = "[purged: this entry held a deleted memory record]";
+
+/** Whether a result's content is the text a purge leaves. */
+export const isPurgedContent = (content: ToolResultEntry["content"]): boolean =>
+  content[0]?.type === "text" && content[0].text === PURGED_TEXT;
 
 /** The prefix of a file the targeted purge writes below a session's first file: a revert's or a migration's copy. */
 const PURGE_FILE = `${DERIVED}p`;
@@ -335,9 +339,10 @@ const load = async (store: SessionStore, key: SessionKey): Promise<SessionEntry[
   return found;
 };
 
-const parentOf = (entries: readonly SessionEntry[]): string | undefined => {
+/** The parent that a fork continues. A spawned child's header names a parent too, but continues none of its entries. */
+export const forkParentOf = (entries: readonly SessionEntry[]): SessionHeaderEntry["parent"] => {
   const header = entries[0];
-  return header?.type === "session_header" && header.spawn === undefined ? header.parent?.session : undefined;
+  return header?.type === "session_header" && header.spawn === undefined ? header.parent : undefined;
 };
 
 /** Whether `id`, reached from `previous` (or first, from the pointer), is still a file of the session `sessionId`. */
@@ -352,7 +357,7 @@ function isOwn(previous: string | undefined, id: string, sessionId: string): boo
  * that; a fork's parent files beyond them belong to the session it was forked from, so the purge copies them and never
  * deletes them. A chain whose own files end without reaching a first file, as a migration's does, ends at its root.
  */
-async function chainOf(store: SessionStore, index: SessionIndex, key: SessionKey): Promise<Chain> {
+export async function chainOf(store: SessionStore, index: SessionIndex, key: SessionKey): Promise<Chain> {
   const files: ChainFile[] = [];
   let own = true;
   for (let id: string | undefined = (await index.get(key)) ?? key.sessionId; id !== undefined; ) {
@@ -363,7 +368,7 @@ async function chainOf(store: SessionStore, index: SessionIndex, key: SessionKey
     if (entries.length === 0) break;
     own = own && isOwn(files.at(-1)?.id, id, key.sessionId);
     files.push({ id, entries, own });
-    id = parentOf(entries);
+    id = forkParentOf(entries)?.session;
   }
   const first = files.findIndex(
     (file) => file.own && (file.id === key.sessionId || file.id.startsWith(PURGE_ROOT_FILE)),

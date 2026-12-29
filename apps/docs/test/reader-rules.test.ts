@@ -36,6 +36,14 @@ describe("a README's internal ids", () => {
   test("an id inside inline code is reported too", () => {
     assert.deepEqual(problems("It waits on `HD16`."), ['line 1: internal id "HD16"']);
   });
+
+  test("a code of the package's own API may stand alone in a code span of its section, and nowhere else", () => {
+    const publicCodes = { heading: "`check()`", codes: ["D1"] };
+    const idsIn = (text: string) => readmeProblems(text, publicCodes).map((problem: string) => problem.split(": ")[1]);
+    assert.deepEqual(idsIn("## `check()` compares\n\n### More\n\nThe code is `D1`."), []);
+    assert.equal(idsIn("## `check()` compares\n\nSee D1.\n\nSee `rule D1`.\n\nSee `D2`.\n\nx`D1`D9").length, 4);
+    assert.equal(idsIn("## `check()` compares\n\n## Another\n\nThe code is `D1`.").length, 1);
+  });
 });
 
 describe("what the README rules skip", () => {

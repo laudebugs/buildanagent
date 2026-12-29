@@ -100,10 +100,10 @@ const HARNESS_ERROR = Symbol.for("buildanagent.harness.HarnessError");
  * `signer` uses Ed25519 is refused with it.
  * `invalid_lock_options`: a file lock or a Durable Object lock was given a lease, renewal interval or host name it
  * can't use. `session_locked`: another writer holds the session. `session_read_only`: a session opened without a lock was asked to write.
- * `entry_not_found`: an entry id is in no file of the session. `unsupported_format`: a session file's format can't be
- * read or migrated, its header names none, or the store can't read it as written. `invalid_turn_options`: a turn's
- * options can't be used, such as a tool allowlist that names a tool the registry lacks, or a hook that changed the
- * model inside a turn.
+ * `entry_not_found`: an entry id is in no file of the session, or `readSessionLogs()` found no entries for the session.
+ * `unsupported_format`: a session file's format can't be read or migrated, its header names none, or the store can't
+ * read it as written. `invalid_turn_options`: a turn's options can't be used, such as a tool allowlist that names a
+ * tool the registry lacks, or a hook that changed the model inside a turn.
  * `invalid_context_options`: a context policy's setting can't be used, such as a write cap with no spill store or a mask
  * step of zero. `invalid_dispatcher_options`: a dispatcher's setting can't be used, such as a queue size of zero.
  * `invalid_transport_options`: a transport's setting can't be used, such as a write timeout of zero.
