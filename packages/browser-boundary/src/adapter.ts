@@ -53,6 +53,16 @@ export interface DrawerState {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * How a profile came to show an address:
+ *
+ * - `loaded`: the page was loaded anew, so no field holds what a person typed before.
+ * - `brought_back`: the browser brought back a page that the profile had left, or loaded a page again and kept what its
+ *   fields held. It can do either when the person goes back, goes forward or reloads.
+ * - `address_changed`: the same page stays, and only its address is another one.
+ */
+export type PageChange = "loaded" | "brought_back" | "address_changed";
+
 /** The address of a page that a profile now shows, as the browser itself reports it and never the page. */
 export interface VerifiedOrigin {
   /** The full address. */
@@ -62,6 +72,11 @@ export interface VerifiedOrigin {
   readonly isHttps: boolean;
   /** The profile that shows it. */
   readonly partition: BrowserPartition;
+  /**
+   * How the profile came to show it. When the shell can't tell whether a page was loaded anew or brought back, it is
+   * `brought_back`. A shell must always be able to tell whether the page itself stayed.
+   */
+  readonly change: PageChange;
 }
 
 /** What to read, for `snapshotAccessibility()`. */
@@ -89,7 +104,10 @@ export interface SnapshotNode {
   readonly role: string;
   /** The element's accessible name, such as the text of a button or the label of a field. */
   readonly name: string;
-  /** What a field holds now. */
+  /**
+   * What a field holds now. It stands only here, and never in the `name` of this element or another, because the broker
+   * hides what a person typed by leaving `value` out.
+   */
   readonly value?: string;
   /** True for a password field, so that the app can drop its `value`. Left out for every other element. */
   readonly isPassword?: boolean;
@@ -120,6 +138,20 @@ export interface PageSnapshot {
   readonly isTruncated: boolean;
   /** What a person must do on the page as it is now, such as a login box that opened after the page loaded. */
   readonly obstacle?: Obstacle;
+}
+
+/** Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`. */
+export interface HandoffState {
+  readonly partition: BrowserPartition;
+  /** The site where the person takes over, as an `https` origin such as `https://shop.example`. */
+  readonly site: string;
+  /**
+   * What the person must do there. Left out, their turn is over. Its `externalUrl` is the real address, which can hold
+   * a secret, so a shell shows it to the person and writes it to no log.
+   */
+  readonly obstacle?: Obstacle;
+  /** Stops the call when it aborts. The shell may then show the handoff all the same. */
+  readonly signal?: AbortSignal;
 }
 
 /** A password to type, or another text that the agent never sees. */
@@ -185,7 +217,10 @@ export interface BrowserShellAdapter {
   /** A short name for the shell, such as `electron`: 1 to 64 characters. */
   readonly kind: string;
 
-  /** Opens a page in one profile, and resolves once it has loaded. */
+  /**
+   * Opens a page in one profile, and resolves once it has loaded. It loads the page anew each time, also when the
+   * profile shows that address already or only the fragment differs. Nothing that a person typed there stays.
+   */
   readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
 
   /**
@@ -196,8 +231,12 @@ export interface BrowserShellAdapter {
 
   /**
    * Calls `listener` for each page that a profile loads, also when it loads the same address again, and for each change
-   * of the address without a load. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
-   * Returns a function that removes the listener.
+   * of the address without a load, whoever caused it: a call, a redirect, the user or the page itself. `change` tells
+   * them apart, and the broker decides by it what the agent may read after a handoff. A wrong `loaded` shows the agent
+   * what a person typed. Returns a function that removes the listener.
+   *
+   * The shell reports each load and each change as soon as it happens. After a late report, the broker can take a page
+   * where a person has typed since for a new one.
    *
    * A frame that loads inside a page is no load of the page, so the shell doesn't report it.
    *
@@ -209,7 +248,21 @@ export interface BrowserShellAdapter {
    */
   readonly onVerifiedOriginChanged: (listener: (origin: VerifiedOrigin) => void) => () => void;
 
-  /** Reads the page that a profile shows. */
+  /**
+   * Tells the person that it is their turn on the page that a profile shows, and keeps telling them until a state
+   * without an `obstacle` ends it. Each profile has at most one handoff, and a new state replaces the one before. The
+   * page stays as it is: this method loads nothing. It resolves once the window shows the change.
+   *
+   * A call can come while an earlier one for the same profile still runs. The shell applies the states in the order
+   * of the calls, so the last one stays. Each call resolves or rejects, also one that a later call has replaced. The
+   * same state can come twice.
+   */
+  readonly setHandoffState: (state: HandoffState) => Promise<void>;
+
+  /**
+   * Reads the page that a profile shows. The shell reports a page through `onVerifiedOriginChanged()` before it returns
+   * a snapshot of it. The broker relies on that: until the report, it treats the page as the one before.
+   */
   readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<PageSnapshot>;
 
   /**

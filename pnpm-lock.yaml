@@ -351,6 +351,12 @@ importers:
       '@buildanagent/gateway':
         specifier: workspace:*
         version: link:../gateway
+      '@buildanagent/harness':
+        specifier: workspace:*
+        version: link:../harness
+      '@buildanagent/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@napi-rs/keyring':
         specifier: 2.1.3
         version: 2.1.3
