@@ -1,10 +1,11 @@
 {
   "helper-not-shown": {
-    "errors": 12,
+    "errors": 13,
     "files": [
       "cf__concepts__calling-llms__01",
       "cf__examples__slack-agent__01",
       "repo__agents__callable-methods__11",
+      "repo__agents__context__01",
       "repo__agents__tasks__01",
       "repo__think__multi-chat__01"
     ],
@@ -134,7 +135,7 @@
       "cf__agent-class__run-workflows__23",
       "cf__model-context-protocol__apis__client-api__28"
     ],
-    "example": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx:625 Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 298 more."
+    "example": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx:625 Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 203 more."
   },
   "api-not-in-any-release": {
     "errors": 2,

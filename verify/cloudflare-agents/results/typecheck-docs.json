@@ -8531,9 +8531,15 @@
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'memoryProvider'."
+      },
+      {
+        "line": 17,
+        "code": 2551,
+        "kind": "api",
+        "message": "Property 'freezeSystemPrompt' does not exist on type 'ContextBlocks'. Did you mean 'renderSystemPrompt'?"
       }
     ],
-    "status": "fragment"
+    "status": "api-mismatch"
   },
   {
     "id": "repo__agents__context__02",
@@ -48652,7 +48658,7 @@
         "line": 5,
         "code": 2740,
         "kind": "api",
-        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 298 more."
+        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 203 more."
       },
       {
         "line": 5,
@@ -48805,7 +48811,7 @@
         "line": 15,
         "code": 2740,
         "kind": "context",
-        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 297 more."
+        "message": "Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 202 more."
       },
       {
         "line": 16,

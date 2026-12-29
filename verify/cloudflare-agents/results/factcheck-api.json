@@ -1,9 +1,9 @@
 {
   "baseMembers": {
-    "Agent": 164,
-    "AIChatAgent": 219,
-    "Think": 315,
-    "McpAgent": 187
+    "Agent": 163,
+    "AIChatAgent": 206,
+    "Think": 314,
+    "McpAgent": 186
   },
   "members": {
     "usedNames": 149,

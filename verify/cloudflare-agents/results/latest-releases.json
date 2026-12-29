@@ -1,9 +1,9 @@
 {
-  "checkedAt": "2026-11-30T17:24:41.876Z",
+  "checkedAt": "2026-12-29T12:36:03.952Z",
   "latest": {
-    "agents": "0.34.1",
-    "@cloudflare/think": "0.24.0",
-    "@cloudflare/ai-chat": "0.12.3"
+    "agents": "0.38.1",
+    "@cloudflare/think": "0.26.1",
+    "@cloudflare/ai-chat": "0.13.0"
   },
-  "main": "53ba5f26f06f3667ef1f2df6da6b4b279d61fdcf"
+  "main": "ef684c6ea165ac6e32d5fc4dce6841bcc1633676"
 }
