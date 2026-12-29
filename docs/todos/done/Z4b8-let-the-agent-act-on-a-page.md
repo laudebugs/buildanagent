@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4b8` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b4 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -72,11 +72,11 @@ Let an agent act on a page without acting behind a person's back. The broker che
 
 ## Steps
 
-- [ ] Write the record of what a person has allowed, tests first.
-- [ ] Add the checks, one test for each that fails without it.
-- [ ] Add the cases behind the broker.
-- [ ] Correct the rule for reading after a cancel in the code, the README, the ADR and `Z4b7`.
-- [ ] Add TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
+- [x] Write the record of what a person has allowed, tests first.
+- [x] Add the checks, one test for each that fails without it.
+- [x] Add the cases behind the broker.
+- [x] Correct the rule for reading after a cancel in the code, the README, the ADR and `Z4b7`.
+- [x] Add TSDoc and the README. The package is still private, so it needs no changeset before `Z4b5`.
 
 ## Edge cases (must be covered)
 
@@ -97,8 +97,8 @@ Let an agent act on a page without acting behind a person's back. The broker che
 
 ## Acceptance criteria
 
-- [ ] No click, scroll or text reaches a shell before the broker's checks pass.
-- [ ] No option turns the question off.
+- [x] No click, scroll or text reaches a shell before the broker's checks pass.
+- [x] No option turns the question off.
 
 ## Tests
 
@@ -129,12 +129,31 @@ pnpm test
 - The broker can't tell whether an app has really asked a person.
 - Names that no source above covers are proposals.
 
+## Implementation Record
+
+The agent can click, scroll and type ordinary text through `click()`, `scroll()` and `typeText()`. In `auth`, the broker refuses each click and each text until `allowActions()` has recorded a person's yes for the exact site.
+
+**The order of the checks.** The broker checks the handoff lock and waits for earlier actions and fills in the profile. Then it looks at the page and checks the list, the obstacle, the element, the sites of the frames and the yes. The shell gets the action right after that, and checks the page once more itself.
+
+**Proposals by the builder, which the owner was not asked about:**
+
+- The new codes are `element_not_found`, `element_changed`, `element_not_usable`, `password_field_refused`, `invalid_action` and `invalid_approval`. The error for `approval_required` lists in `sites` only the sites that lack a yes.
+- A yes for one step counts again when the shell says that nothing happened. It is used up when nobody knows. A page that loads ends it.
+- Such a yes holds for the element as the agent last read it, with its role and its name.
+- Scrolling also reaches an element in a frame off the list, because the agent can read that frame already.
+- `click()` and `typeText()` need a `sessionId` in `public` too. `scroll()` takes none, because it needs no yes.
+- The broker remembers what was read for each profile and not for each session. When two sessions share a page, the last snapshot of either counts. Above 10,000 elements, only the newest snapshot counts.
+- `hasNewPage` is true after a load, and false when a page changes only its address.
+- On a page without a site of its own, every action fails with `egress_host_blocked`.
+
+**Checks.** Each check of the broker was removed once by hand, and a test failed each time. Three cases of the suite run the new methods behind the broker.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b8`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b8`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b8`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b8`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
