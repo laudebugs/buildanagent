@@ -68,8 +68,9 @@ export interface KeychainSecretStore extends SecretStore {
   /**
    * Saves a password under a handle, and replaces what was there, the site included. Rejects with a `TypeError` for a
    * password that no page could be given, for a site that is no `https` origin, and for an entry that is too long for
-   * Windows, on every system. Then nothing has changed. If a save stops between its two entries, the handle gives no
-   * password until a later save succeeds.
+   * Windows, on every system. The same holds for a handle that is empty, holds a NUL character or takes more than 513
+   * bytes, which the other methods treat as unknown. Then nothing has changed. If a save stops between its two entries,
+   * the handle gives no password until a later save succeeds.
    */
   readonly save: (handle: string, entry: StoredPassword, options?: CallOptions) => Promise<void>;
   /**
