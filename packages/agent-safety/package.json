@@ -175,6 +175,7 @@
     "@ai-sdk/provider-utils": "5.0.81",
     "@aws-sdk/client-dynamodb": "3.1169.0",
     "@cloudflare/ai-chat": "0.12.2",
+    "@cloudflare/computer": "0.8.0",
     "@cloudflare/think": "0.23.0",
     "@cloudflare/workers-types": "5.20261103.1",
     "@electric-sql/pglite": "0.5.16",
