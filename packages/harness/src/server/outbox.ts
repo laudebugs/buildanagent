@@ -46,7 +46,7 @@ export class Outbox {
   readonly #limit: number;
   /** What goes out first, last element first. */
   #reversed: Queued[] = [];
-  /** What was queued since, in order. It goes out once `#reversed` is empty. */
+  /** What was queued after `#reversed` was filled, in order. It goes out once `#reversed` is empty. */
   #incoming: Queued[] = [];
   readonly #gaps = new Map<string, Gap>();
   #waitingEvents = 0;
