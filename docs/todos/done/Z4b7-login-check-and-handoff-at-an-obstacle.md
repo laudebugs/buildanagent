@@ -201,9 +201,9 @@ Names that no source above covers are proposals.
 - The broker opens no page after a restart, so the app brings the window's page back.
 - No case of the suite checks that the drawer loads anew when only the fragment differs.
 
-**Size:** 1,100 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
+**Size:** 1,250 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
 
-**Tests:** 147 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 11 new cases.
+**Tests:** 166 cases for the broker, five for what it remembers, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 13 new cases.
 
 The whole repo's tests have not run together on this branch.
 

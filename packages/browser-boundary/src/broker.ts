@@ -177,10 +177,11 @@ export interface BrowserBroker {
    * frame, the site of that frame counts, and the page and every frame around the form must be on the `auth` list.
    *
    * The broker compares the sites again right before it types. Calls that come at once run one after the other, and one
-   * that is stopped holds up none of the others. A shell that takes longer than `shellStepTimeoutMs` to look at the page
-   * or to type fails the call with `shell_failed`. The message says whether nothing was typed or nobody knows. When a
-   * page changes the password as it is typed, the call fails with `shell_failed` too, and the field is empty then. Once
-   * the password was read, the broker removes it from everything the agent reads, for as long as this broker lives.
+   * that is stopped holds up none of the others. A shell that takes longer than `shellStepTimeoutMs` to look at the
+   * page or to type fails the call with `shell_failed`. The message says whether nothing was typed or nobody knows.
+   * When a page changes the password as it is typed, the call fails with `shell_failed` too, and the field is empty
+   * then. Once the password was read, the broker removes it from everything the agent reads, for as long as this broker
+   * lives.
    */
   readonly fillPassword: (fill: PasswordFill) => Promise<void>;
   /**
@@ -225,12 +226,13 @@ export interface BrowserBroker {
    *
    * A sign-in, a second code and a sign-in through another company are `confirmed` when the page asks for none of them
    * any more, and the site's cookie from `loginCookies` is there and wasn't before. They are `not_done` while the page
-   * asks for one of them or for a `captcha`, or when the cookie is missing. They are `unknown` when the cookie was there
-   * before, or when nobody can tell. A `captcha` is `confirmed` once the page no longer asks for one.
+   * asks for one of them or for a `captcha`, or when the cookie is missing. They are `unknown` when the cookie was
+   * there before, or when nobody can tell. A `captcha` is `confirmed` once the page no longer asks for one.
    *
-   * When the profile shows another listed site by then, a new cookie still confirms a sign-in, unless that page asks for
-   * a sign-in step or a `captcha`. Everything else is `unknown` there. A payment is always `unknown`, because only the shop can confirm it. So is everything that the broker
-   * can't see, such as a page off the list, a shell that fails or takes too long, or a handoff that no longer waits.
+   * When the profile shows another listed site by then, a new cookie still confirms a sign-in, unless that page asks
+   * for a sign-in step or a `captcha`. Everything else is `unknown` there. A payment is always `unknown`, because only
+   * the shop can confirm it. So is everything that the broker can't see, such as a page off the list, a shell that
+   * fails or takes too long, or a handoff that no longer waits.
    */
   readonly checkHandoff: (request: { readonly id: string }, options?: CallOptions) => Promise<HandoffOutcome>;
   /**
@@ -239,12 +241,12 @@ export interface BrowserBroker {
    *
    * After `cancelled`, the agent can't read the page or act on it. It can open another page or the same address again,
    * and the call must succeed and end on the shown page. If the browser goes back to a page that nobody had closed, the
-   * agent can read that one too. After every other ending it can, but no snapshot holds what a field holds until the shell reports that a
-   * page has loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
+   * agent can read that one too. After every other ending it can, but no snapshot holds what a field holds until the
+   * shell reports that a page has loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
    *
    * When the browser brings back a page that the profile had left, the page has the restriction again that it had then.
-   * A cancelled page is closed again then, also when the agent had opened its address anew. A new address without a load
-   * changes nothing.
+   * A cancelled page is closed again then, also when the agent had opened its address anew. A new address without a
+   * load changes nothing.
    */
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
@@ -919,7 +921,7 @@ class ListedSitesBroker implements BrowserBroker {
     takeover.abort();
   }
 
-  /** Lets the agent use a profile again, as far as the ending of its handoff allows. Every ending comes through here. */
+  /** Lets the agent use a profile again, as far as its handoff's ending allows. Every ending comes through here. */
   #unlock(profile: Profile, ending: EndedHandoff["ending"]): void {
     profile.handoff = undefined;
     profile.views.endHandoff(viewAfter(ending, profile.views.current));
