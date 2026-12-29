@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4a4` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4a3 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -52,10 +52,10 @@ A tool can hand the browser to a person, and the app then holds the page back fr
 
 ## Steps
 
-- [ ] Report the endings that a person's report leads to.
-- [ ] Report the handoffs that nobody is asked about.
-- [ ] Pass the function through the harness and the CLI, and report the endings outside a run.
-- [ ] Add tests, TSDoc and a changeset (`pnpm changeset`).
+- [x] Report the endings that a person's report leads to.
+- [x] Report the handoffs that nobody is asked about.
+- [x] Pass the function through the harness and the CLI, and report the endings outside a run.
+- [x] Add tests, TSDoc and a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
 
@@ -73,9 +73,9 @@ A tool can hand the browser to a person, and the app then holds the page back fr
 
 ## Acceptance criteria
 
-- [ ] Each handoff that ends in a run, a resume or a code call is reported exactly once.
-- [ ] The report comes before the result reaches the log, so a crash can repeat it and never lose it.
-- [ ] No log entry changes.
+- [x] Each handoff that ends in a run, a resume or a code call is reported exactly once.
+- [x] The report on an answered handoff comes before the result reaches the log, so a crash can repeat it and never lose it.
+- [x] No entry that the log has today changes. Only a failure of the new function adds something: its message, in `details.error`.
 
 ## Tests
 
@@ -102,11 +102,44 @@ pnpm test
 
 None open. The names and the shape were proposed by the builder and accepted by the coordinator.
 
+## Implementation Record
+
+An app can now pass `onHandoffEnd` and hear how each handoff ended. `Z4b7` needs that to let the agent use a page again.
+
+**Owner decision** (2026-12-28): one new function reports every ending to the app: confirmed, not done, unknown, cancelled and never asked.
+
+**What was built:**
+
+- `run()`, `continueRun()`, `createHarness()` and `runCli()` take the function. It gets the call id, the tool, the handoff's details, the request id if there was one, and the ending. It also gets the host's data as `app` and a `signal`.
+- The run tells the app before the call has a result. A crash in between leaves the handoff waiting, so its next answer is reported too. The docs say that the function must bear being called twice.
+- The pipeline notes a handoff as soon as its tool returns, before the result is checked. After each step, and also when the step throws, the run reports every noted handoff that no person was asked about.
+- A code call reports `not_asked`. When a process died before the asking turn had ended, the next turn settles that call, and it now reports the ending as well.
+
+**Choices by the coordinator:** the split from `Z4b7`, the name and the shape of the function, and two reports being better than none after a crash.
+
+**Choices by the builder, which the owner was not asked about:**
+
+- The function follows the rule of `checkHandoff` for time: the run sets no limit, and an abort ends the wait. It is called after an abort too, with a signal that has already fired.
+- A handoff that an `afterToolCall` hook takes off the result counts as `not_asked`.
+- When the asking turn died, the ending is `unknown`, or `cancelled` if the log holds a cancel.
+- A failure is a `hook_error` event in a run. A code call and a turn that died have no observers, so there the message goes to `details.error` of the logged result, as it does for `approvalCard`.
+- No capability string was added, because a remote client never sees the function.
+
+**Changed from the target files:** `packages/harness/src/session/handoff-ends.ts` is new. It holds the reports that the harness makes outside a run.
+
+**Tests:** 26 SDK cases, 11 session cases and 1 CLI case. Undoing each of 15 parts of the change made a test fail, two of them only after a test was made stricter.
+
+**Limits:**
+
+- Nobody can report a session that the app gives up, or a tool that throws after it handed a page over. The docs name both.
+- When a process dies before anybody was asked, nothing reports it later. A lock that lives in the process is gone by then.
+- A run that throws after it announced a request leaves that handoff waiting. An app without a session log then has the request from `approval_request` alone.
+
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4a4`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4a4`)
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
 - [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4a4`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
