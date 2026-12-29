@@ -336,11 +336,11 @@
 
 ## `approver_name_reserved`
 
-**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written.
+**What happened.** An answer was refused because it is signed `policy`, the harness's own name, and nothing was written. `resolve()` throws this error. For an answer that `blockingApprovals()` gets, the turn goes on without the call, and a `hook_error` event holds the message.
 
 **Why.** The resolution's `by` is `policy`. The harness signs its own refusals with that name, and they don't count towards the lockout after three denials. A person's denial under the same name would escape the count.
 
-**Fix.** Set `by` to the id of the person who answered.
+**Fix.** Set `by` to the id of the person who answered. If your app uses the name `policy` for something of its own, pick another name for it.
 
 ## `approval_refused`
 
@@ -597,3 +597,19 @@
 **Why.** The event is not a wake, or it is a wake that arrived too early. `deliverWake()` subtracts this host's clock time from the time the wake asks for, and refuses the wake when the result is more than `maxEarlyMs`, which is 70 seconds unless you set another.
 
 **Fix.** Pass only the wake events your scheduler sent. Check this host's clock against the scheduler's, and raise `maxEarlyMs` if your scheduler delivers earlier than 70 seconds on purpose.
+
+## `receipt_timeout`
+
+**What happened.** A function in your `receipts` setting gave no answer, and the turn went on without it. No turn throws this error; `receipts.onError` gets it. The message names the function: `store`, `secrets` or `signer`.
+
+**Why.** The function took longer than `receipts.timeoutMs`, which is 5,000 unless you set another, or the turn was stopped and no time was left.
+
+**Fix.** The session's next turn tries again. If `secrets` gave no answer, the process can end before then, and the receipt then lacks a changed input or reads `lost` for the checks. If it repeats, find out what the function waits for. Raise `timeoutMs` if it only needs longer, for example because `secrets` asks a person for a fingerprint.
+
+## `receipt_purged`
+
+**What happened.** Your store never gets a receipt that it had refused or not confirmed. No turn throws this error; `receipts.onError` gets it once. The message names the receipt's id and its `turnId`, and nothing of what was deleted.
+
+**Why.** The session log kept the signed receipt for another try. Then a purge deleted the data of a call that the receipt may hold, so it emptied that copy too.
+
+**Fix.** Nothing needs fixing, and the action itself still happened. The series shows a gap where the receipt was. If you kept the receipt from an earlier `onError`, or your store took it after all, delete it there too.

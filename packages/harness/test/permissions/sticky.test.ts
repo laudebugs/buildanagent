@@ -442,6 +442,14 @@ describe("the log of a sticky answer", () => {
       assert.equal(await coveredAfter((result) => [{ ...result, details: left }]), true, JSON.stringify(left));
   });
 
+  test("covers nothing because a later call with the same id ran", async () => {
+    const coveredAfter = await coveringLog();
+    const block = { type: "tool_call", callId: "", name: "refund", input: { orderId: "o1" } } as const;
+    const made = ({ callId, id, ...base }: ResultEntry) =>
+      ({ ...base, type: "message_block", role: "assistant", messageId: "later", block: { ...block, callId } }) as never;
+    assert.equal(await coveredAfter((result) => [made(result), result]), false);
+  });
+
   test("covers nothing after a result that doesn't show that the tool ran", async () => {
     const coveredAfter = await coveringLog();
     const kinds: ToolFailure["kind"][] = ["unknown_tool", "invalid_input", "truncated", "not_run"];

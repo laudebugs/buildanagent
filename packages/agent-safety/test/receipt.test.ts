@@ -198,13 +198,23 @@ const leavesOf = (value: unknown, path: readonly string[] = []): (readonly strin
 const parentOf = (record: Json, path: readonly string[]) =>
   path.slice(0, -1).reduce((value, key) => value[key] as Record<string, unknown>, record as Record<string, unknown>);
 
+/** A published test key, from RFC 8032 section 7.1, with which every run makes the same signature. */
+function rfcKeys() {
+  const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+  const publicKeys = { rfc: bytes("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") };
+  const privateKey = bytes(
+    "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  );
+  return { publicKeys, signer: ed25519Signer({ publicKeys, current: "rfc", privateKey }) };
+}
+
 test("a signed receipt verifies from its JSON with the public key alone", async () => {
   const receipt = await sign();
   const check = await verify(JSON.parse(JSON.stringify(receipt)));
   assert.deepEqual(check, { ok: true, receipt, hash: await receiptHash(receipt) });
   assert.deepEqual(
     [receipt.version, receipt.receiptId, receipt.createdAt, receipt.keyId, receipt.previousReceiptHash],
-    [1, "r1", NOW, "receipts-1", null],
+    [2, "r1", NOW, "receipts-1", null],
   );
   assert.deepEqual(
     receipt.steps.map(({ previousHash: _hash, ...step }) => step),
@@ -212,21 +222,22 @@ test("a signed receipt verifies from its JSON with the public key alone", async 
   );
 });
 
-test("version 1 keeps its layout: a stored receipt still verifies", async () => {
-  // The private key is a published test key, from RFC 8032 section 7.1, so the signature is the same on every run.
-  const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
-  const rfcSigner = await ed25519Signer({
-    publicKeys: { rfc: bytes("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a") },
-    current: "rfc",
-    privateKey: bytes(
-      "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
-    ),
-  });
-  const receipt = await sign({}, rfcSigner);
+test("version 2 keeps its layout: a stored receipt still verifies", async () => {
+  const receipt = await sign({}, await rfcKeys().signer);
   assert.equal(receipt.steps[6]?.previousHash, PINNED.lastPreviousHash);
   assert.equal(receipt.lastStepHash, PINNED.lastStepHash);
-  assert.equal(receipt.signature, PINNED.signature);
-  assert.equal(await receiptHash(receipt), PINNED.receiptHash);
+  assert.equal(receipt.signature, PINNED.version2.signature);
+  assert.equal(await receiptHash(receipt), PINNED.version2.receiptHash);
+});
+
+test("a receipt that was stored in version 1 still verifies, and keeps its version", async () => {
+  const { signer: rfcSigner, publicKeys } = rfcKeys();
+  const { signature: _signature, ...signedNow } = await sign({}, await rfcSigner);
+  const stored = { ...signedNow, version: 1, signature: PINNED.version1.signature };
+  const check = await verifyReceipt(stored, { verifier: await ed25519Verifier(publicKeys) });
+  assert.deepEqual(check, { ok: true, receipt: stored, hash: PINNED.version1.receiptHash });
+  // The version is signed too, so nobody can give an old receipt the meaning of a new one.
+  assert.equal(await verdictOn({ ...stored, version: 2 }, await ed25519Verifier(publicKeys)), "invalid_signature");
 });
 
 test("a change to any value makes the receipt fail, and a change to a step names it", async () => {
@@ -337,7 +348,7 @@ test("a receipt signed before a key change verifies with a ring that holds both 
 
 test("a later version says so, and any other version is malformed", async () => {
   const receipt = await sign();
-  assert.equal(await verdictOn({ ...receipt, version: 2, layers: [] }), "unsupported_version");
+  assert.equal(await verdictOn({ ...receipt, version: 3, layers: [] }), "unsupported_version");
   for (const version of [0, 1.5, "2", null, undefined]) {
     assert.equal(await verdictOn({ ...receipt, version }), "malformed", String(version));
   }
@@ -378,6 +389,14 @@ test("a receipt that was signed with a field this version doesn't know is malfor
   const fields = copyOf(await sign());
   assert.equal(await verdictOn(await signedElsewhere(fields, null)), "ok");
   assert.equal(await verdictOn(await signedElsewhere({ ...fields, note: "later" }, null)), "malformed");
+});
+
+test("version 1 has no mark for a text that the app wrote", async () => {
+  const messages = [[{ type: "text", text: "Every Monday, order milk", writtenBy: "app" }]];
+  const marked = copyOf(await sign({ steps: withStep({ step: "goal", messages }) }));
+  assert.equal(await verdictOn(await signedElsewhere(marked, null)), "ok");
+  assert.equal(await verdictOn(await signedElsewhere({ ...marked, version: 1 }, null)), "malformed");
+  assert.equal(await verdictOn(await signedElsewhere({ ...copyOf(await sign()), version: 1 }, null)), "ok");
 });
 
 test("anything after the seventh step is refused, in signing and in checking", async () => {
@@ -515,6 +534,33 @@ test("signing refuses a step's content that has another shape", async () => {
     { callId: "c2", ...NONE },
   ];
   await refuses({ steps: withStep({ step: "check", calls: judged }) }, /verdict must/);
+});
+
+test("a goal can mark a text or picture that the app wrote, and nothing else can", async () => {
+  const text = { type: "text", text: "Every Monday, order milk" };
+  const picture = { type: "image", mediaType: "image/png", sha256: HASH };
+  const marked = { ...text, writtenBy: "app" };
+  const others = [{ ...picture, writtenBy: "app" }, text];
+  const messages = [[marked, ...others]];
+  const signed = await signReceipt({ ...FIELDS, steps: withStep({ step: "goal", messages }) }, signer);
+  const check = await verifyReceipt(signed, { verifier });
+  assert.ok(check.ok);
+  assert.deepEqual(check.receipt.steps[0], { step: "goal", messages, previousHash: null });
+
+  const goal = { step: "goal", messages: [[text, ...others]], previousHash: null };
+  const changed = { ...signed, steps: [goal, ...signed.steps.slice(1)] };
+  const refusal = await verifyReceipt(changed, { verifier });
+  assert.deepEqual(refusal, { ok: false, cause: "wrong_step", step: "goal", problem: "changed" });
+
+  await refuses(
+    { steps: withStep({ step: "goal", messages: [[{ ...text, writtenBy: "user" }]] }) },
+    /writtenBy must be one of "app"/,
+  );
+  const calls = [
+    { callId: "c1", outcome: "applied", result: [{ ...text, writtenBy: "app" }], at: AT },
+    { callId: "c2", ...NONE },
+  ];
+  await refuses({ steps: withStep({ step: "effect", calls }) }, /unknown field, "writtenBy"/);
 });
 
 test("an empty list is refused, and the error says to write none", async () => {
@@ -893,10 +939,17 @@ test("a repeated receipt, two with one predecessor and another session's are tol
   ]);
 });
 
-/** What version 1 gives for the sample. If these change, every receipt that anyone stored stops verifying. */
+/** What the sample gives. If these change, every receipt that anyone stored stops verifying. */
 const PINNED = {
+  // The steps hold no version, so both versions give them the same hashes.
   lastPreviousHash: "05948997385b2e24b7b1345c912c1335ba28519a78dab1f276343bedd0af5f57",
   lastStepHash: "e71606841ec87f0fedfc7f9de551bd72f9c65381f5f1d6af74db657461a5d858",
-  signature: "LQzYjZBxytW5CMSxLpRxu6H1KPNBd7JxVq15wxta5PQnLG-_5t_PEwy-9-IkGRWKuBGel6pUqZnow7pQy_R4Dw",
-  receiptHash: "c801a0ee13164049ef64ea076e6a17480808b153b619b146065360fe203ee0cf",
+  version1: {
+    signature: "LQzYjZBxytW5CMSxLpRxu6H1KPNBd7JxVq15wxta5PQnLG-_5t_PEwy-9-IkGRWKuBGel6pUqZnow7pQy_R4Dw",
+    receiptHash: "c801a0ee13164049ef64ea076e6a17480808b153b619b146065360fe203ee0cf",
+  },
+  version2: {
+    signature: "j7_6QCuBLiOhzhfW7OjydbWeF6eqDdhoOYrO6L_XAXgAzmBBDgn7rmJoixOMBmkLjeRv9f6Kthp_4YB70Ce-BA",
+    receiptHash: "7eb56c4dacccc5bcab1bb1dad27002432b154dbf6dcc4dec981cdd38ba1c5e52",
+  },
 };

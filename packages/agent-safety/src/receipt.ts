@@ -9,6 +9,8 @@
 import { SafetyError } from "./errors.js";
 import { canonicalTextHash } from "./hash.js";
 import {
+  isReadableVersion,
+  NEWEST_VERSION,
   orderProblem,
   type ReceiptFields,
   type ReceiptStep,
@@ -66,9 +68,8 @@ export type ReceiptCheck =
     }
   | { readonly ok: false; readonly cause: Exclude<ReceiptRejectionCause, "wrong_step"> };
 
-const VERSION = 1;
 // Each ties a hash or a signature to its use and layout, so none can stand in for another signed record of this
-// package.
+// package. The receipt's own version is one of the signed fields, so the tags don't change with it.
 const RECEIPT_TAG = "buildanagent.receipt.v1";
 const STEP_TAG = "buildanagent.receipt-step.v1";
 const RECEIPT_HASH_TAG = "buildanagent.receipt-hash.v1";
@@ -155,7 +156,7 @@ export async function signReceipt(
   if (Number.isNaN(createdAt.getTime())) throw invalid("now() must return a valid time");
   const receipt = {
     ...copy,
-    version: VERSION,
+    version: NEWEST_VERSION,
     receiptId: (options.generateId ?? (() => crypto.randomUUID()))(),
     createdAt: createdAt.toISOString(),
     steps: linked,
@@ -191,8 +192,8 @@ const refused = (cause: Exclude<ReceiptRejectionCause, "wrong_step">): ReceiptCh
 /** Checks the parts that can be read without a key: the version, and that all seven steps stand in their order. */
 function layoutRefusal(record: Record<string, unknown>): ReceiptCheck | undefined {
   const { version, steps, lastStepHash, keyId, signature } = record;
-  if (Number.isSafeInteger(version) && (version as number) > VERSION) return refused("unsupported_version");
-  if (version !== VERSION || !Array.isArray(steps)) return refused("malformed");
+  if (Number.isSafeInteger(version) && (version as number) > NEWEST_VERSION) return refused("unsupported_version");
+  if (!isReadableVersion(version) || !Array.isArray(steps)) return refused("malformed");
   if (!isText(lastStepHash) || !isText(keyId) || !isText(signature)) return refused("malformed");
   const wrong = orderProblem(steps);
   if (wrong === "malformed") return refused("malformed");

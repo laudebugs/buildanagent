@@ -9,6 +9,7 @@
 
 export type {
   ApprovalPolicy,
+  CallPurgedEntry,
   CheckoutEntry,
   CodeCallEntry,
   CompactionEntry,
@@ -25,6 +26,9 @@ export type {
   PermissionMode,
   ProductRecordEntry,
   ProtocolErrorCode,
+  ReceiptDataEntry,
+  ReceiptsSwitchedEntry,
+  ReceiptWrittenEntry,
   SandboxTier,
   SessionEntry,
   SessionHeaderEntry,

@@ -23,6 +23,7 @@ import type { ContextPolicy } from "./context/types.js";
 import type { Skill } from "./extensions/skills.js";
 import type { ExtensionLoadedRecord } from "./extensions/types.js";
 import type { PermissionPipeline } from "./permissions/types.js";
+import type { ReceiptSettings } from "./session/receipt-settings.js";
 import type { Session } from "./session/session.js";
 import type { ToolRegistry, ToolWrapper, TurnBoundary } from "./tools/types.js";
 
@@ -143,6 +144,14 @@ export interface HarnessOptions<H = unknown> {
    * escalation never has one.
    */
   readonly approvalCard?: ApprovalCardFunction<H>;
+  /**
+   * Writes a signed receipt for each turn that may have changed something outside or had a call refused, and for each
+   * such code call. A receipt is written when its turn ends. A turn that waits for a person has none until then, or
+   * until the session goes on without the answer; the log has what already ran. Without this setting there are no
+   * receipts, and turns that ran before it was set get none. `createHarness()` throws when its `signer` isn't marked
+   * `"Ed25519"` or its `timeoutMs` can't be used.
+   */
+  readonly receipts?: ReceiptSettings;
   /**
    * Finds out what really happened after a person reports a handoff as finished, for example whether the login that a
    * tool asked for succeeded. It runs when the turn resumes, gets the signed request, the call's input and the host
