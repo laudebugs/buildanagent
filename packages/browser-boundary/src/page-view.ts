@@ -4,8 +4,8 @@
  *
  * 1. Each page has a view of its own. A page that loads anew starts whole, or closed (`none`) while the profile is
  *    closed.
- * 2. After a cancel, the profile is closed: each page that loads starts closed, until a call of the agent's ends on a
- *    page that this call loaded, or a person finishes a later handoff.
+ * 2. After a cancel, the profile is closed: each page that loads starts closed, until a call with which the agent opens
+ *    an address ends on a page that this call loaded, or a person finishes a later handoff. A click is no such call.
  * 3. A handoff changes the view of the pages that it showed, and of no other page. A cancel closes them, and a finish
  *    shows them without fields. A handoff that nobody was asked about hides fields and leaves a closed page closed.
  * 4. A page that comes back has the strictest view that any page at its address had when the profile left it. It is

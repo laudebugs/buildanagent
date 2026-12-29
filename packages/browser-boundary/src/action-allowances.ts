@@ -1,0 +1,157 @@
+/**
+ * What people have allowed the agent to do in the `auth` profile. A yes belongs to one session and names exact sites. It
+ * holds for the whole session or for one exact step. A step's yes is used up by that step, and ends when the page loads
+ * anew.
+ */
+import { BrowserBoundaryError } from "./errors.js";
+import { isHttpsOrigin } from "./sites.js";
+
+/** One click or one text, exactly as a person saw it. */
+export type ExactAction =
+  | {
+      readonly action: "click";
+      /** The element's `ref`, from a snapshot. */
+      readonly targetRef: string;
+    }
+  | {
+      readonly action: "typeText";
+      /** The field's `ref`, from a snapshot. */
+      readonly targetRef: string;
+      readonly text: string;
+      /** Whether Enter is pressed afterwards. The default is false. */
+      readonly pressEnter?: boolean;
+    };
+
+/** A person's yes, for `allowActions()`. */
+export interface ActionApproval {
+  /** The session whose agent may act. It counts for no other. */
+  readonly sessionId: string;
+  /**
+   * The exact sites, such as `https://shop.example`, as `approval_required` names them. A yes for one doesn't cover its
+   * subdomains.
+   */
+  readonly sites: readonly string[];
+  /** Limits the yes to this step, once. Left out, the yes holds for every click and text of the session on the sites. */
+  readonly only?: ExactAction;
+}
+
+/** What to take back, for `withdrawActions()`. */
+export interface ActionWithdrawal {
+  readonly sessionId: string;
+  /** The sites that need a new yes. Left out, all of the session's do. */
+  readonly sites?: readonly string[];
+}
+
+/** The role and the name of the element that a step uses, as the agent read them. */
+export interface NamedElement {
+  readonly role: string;
+  readonly name: string;
+}
+
+const invalidApproval = (problem: string) =>
+  new BrowserBoundaryError("invalid_approval", `The approval can't be used: ${problem}.`);
+
+/** Throws `invalid_approval` unless the session has an id. */
+export function requireSessionId(sessionId: unknown): void {
+  if (typeof sessionId !== "string" || sessionId === "") throw invalidApproval("sessionId must be a text");
+}
+
+/** Throws `invalid_approval` unless the list names at least one exact `https` site. */
+export function requireSites(sites: unknown): void {
+  const isUsable = Array.isArray(sites) && sites.length > 0 && Array.from(sites).every(isHttpsOrigin);
+  if (!isUsable) throw invalidApproval('sites must list exact https sites such as "https://shop.example"');
+}
+
+/** Throws `invalid_approval` unless this is a click or a text on an element. */
+export function requireExactAction(value: unknown): void {
+  const { action, targetRef, text, pressEnter } = (value ?? {}) as Partial<Record<string, unknown>>;
+  const isClick = action === "click";
+  const isText =
+    action === "typeText" && typeof text === "string" && (pressEnter === undefined || typeof pressEnter === "boolean");
+  if (typeof targetRef !== "string" || !(isClick || isText)) {
+    throw invalidApproval("only must be one click or one text, with the targetRef of its element");
+  }
+}
+
+/** One text for each step, so that two are equal only if every part of them is. */
+function keyOf(step: ExactAction, { role, name }: NamedElement): string {
+  const details = step.action === "click" ? [] : [step.text, step.pressEnter === true];
+  return JSON.stringify([step.action, step.targetRef, role, name, ...details]);
+}
+
+/** A yes for one step. */
+interface AllowedStep {
+  readonly sessionId: string;
+  readonly sites: readonly string[];
+  readonly key: string;
+  isUsed: boolean;
+}
+
+/** One step that an agent wants to take now. */
+export interface WantedStep {
+  readonly sessionId: string;
+  /** Every site that must have a yes: the page's own, and those of the frames that the element is in. */
+  readonly sites: readonly string[];
+  readonly step: ExactAction;
+  readonly element: NamedElement;
+}
+
+/** Whether a step may be taken. `sitesWithoutYes` is empty when it may. */
+export interface Permission {
+  readonly sitesWithoutYes: readonly string[];
+  /** Makes a step's yes count again, for a step that a shell didn't take. */
+  readonly giveBack: () => void;
+}
+
+/** The yeses of every session that uses one broker. */
+export class ActionAllowances {
+  readonly #sitesOfSession = new Map<string, Set<string>>();
+  #steps: readonly AllowedStep[] = [];
+
+  /** Records a yes for every step of the session on these sites. */
+  allowSites(sessionId: string, sites: readonly string[]): void {
+    const allowed = this.#sitesOfSession.get(sessionId) ?? new Set();
+    for (const site of sites) allowed.add(site);
+    this.#sitesOfSession.set(sessionId, allowed);
+  }
+
+  /** Records a yes for one step on an element that the agent has read. */
+  allowStep({ sessionId, sites, step, element }: WantedStep): void {
+    this.#steps = [...this.#steps, { sessionId, sites: [...sites], key: keyOf(step, element), isUsed: false }];
+  }
+
+  /** Takes back a session's yes for these sites, or for all of them. A step's yes ends when any of its sites does. */
+  withdraw(sessionId: string, sites?: readonly string[]): void {
+    const isWithdrawn = (site: string) => sites === undefined || sites.includes(site);
+    const allowed = [...(this.#sitesOfSession.get(sessionId) ?? [])].filter((site) => !isWithdrawn(site));
+    if (allowed.length === 0) this.#sitesOfSession.delete(sessionId);
+    else this.#sitesOfSession.set(sessionId, new Set(allowed));
+    this.#steps = this.#steps.filter((step) => step.sessionId !== sessionId || !step.sites.some(isWithdrawn));
+  }
+
+  /** Ends the yes of every step, because the elements that they name are gone. */
+  forgetSteps(): void {
+    this.#steps = [];
+  }
+
+  /** Asks whether a step may be taken now, and uses up a step's yes when it needs one. */
+  use({ sessionId, sites, step, element }: WantedStep): Permission {
+    const allowed = this.#sitesOfSession.get(sessionId);
+    const sitesWithoutYes = [...new Set(sites)].filter((site) => allowed?.has(site) !== true);
+    if (sitesWithoutYes.length === 0) return { sitesWithoutYes, giveBack: () => {} };
+    const key = keyOf(step, element);
+    const match = this.#steps.find(
+      (candidate) =>
+        !candidate.isUsed &&
+        candidate.sessionId === sessionId &&
+        candidate.key === key &&
+        sitesWithoutYes.every((site) => candidate.sites.includes(site)),
+    );
+    if (match === undefined) return { sitesWithoutYes, giveBack: () => {} };
+    match.isUsed = true;
+    const giveBack = () => {
+      match.isUsed = false;
+    };
+    return { sitesWithoutYes: [], giveBack };
+  }
+}

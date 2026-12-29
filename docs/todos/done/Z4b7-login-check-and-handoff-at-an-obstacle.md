@@ -163,7 +163,7 @@ Names that no source above covers are proposals.
 
 **Owner decisions** (2026-12-29):
 
-- After a cancel, a page that the agent opened can send the browser on by itself. The profile then stays closed until a call of the agent's ends on a page that it loaded. A redirect by the server changes nothing.
+- After a cancel, a page that the agent opened can send the browser on by itself. The profile then stays closed until a call with which the agent opens an address ends on a page that this call loaded. A click is no such call (narrowed by the owner for `Z4b8`). A redirect by the server changes nothing.
 - After a restart, the window can hold pages that the new broker knows nothing of. By default, a page that the browser goes back to shows no field contents until it loads anew. An app that always starts with an empty window says so with one setting, and then nothing is hidden needlessly.
 - After a cancel, only the cancelled page stays closed. An older page that the browser goes back to, and that the person never had in the handoff, is readable at once.
 
@@ -173,7 +173,7 @@ Names that no source above covers are proposals.
 
 - The three cases are `loaded`, `brought_back` and `address_changed`, in the field `change`. A shell that can't tell a load from a page brought back reports `brought_back`. It must always be able to tell a new address, because no case is safe there. When a report names no case, the broker takes the stricter restriction.
 - The setting is `startsWithEmptyWindow`. It is false by default, and holds for both profiles. Anything but true or false fails with the new code `invalid_option`.
-- It doesn't matter who caused a load: the person, the page or the agent. After a cancel, only a call of the agent's or a finished later handoff opens the profile. After a call, the page that the window shows when the call ends must be one that the call loaded. The shell reports that load before the call ends, so a single load is the call's. Of several, `navigate()` finds its own by the final address. The drawer names none, so the profile then stays closed.
+- It doesn't matter who caused a load: the person, the page or the agent. After a cancel, only a call with which the agent opens an address, or a finished later handoff, opens the profile. After a call, the page that the window shows when the call ends must be one that the call loaded. The shell reports that load before the call ends, so a single load is the call's. Of several, `navigate()` finds its own by the final address. The drawer names none, so the profile then stays closed.
 - An ending decides about the pages that its handoff showed, and about no other page. Only the ending can loosen what the agent may read of them.
 - The broker remembers restrictions by address. Of two pages with one address, the stricter one counts, also after that address was loaded anew.
 - When `handOver()` fails or is stopped after the profile was locked, the page counts as `not_asked`: the agent reads it without what fields hold.

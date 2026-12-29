@@ -4,12 +4,18 @@
  * answer that breaks the contract. The error never repeats the answer.
  */
 import {
+  ACTION_REFUSALS,
+  type ActionRefused,
+  type ClickDone,
   type NavigateResult,
   OBSTACLE_KINDS,
   type Obstacle,
   type PageSnapshot,
+  PREVENTED_EFFECTS,
+  type ScrollDone,
   type SessionReadySignal,
   type SnapshotNode,
+  type TextEntryDone,
 } from "./adapter.js";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -84,6 +90,44 @@ export function readSnapshot(value: unknown): PageSnapshot {
     isTruncated: booleanOf(isTruncated, "isTruncated"),
     ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
   };
+}
+
+/** The answer of a shell that did nothing, or the fields of one that did. */
+function readActionAnswer(value: unknown): ActionRefused | { readonly isDone: true; readonly fields: Fields } {
+  const fields = fieldsOf(value, "the answer to an action");
+  if (booleanOf(fields.isDone, "isDone")) return { isDone: true, fields };
+  const reason = ACTION_REFUSALS.find((known) => known === fields.reason);
+  if (reason === undefined) throw new TypeError("an action was refused for a reason that is not on the list");
+  return { isDone: false, reason };
+}
+
+function readClickDone({ prevented }: Fields): ClickDone {
+  if (prevented === undefined) return { isDone: true };
+  const effects = listOf(prevented, "prevented").map((effect) => {
+    const known = PREVENTED_EFFECTS.find((name) => name === effect);
+    if (known === undefined) throw new TypeError("prevented names an effect that is not on the list");
+    return known;
+  });
+  return effects.length === 0 ? { isDone: true } : { isDone: true, prevented: effects };
+}
+
+/** The answer of `clickElement()`. */
+export function readClickAnswer(value: unknown): ClickDone | ActionRefused {
+  const answer = readActionAnswer(value);
+  return answer.isDone ? readClickDone(answer.fields) : answer;
+}
+
+/** The answer of `enterText()`. */
+export function readTextAnswer(value: unknown): TextEntryDone | ActionRefused {
+  const answer = readActionAnswer(value);
+  if (!answer.isDone) return answer;
+  return { ...readClickDone(answer.fields), holdsText: booleanOf(answer.fields.holdsText, "holdsText") };
+}
+
+/** The answer of `scrollPage()`. */
+export function readScrollAnswer(value: unknown): ScrollDone | ActionRefused {
+  const answer = readActionAnswer(value);
+  return answer.isDone ? { isDone: true, hasMoved: booleanOf(answer.fields.hasMoved, "hasMoved") } : answer;
 }
 
 /** `=` ends a cookie's name and `;` ends its value, so a text with either is more than a name. */

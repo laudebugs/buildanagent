@@ -1,0 +1,851 @@
+// Clicks, texts and scrolls through the broker, over the fake shell. A refused action must leave no trace in the shell.
+import assert from "node:assert/strict";
+import { inspect } from "node:util";
+import {
+  type ActionApproval,
+  type BrowserBoundaryErrorCode,
+  type BrowserBrokerOptions,
+  type BrowserPartition,
+  type BrowserShellAdapter,
+  type ClickAction,
+  createBrowserBroker,
+  type ElementTarget,
+  isBrowserBoundaryError,
+  type ObstacleKind,
+  type PageSnapshot,
+  type SnapshotOptions,
+  type TextAction,
+} from "@buildanagent/browser-boundary";
+import { type FakePage, type FakeShell, fakeShell, memorySecretStore } from "@buildanagent/browser-boundary/testing";
+import { afterEach, describe, test, vi } from "vitest";
+
+const SHOP = "https://shop.example";
+const PAY = "https://pay.shop.example";
+const MALL = "https://mall.example";
+const PARTNER = "https://partner.example";
+const UNLISTED = "https://ads.example";
+const SESSION = "session-1";
+const TEXT = "blue mug";
+
+const NODES = [
+  { role: "textbox", name: "Search" },
+  { role: "textbox", name: "Password", isPassword: true },
+  { role: "button", name: "Add to cart" },
+  { role: "button", name: "Check out" },
+];
+const mugs = (page: Partial<FakePage> = {}): FakePage => ({ url: `${SHOP}/mugs`, nodes: NODES, ...page });
+const CART: FakePage = { url: `${SHOP}/cart`, nodes: [{ role: "button", name: "Pay later" }] };
+
+interface Setup {
+  readonly page?: FakePage;
+  readonly others?: readonly FakePage[];
+  readonly partition?: BrowserPartition;
+  readonly options?: Partial<BrowserBrokerOptions>;
+  /** What a person has allowed. The default is the whole session on the shop's site. */
+  readonly yes?: Partial<ActionApproval> | undefined;
+  readonly changeShell?: (shell: FakeShell) => Partial<BrowserShellAdapter>;
+}
+
+/** A broker whose profile shows a page that the agent has read. */
+async function setUp(setup: Setup = {}) {
+  const { page = mugs(), others = [], partition = "auth", options = {}, changeShell = () => ({}) } = setup;
+  const shell = fakeShell({ pages: [page, CART, ...others] });
+  const changed = changeShell(shell);
+  const broker = createBrowserBroker({
+    shell: new Proxy(shell, {
+      get: (target, name) => {
+        const member = Reflect.get(changed, name) ?? Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    }),
+    sites: {
+      public: ["shop.example"],
+      auth: ["shop.example", "pay.shop.example", "mall.example", "partner.example"],
+    },
+    secrets: () => [],
+    ...options,
+  });
+  const yes = "yes" in setup ? setup.yes : {};
+  if (yes !== undefined) broker.allowActions({ sessionId: SESSION, sites: [SHOP], ...yes });
+  await broker.navigate({ partition, url: page.url });
+  const look = () => broker.snapshotAccessibility({ partition });
+  const { nodes } = await look();
+  const refOf = (name: string) =>
+    nodes.find((node) => node.name === name)?.ref ?? assert.fail(`the page has no ${name}`);
+  const click = (name = "Add to cart", change: Partial<ClickAction> = {}) =>
+    broker.click({ sessionId: SESSION, partition, targetRef: refOf(name), ...change });
+  const typeText = (name = "Search", change: Partial<TextAction> = {}) =>
+    broker.typeText({ sessionId: SESSION, partition, targetRef: refOf(name), text: TEXT, ...change });
+  return { broker, shell, look, refOf, click, typeText };
+}
+
+/** A snapshot in which the elements of every page have the same refs, as a careless shell may give them. */
+async function withFixedRefs(shell: FakeShell, options: SnapshotOptions): Promise<PageSnapshot> {
+  const snapshot = await shell.snapshotAccessibility(options);
+  return { ...snapshot, nodes: snapshot.nodes.map((node, index) => ({ ...node, ref: `fixed-${index}` })) };
+}
+
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Checks that a call rejects with `code`, and returns the error. */
+async function rejects(call: Promise<unknown>, code: BrowserBoundaryErrorCode) {
+  const error: unknown = await call.then(
+    () => assert.fail(`resolved, and should reject with ${code}`),
+    (reason: unknown) => reason,
+  );
+  assert.ok(isBrowserBoundaryError(error), inspect(error));
+  assert.equal(error.code, code, error.message);
+  return error;
+}
+
+/** Checks that no page has noticed anything. */
+const assertUntouched = (shell: FakeShell) =>
+  assert.deepEqual([shell.clicked, shell.typed, shell.enterPressedIn], [[], [], []]);
+
+/** A page that asks for something. */
+const asking = (kind: ObstacleKind) => mugs({ obstacle: { kind }, heightInWindows: 3 });
+
+/** A `clickElement()` that waits until `finish` is called. */
+function slowClick() {
+  const finished = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const changeShell = (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    clickElement: async (target) => {
+      started.resolve();
+      await finished.promise;
+      return shell.clickElement(target);
+    },
+  });
+  return { changeShell, started: started.promise, finish: finished.resolve };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("an allowed action", () => {
+  test("a click reaches the element once, and says that the page stayed", async () => {
+    const { click, shell } = await setUp();
+    assert.deepEqual(await click(), { hasNewPage: false });
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test("a click that opens a page says so, and the agent can read that page", async () => {
+    const { click, look } = await setUp({ page: mugs({ onClick: { "Add to cart": { opens: CART.url } } }) });
+    assert.deepEqual(await click(), { hasNewPage: true });
+    assert.equal((await look()).url, CART.url);
+  });
+
+  test("a click names what the browser stopped", async () => {
+    const { click } = await setUp({ page: mugs({ onClick: { "Add to cart": { setsOff: "download" } } }) });
+    assert.deepEqual(await click(), { hasNewPage: false, prevented: ["download"] });
+  });
+
+  test("a click that opens a site off the list was done, and shows nothing of the page", async () => {
+    const page = mugs({ onClick: { "Add to cart": { opens: `${UNLISTED}/offer` } } });
+    const { click, look, shell } = await setUp({ page, others: [{ url: `${UNLISTED}/offer` }] });
+    assert.deepEqual(await click(), { hasNewPage: true });
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+    await rejects(look(), "egress_host_blocked");
+    await rejects(click(), "egress_host_blocked");
+  });
+
+  test("a text replaces the field's own, and Enter is pressed only when asked", async () => {
+    const page = mugs({ maxLengths: { Search: 4 } });
+    const { typeText, shell } = await setUp({ page });
+    assert.deepEqual(await typeText("Search", { text: "mug" }), { hasNewPage: false, holdsText: true });
+    assert.deepEqual(shell.enterPressedIn, []);
+    assert.deepEqual(await typeText("Search", { pressEnter: true }), { hasNewPage: false, holdsText: false });
+    assert.deepEqual(shell.enterPressedIn, ["Search"]);
+    assert.deepEqual(
+      shell.typed.map(({ text }) => text),
+      ["mug", "blue"],
+    );
+  });
+
+  test("the shell gets the element as the agent read it, its sites and the steps of a person", async () => {
+    const targets: ElementTarget[] = [];
+    const page: FakePage = { url: `${MALL}/offers`, frames: [{ url: `${SHOP}/mugs`, nodes: NODES }] };
+    const { click, refOf } = await setUp({
+      page,
+      yes: { sites: [MALL, SHOP] },
+      changeShell: (shell) => ({
+        clickElement: (target) => {
+          targets.push(target);
+          return shell.clickElement(target);
+        },
+      }),
+    });
+    await click();
+    assert.equal(targets.length, 1);
+    const { signal, ...target } = targets[0] ?? assert.fail();
+    assert.ok(signal);
+    assert.deepEqual(target, {
+      partition: "auth",
+      targetRef: refOf("Add to cart"),
+      expected: { role: "button", name: "Add to cart" },
+      site: SHOP,
+      sitesAround: [MALL],
+      refuseAt: ["payment", "mfa", "captcha", "oauth"],
+    });
+  });
+
+  test("an element whose name holds a secret can be clicked", async () => {
+    const page = mugs({ nodes: [{ role: "button", name: "Open order 4711-secret" }] });
+    const { broker, look, shell } = await setUp({ page, options: { secrets: () => ["4711-secret"] } });
+    const [node] = (await look()).nodes;
+    assert.equal(node?.name, "Open order [REDACTED]");
+    await broker.click({ sessionId: SESSION, partition: "auth", targetRef: node?.ref ?? "" });
+    assert.deepEqual(shell.clicked, ["Open order 4711-secret"]);
+  });
+});
+
+describe("a person's yes", () => {
+  test("without one, nothing reaches the shell, and the error names the site", async () => {
+    const { click, typeText, shell } = await setUp({ yes: undefined });
+    for (const call of [click(), typeText()]) {
+      const error = await rejects(call, "approval_required");
+      assert.deepEqual(error.sites, [SHOP]);
+      assert.doesNotMatch(error.message, /shop/);
+    }
+    assertUntouched(shell);
+  });
+
+  test("in public, none is needed", async () => {
+    const { click, typeText, shell } = await setUp({ yes: undefined, partition: "public" });
+    await click();
+    await typeText();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test("one of another session doesn't count", async () => {
+    const { click, shell } = await setUp();
+    await rejects(click("Add to cart", { sessionId: "session-2" }), "approval_required");
+    assertUntouched(shell);
+  });
+
+  test.each([
+    ["a subdomain", `${PAY}/mugs`],
+    ["another listed site", `${MALL}/mugs`],
+  ])("it doesn't cover %s", async (_what, url) => {
+    const { click, shell } = await setUp({ page: mugs({ url }) });
+    const error = await rejects(click(), "approval_required");
+    assert.deepEqual(error.sites, [new URL(url).origin]);
+    assertUntouched(shell);
+  });
+
+  test("for an element in frames, the page's site and each frame's need one", async () => {
+    const frame = { url: `${PARTNER}/box`, frames: [{ url: `${SHOP}/mugs`, nodes: NODES }] };
+    const { click, broker, shell } = await setUp({ page: { url: `${MALL}/offers`, frames: [frame] } });
+    const error = await rejects(click(), "approval_required");
+    assert.deepEqual(error.sites, [MALL, PARTNER]);
+    broker.allowActions({ sessionId: SESSION, sites: [MALL] });
+    assert.deepEqual((await rejects(click(), "approval_required")).sites, [PARTNER]);
+    assertUntouched(shell);
+    broker.allowActions({ sessionId: SESSION, sites: [PARTNER] });
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test("it can be taken back, for one site or for all", async () => {
+    const { click, broker, shell } = await setUp({ yes: { sites: [SHOP, MALL] } });
+    broker.withdrawActions({ sessionId: "session-2" });
+    broker.withdrawActions({ sessionId: SESSION, sites: [MALL] });
+    await click();
+    broker.withdrawActions({ sessionId: SESSION });
+    await rejects(click(), "approval_required");
+    assert.equal(shell.clicked.length, 1);
+  });
+
+  test("it holds after a handoff that the person finished", async () => {
+    const { click, broker, shell } = await setUp({ page: asking("login") });
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    await rejects(click(), "profile_handed_over");
+    await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "unknown" });
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test.each([
+    ["no session", { sessionId: "" }],
+    ["no site", { sites: [] }],
+    ["a host in place of a site", { sites: ["shop.example"] }],
+    ["an address in place of a site", { sites: [`${SHOP}/mugs`] }],
+    ["a site without https", { sites: ["http://shop.example"] }],
+    ["an unknown action", { only: { action: "hover", targetRef: "e1" } }],
+    ["a text without its text", { only: { action: "typeText", targetRef: "e1" } }],
+    ["a click without an element", { only: { action: "click" } }],
+  ])("one with %s is refused", async (_what, change) => {
+    const { broker } = await setUp({ yes: undefined });
+    const approval = { sessionId: SESSION, sites: [SHOP], ...change } as ActionApproval;
+    assert.throws(() => broker.allowActions(approval), { code: "invalid_approval" });
+  });
+
+  test("a withdrawal without a session, or with a broken list of sites, is refused", async () => {
+    const { broker } = await setUp();
+    assert.throws(() => broker.withdrawActions({ sessionId: "" }), { code: "invalid_approval" });
+    assert.throws(() => broker.withdrawActions({ sessionId: SESSION, sites: [] }), { code: "invalid_approval" });
+  });
+
+  test("a closed broker takes none", async () => {
+    const { broker } = await setUp();
+    broker.close();
+    assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP] }), { code: "broker_closed" });
+  });
+});
+
+describe("a yes for one step", () => {
+  /** A broker that a person has allowed one click on "Add to cart". */
+  async function setUpStep(setup: Setup = {}) {
+    const all = await setUp({ ...setup, yes: undefined });
+    const only = { action: "click", targetRef: all.refOf("Add to cart") } as const;
+    all.broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
+    return all;
+  }
+
+  test("it counts once", async () => {
+    const { click, shell } = await setUpStep();
+    await click();
+    await rejects(click(), "approval_required");
+    assert.equal(shell.clicked.length, 1);
+  });
+
+  test("it covers no other element, no text and no other session", async () => {
+    const { click, typeText, refOf, shell } = await setUpStep();
+    await rejects(click("Check out"), "approval_required");
+    await rejects(typeText("Search"), "approval_required");
+    await rejects(click("Add to cart", { sessionId: "session-2" }), "approval_required");
+    await rejects(typeText("Search", { targetRef: refOf("Add to cart") }), "approval_required");
+    assertUntouched(shell);
+    await click();
+  });
+
+  test("for a text, it covers only the same text with the same Enter", async () => {
+    const { typeText, refOf, broker, shell } = await setUp({ yes: undefined });
+    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT } as const;
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
+    await rejects(typeText("Search", { text: "red mug" }), "approval_required");
+    await rejects(typeText("Search", { pressEnter: true }), "approval_required");
+    assertUntouched(shell);
+    await typeText();
+    assert.deepEqual(shell.typed, [{ field: "Search", text: TEXT }]);
+  });
+
+  test("it ends when the page loads anew", async () => {
+    const { click, broker, look } = await setUpStep({
+      changeShell: (shell) => ({ snapshotAccessibility: (options) => withFixedRefs(shell, options) }),
+    });
+    await broker.navigate({ partition: "auth", url: mugs().url });
+    await look();
+    await rejects(click(), "approval_required");
+  });
+
+  test("it doesn't count when an element in a frame needs more sites than it names", async () => {
+    const page: FakePage = { url: `${MALL}/offers`, frames: [{ url: `${SHOP}/mugs`, nodes: NODES }] };
+    const { click, broker, shell } = await setUpStep({ page });
+    await rejects(click(), "approval_required");
+    assertUntouched(shell);
+    broker.allowActions({ sessionId: SESSION, sites: [MALL] });
+    await click();
+  });
+
+  test("it ends when its site is taken back", async () => {
+    const { click, broker } = await setUpStep();
+    broker.withdrawActions({ sessionId: SESSION, sites: [MALL] });
+    broker.withdrawActions({ sessionId: SESSION, sites: [SHOP] });
+    await rejects(click(), "approval_required");
+  });
+
+  test("it doesn't cover the element once it has another name, although the agent has read that name", async () => {
+    let name = "Add to cart";
+    const { click, look } = await setUpStep({
+      changeShell: (shell) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await shell.snapshotAccessibility(options);
+          const rename = (old: string) => (old === "Add to cart" ? name : old);
+          return { ...snapshot, nodes: snapshot.nodes.map((node) => ({ ...node, name: rename(node.name) })) };
+        },
+      }),
+    });
+    name = "Delete account";
+    await look();
+    await rejects(click(), "approval_required");
+  });
+
+  test("it still counts when the browser says that nothing happened", async () => {
+    let isCovered = true;
+    const { click, shell } = await setUpStep({
+      changeShell: (fake) => ({
+        clickElement: async (target) =>
+          isCovered ? { isDone: false, reason: "not_usable" } : fake.clickElement(target),
+      }),
+    });
+    await rejects(click(), "element_not_usable");
+    isCovered = false;
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+    await rejects(click(), "approval_required");
+  });
+
+  test("it is used up when nobody knows whether the step happened", async () => {
+    const { click } = await setUpStep({ changeShell: () => ({ clickElement: () => Promise.reject(new Error()) }) });
+    await rejects(click(), "shell_failed");
+    await rejects(click(), "approval_required");
+  });
+
+  test("it can't name an element that the agent hasn't read", async () => {
+    const { broker } = await setUp({ yes: undefined });
+    const only = { action: "click", targetRef: "e999" } as const;
+    assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP], only }), {
+      code: "element_not_found",
+    });
+  });
+});
+
+describe("what goes to a person", () => {
+  test.each(["payment", "mfa", "captcha", "oauth"] as const)(
+    "a page that asks for %s, also with a yes",
+    async (kind) => {
+      const { click, typeText, broker, shell } = await setUp({ page: asking(kind) });
+      const error = await rejects(click(), "person_required");
+      assert.match(error.message, /Hand the page over/);
+      await rejects(typeText(), "person_required");
+      assertUntouched(shell);
+      assert.deepEqual(await broker.scroll({ partition: "auth", direction: "down" }), { hasMoved: true });
+    },
+  );
+
+  test("a payment that the page asks for only as the click runs", async () => {
+    const { click, shell } = await setUp({
+      page: asking("payment"),
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const { obstacle: _notYetSeen, ...snapshot } = await fake.snapshotAccessibility(options);
+          return snapshot;
+        },
+      }),
+    });
+    await rejects(click(), "person_required");
+    assertUntouched(shell);
+  });
+
+  test("a plain sign-in page doesn't, so the agent can press the button", async () => {
+    const { click, shell } = await setUp({ page: asking("login") });
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test.each([
+    ["payment", /Open the page in the auth profile/],
+    ["mfa", /Open the page in the auth profile/],
+    ["captcha", /Hand the page over/],
+  ] as const)("in public, a page that asks for %s tells the agent where to go", async (kind, advice) => {
+    const { click, shell } = await setUp({ page: asking(kind), partition: "public" });
+    assert.match((await rejects(click(), "person_required")).message, advice);
+    assertUntouched(shell);
+  });
+
+  test("an ordinary text for a password field, in both profiles", async () => {
+    for (const partition of ["auth", "public"] as const) {
+      const { typeText, shell } = await setUp({ partition });
+      await rejects(typeText("Password"), "password_field_refused");
+      assertUntouched(shell);
+    }
+  });
+});
+
+describe("the element and its page", () => {
+  test("an element that the agent hasn't read is refused", async () => {
+    const { click, broker, shell } = await setUp();
+    await rejects(click("Add to cart", { targetRef: "e999" }), "element_not_found");
+    await broker.navigate({ partition: "auth", url: CART.url });
+    const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+    await rejects(click("Add to cart", { targetRef: nodes[0]?.ref ?? "" }), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test("an element from before the page loaded again is refused", async () => {
+    const { click, broker, look, shell } = await setUp();
+    await broker.navigate({ partition: "auth", url: mugs().url });
+    await look();
+    await rejects(click(), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test("a page that loads anew must be read again, also when a shell uses its refs twice", async () => {
+    const { click, broker, shell } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => withFixedRefs(fake, options),
+        clickElement: async () => assert.fail("the shell got the click"),
+      }),
+    });
+    await broker.navigate({ partition: "auth", url: mugs().url });
+    await rejects(click(), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test("a snapshot during which another page loaded doesn't count as read", async () => {
+    let movesOn = false;
+    const { click, look } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await withFixedRefs(fake, options);
+          if (movesOn) await fake.navigate({ partition: "auth", url: mugs().url });
+          return snapshot;
+        },
+        clickElement: async () => assert.fail("the shell got the click"),
+      }),
+    });
+    movesOn = true;
+    await look();
+    movesOn = false;
+    await rejects(click(), "element_not_found");
+  });
+
+  test("two elements with one ref are refused", async () => {
+    const { broker, shell } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await fake.snapshotAccessibility(options);
+          return { ...snapshot, nodes: snapshot.nodes.map((node) => ({ ...node, ref: "same" })) };
+        },
+      }),
+    });
+    const action = { sessionId: SESSION, partition: "auth", targetRef: "same" } as const;
+    await rejects(broker.click(action), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test.each([
+    ["name", { name: "Delete account" }],
+    ["role", { role: "link" }],
+  ])("an element with another %s than the agent read is refused, until it looks again", async (_what, change) => {
+    let isChanged = false;
+    const { click, look, shell } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await fake.snapshotAccessibility(options);
+          const nodes = snapshot.nodes.map((node) =>
+            isChanged && node.name === "Add to cart" ? { ...node, ...change } : node,
+          );
+          return { ...snapshot, nodes };
+        },
+        clickElement: async ({ expected, ...target }) =>
+          fake.clickElement({ ...target, expected: { role: "button", name: "Add to cart" } }),
+      }),
+    });
+    isChanged = true;
+    await rejects(click(), "element_changed");
+    assertUntouched(shell);
+    await look();
+    await click();
+    assert.equal(shell.clicked.length, 1);
+  });
+
+  test("a snapshot with fewer elements leaves the ones before usable", async () => {
+    const { click, broker, shell } = await setUp();
+    await broker.snapshotAccessibility({ partition: "auth", maxNodes: 1 });
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test.each([
+    ["the frame", { url: `${MALL}/offers`, frames: [{ url: `${UNLISTED}/box`, nodes: NODES }] }],
+    [
+      "a frame around it",
+      { url: `${MALL}/offers`, frames: [{ url: `${UNLISTED}/box`, frames: [{ url: `${SHOP}/mugs`, nodes: NODES }] }] },
+    ],
+    [
+      "a frame without a site",
+      { url: `${MALL}/offers`, frames: [{ url: `${SHOP}/a`, isSandboxed: true, nodes: NODES }] },
+    ],
+  ] satisfies [string, FakePage][])("a site off the list for %s stops a click and a text", async (_what, page) => {
+    const { click, typeText, shell } = await setUp({ page, yes: { sites: [MALL, SHOP, UNLISTED] } });
+    await rejects(click(), "egress_host_blocked");
+    await rejects(typeText(), "egress_host_blocked");
+    assertUntouched(shell);
+  });
+
+  test("a page without a site of its own stops every action", async () => {
+    const { click, broker, shell } = await setUp({ page: mugs({ isSandboxed: true }) });
+    await rejects(click(), "egress_host_blocked");
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "egress_host_blocked");
+    assertUntouched(shell);
+  });
+
+  test("an element that is covered, or that takes no text, is refused", async () => {
+    const { click, typeText, shell } = await setUp({ page: mugs({ unusable: { "Add to cart": "covered" } }) });
+    await rejects(click(), "element_not_usable");
+    await rejects(typeText("Check out"), "element_not_usable");
+    assertUntouched(shell);
+  });
+
+  test("a page that moves to another site during the click is refused", async () => {
+    const page = mugs({ movesTo: `${MALL}/mugs`, movesDuringCall: true });
+    const { click, shell } = await setUp({ page, others: [mugs({ url: `${MALL}/mugs` })] });
+    await rejects(click(), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test("a site that changed as the shell acted reads as a changed element", async () => {
+    const { click } = await setUp({
+      changeShell: () => ({ clickElement: async () => ({ isDone: false, reason: "site_changed" }) }),
+    });
+    await rejects(click(), "element_changed");
+  });
+});
+
+describe("a handoff", () => {
+  test("while one waits, every action is refused", async () => {
+    const { click, typeText, broker, shell } = await setUp({ page: asking("login") });
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    await rejects(click(), "profile_handed_over");
+    await rejects(typeText(), "profile_handed_over");
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "profile_handed_over");
+    assertUntouched(shell);
+  });
+
+  test("a click that runs as a person takes over fails, and says that nobody knows", async () => {
+    const { changeShell, started, finish } = slowClick();
+    const { click, broker } = await setUp({ page: asking("login"), changeShell });
+    const clicked = rejects(click(), "profile_handed_over");
+    await started;
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    finish();
+    assert.match((await clicked).message, /Nobody knows whether the action was done/);
+  });
+
+  test("on a cancelled page, every action is refused", async () => {
+    let lookCount = 0;
+    const { click, typeText, broker, shell } = await setUp({
+      page: asking("login"),
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => {
+          lookCount += 1;
+          return fake.snapshotAccessibility(options);
+        },
+      }),
+    });
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "cancelled" });
+    lookCount = 0;
+    await rejects(click(), "handoff_cancelled");
+    await rejects(typeText(), "handoff_cancelled");
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "handoff_cancelled");
+    assertUntouched(shell);
+    assert.equal(lookCount, 0);
+  });
+
+  test("a cancelled page that comes back during the look stops the action", async () => {
+    let goesBack = false;
+    const { broker, shell } = await setUp({
+      page: asking("login"),
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => {
+          if (goesBack) fake.goBack("auth");
+          return fake.snapshotAccessibility(options);
+        },
+      }),
+    });
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "cancelled" });
+    await broker.navigate({ partition: "auth", url: CART.url });
+    goesBack = true;
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "handoff_cancelled");
+    assert.equal(shell.scrollPosition("auth"), 0);
+  });
+
+  test("after a cancel, a click on an older readable page opens nothing for reading", async () => {
+    const login: FakePage = { url: `${SHOP}/sign-in`, obstacle: { kind: "login" } };
+    const page = mugs({ onClick: { "Add to cart": { opens: CART.url } } });
+    const { broker, look, shell } = await setUp({ page, others: [login] });
+    await broker.navigate({ partition: "auth", url: login.url });
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "cancelled" });
+    shell.goBack("auth");
+    const button = (await look()).nodes.find(({ name }) => name === "Add to cart");
+    const action = { sessionId: SESSION, partition: "auth", targetRef: button?.ref ?? "" } as const;
+    assert.deepEqual(await broker.click(action), { hasNewPage: true });
+    await rejects(look(), "handoff_cancelled");
+    await broker.navigate({ partition: "auth", url: CART.url });
+    assert.equal((await look()).url, CART.url);
+  });
+});
+
+describe("scroll()", () => {
+  test("it needs no yes, by the window or to an element", async () => {
+    const { broker, refOf, shell } = await setUp({ page: mugs({ heightInWindows: 3 }), yes: undefined });
+    assert.deepEqual(await broker.scroll({ partition: "auth", direction: "down" }), { hasMoved: true });
+    assert.deepEqual(await broker.scroll({ partition: "auth", direction: "up" }), { hasMoved: true });
+    assert.deepEqual(await broker.scroll({ partition: "auth", direction: "up" }), { hasMoved: false });
+    assert.deepEqual(await broker.scroll({ partition: "auth", targetRef: refOf("Check out") }), { hasMoved: true });
+    assert.equal(shell.scrollPosition("auth"), 2);
+  });
+
+  test("it goes to an element on a payment page, and to one in a frame off the list", async () => {
+    const payment = await setUp({ page: asking("payment") });
+    const toButton = { partition: "auth", targetRef: payment.refOf("Check out") } as const;
+    assert.deepEqual(await payment.broker.scroll(toButton), { hasMoved: true });
+    const frames = [{ url: `${UNLISTED}/box`, nodes: NODES }];
+    const framed = await setUp({ page: { url: `${MALL}/offers`, frames } });
+    await framed.broker.scroll({ partition: "auth", targetRef: framed.refOf("Check out") });
+  });
+
+  test("a page that changed its site as the shell scrolls is refused", async () => {
+    const { broker } = await setUp({
+      changeShell: () => ({ scrollPage: async () => ({ isDone: false, reason: "site_changed" }) }),
+    });
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "element_changed");
+  });
+});
+
+describe("a broken call", () => {
+  test.each([
+    ["a click without a session", "click", { sessionId: "" }],
+    ["a text that is no text", "typeText", { text: 4711 }],
+    ["an Enter that is neither true nor false", "typeText", { pressEnter: "false" }],
+    ["a scroll without a direction or an element", "scroll", { targetRef: undefined }],
+    ["a scroll with both", "scroll", { direction: "down" }],
+    ["a scroll to the side", "scroll", { targetRef: undefined, direction: "left" }],
+  ] as const)("%s is refused", async (_what, method, change) => {
+    const { broker, refOf, shell } = await setUp();
+    const base = { partition: "auth", targetRef: refOf("Search") };
+    const action = method === "scroll" ? base : { ...base, sessionId: SESSION, text: TEXT };
+    const call = broker[method] as (action: unknown) => Promise<unknown>;
+    await rejects(call({ ...action, ...change }), "invalid_action");
+    assertUntouched(shell);
+  });
+
+  test("an unknown profile is refused", async () => {
+    const { click } = await setUp();
+    await rejects(click("Search", { partition: "other" as BrowserPartition }), "egress_host_blocked");
+  });
+});
+
+describe("a shell that fails", () => {
+  test.each([
+    ["nothing", undefined],
+    ["no word on whether it was done", {}],
+    ["an unknown reason", { isDone: false, reason: "tired" }],
+    ["an unknown effect", { isDone: true, prevented: ["explosion"] }],
+  ])("an answer with %s fails the click", async (_what, answer) => {
+    const { click } = await setUp({ changeShell: () => ({ clickElement: async () => answer as never }) });
+    await rejects(click(), "shell_failed");
+  });
+
+  test("a text needs holdsText in its answer, and a scroll hasMoved", async () => {
+    const isDone = async () => ({ isDone: true }) as never;
+    const { typeText, broker } = await setUp({ changeShell: () => ({ enterText: isDone, scrollPage: isDone }) });
+    await rejects(typeText(), "shell_failed");
+    await rejects(broker.scroll({ partition: "auth", direction: "down" }), "shell_failed");
+  });
+
+  test("its error reaches only the app", async () => {
+    const cause = new Error("the button of ada@example.com broke");
+    const { click } = await setUp({ changeShell: () => ({ clickElement: () => Promise.reject(cause) }) });
+    const error = await rejects(click(), "shell_failed");
+    assert.equal(error.cause, cause);
+    assert.doesNotMatch(error.message, /ada/);
+  });
+
+  test("a click that hangs fails after the limit, and nobody knows whether it was done", async () => {
+    const { click } = await setUp({
+      options: { shellStepTimeoutMs: 1_000 },
+      changeShell: () => ({ clickElement: () => new Promise(() => {}) }),
+    });
+    vi.useFakeTimers();
+    const clicked = rejects(click(), "shell_failed");
+    await vi.advanceTimersByTimeAsync(1_000);
+    assert.match((await clicked).message, /Nobody knows whether the action was done/);
+  });
+
+  test("a look that hangs fails after the limit, and nothing was done", async () => {
+    let hangs = false;
+    const { click, shell } = await setUp({
+      options: { shellStepTimeoutMs: 1_000 },
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => (hangs ? new Promise(() => {}) : fake.snapshotAccessibility(options)),
+      }),
+    });
+    hangs = true;
+    vi.useFakeTimers();
+    const clicked = rejects(click(), "shell_failed");
+    await vi.advanceTimersByTimeAsync(1_000);
+    assert.match((await clicked).message, /Nothing was done/);
+    assertUntouched(shell);
+  });
+});
+
+describe("the order of actions", () => {
+  test("a second action waits for the first, and for its yes", async () => {
+    const { changeShell, started, finish } = slowClick();
+    const { click, typeText, broker, shell } = await setUp({ changeShell });
+    const first = click();
+    await started;
+    const second = rejects(typeText(), "approval_required");
+    await flush();
+    assert.deepEqual(shell.typed, []);
+    broker.withdrawActions({ sessionId: SESSION });
+    finish();
+    await first;
+    await second;
+    assertTypedNothing(shell);
+  });
+
+  test("a password waits for a click in its profile, and a click in public doesn't", async () => {
+    const { changeShell, started, finish } = slowClick();
+    const passwords = memorySecretStore({ shop: { site: SHOP, password: "made-up-password" } });
+    const { click, broker, refOf, shell } = await setUp({ changeShell, options: { passwords } });
+    const first = click();
+    await started;
+    const filled = broker.fillPassword({ partition: "auth", targetRef: refOf("Password"), handle: "shop" });
+    await broker.navigate({ partition: "public", url: mugs().url });
+    await broker.scroll({ partition: "public", direction: "down" });
+    await flush();
+    assertTypedNothing(shell);
+    finish();
+    await Promise.all([first, filled]);
+    assert.deepEqual(shell.typed, [{ field: "Password", text: "made-up-password" }]);
+  });
+
+  test("a stopped click rejects with its signal's reason, and holds up nothing", async () => {
+    const { changeShell, started } = slowClick();
+    const { click, typeText, shell } = await setUp({ changeShell });
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const first = click("Add to cart", { signal: controller.signal });
+    await started;
+    controller.abort(reason);
+    await assert.rejects(first, (error) => error === reason);
+    await typeText();
+    assert.deepEqual(shell.typed, [{ field: "Search", text: TEXT }]);
+  });
+});
+
+function assertTypedNothing(shell: FakeShell) {
+  assert.deepEqual(shell.typed, []);
+}
+
+test("the broker remembers at most 10,000 elements of a page, and the newest snapshot counts", async () => {
+  let start = 0;
+  const { broker, shell } = await setUp({
+    changeShell: () => ({
+      snapshotAccessibility: async () => ({
+        url: mugs().url,
+        nodes: Array.from({ length: 6_000 }, (_none, index) => ({
+          ref: `n${start + index}`,
+          role: "button",
+          name: "Add to cart",
+        })),
+        isTruncated: false,
+      }),
+      clickElement: async () => assert.fail("the shell got the click"),
+    }),
+  });
+  start = 6_000;
+  await broker.snapshotAccessibility({ partition: "auth" });
+  start = 0;
+  const old = { sessionId: SESSION, partition: "auth", targetRef: "n1" } as const;
+  await rejects(broker.click(old), "element_not_found");
+  assertUntouched(shell);
+});

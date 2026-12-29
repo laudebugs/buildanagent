@@ -170,6 +170,52 @@ The library can't close a system prompt. When a sign-in is stopped or its time i
 
 A call that already reached the keychain can't be taken back. So a `save` or `remove` that you stop can still change one entry. A prompt that nobody answers probably also keeps the Node process from ending by itself. Nobody has tried that yet.
 
+### The agent clicks and types only where a person has allowed it
+
+`click`, `typeText` and `scroll` act on the page that a profile shows. In the `auth` profile, the first click or text on a site fails with `approval_required`, and the page notices nothing. The error names the site in `sites`. Ask a person, record their yes, and let the agent try again:
+
+```ts
+broker.allowActions({ sessionId, sites: ["https://shop.example"] });
+await broker.click({ sessionId, partition: "auth", targetRef });
+```
+
+**The broker can't tell whether you asked.** An app can call `allowActions` without asking anybody, and the agent may then act on those sites. So call it only after a person has said yes. No option turns the question off.
+
+A yes covers clicks and texts, and this is how far it reaches:
+
+- **One session.** It doesn't count for another `sessionId`, although several sessions can share the window.
+- **The exact site.** A yes for `https://shop.example` doesn't cover `https://pay.shop.example`. If the element is in a frame, the page's site and each frame's site need a yes, and `sites` names every one that lacks it.
+- **The whole session, or one step.** With `only`, the yes covers one click or one text, and that step uses it up. If the browser says that nothing happened, it still counts. A page that loads ends it.
+
+`withdrawActions({ sessionId })` takes back every yes of a session, so call it when the session is over. The broker stores nothing. After a restart, call `allowActions` again for each yes that the person gave for the whole session.
+
+In `public`, nobody is signed in, so the agent acts there without a question.
+
+#### Some steps always go to the person
+
+On a page that asks for a payment, a second code, a human check or a sign-in through another company, a click or a text fails with `person_required`, also with a yes. The agent can still read and scroll there, and hand the page over. On a plain sign-in page, it may press the button itself.
+
+**The broker is only as good as the shell's detection of a payment.** If the shell doesn't name the obstacle, the broker can't know that a button buys something, and a click with a yes goes through.
+
+A password field never takes an ordinary text. `typeText` then fails with `password_field_refused`, and the agent reads that it should fill in a stored password or hand the page over.
+
+#### The agent acts only on what it has read
+
+The broker looks at the page right before each action. If the element has another role or name than in the last snapshot, nothing happens, and the agent must look again. The broker keeps one record for each profile. So when two sessions share a page, the last snapshot of either counts.
+
+A click or a text needs the page, the element's frame and every frame around it on the profile's list. Scrolling only looks, so it needs no yes, and it also reaches an element in a frame off the list.
+
+A click can open a page of any site. If the site isn't on your list, it gets the request all the same. The agent reads that the click was done and that another page shows, and nothing of that page.
+
+The results tell the agent what else it must know:
+
+| Field | What it says |
+| --- | --- |
+| `hasNewPage` | Another page shows now, so the agent needs a new snapshot |
+| `prevented` | The browser stopped a download, a dialog box, a file picker or another app |
+| `holdsText` | The field holds exactly the text. If it's false, the page has changed it |
+| `hasMoved` | The page has scrolled |
+
 ### A person takes over where only they may act
 
 At a sign-in, a payment or a check that the visitor is human, the agent hands the page to a person. A tool of yours reads the handoff's id from `ctx.handoffId()`, calls `handOver` with it, and returns the `details` as its pause:
@@ -244,11 +290,11 @@ A page that still asks comes first, because some sites set their cookie before t
 | The handoff ended `confirmed`, `not_done` or `unknown` | The page, without what its fields hold |
 | It ended `not_asked`, or `handOver` failed or was stopped after it had locked the profile | The same, but a page that a person had cancelled earlier stays closed |
 | It ended `cancelled` | Nothing. Reading the page or acting on it fails with `handoff_cancelled` |
-| A page loads anew, whoever caused it | The whole page. After a cancel, only a page that the agent's own call loaded |
+| A page loads anew, whoever caused it | The whole page. After a cancel, only a page that the agent opened with `navigate` or `setDrawerState` |
 | The page changes only its address | What it could read before |
 | The browser brings back a page | The least that it could read any time the profile left that page, and by default nothing that its fields hold. A cancelled page is closed again, and can be even after a person has finished a later handoff on it |
 
-After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed.
+After a cancel, the agent can open another page, open the same address again, or hand the page over again. Such a call opens the profile only if it loaded the page that the window shows when the call ends. A click opens nothing for reading. If the agent clicks a link on an older page that it may still read, the page behind the link stays closed. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed.
 
 A page that always sends the browser on can stay closed on every try. The agent can then open another page first and this one afterwards. If the agent knows the address that the page moves to, it can open that one instead.
 
@@ -262,7 +308,7 @@ A page can change its address without a load, and come back under any address th
 
 #### The window has 30 seconds for each step
 
-A step is a look at the page, a read of its cookies, or a change of what the window tells the person. Change the limit with `shellStepTimeoutMs`, which holds for fills too. After that:
+A step is a look at the page, a read of its cookies, or a change of what the window tells the person. Change the limit with `shellStepTimeoutMs`, which holds for fills, clicks, texts and scrolls too. After that:
 
 - **`checkHandoff`** answers `unknown`. It has up to two steps, so it can take 60 seconds.
 - **`handOver`** fails with `shell_failed`. If it had locked the profile, the profile opens again.
@@ -326,7 +372,15 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `secret_host_mismatch` | The form belongs to another site than the password |
 | `secret_store_failed` | The password store failed, took too long or gave an answer that can't be used |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
-| `shell_failed` | The shell rejected a call, took too long for a step of a fill or a handoff, or its answer to `navigate` is broken |
+| `approval_required` | A person must first allow the agent to act on the sites in `sites` |
+| `person_required` | The page asks for a payment, a second code, a human check or a sign-in through another company |
+| `element_not_found` | The page has no element with this `ref` now, or the agent hasn't read it |
+| `element_changed` | The element or its page is no longer as the agent read it |
+| `element_not_usable` | The element is disabled or covered, or takes no text |
+| `password_field_refused` | An ordinary text was meant for a password field |
+| `invalid_action` | A click, a text or a scroll lacks something |
+| `invalid_approval` | What you gave to `allowActions` or `withdrawActions` can't be used |
+| `shell_failed` | The shell rejected a call, took too long for a step of a fill, an action or a handoff, or its answer to `navigate` or an action is broken |
 | `profile_handed_over` | A person works in this profile now, or took it over while the call ran |
 | `handoff_cancelled` | A person took the page over and left it unfinished, so the agent must open a page or hand this one over again |
 | `handoff_not_possible` | The page can't be handed over, for example because it names no obstacle or has no `https`, or it changed meanwhile |
@@ -337,9 +391,9 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `invalid_option` | `startsWithEmptyWindow` is neither `true` nor `false` |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
-When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If a page was loading, an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
+When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If a page was loading, an address was being opened in the person's own browser, a password was being typed or an action ran, nobody knows whether that worked, and the error says so.
 
-The broker has no method yet to upload a file, and none to click, scroll or type ordinary text.
+The broker has no method yet to upload a file.
 
 ## A shell implements one interface
 
@@ -467,7 +521,7 @@ If you stop a fill, an upload or an action while it runs, nobody knows whether i
 
 ## Test your shell with the conformance suite
 
-`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken. Nine cases run your shell behind the broker, and their names say so:
+`runShellConformance()` checks every method of your shell and reports which cases passed and which failed. The name of each case starts with a method, or with `kind`, so a failure names what is broken. Twelve cases run your shell behind the broker, and their names say so:
 
 ```ts
 import { runShellConformance } from "@buildanagent/browser-boundary/testing";

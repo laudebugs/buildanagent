@@ -1160,6 +1160,65 @@ async function brokerRefusesForeignFrame(underTest: ShellUnderTest): Promise<voi
   check(isRefused, `the broker did not notice that a form in a frame belongs to ${COPYCAT}`);
 }
 
+/** The click opens a page of a site that isn't listed. That site gets the request, and the agent reads nothing of it. */
+async function brokerHidesClickedPage(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const link: ElementName = { role: "link", name: "Offers" };
+  const page: FakePage = {
+    url: `${SHOP}/links`,
+    nodes: [link],
+    onClick: { [link.name]: { opens: COPYCAT_PAGE.url } },
+  };
+  await underTest.servePage(COPYCAT_PAGE);
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const targetRef = refOf(await readBehind(broker), link);
+  broker.allowActions({ sessionId: "session", sites: [SHOP] });
+  const { hasNewPage } = await broker.click({ sessionId: "session", partition: "auth", targetRef });
+  check(hasNewPage, "the broker did not learn that the click opened another page");
+  check(await isBlocked(readBehind(broker)), `the agent could read a page of ${COPYCAT} after a click`);
+}
+
+async function brokerTypesIntoFrame(underTest: ShellUnderTest): Promise<void> {
+  const sites = [MALL, SHOP];
+  const broker = createBrowserBroker({
+    shell: underTest.shell,
+    sites: { public: [], auth: sites.map((site) => new URL(site).host) },
+    secrets: () => [],
+  });
+  const search: ElementName = { role: "textbox", name: "Search" };
+  const page: FakePage = { url: `${MALL}/offers`, frames: [{ url: `${SHOP}/search`, nodes: [search] }] };
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const targetRef = refOf(await readBehind(broker), search);
+  const text = { sessionId: "session", partition: "auth", targetRef, text: "blue mug" } as const;
+  const reason = (await rejectionOf(broker.typeText(text)))?.reason;
+  const isAsked = isBrowserBoundaryError(reason) && reason.sites?.join() === sites.join();
+  check(isAsked, "the broker did not ask for a yes for the page and the frame");
+  broker.allowActions({ sessionId: "session", sites });
+  const { holdsText } = await broker.typeText(text);
+  check(holdsText, "the field in the frame does not hold the text");
+}
+
+async function brokerScrollsPayment(underTest: ShellUnderTest): Promise<void> {
+  const broker = brokerFor(underTest);
+  const page: FakePage = {
+    url: `${SHOP}/pay`,
+    nodes: [HEADING, { role: "button", name: "Pay now" }],
+    obstacle: { kind: "payment" },
+    heightInWindows: 2,
+  };
+  await underTest.servePage(page);
+  await broker.navigate({ partition: "auth", url: page.url });
+  const targetRef = refOf(await readBehind(broker), { role: "button", name: "Pay now" });
+  const { hasMoved } = await broker.scroll({ partition: "auth", targetRef });
+  check(hasMoved, "the broker could not scroll a payment page");
+  broker.allowActions({ sessionId: "session", sites: [SHOP] });
+  const reason = (await rejectionOf(broker.click({ sessionId: "session", partition: "auth", targetRef })))?.reason;
+  const isLeftToPerson = isBrowserBoundaryError(reason) && reason.code === "person_required";
+  check(isLeftToPerson, "the agent was not stopped at a payment");
+}
+
 const BROKER_CHECKS: readonly NamedCheck[] = [
   ["navigate() behind the broker stops at a redirect to a site off the list", brokerStopsRedirect],
   ["navigate() behind the broker fails for a 403, and the page can still be read", brokerReadsRefusedPage],
@@ -1171,6 +1230,12 @@ const BROKER_CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() behind the broker holds no known secret and no password", brokerHidesSecrets],
   ["blindInsertText() behind the broker fills a password into a frame of its site", brokerFillsFrame],
   ["blindInsertText() behind the broker fills nothing into a frame of another site", brokerRefusesForeignFrame],
+  [
+    "clickElement() behind the broker opens a page off the list, and the agent reads nothing of it",
+    brokerHidesClickedPage,
+  ],
+  ["enterText() behind the broker types into a frame once a person has allowed both sites", brokerTypesIntoFrame],
+  ["scrollPage() behind the broker scrolls a payment page, and nothing there is clicked", brokerScrollsPayment],
   ["readSessionReadySignal() behind the broker returns cookie names", brokerReadsLogin],
   ["openExternal() behind the broker opens a page's step while the page shows", brokerOpensStep],
 ];

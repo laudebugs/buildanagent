@@ -12,6 +12,7 @@ The sections of README.md and every public export, generated from this package's
   - [The broker cleans each snapshot](README.md#the-broker-cleans-each-snapshot)
   - [The agent can fill in a password without seeing it](README.md#the-agent-can-fill-in-a-password-without-seeing-it)
   - [Keep the passwords in the system keychain](README.md#keep-the-passwords-in-the-system-keychain)
+  - [The agent clicks and types only where a person has allowed it](README.md#the-agent-clicks-and-types-only-where-a-person-has-allowed-it)
   - [A person takes over where only they may act](README.md#a-person-takes-over-where-only-they-may-act)
   - [Treat the text of every page as untrusted](README.md#treat-the-text-of-every-page-as-untrusted)
   - [Errors tell the agent little and your app everything](README.md#errors-tell-the-agent-little-and-your-app-everything)
@@ -31,8 +32,10 @@ The sections of README.md and every public export, generated from this package's
 ## Exports from `@buildanagent/browser-boundary`
 
 - `ACTION_REFUSALS`: Why a shell did nothing: - `element_gone`: the page holds no element with this `ref` now.
+- `interface ActionApproval`: A person's yes, for `allowActions()`.
 - `type ActionRefusal`: One of `ACTION_REFUSALS`.
 - `interface ActionRefused`: The answer of a shell that did nothing to the page.
+- `interface ActionWithdrawal`: What to take back, for `withdrawActions()`.
 - `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.
 - `interface AgentObstacle`: An obstacle as the agent reads it.
 - `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
@@ -45,11 +48,14 @@ The sections of README.md and every public export, generated from this package's
 - `type BrowserPartition`: A browser profile: `public` holds no sign-ins, and `auth` holds the user's.
 - `interface BrowserShellAdapter`: One browser window, as the app drives it.
 - `interface BrowserSites`: The sites that each profile may open, such as `shop.example`, `*.shop.example` or `shop.example:8443`.
+- `interface ClickAction`: The element to click, for `click()`.
 - `interface ClickDone`: The answer of a shell that has clicked.
+- `interface ClickResult`: What came of a click.
 - `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
 - `interface ElementTarget`: An element to act on, with what must still be true of it at that moment.
 - `interface EndedHandoff`: How a handoff ended.
+- `type ExactAction`: One click or one text, exactly as a person saw it.
 - `type HandoffOutcome`: What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or nobody can tell (`unknown`).
 - `interface HandoffState`: Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`.
 - `interface HandoffTarget`: The page to hand over, for `handOver()`.
@@ -66,14 +72,18 @@ The sections of README.md and every public export, generated from this package's
 - `interface PasswordFill`: The password to fill in, and the field for it.
 - `PREVENTED_EFFECTS`: What an action set off outside the page, and the shell stopped: a file to save (`download`), a box such as "Really delete?" (`dialog`), a window to choose a file (`file_picker`), or another program, such as for a `mailto:` address (`other_app`).
 - `type PreventedEffect`: One of `PREVENTED_EFFECTS`.
+- `type ScrollAction`: Where to scroll, for `scroll()`: by the height of the window, or until an element can be seen.
 - `interface ScrollDone`: The answer of a shell that has scrolled.
+- `interface ScrollResult`: What came of scrolling.
 - `interface SecretStore`: An app's store for the passwords of websites, each under a handle such as `shop`.
 - `interface SessionReadySignal`: What a shell can say about a sign-in.
 - `interface SnapshotNode`: One element of a page.
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
 - `interface StoredPassword`: A password with the one site that may get it.
+- `interface TextAction`: The ordinary text to put into a field, for `typeText()`.
 - `interface TextEntry`: A text to put into a field.
 - `interface TextEntryDone`: The answer of a shell that has put a text into a field.
+- `interface TextResult`: What came of typing a text.
 - `interface VerifiedOrigin`: The address of a page that a profile now shows, as the browser itself reports it and never the page.
 - `interface WaitingHandoff`: A handoff that still waits for its person, for `restoreHandoffs()`.
 - `interface WindowScroll`: Scrolls the page itself by the height of the window.

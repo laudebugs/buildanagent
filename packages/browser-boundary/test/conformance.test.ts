@@ -504,6 +504,29 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
     failsCase: "blindInsertText() behind the broker fills nothing into a frame of another site",
   },
   {
+    mistake: "clicks nothing and says that it did",
+    breakShell: () => ({ clickElement: async () => ({ isDone: true }) }),
+    failsCase: "clickElement() behind the broker opens a page off the list, and the agent reads nothing of it",
+  },
+  {
+    mistake: "types into no frame",
+    breakShell: (shell) => ({
+      enterText: async (entry) =>
+        entry.sitesAround.length > 0 ? { isDone: false, reason: "not_usable" } : shell.enterText(entry),
+    }),
+    failsCase: "enterText() behind the broker types into a frame once a person has allowed both sites",
+  },
+  {
+    mistake: "scrolls no page with an obstacle",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => {
+        const { obstacle } = await shell.snapshotAccessibility({ partition: scroll.partition });
+        return obstacle === undefined ? shell.scrollPage(scroll) : { isDone: false, reason: "obstacle" };
+      },
+    }),
+    failsCase: "scrollPage() behind the broker scrolls a payment page, and nothing there is clicked",
+  },
+  {
     mistake: "returns a cookie's value beside its name",
     breakShell: () => ({ readSessionReadySignal: async () => ({ cookieNames: ["sid=opaque-session-value"] }) }),
     failsCase: "readSessionReadySignal() behind the broker returns cookie names",

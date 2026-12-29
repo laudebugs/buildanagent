@@ -276,6 +276,12 @@ test("every case for the three methods has a broken shell that fails it", () => 
     ...Object.values(MISTAKES).flat(),
   ]);
   const names = shellConformanceCases(factoryOf()).map(({ name }) => name);
-  const uncaught = names.filter((name) => METHODS.some((method) => name.startsWith(method)) && !caught.has(name));
+  // `conformance.test.ts` checks the cases behind the broker.
+  const uncaught = names.filter(
+    (name) =>
+      METHODS.some((method) => name.startsWith(`${method} `)) &&
+      !name.includes("behind the broker") &&
+      !caught.has(name),
+  );
   assert.deepEqual(uncaught, []);
 });
