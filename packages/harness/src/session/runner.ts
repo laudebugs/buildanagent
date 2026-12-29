@@ -44,7 +44,13 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import {
+  waitsForAnswers,
+  withBeforeExecute,
+  withCallsThatRan,
+  withOnAnswer,
+  withoutRepeatCheck,
+} from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -920,7 +926,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
-  return loggingFirst(hooks, { writer, saver }, recorder);
+  return withoutRepeatCheck(loggingFirst(hooks, { writer, saver }, recorder));
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;

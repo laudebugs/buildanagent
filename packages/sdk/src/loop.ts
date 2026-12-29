@@ -32,12 +32,14 @@ import { checkBudget, unknownPriceError } from "./budget.js";
 import { CallIds, type ResponseCallIds } from "./call-ids.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
-import { beforeExecuteOf, callsThatRanOf } from "./gate-links.js";
+import { beforeExecuteOf, callsThatRanOf, holdsNoRepeats } from "./gate-links.js";
 import { type HandoffCheck, type HandoffEndListener, reportedOutcome, tellNotAsked } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
 import { HookFailure, HookRunner, unlessAborted } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
+import type { OpenWrite } from "./open-writes.js";
 import type { ProgressCheck } from "./progress.js";
+import { RepeatGuard } from "./repeat-guard.js";
 import type { RunError, RunResult } from "./result.js";
 import { judgeOpenCalls, type ResumeSetup, storedFor, type Verdict } from "./resume.js";
 import type { SteeringQueue } from "./steering.js";
@@ -49,6 +51,7 @@ import {
   type PipelineContext,
   runToolCalls,
   type ToolCallResult,
+  toolContextOf,
 } from "./tools/pipeline.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
@@ -109,6 +112,10 @@ export interface LoopSetup {
   readonly checkHandoff?: HandoffCheck;
   /** Hears how each handoff ended, or `undefined` when the app has no such function. */
   readonly onHandoffEnd?: HandoffEndListener;
+  /** The open writes of the context that a `continueRun()` starts from. */
+  readonly openWrites: readonly OpenWrite[];
+  /** Whether the app says that a person can be asked about a call that may repeat a write. */
+  readonly interactive: boolean;
   /** Signs the pending request of each call a gate asks about (D5). */
   readonly signer: ApprovalSigner;
   /** The call ids used earlier in the conversation that `history` may lack. */
@@ -158,6 +165,8 @@ class LoopState {
   readonly drain: Drain;
   readonly hooks: HookRunner;
   readonly callIds: CallIds;
+  /** Holds the calls that may repeat a write, or `undefined` when the harness does that itself. */
+  readonly repeats: RepeatGuard | undefined;
   readonly #wire: ReadonlyMap<AnyTool, WireTool>;
   /** The tools the latest request sent; the tool calls of its response may run only these. */
   active: readonly AnyTool[] = [];
@@ -195,13 +204,27 @@ class LoopState {
     this.callIds = new CallIds(setup.usedCallIds, (change, detail) =>
       this.send({ type: "warning", code: "call_id_changed", detail, ...change }),
     );
+    const { runId, signal, clock, openWrites: earlier } = setup;
+    const send = (body: AgentEventBody) => this.send(body);
+    this.repeats = holdsNoRepeats(setup.interceptors)
+      ? undefined
+      : new RepeatGuard({
+          earlier,
+          signal,
+          now: () => clock.now(),
+          send,
+          contextOf: (call, keyCallId, lookUpSignal) =>
+            toolContextOf(call, keyCallId, { ...toolIoOf(this), signal: lookUpSignal }),
+        });
     this.hooks = new HookRunner({
       interceptors: setup.interceptors,
-      runId: setup.runId,
-      signal: setup.signal,
-      clock: setup.clock,
+      runId,
+      signal,
+      clock,
       stepIndex: () => this.stepIndex,
-      send: (body) => this.send(body),
+      send,
+      repeats: this.repeats,
+      interactive: setup.interactive,
       signer: setup.signer,
       app: setup.app,
       approvalCard: setup.approvalCard,
@@ -611,6 +634,7 @@ function toolIoOf(state: LoopState) {
 /** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
 function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
   const { signal, interceptors } = state.setup;
+  const { repeats } = state;
   const beforeExecute = beforeExecuteOf(interceptors);
   return {
     ...toolIoOf(state),
@@ -619,6 +643,7 @@ function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
       if (beforeExecute === undefined) return;
       await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq, signal }), signal);
     },
+    ...(repeats === undefined ? {} : { trackRun: (item, keyCallId) => repeats.started(item, keyCallId) }),
     onStart: (call: ToolCall) =>
       state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input }),
     onHandoff: (call, handoff) => state.unasked.set(call, handoff),
@@ -875,6 +900,12 @@ function closeAborted(state: LoopState): void {
   });
 }
 
+/** The run's open writes as a paused context holds them, left out when there are none or when the run didn't pause. */
+function openWritesField({ repeats }: LoopState, pending: object): Pick<RunResult["context"], "openWrites"> {
+  const openWrites = repeats?.list() ?? [];
+  return openWrites.length === 0 || !("pending" in pending) ? {} : { openWrites };
+}
+
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
   const pending =
     "pending" in outcome
@@ -884,7 +915,7 @@ function resultOf(state: LoopState, outcome: Outcome): RunResult {
         : {};
   const base = {
     messages: state.added,
-    context: { system: state.setup.system, messages: state.messages, ...pending },
+    context: { system: state.setup.system, messages: state.messages, ...pending, ...openWritesField(state, pending) },
     usage: state.usage,
     cost: state.cost ?? { ...NO_COST },
     steps: state.steps,
@@ -987,6 +1018,8 @@ async function runApproved(
 ): Promise<ApprovedRun> {
   const held = new Set<string>();
   const { after } = state.hooks.pipelineHooks();
+  // Every yes counts before the first call runs, because each person saw the writes as they were at the pause.
+  for (const { request } of approved) state.repeats?.allowed(request);
   const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
   const ctx: PipelineContext = {
     ...pipelineOf(state, asks),
@@ -1001,11 +1034,14 @@ async function runApproved(
         const cause = await cardCause?.();
         if (cause === undefined) return undefined;
         state.send({ type: "resolution_rejected", requestId: request.id, callId, cause });
+        state.repeats?.refusedYes(request);
         held.add(callId);
         return "held";
       };
     },
     ...(after === undefined ? {} : { after }),
+    // Somebody has just answered for the app, so a person can be asked again.
+    checkRepeat: (item) => state.hooks.checkRepeat(item, { canAsk: true, recheck }),
   };
   // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
   const batch = batchOf(

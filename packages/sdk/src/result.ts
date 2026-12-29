@@ -4,6 +4,7 @@
  * usage, the cost and a context the run can continue from.
  */
 import type { AssistantMessage, Cost, Message, Usage } from "@buildanagent/gateway";
+import type { OpenWrite } from "./open-writes.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
@@ -33,6 +34,12 @@ export interface Context {
    * waiting request has a card.
    */
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
+  /**
+   * The writes of a paused run whose outcome is unknown or partial, and that neither a person nor a look-up has settled.
+   * `continueRun()` holds the next call of the same tool because of them, as the paused run would have. Absent when there
+   * are none, and for a run that didn't pause.
+   */
+  readonly openWrites?: readonly OpenWrite[];
 }
 
 /** Why a model call failed, copied from the failed message's `error`. */

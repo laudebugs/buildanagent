@@ -4,17 +4,21 @@
  * earlier call's effect key.
  */
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
-import type { OpenWrite, OpenWrites } from "./open-writes.js";
+import { messageOf } from "./errors.js";
+import type { AgentEventBody, WriteRepeatAction } from "./events.js";
+import { frozenCopy, thawedCopy } from "./freeze.js";
+import { type OpenWrite, OpenWrites, type RunEnd } from "./open-writes.js";
 import { withOutcome } from "./tools/outcome.js";
-import type { ToolContext, ToolDefinition, ToolResult } from "./tools/types.js";
+import type { ToolCall, ToolContext, ToolDefinition, ToolResult } from "./tools/types.js";
 import { type WriteOutcome, writeOutcome } from "./vendor/agent-safety/outcome.js";
+import type { RepeatedCall, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 type AnyTool = ToolDefinition<unknown, unknown>;
 
 const REPEATS = SDK_DEFAULTS.repeats;
 
-/** What a call that may repeat an open write has to do. `ruleError` is what the tool's own `safeToRepeat` threw. */
-export type RepeatDecision = { readonly ruleError?: unknown } & (
+/** What a call that may repeat an open write has to do. */
+export type RepeatDecision =
   | { readonly kind: "run" }
   /** The call runs under the effect key of `write`, which stays open until the call has ended. */
   | { readonly kind: "same_key"; readonly write: OpenWrite }
@@ -25,8 +29,7 @@ export type RepeatDecision = { readonly ruleError?: unknown } & (
   /** A person has to decide about these writes. */
   | { readonly kind: "unresolved"; readonly writes: readonly OpenWrite[] }
   /** The run was aborted during the look-up, so the call doesn't run. */
-  | { readonly kind: "aborted" }
-);
+  | { readonly kind: "aborted" };
 
 /** What a look-up needs of the run around it. */
 export interface LookUpRun {
@@ -34,6 +37,10 @@ export interface LookUpRun {
   contextOf(callId: string, signal: AbortSignal): ToolContext;
   /** The run's signal. */
   readonly signal: AbortSignal;
+  /** Hears that a function of the tool failed, so that the call counts as a possible repeat. */
+  onError(hook: "lookUp" | "safeToRepeat", error: unknown): void;
+  /** Hears which open writes a look-up has settled. */
+  onSettled(writes: readonly OpenWrite[]): void;
 }
 
 /** What a look-up showed. `open` holds the write as it is known now. */
@@ -60,21 +67,26 @@ function findingOf(write: OpenWrite, returned: WriteOutcome | "not_found"): Find
 }
 
 /** Looks one write up. A look-up that fails, or that outlasts its limit or the run, leaves the write open. */
-async function lookUp(tool: AnyTool, write: OpenWrite, { contextOf, signal: runSignal }: LookUpRun): Promise<Finding> {
+async function lookUp(tool: AnyTool, write: OpenWrite, run: LookUpRun): Promise<Finding> {
+  const { contextOf, signal: runSignal, onError } = run;
   const stillOpen: Finding = { kind: "open", write };
   const effect = tool.effect;
   // A signal that has fired already sends no event, so the look-up below would wait for its limit.
   if (effect?.lookUp === undefined || runSignal.aborted) return stillOpen;
   const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), effect.lookUpTimeoutMs ?? REPEATS.lookUpTimeoutMs);
+  const timeoutMs = effect.lookUpTimeoutMs ?? REPEATS.lookUpTimeoutMs;
+  const timer = setTimeout(() => limit.abort(), timeoutMs);
   const signal = AbortSignal.any([runSignal, limit.signal]);
   try {
     const stopped = new Promise<Finding>((resolve) => {
       signal.addEventListener("abort", () => resolve(stillOpen), { once: true });
     });
-    const answered = Promise.resolve(effect.lookUp(write.input, contextOf(write.callId, signal)));
-    return await Promise.race([answered.then((returned) => findingOf(write, returned)), stopped]);
-  } catch {
+    const answered = Promise.resolve(effect.lookUp(thawedCopy(write.input), contextOf(write.callId, signal)));
+    const finding = await Promise.race([answered.then((returned) => findingOf(write, returned)), stopped]);
+    if (limit.signal.aborted) onError("lookUp", new Error(`the look-up took longer than ${timeoutMs} ms`));
+    return finding;
+  } catch (error) {
+    onError("lookUp", error);
     return stillOpen;
   } finally {
     clearTimeout(timer);
@@ -87,7 +99,8 @@ export async function decideRepeat(
   { tool, input }: { readonly tool: AnyTool; readonly input: unknown },
   run: LookUpRun,
 ): Promise<RepeatDecision> {
-  const { writes, ...rule } = open.repeatedBy(tool, input);
+  const { writes, ruleError } = open.repeatedBy(tool, input);
+  if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
   if (writes.length === 0) return { kind: "run" };
   const retried = open.sameKeyRetryOf(tool.name, input);
   if (retried !== undefined) return { kind: "same_key", write: retried };
@@ -97,13 +110,15 @@ export async function decideRepeat(
   const withFinding = (kind: Finding["kind"]) => writes.filter((_, index) => findings[index]?.kind === kind);
   const found = withFinding("in_effect");
   const undone = withFinding("not_in_effect");
-  open.settle([...found, ...undone].map(({ callId }) => callId));
+  const settled = writes.filter((write) => found.includes(write) || undone.includes(write));
+  if (settled.length > 0) run.onSettled(settled);
+  open.settle(settled.map(({ callId }) => callId));
   const unresolved = findings.flatMap((finding) => (finding.kind === "open" ? [finding.write] : []));
   open.update(unresolved);
 
-  if (found.length > 0) return { kind: "found", writes: found, ...rule };
-  if (unresolved.length > 0) return { kind: "unresolved", writes: unresolved, ...rule };
-  return { kind: "not_in_effect", writes: undone, ...rule };
+  if (found.length > 0) return { kind: "found", writes: found };
+  if (unresolved.length > 0) return { kind: "unresolved", writes: unresolved };
+  return { kind: "not_in_effect", writes: undone };
 }
 
 /** Why a person is asked about a call that may repeat `writes`, which are open writes of one tool. */
@@ -150,4 +165,113 @@ export function foundResult(tool: string): ToolResult {
 /** What the model reads before the result of a call that ran after a look-up. */
 export function notInEffectText(tool: string): string {
   return fillTemplate(REPEATS.notInEffect, { tool });
+}
+
+/** The fields of `writes` that an approval request shows and signs. */
+export function repeatOf(writes: readonly OpenWrite[]): readonly RepeatedCall[] {
+  return writes.map(({ callId, tool, input, outcome, at }) => ({ callId, tool, input, outcome, at }));
+}
+
+/** What the model reads after a person's no to a call that may repeat a write. */
+export function stillOpenText(tool: string): string {
+  return fillTemplate(REPEATS.stillOpen, { tool });
+}
+
+/** A call that is about to run, or that a person is about to be asked about. */
+export interface GuardedCall {
+  readonly call: ToolCall;
+  readonly tool: AnyTool;
+  readonly input: unknown;
+}
+
+/** What a guard needs of the run around it. */
+export interface RepeatGuardSetup {
+  /** The open writes that the run starts with. */
+  readonly earlier: readonly OpenWrite[];
+  readonly signal: AbortSignal;
+  /** The current time, as an ISO 8601 timestamp. */
+  now(): string;
+  send(body: AgentEventBody): void;
+  /** The context that `call` gives its tool, with the effect key of the call `keyCallId`. */
+  contextOf(call: ToolCall, keyCallId: string, signal: AbortSignal): ToolContext;
+}
+
+function runEndOf(result: ToolResult | undefined): RunEnd {
+  if (result === undefined) return { kind: "threw" };
+  const { isError = false, outcome } = result;
+  // An outcome built by hand may lack what `writeOutcome()` fills in.
+  return { kind: "returned", isError, ...(outcome === undefined ? {} : { outcome: writeOutcome(outcome) }) };
+}
+
+/** Holds the open writes of one run, decides the calls that may repeat one, and tells the app what it did. */
+export class RepeatGuard {
+  readonly #setup: RepeatGuardSetup;
+  readonly #open: OpenWrites;
+  readonly #ranAfterLookUp = new WeakSet<ToolCall>();
+  /** The writes that each person's yes settled, by the id of its request. */
+  readonly #settledBy = new Map<string, readonly OpenWrite[]>();
+
+  constructor(setup: RepeatGuardSetup) {
+    this.#setup = setup;
+    this.#open = new OpenWrites(setup.earlier);
+  }
+
+  /** Every open write, as a paused run's context keeps them. */
+  list(): readonly OpenWrite[] {
+    return this.#open.list();
+  }
+
+  /** Decides a call by the open writes there are now. */
+  async decide({ call, tool, input }: GuardedCall): Promise<RepeatDecision> {
+    const { signal, send, contextOf } = this.#setup;
+    const decision = await decideRepeat(
+      this.#open,
+      { tool, input },
+      {
+        signal,
+        contextOf: (callId, lookUpSignal) => contextOf(call, callId, lookUpSignal),
+        onError: (hook, error) => send({ type: "hook_error", hook, error: messageOf(error) }),
+        onSettled: (writes) => this.report(call, writes, "looked_up"),
+      },
+    );
+    if (decision.kind === "not_in_effect") this.#ranAfterLookUp.add(call);
+    return decision;
+  }
+
+  /** Tells the app what became of a call that may repeat `writes`. */
+  report(call: ToolCall, writes: readonly OpenWrite[], action: WriteRepeatAction): void {
+    const firstCallIds = writes.map(({ callId }) => callId);
+    this.#setup.send({ type: "write_repeat", callId: call.callId, tool: call.name, firstCallIds, action });
+  }
+
+  /** Settles the writes that a person saw in `request` and allowed the call to repeat. */
+  allowed({ id, repeatOf: repeated = [] }: SignedPendingRequest): void {
+    const callIds = repeated.map(({ callId }) => callId);
+    this.#settledBy.set(
+      id,
+      this.list().filter((write) => callIds.includes(write.callId)),
+    );
+    this.#open.settle(callIds);
+  }
+
+  /** Opens the writes again that the yes to `request` settled, because the run has refused that yes. */
+  refusedYes({ id }: SignedPendingRequest): void {
+    this.#open.reopen(this.#settledBy.get(id) ?? []);
+  }
+
+  /**
+   * Notes that `call` starts, with the effect key of the call `keyCallId`, and returns the function to tell how it ended:
+   * with its result, or with `undefined` when it threw. The input is copied now, because the tool may change it.
+   */
+  started({ tool, input }: Omit<GuardedCall, "call">, keyCallId: string): (result: ToolResult | undefined) => void {
+    if (tool.effect === undefined) return () => {};
+    const run = { tool, callId: keyCallId, input: frozenCopy(input), startedAt: this.#setup.now() };
+    return (result) => this.#open.note({ ...run, ended: runEndOf(result) });
+  }
+
+  /** `result` with the news that a look-up let `call` run, if one did. */
+  withLookUpNews(call: ToolCall, result: ToolResult): ToolResult {
+    if (!this.#ranAfterLookUp.has(call)) return result;
+    return { ...result, content: [{ type: "text", text: notInEffectText(call.name) }, ...result.content] };
+  }
 }

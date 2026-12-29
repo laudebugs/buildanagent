@@ -41,6 +41,14 @@ export type WarningCode = "max_steps" | "model_warning" | "call_id_changed";
 export type CallIdChangeReason = "same_message" | "earlier_message" | "missing";
 
 /**
+ * What the run did with a call that may repeat an earlier write whose outcome is unknown or partial. `looked_up`: the
+ * tool's `lookUp` settled the earlier writes. `asked`: a person is asked. `refused`: nobody can be asked, so the call
+ * didn't run. `first_key`: the call is an identical retry that the tool calls safe, so it ran under the earlier call's
+ * effect key.
+ */
+export type WriteRepeatAction = "looked_up" | "asked" | "refused" | "first_key";
+
+/**
  * Why `continueRun()` refused a resolution or a stored request: one of `verifyResolution()`'s causes, `replayed` when
  * two resolutions name one request, or `error` when the check itself threw, such as a signer whose `verify()` threw.
  * `unknown_request` also covers a resolution that names no request in the context.
@@ -97,6 +105,18 @@ export type AgentEventBody =
       readonly callId: string;
       readonly result: ToolResult;
       readonly input?: unknown;
+    }
+  /**
+   * The call `callId` may repeat the earlier calls `firstCallIds` of the same tool, whose outcome is unknown or partial.
+   * `action` says what the run did. A call can have two of these: `looked_up` for the earlier calls that a look-up
+   * settled, then `asked` or `refused` for the others.
+   */
+  | {
+      readonly type: "write_repeat";
+      readonly callId: string;
+      readonly tool: string;
+      readonly firstCallIds: readonly string[];
+      readonly action: WriteRepeatAction;
     }
   /** `transformContext` returned the messages for one model call: `before` messages in, `after` messages out. */
   | { readonly type: "context_transformed"; readonly before: number; readonly after: number }
@@ -166,7 +186,8 @@ export type AgentEventBody =
     }
   /**
    * An interceptor or an observer threw, a pause could not be signed, or a `sleep` passed to `run()` rejected. `hook`
-   * names it (`beforeToolCall`, `checkHandoff`, `onHandoffEnd`, `observer`, `signer`, `sleep` and so on) and `error` is
+   * names it (`beforeToolCall`, `checkHandoff`, `lookUp`, `onHandoffEnd`, `observer`, `safeToRepeat`, `signer`, `sleep`
+   * and so on) and `error` is
    * the thrown message; for `signer` it is a fixed text with the safety package's error code, never the signer's own
    * message. The run goes on or fails by the interceptors' `onFailure` setting; a failed observer or
    * `onHandoffEnd` function never affects it, a call whose pause could not be signed is blocked, and a rejected `sleep`
@@ -217,6 +238,7 @@ export const AGENT_EVENT_TYPES = Object.freeze([
   "context_transformed",
   "hook_error",
   "steer_applied",
+  "write_repeat",
   "tool_call_start",
   "approval_request",
   "resolution_rejected",

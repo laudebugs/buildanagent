@@ -142,6 +142,11 @@ export class OpenWrites {
     for (const callId of callIds) this.#writes.delete(callId);
   }
 
+  /** Opens writes again that were settled too early. */
+  reopen(writes: readonly OpenWrite[]): void {
+    for (const write of writes) this.#writes.set(write.callId, write);
+  }
+
   /** Every open write, in the order in which they were made. */
   list(): readonly OpenWrite[] {
     return [...this.#writes.values()];

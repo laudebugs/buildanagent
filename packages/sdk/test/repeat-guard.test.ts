@@ -3,8 +3,16 @@ import assert from "node:assert/strict";
 import { writeOutcome } from "@buildanagent/agent-safety";
 import { defineTool, type ToolContext, type ToolDefinition, type ToolEffect } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
+import { messageOf } from "../src/errors.js";
 import { type OpenWrite, OpenWrites } from "../src/open-writes.js";
-import { decideRepeat, foundResult, notInEffectText, refusedResult, repeatReason } from "../src/repeat-guard.js";
+import {
+  decideRepeat,
+  foundResult,
+  type LookUpRun,
+  notInEffectText,
+  refusedResult,
+  repeatReason,
+} from "../src/repeat-guard.js";
 
 type Input = { readonly to: string };
 type LookUp = NonNullable<ToolEffect<Input>["lookUp"]>;
@@ -32,13 +40,25 @@ const first: OpenWrite = {
 };
 const second: OpenWrite = { ...first, callId: "c2", input: { to: "bob" } };
 
-const contextOf = (callId: string, signal: AbortSignal) => ({ callId, signal }) as ToolContext;
+/** A run around a look-up, which records the failures and the settled writes that it hears of. */
+function lookUpRun(signal: AbortSignal) {
+  const errors: [string, string][] = [];
+  const settled: string[] = [];
+  const run: LookUpRun = {
+    contextOf: (callId, lookUpSignal) => ({ callId, signal: lookUpSignal }) as ToolContext,
+    signal,
+    onError: (hook, error) => errors.push([hook, messageOf(error)]),
+    onSettled: (writes) => settled.push(...writes.map(({ callId }) => callId)),
+  };
+  return { run, errors, settled };
+}
 
-/** Decides a call that writes to Carol, after `writes`, with a signal that never fires unless one is given. */
+/** Decides a call that writes to Carol, unless `input` is given, after `writes`. */
 async function decide(tool: ToolDefinition<unknown, unknown>, writes: readonly OpenWrite[], input: unknown = CAROL) {
   const open = new OpenWrites(writes);
-  const decision = await decideRepeat(open, { tool, input }, { contextOf, signal: new AbortController().signal });
-  return { decision, left: open.list() };
+  const { run, errors, settled } = lookUpRun(new AbortController().signal);
+  const decision = await decideRepeat(open, { tool, input }, run);
+  return { decision, left: open.list(), errors, settled };
 }
 const CAROL = { to: "carol" };
 
@@ -105,14 +125,16 @@ describe("a person decides", () => {
       async () => ({ kind: "applied" }) as never,
     ];
     for (const lookUp of broken) {
-      const { decision, left } = await decide(lookingUp(lookUp), [first]);
+      const { decision, left, settled } = await decide(lookingUp(lookUp), [first]);
+      assert.deepEqual(settled, []);
       assert.deepEqual(decision, { kind: "unresolved", writes: [first] });
       assert.deepEqual(left, [first]);
     }
   });
 
   test("only about the writes that the look-up left open", async () => {
-    const { decision, left } = await decide(answers("not_found", outcome("unknown")), [first, second]);
+    const { decision, left, settled } = await decide(answers("not_found", outcome("unknown")), [first, second]);
+    assert.deepEqual(settled, ["c1"]);
     assert.deepEqual(decision, { kind: "unresolved", writes: [second] });
     assert.deepEqual(left, [second]);
   });
@@ -134,19 +156,21 @@ describe("a person decides", () => {
         return new Promise(() => {});
       },
     });
-    assert.deepEqual((await decide(tool, [first])).decision, { kind: "unresolved", writes: [first] });
+    const { decision, errors } = await decide(tool, [first]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [first] });
+    assert.deepEqual(errors, [["lookUp", "the look-up took longer than 5 ms"]]);
     assert.equal(signal?.aborted, true);
   });
 
   test("when the tool's own rule throws, and the caller hears of it", async () => {
-    const failure = new Error("no such field");
     const tool = mailer({
       safeToRepeat: () => {
-        throw failure;
+        throw new Error("no such field");
       },
     });
-    const { decision } = await decide(tool, [first]);
-    assert.deepEqual(decision, { kind: "unresolved", writes: [first], ruleError: failure });
+    const { decision, errors } = await decide(tool, [first]);
+    assert.deepEqual(decision, { kind: "unresolved", writes: [first] });
+    assert.deepEqual(errors, [["safeToRepeat", "no such field"]]);
   });
 });
 
@@ -170,15 +194,15 @@ test("an abort ends the look-up, and the write stays open", async () => {
     return new Promise(() => {});
   });
   const open = new OpenWrites([first]);
-  const decision = await decideRepeat(open, { tool, input: CAROL }, { contextOf, signal: abort.signal });
+  const decision = await decideRepeat(open, { tool, input: CAROL }, lookUpRun(abort.signal).run);
   assert.deepEqual(decision, { kind: "aborted" });
   assert.deepEqual(open.list(), [first]);
 });
 
 test("a run that was aborted before starts no look-up", async () => {
   const tool = lookingUp(() => assert.fail("looked up"));
-  const signal = AbortSignal.abort();
-  const decision = await decideRepeat(new OpenWrites([first]), { tool, input: CAROL }, { contextOf, signal });
+  const { run } = lookUpRun(AbortSignal.abort());
+  const decision = await decideRepeat(new OpenWrites([first]), { tool, input: CAROL }, run);
   assert.deepEqual(decision, { kind: "aborted" });
 });
 

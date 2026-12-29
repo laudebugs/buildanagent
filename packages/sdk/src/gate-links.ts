@@ -21,6 +21,9 @@ const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 /** On the hooks of a run: what to wait for right before each call's tool runs. */
 const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
 
+/** On the hooks of a run: that the run doesn't hold a call that may repeat a write. */
+const HOLDS_NO_REPEATS = Symbol.for("buildanagent.repeats.off");
+
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
 export interface GivenAnswer {
@@ -99,4 +102,9 @@ type BeforeExecute = (call: UpcomingCall) => Promise<void>;
  */
 export function beforeExecuteOf(hooks: Interceptors): BeforeExecute | undefined {
   return (hooks as { readonly [BEFORE_EXECUTE]?: BeforeExecute })[BEFORE_EXECUTE];
+}
+
+/** Whether the harness has switched off the run's own check for repeated writes. */
+export function holdsNoRepeats(hooks: Interceptors): boolean {
+  return (hooks as { readonly [HOLDS_NO_REPEATS]?: true })[HOLDS_NO_REPEATS] === true;
 }

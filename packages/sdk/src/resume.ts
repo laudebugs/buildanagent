@@ -11,6 +11,7 @@ import { SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
 import { type HandoffContext, handoffResult, isOrWasHandoff } from "./handoffs.js";
 import { denied, textOf } from "./hook-runner.js";
+import type { OpenWrite } from "./open-writes.js";
 import type { Context, RunError } from "./result.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
@@ -115,6 +116,21 @@ function checkContext(context: unknown): asserts context is Context {
   if (context.pendingCards !== undefined && !isObject(context.pendingCards)) {
     invalid("needs pendingCards to be an object of cards by request id");
   }
+  if (context.openWrites !== undefined && !isOpenWriteList(context.openWrites)) {
+    invalid("needs openWrites to be the list that the paused run saved");
+  }
+}
+
+/** Whether `value` has the shape of `Context.openWrites`. */
+function isOpenWriteList(value: unknown): value is readonly OpenWrite[] {
+  if (!Array.isArray(value)) return false;
+  return value.every((write) => {
+    if (!isObject(write)) return false;
+    const { callId, tool, outcome, retry, at, applied = [] } = write;
+    if (![callId, tool, retry, at].every((field) => typeof field === "string" && field !== "")) return false;
+    if (outcome !== "unknown" && outcome !== "partial") return false;
+    return "input" in write && Array.isArray(applied) && applied.every((effect) => typeof effect === "string");
+  });
 }
 
 /** The stored requests by call id, after checking that each one is an object with a string `id` and `callId`. */
@@ -352,7 +368,7 @@ async function verdictOf(
   }
   const decision = resolution as Extract<Resolution, { decision: unknown }>;
   if (decision.decision === "deny") {
-    return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request.id, by) };
+    return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request, by) };
   }
   // The approved call runs with the input its request signs, never the transcript's arguments.
   const approved = { kind: "run", call: { ...call, input }, request, by } as const;

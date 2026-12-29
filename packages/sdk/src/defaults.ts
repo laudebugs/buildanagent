@@ -134,6 +134,8 @@ export const SDK_DEFAULTS = deepFreeze({
     },
     /** What stands before the result of a call that ran after a look-up. */
     notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
+    /** What follows the denial of a call that a person did not let repeat an earlier one. */
+    stillOpen: "It is still not settled whether an earlier {tool} call took effect.",
   },
   /** The text the model reads for a call that handed the browser to a person, by what came of it. */
   handoffs: {
@@ -199,7 +201,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "b6f6ec828927519f8e5e0a7d888f7e8bcad95d464e6886135d080a73b239bf7e";
+export const DEFAULTS_HASH = "8df217495510117ccf84b33191076244fa3bcc56d49d7e9686cebcca38b82b96";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

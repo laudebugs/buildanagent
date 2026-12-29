@@ -207,6 +207,13 @@ export interface RunOptions<S = unknown, A = unknown> {
    */
   readonly usedCallIds?: readonly string[];
   /**
+   * Whether your app can ask a person about a call that may repeat a write whose outcome is unknown or partial. With
+   * `true`, the run asks: it ends `awaiting_approval`, or waits for `blockingApprovals()`. Without it, the run asks only
+   * with `blockingApprovals()`, or when your `beforeToolCall` asks about that call anyway. Otherwise it refuses the call,
+   * and the model goes on and reports that the earlier write isn't settled. Default false.
+   */
+  readonly interactive?: boolean;
+  /**
    * Signs the pending request a run writes when a `beforeToolCall` gate returns `ask`. The default,
    * `ephemeralSigner()`, holds a random key that lives only in this process, so only this process can verify its
    * pauses: on a serverless host, or anywhere a pause may resume in another process, pass `hmacSigner()` over a key
@@ -515,7 +522,7 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-/** The run and tool call that start a nested run: `ToolContext`'s `runId` and `callId`. */
+/** The run and tool call that start a nested run: `ToolContext`'s `runId` and `ownCallId`. */
 export interface ParentRun {
   readonly runId: string;
   readonly callId: string;
@@ -525,12 +532,13 @@ export interface ParentRun {
  * The `depth`, `maxDepth` and `parentRun` options for a run that a tool starts: one level deeper than the tool's own
  * run, under the same cap, and named after the tool call that starts it. Spread it into the nested `run()`; the
  * nested run throws `max_depth_exceeded` when the tool was already at `maxDepth`. A context without `runId` and
- * `callId` gets no `parentRun`.
+ * `ownCallId` or `callId` gets no `parentRun`.
  */
 export function nestedRunDepth(
-  ctx: Pick<ToolContext, "depth" | "maxDepth"> & Partial<Pick<ToolContext, "runId" | "callId">>,
+  ctx: Pick<ToolContext, "depth" | "maxDepth"> & Partial<Pick<ToolContext, "runId" | "callId" | "ownCallId">>,
 ): { depth: number; maxDepth: number; parentRun?: ParentRun } {
-  const { runId, callId } = ctx;
+  // A retry under an earlier call's key has that call's `callId`, and events know it by its own.
+  const { runId, ownCallId: callId = ctx.callId } = ctx;
   const parentRun = runId === undefined || callId === undefined ? {} : { parentRun: { runId, callId } };
   return { depth: ctx.depth + 1, maxDepth: ctx.maxDepth, ...parentRun };
 }
@@ -544,7 +552,8 @@ export function nestedRunDepth(
 function appOf(options: RunOptions<unknown>): { app?: unknown } {
   const { app } = options;
   if (app === undefined) return {};
-  if (options.interceptors?.beforeToolCall !== undefined && !isHashable(app)) {
+  const mayPause = options.interceptors?.beforeToolCall !== undefined || options.interactive === true;
+  if (mayPause && !isHashable(app)) {
     throw new SdkError(
       "invalid_run_options",
       "app has no canonical JSON form (a Date, a class instance, a function or a non-finite number), so a pause could not bind it to the caller",
@@ -644,6 +653,15 @@ function includeRawOf(options: RunOptions<unknown>): boolean {
   return includeRaw;
 }
 
+/** Checks `interactive`, which is off unless set. */
+function interactiveOf(options: RunOptions<unknown>): boolean {
+  const interactive = options.interactive ?? false;
+  if (typeof interactive !== "boolean") {
+    throw new SdkError("invalid_run_options", `interactive must be a boolean, got ${String(interactive)}`);
+  }
+  return interactive;
+}
+
 /** Checks `usedCallIds`, which is empty unless set. */
 function usedCallIdsOf(options: RunOptions<unknown>): readonly string[] {
   const usedCallIds: unknown = options.usedCallIds === undefined ? [] : options.usedCallIds;
@@ -706,6 +724,8 @@ function setupOf(
     runId: nextId(),
     nextId,
     usedCallIds: usedCallIdsOf(options),
+    openWrites: [],
+    interactive: interactiveOf(options),
     signer,
     model: options.model,
     system: context.system,
@@ -802,7 +822,15 @@ export function continueRun<S = unknown, const T extends AnyTools = AnyTools>(
 ): Run<S> {
   const resume = resumeSetupOf(context, options?.resolutions, options?.recheck);
   const setup = setupOf(options, context, []);
-  return new RunHandle<S>(resume === undefined ? setup : { ...setup, resume }, options.signal, observersOf(options));
+  const { openWrites = [] } = context;
+  const continued = {
+    ...setup,
+    openWrites,
+    // A new call with the id of an open write would get its effect key.
+    usedCallIds: [...setup.usedCallIds, ...openWrites.map(({ callId }) => callId)],
+    ...(resume === undefined ? {} : { resume }),
+  };
+  return new RunHandle<S>(continued, options.signal, observersOf(options));
 }
 
 /**

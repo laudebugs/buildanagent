@@ -1,0 +1,644 @@
+// Runs in which the model calls a writing tool again after a call whose outcome nobody knows: the first write is looked
+// up, a person is asked, or the call is refused.
+import assert from "node:assert/strict";
+import { buildCanonicalApprovalCard, guardedWrite, memoryEffectStore, writeOutcome } from "@buildanagent/agent-safety";
+import {
+  type AgentEvent,
+  blockingApprovals,
+  type Context,
+  type ContinueOptions,
+  composeInterceptors,
+  continueRun,
+  defineTool,
+  type Interceptors,
+  type RunResult,
+  run,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolEffect,
+  type ToolResult,
+} from "@buildanagent/sdk";
+import type { ScriptStep } from "@buildanagent/sdk/testing";
+import { describe, test } from "vitest";
+import { calls, pendingOf, processSigner, roundTrip, toolTexts } from "./resume-helpers.js";
+import { determinism, drive, scripted, text, toolCall } from "./run-helpers.js";
+
+type Input = { readonly to: string };
+type Execute = (input: Input, ctx: ToolContext) => Promise<ToolResult> | ToolResult;
+type Options = Partial<Omit<Parameters<typeof run>[0], "model" | "tools">>;
+
+const ADA = { to: "ada" };
+const BOB = { to: "bob" };
+const operation = "send_email";
+const next = "Check the outbox.";
+
+const lost: Execute = () => {
+  throw new Error("the connection dropped");
+};
+const sent: Execute = ({ to }) => ({ content: [{ type: "text", text: `Sent to ${to}.` }] });
+const reporting =
+  (outcome: Parameters<typeof writeOutcome>[0]): Execute =>
+  () => ({ content: [], outcome: writeOutcome(outcome) });
+
+/** A tool that sends an email. Its first calls behave as `scripted` says, and the later ones send it. */
+function mailer(
+  behaviours: Execute[],
+  effect: Partial<ToolEffect<Input>> = {},
+  rest: Partial<Pick<ToolDefinition<Input>, "executionMode">> = {},
+) {
+  const ran: { input: Input; callId: string; ownCallId: string }[] = [];
+  const left = [...behaviours];
+  const tool = defineTool<Input>({
+    name: operation,
+    description: "Sends an email.",
+    inputSchema: { type: "object", properties: { to: { type: "string" } }, required: ["to"] },
+    effect: { kind: "write", ...effect },
+    ...rest,
+    execute: async (input, ctx) => {
+      ran.push({ input, callId: ctx.callId, ownCallId: ctx.ownCallId });
+      return (left.shift() ?? sent)(input, ctx);
+    },
+  });
+  return { tool, ran };
+}
+
+const email = (callId: string, input: Input = ADA) => toolCall(operation, input, callId);
+
+function start(tool: ToolDefinition<Input>, steps: ScriptStep[], options: Options = {}) {
+  const { model } = scripted([...steps, text("Done.")]);
+  const shared = { ...determinism(), signer: processSigner(), system: "Mail.", input: "Go.", ...options };
+  return drive(run({ ...shared, model, tools: [tool] }));
+}
+
+function resumed(
+  tool: ToolDefinition<Input>,
+  context: Context,
+  options: Partial<ContinueOptions>,
+  steps: ScriptStep[] = [],
+) {
+  const { model } = scripted([...steps, text("Done.")]);
+  const shared = { ...determinism(), signer: processSigner(), interactive: true, ...options };
+  return drive(continueRun(roundTrip(context), { ...shared, model, tools: [tool] }));
+}
+
+/** An app that answers every question with the decisions in turn, and keeps what it was shown. */
+function answering(...decisions: ("allow" | "deny")[]) {
+  const asked: Extract<AgentEvent, { type: "approval_request" }>["request"][] = [];
+  const left = [...decisions];
+  const interceptors = blockingApprovals(async (request) => {
+    asked.push(request);
+    return { requestId: request.id, decision: left.shift() ?? "deny" };
+  });
+  return { interceptors, asked };
+}
+
+const repeatsIn = (events: readonly AgentEvent[]) =>
+  events.flatMap((event) =>
+    event.type === "write_repeat" ? [[event.callId, event.action, ...event.firstCallIds]] : [],
+  );
+const errorsIn = (events: readonly AgentEvent[]) =>
+  events.flatMap((event) => (event.type === "hook_error" ? [[event.hook, event.error]] : []));
+const reasonOf = (events: readonly AgentEvent[], callId: string) =>
+  events.flatMap((event) =>
+    event.type === "tool_call_end" && event.callId === callId ? [event.result.outcome?.reason] : [],
+  )[0];
+const textOf = (result: RunResult, callId: string) => toolTexts(result.context.messages)[callId] ?? "";
+const idsOf = (ran: readonly { ownCallId: string }[]) => ran.map(({ ownCallId }) => ownCallId);
+const firstIdsIn = (request: { repeatOf?: readonly { callId: string }[] } | undefined) =>
+  request?.repeatOf?.map(({ callId }) => callId);
+
+describe("nobody can be asked", () => {
+  test("the call is refused, the agent goes on, and the next call is refused too", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { events, result } = await start(tool, [email("c1"), email("c2"), email("c3", BOB)]);
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.equal(reasonOf(events, "c2"), "POSSIBLE_REPEAT");
+    assert.match(textOf(result, "c2"), /report that the outcome of the earlier call is not settled/);
+    assert.deepEqual(repeatsIn(events), [
+      ["c2", "refused", "c1"],
+      ["c3", "refused", "c1"],
+    ]);
+  });
+
+  test("a gate that allows the call doesn't let it run", async () => {
+    const { tool, ran } = mailer([lost]);
+    const interceptors: Interceptors = { beforeToolCall: () => ({ decision: "allow" }) };
+    const { events } = await start(tool, [email("c1"), email("c2")], { interceptors });
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.equal(reasonOf(events, "c2"), "POSSIBLE_REPEAT");
+  });
+
+  test("another tool, a tool without an effect and a tool with a business key run as before", async () => {
+    for (const effect of [
+      undefined,
+      { businessKey: ({ to }: Input) => `mail:${to}` },
+      { safeToRepeat: true as const },
+    ]) {
+      const { tool, ran } = mailer([lost], effect ?? {});
+      const plain = { ...tool };
+      if (effect === undefined) delete (plain as { effect?: unknown }).effect;
+      const { events } = await start(plain, [email("c1"), email("c2")]);
+      assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+      assert.deepEqual(repeatsIn(events), []);
+    }
+  });
+});
+
+describe("a person is asked", () => {
+  test("a yes under blockingApprovals() runs the call and settles the first write", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("allow");
+    const { events } = await start(tool, [email("c1"), email("c2", BOB), email("c3")], { interceptors });
+    assert.deepEqual(idsOf(ran), ["c1", "c2", "c3"]);
+    assert.equal(asked.length, 1);
+    const [repeated] = asked[0]?.repeatOf ?? [];
+    assert.deepEqual(
+      { ...repeated, at: typeof repeated?.at },
+      { callId: "c1", tool: operation, input: ADA, outcome: "unknown", at: "string" },
+    );
+    assert.match(asked[0]?.reason ?? "", /nobody knows whether it did/);
+    assert.deepEqual(repeatsIn(events), [["c2", "asked", "c1"]]);
+  });
+
+  test("a no leaves the first write open, so the next call asks again", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("deny", "deny");
+    const { result } = await start(tool, [email("c1"), email("c2"), email("c3", BOB)], { interceptors });
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(asked.map(firstIdsIn), [["c1"], ["c1"]]);
+    assert.match(textOf(result, "c2"), /denied by the approver.*still not settled whether an earlier send_email call/);
+  });
+
+  test("the question about a partial write says what went out, also when the tool forbids a retry", async () => {
+    const applied = ["3 of 5 emails sent"];
+    const { tool, ran } = mailer([reporting({ kind: "partial", operation, next, applied, retry: "never" })]);
+    const { interceptors, asked } = answering("deny");
+    await start(tool, [email("c1"), email("c2")], { interceptors });
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.match(asked[0]?.reason ?? "", /3 of 5 emails sent/);
+    assert.equal(asked[0]?.repeatOf?.[0]?.outcome, "partial");
+  });
+
+  test("one question shows two writes of one message, and one yes settles both", async () => {
+    const { tool, ran } = mailer([lost, lost]);
+    const { interceptors, asked } = answering("allow");
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+    await start(tool, [message, email("c3"), email("c4")], { interceptors });
+    assert.deepEqual(asked.map(firstIdsIn), [["c1", "c2"]]);
+    assert.deepEqual(idsOf(ran), ["c1", "c2", "c3", "c4"]);
+  });
+
+  test("one yes also covers a second call of the same message", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("allow");
+    const message = calls([operation, ADA, "c2"], [operation, BOB, "c3"]);
+    await start(tool, [email("c1"), message], { interceptors });
+    assert.equal(asked.length, 1);
+    assert.deepEqual(idsOf(ran), ["c1", "c2", "c3"]);
+  });
+
+  test("a gate that asks about the call anyway leads to one question with both reasons", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("allow", "allow");
+    const gate: Interceptors = {
+      beforeToolCall: () => ({ decision: "ask", reason: "Emails need a yes.", policyVersion: "policy-1" }),
+    };
+    await start(tool, [email("c1"), email("c2")], { interceptors: composeInterceptors(gate, interceptors) });
+    assert.deepEqual(asked.map(firstIdsIn), [undefined, ["c1"]]);
+    assert.match(asked[1]?.reason ?? "", /^Emails need a yes\.\s.*An earlier "send_email" call/s);
+    assert.equal(asked[1]?.policyVersion, "policy-1");
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+  });
+
+  test("a gate that asks makes the run pause for the repeat too, without `interactive`", async () => {
+    const { tool, ran } = mailer([lost]);
+    let asks = false;
+    const interceptors: Interceptors = {
+      beforeToolCall: () => {
+        const decision = asks ? "ask" : "allow";
+        asks = true;
+        return { decision };
+      },
+    };
+    const { result } = await start(tool, [email("c1"), email("c2")], { interceptors });
+    assert.equal(result.stopReason, "awaiting_approval");
+    assert.deepEqual(firstIdsIn(pendingOf(result)[0]), ["c1"]);
+    assert.deepEqual(idsOf(ran), ["c1"]);
+  });
+
+  test("a gate that denies the call wins, and nothing is looked up", async () => {
+    let lookedUp = 0;
+    const { tool, ran } = mailer([lost], {
+      lookUp: async () => {
+        lookedUp += 1;
+        return "not_found";
+      },
+    });
+    const { interceptors, asked } = answering("allow");
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "c1" ? { decision: "allow" } : { decision: "deny", reason: "No emails now." },
+    };
+    const { events, result } = await start(tool, [email("c1"), email("c2")], {
+      interceptors: composeInterceptors(gate, interceptors),
+    });
+    assert.deepEqual([idsOf(ran), asked.length, lookedUp, repeatsIn(events)], [["c1"], 0, 0, []]);
+    assert.match(textOf(result, "c2"), /No emails now\./);
+  });
+
+  test("a gate that allowed the call looks again after the yes", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("allow");
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) => ({
+        decision: "allow",
+        recheck: async () => (callId === "c1" ? "allow" : { deny: "The office is closed." }),
+      }),
+    };
+    const { result } = await start(tool, [email("c1"), email("c2")], {
+      interceptors: composeInterceptors(gate, interceptors),
+    });
+    assert.deepEqual([asked.length, idsOf(ran)], [1, ["c1"]]);
+    assert.match(textOf(result, "c2"), /current policy now denies it: The office is closed\./);
+  });
+
+  test("the question and the call hold the input that the gate put in place", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { interceptors, asked } = answering("allow");
+    const gate: Interceptors = {
+      beforeToolCall: ({ input }) => ({ decision: "allow", input: { to: `${(input as Input).to}@example.com` } }),
+    };
+    const { events } = await start(tool, [email("c1"), email("c2", BOB)], {
+      interceptors: composeInterceptors(gate, interceptors),
+    });
+    const shown = events.flatMap((event) => (event.type === "approval_request" ? [event.input] : []));
+    assert.deepEqual([shown, asked.length], [[{ to: "bob@example.com" }], 1]);
+    assert.deepEqual(ran[1]?.input, { to: "bob@example.com" });
+  });
+
+  test("an answer that never comes before an abort keeps the call from running, and the write stays open", async () => {
+    const { tool, ran } = mailer([lost]);
+    const abort = new AbortController();
+    const interceptors = blockingApprovals(() => {
+      abort.abort();
+      return new Promise(() => {});
+    });
+    const { events, result } = await start(tool, [email("c1"), email("c2")], { interceptors, signal: abort.signal });
+    assert.equal(result.stopReason, "aborted");
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.match(textOf(result, "c2"), /aborted while it waited for approval/);
+    assert.deepEqual(repeatsIn(events), [["c2", "asked", "c1"]]);
+  });
+
+  test("a request that can't be signed counts as refused, and the call doesn't run", async () => {
+    const { tool, ran } = mailer([lost]);
+    const broken = { ...processSigner(), sign: () => Promise.reject(new Error("no key")) };
+    const { events } = await start(tool, [email("c1"), email("c2")], { interactive: true, signer: broken });
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(repeatsIn(events), [["c2", "refused", "c1"]]);
+  });
+});
+
+describe("two calls of one message", () => {
+  test("the second is held when it starts after the first one's outcome is known", async () => {
+    const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+    const { interceptors, asked } = answering("allow");
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+    const { events } = await start(tool, [message], { interceptors });
+    assert.deepEqual(asked.map(firstIdsIn), [["c1"]]);
+    assert.deepEqual(repeatsIn(events), [["c2", "asked", "c1"]]);
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+  });
+
+  test("the second is refused when nobody can be asked", async () => {
+    const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+    const { events } = await start(tool, [calls([operation, ADA, "c1"], [operation, BOB, "c2"])]);
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.equal(reasonOf(events, "c2"), "POSSIBLE_REPEAT");
+  });
+
+  test("the second pauses the run when a person can answer later", async () => {
+    const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+    const { result } = await start(tool, [message], { interactive: true });
+    const [request] = pendingOf(result);
+    assert.deepEqual([request?.callId, firstIdsIn(request)], ["c2", ["c1"]]);
+    const resolutions = [{ requestId: request?.id ?? "", decision: "allow" as const }];
+    await resumed(tool, result.context, { resolutions });
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+  });
+
+  test("both run when they start together, because neither outcome is known yet", async () => {
+    const { tool, ran } = mailer([lost, lost]);
+    const { events } = await start(tool, [calls([operation, ADA, "c1"], [operation, BOB, "c2"])]);
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+    assert.deepEqual(repeatsIn(events), []);
+  });
+
+  test("a yes before the first one ran doesn't cover it", async () => {
+    const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+    const { interceptors, asked } = answering("allow", "allow", "deny");
+    const gate: Interceptors = { beforeToolCall: () => ({ decision: "ask" }) };
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+    await start(tool, [message], { interceptors: composeInterceptors(gate, interceptors) });
+    assert.deepEqual(asked.map(firstIdsIn), [undefined, undefined, ["c1"]]);
+    assert.deepEqual(idsOf(ran), ["c1"]);
+  });
+});
+
+describe("the tool looks the first write up", () => {
+  test("a write in effect keeps the call from running, and the next one runs without a question", async () => {
+    const seen: unknown[] = [];
+    const { tool, ran } = mailer([lost], {
+      lookUp: async (input, ctx) => {
+        seen.push([input, ctx.callId, ctx.ownCallId]);
+        return writeOutcome({ kind: "applied", operation, next });
+      },
+    });
+    const { interceptors, asked } = answering();
+    const { events } = await start(tool, [email("c1"), email("c2", BOB), email("c3", BOB)], { interceptors });
+    assert.deepEqual(seen, [[ADA, "c1", "c2"]]);
+    assert.deepEqual([idsOf(ran), asked.length], [["c1", "c3"], 0]);
+    assert.equal(reasonOf(events, "c2"), "FIRST_WRITE_FOUND");
+    assert.deepEqual(repeatsIn(events), [["c2", "looked_up", "c1"]]);
+  });
+
+  test("a write that isn't there lets the call run, and its result says so first", async () => {
+    const { tool, ran } = mailer([lost], { lookUp: async () => "not_found" });
+    const { events, result } = await start(tool, [email("c1"), email("c2")]);
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+    assert.match(
+      textOf(result, "c2"),
+      /^An earlier send_email call was looked up, and it is not in effect\..*Sent to ada\./,
+    );
+    assert.deepEqual(repeatsIn(events), [["c2", "looked_up", "c1"]]);
+  });
+
+  test("a look-up that fails or takes too long leads to the question, and the app hears why", async () => {
+    const failing: [Partial<ToolEffect<Input>>, string][] = [
+      [{ lookUp: () => Promise.reject(new Error("offline")) }, "offline"],
+      [{ lookUpTimeoutMs: 5, lookUp: () => new Promise(() => {}) }, "the look-up took longer than 5 ms"],
+    ];
+    for (const [effect, message] of failing) {
+      const { tool, ran } = mailer([lost], effect);
+      const { interceptors, asked } = answering("deny");
+      const { events } = await start(tool, [email("c1"), email("c2")], { interceptors });
+      assert.deepEqual([idsOf(ran), asked.map(firstIdsIn)], [["c1"], [["c1"]]]);
+      assert.deepEqual(errorsIn(events), [["lookUp", message]]);
+    }
+  });
+
+  test("a real guarded write goes out once when its first try got through", async () => {
+    const outbox: string[] = [];
+    const { tool } = mailer([], {
+      lookUp: async ({ to }) =>
+        outbox.includes(to) ? writeOutcome({ kind: "applied", operation, next }) : ("not_found" as const),
+    });
+    const { events } = await start(guarded(tool, outbox, "reconcile_first"), [email("c1"), email("c2")]);
+    assert.deepEqual(outbox, ["ada"]);
+    assert.equal(reasonOf(events, "c2"), "FIRST_WRITE_FOUND");
+  });
+});
+
+/** `tool`, sending through a real `guardedWrite()` to a service that recognises a key and whose first answer is lost. */
+function guarded(tool: ToolDefinition<Input>, outbox: string[], retry: "same_key" | "reconcile_first") {
+  const store = memoryEffectStore();
+  const keys = new Set<string>();
+  const execute: Execute = async (input, ctx) => ({
+    content: [],
+    outcome: await guardedWrite({
+      store,
+      scope: { tenant: "t", session: "s", branch: "b", toolCallId: ctx.callId },
+      operation,
+      input,
+      dedupe: "idempotency_key",
+      async run(key) {
+        if (!keys.has(key)) outbox.push(input.to);
+        keys.add(key);
+        if (ctx.ownCallId === "c1") throw new Error("the connection dropped");
+      },
+      onError: (_error, effectKey) => writeOutcome({ kind: "unknown", operation, next, retry, effectKey }),
+      toOutcome: () => writeOutcome({ kind: "applied", operation, next }),
+    }),
+  });
+  return { ...tool, execute: async (input: Input, ctx: ToolContext) => execute(input, ctx) };
+}
+
+describe("a tool whose service recognises a retry", () => {
+  const retried = reporting({ kind: "unknown", operation, next, retry: "same_key", effectKey: "k1" });
+
+  test("an identical retry gets the first call's key, without a question", async () => {
+    const { tool, ran } = mailer([retried]);
+    const { events } = await start(tool, [email("c1"), email("c2"), email("c3")]);
+    assert.deepEqual(
+      ran.map(({ callId, ownCallId }) => [callId, ownCallId]),
+      [
+        ["c1", "c1"],
+        ["c1", "c2"],
+        ["c3", "c3"],
+      ],
+    );
+    assert.deepEqual(repeatsIn(events), [["c2", "first_key", "c1"]]);
+  });
+
+  test("a retry that stays unknown keeps the first key for the third try", async () => {
+    const { tool, ran } = mailer([retried, retried]);
+    await start(tool, [email("c1"), email("c2"), email("c3")]);
+    assert.deepEqual(
+      ran.map(({ callId }) => callId),
+      ["c1", "c1", "c1"],
+    );
+  });
+
+  test("another input follows the other rules", async () => {
+    const { tool, ran } = mailer([retried]);
+    const { events } = await start(tool, [email("c1"), email("c2", BOB)]);
+    assert.deepEqual([idsOf(ran), reasonOf(events, "c2")], [["c1"], "POSSIBLE_REPEAT"]);
+  });
+
+  test("a real guarded write goes out once", async () => {
+    const outbox: string[] = [];
+    const tool = guarded(mailer([]).tool, outbox, "same_key");
+    const { events, result } = await start(tool, [email("c1"), email("c2")]);
+    assert.deepEqual(outbox, ["ada"]);
+    assert.deepEqual(repeatsIn(events), [["c2", "first_key", "c1"]]);
+    assert.match(textOf(result, "c2"), /^The send_email call took effect\./);
+  });
+});
+
+test("a rule that compares the inputs decides, and one that throws leads to the question", async () => {
+  const { tool, ran } = mailer([lost], { safeToRepeat: (first, second) => first.to !== second.to });
+  const { events } = await start(tool, [email("c1"), email("c2", BOB), email("c3")]);
+  assert.deepEqual([idsOf(ran), reasonOf(events, "c3")], [["c1", "c2"], "POSSIBLE_REPEAT"]);
+
+  const broken = mailer([lost], {
+    safeToRepeat: () => {
+      throw new Error("no such field");
+    },
+  });
+  const failed = await start(broken.tool, [email("c1"), email("c2", BOB)]);
+  assert.deepEqual(idsOf(broken.ran), ["c1"]);
+  assert.deepEqual(errorsIn(failed.events), [["safeToRepeat", "no such field"]]);
+});
+
+describe("the run pauses for the question", () => {
+  async function paused(behaviours: Execute[] = [lost]) {
+    const { tool, ran } = mailer(behaviours);
+    const { result } = await start(tool, [email("c1"), email("c2", BOB)], { interactive: true });
+    assert.equal(result.stopReason, "awaiting_approval");
+    const request = pendingOf(result)[0];
+    assert.ok(request);
+    return { tool, ran, context: result.context, request };
+  }
+  const answer = (requestId: string, decision: "allow" | "deny") => ({ resolutions: [{ requestId, decision }] });
+
+  test("the saved context holds the open write, as plain JSON", async () => {
+    const { context, request } = await paused();
+    assert.deepEqual(
+      context.openWrites?.map(({ callId, tool, input, outcome }) => ({ callId, tool, input, outcome })),
+      [{ callId: "c1", tool: operation, input: ADA, outcome: "unknown" }],
+    );
+    assert.deepEqual(roundTrip(context.openWrites), context.openWrites);
+    assert.deepEqual(firstIdsIn(request), ["c1"]);
+  });
+
+  test("a yes runs the call once and settles the first write", async () => {
+    const { tool, ran, context, request } = await paused();
+    const { events, result } = await resumed(tool, context, answer(request.id, "allow"), [email("c3")]);
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(idsOf(ran), ["c1", "c2", "c3"]);
+    assert.deepEqual(repeatsIn(events), []);
+  });
+
+  test("a no leaves the first write open", async () => {
+    const { tool, ran, context, request } = await paused();
+    const { result } = await resumed(tool, context, answer(request.id, "deny"), [email("c3")]);
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(
+      result.context.openWrites?.map(({ callId }) => callId),
+      ["c1"],
+    );
+    assert.deepEqual(firstIdsIn(pendingOf(result)[0]), ["c1"]);
+    assert.match(textOf(result, "c2"), /still not settled/);
+  });
+
+  test("a stored question that lost its earlier write no longer verifies, and the call asks again", async () => {
+    const { tool, ran, context, request } = await paused();
+    const { repeatOf: _dropped, ...changed } = request;
+    const { events, result } = await resumed(
+      tool,
+      { ...context, pending: [changed as typeof request] },
+      answer(request.id, "allow"),
+    );
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(
+      events.flatMap((event) => (event.type === "resolution_rejected" ? [event.cause] : [])),
+      ["signature_invalid"],
+    );
+    assert.deepEqual(firstIdsIn(pendingOf(result)[0]), ["c1"]);
+  });
+
+  test("a yes to a request that didn't show the write asks again", async () => {
+    const { tool, ran } = mailer([lost]);
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) => ({ decision: callId === "c2" ? "ask" : "allow" }),
+    };
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+    const { result } = await start(tool, [message], { interceptors: gate });
+    const [request] = pendingOf(result);
+    assert.equal(request?.repeatOf, undefined);
+    const again = await resumed(tool, result.context, answer(request?.id ?? "", "allow"));
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(firstIdsIn(pendingOf(again.result)[0]), ["c1"]);
+    const second = pendingOf(again.result)[0]?.id ?? "";
+    await resumed(tool, again.result.context, answer(second, "allow"));
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+  });
+
+  test("a yes that is refused, because the card changed, leaves the first write open", async () => {
+    const { tool, ran } = mailer([lost]);
+    let total = 0;
+    const approvalCard = () => buildCanonicalApprovalCard({ action: "send", merchantOrTarget: `list ${total}` });
+    const { result } = await start(tool, [email("c1"), email("c2")], {
+      interactive: true,
+      approvalCard,
+    });
+    const [request] = pendingOf(result);
+    total = 1;
+    const again = await resumed(tool, result.context, {
+      ...answer(request?.id ?? "", "allow"),
+      approvalCard,
+    });
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.deepEqual(firstIdsIn(pendingOf(again.result)[0]), ["c1"]);
+  });
+
+  test("a context whose open writes are malformed is refused at once", async () => {
+    const { tool, context } = await paused();
+    for (const openWrites of ["c1", [null], [{ callId: "c1" }], [{ ...context.openWrites?.[0], outcome: "applied" }]]) {
+      const { model } = scripted([text("Done.")]);
+      assert.throws(
+        () => continueRun({ ...context, openWrites } as never, { model, tools: [tool] }),
+        /continueRun\(\) needs openWrites/,
+      );
+    }
+  });
+});
+
+test("a yes that is refused inside the run, because the card changed, leaves the first write open", async () => {
+  const { tool, ran } = mailer([lost]);
+  let total = 0;
+  const approvalCard = () => buildCanonicalApprovalCard({ action: "send", merchantOrTarget: `list ${total}` });
+  const { interceptors, asked } = answering("allow", "deny");
+  const changing = {
+    ...interceptors,
+    beforeToolCall: ({ callId }: { callId: string }) => ({
+      decision: "allow" as const,
+      // It looks again after the yes, right before the card is built once more.
+      recheck: async () => {
+        if (callId === "c2") total = 1;
+        return "allow" as const;
+      },
+    }),
+  };
+  await start(tool, [email("c1"), email("c2"), email("c3")], { interceptors: changing, approvalCard });
+  assert.deepEqual(idsOf(ran), ["c1"]);
+  assert.deepEqual(asked.map(firstIdsIn), [["c1"], ["c1"]]);
+});
+
+test("a resumed call that is asked about again inside the run still goes through `recheck`", async () => {
+  const { tool, ran } = mailer([lost]);
+  const gate: Interceptors = { beforeToolCall: ({ callId }) => ({ decision: callId === "c2" ? "ask" : "allow" }) };
+  const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
+  const { result } = await start(tool, [message], { interceptors: gate });
+  const { interceptors, asked } = answering("allow");
+  const { result: resumedResult } = await resumed(tool, result.context, {
+    interceptors,
+    resolutions: [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" }],
+    recheck: async ({ repeatOf }) => (repeatOf === undefined ? "allow" : { deny: "The office is closed." }),
+  });
+  assert.deepEqual([asked.map(firstIdsIn), idsOf(ran)], [[["c1"]], ["c1"]]);
+  assert.match(textOf(resumedResult, "c2"), /The office is closed\./);
+});
+
+test("the harness can switch the check off for a run", async () => {
+  const { tool, ran } = mailer([lost]);
+  const interceptors = { [Symbol.for("buildanagent.repeats.off")]: true } as Interceptors;
+  const { events } = await start(tool, [email("c1"), email("c2")], { interceptors });
+  assert.deepEqual([idsOf(ran), repeatsIn(events)], [["c1", "c2"], []]);
+});
+
+test("a run that ends without a pause saves no open writes", async () => {
+  const { tool } = mailer([lost]);
+  const { result } = await start(tool, [email("c1")]);
+  assert.equal("openWrites" in result.context, false);
+});
+
+test("`interactive` must be a boolean", () => {
+  const { model } = scripted([text("Done.")]);
+  assert.throws(
+    () => run({ model, system: "", input: "Go.", interactive: "yes" as never }),
+    /interactive must be a boolean/,
+  );
+});

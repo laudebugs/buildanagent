@@ -518,7 +518,7 @@ test("every waiting call is checked before any runs, so an earlier approved call
   assert.deepEqual(rechecked, [], "no recheck ran");
 });
 
-test("a run with a gate refuses an app with no canonical JSON form at once, naming app, and a run with no gate does not", () => {
+test("a run with a gate, or with `interactive`, refuses an app with no canonical JSON form at once, naming app, and any other run does not", () => {
   const { options } = refundSetup();
   const bad = { customerId: "cust-1", at: new Date(0) };
   assert.throws(
@@ -530,6 +530,10 @@ test("a run with a gate refuses an app with no canonical JSON form at once, nami
       !error.message.includes("cust-1"),
   );
   const { interceptors: _gate, ...noGate } = options;
+  assert.throws(
+    () => run({ ...noGate, model: scripted([]).model, input: "Hi.", app: bad as never, interactive: true }),
+    (error) => isSdkError(error) && error.code === "invalid_run_options",
+  );
   run({ ...noGate, model: scripted([text("Hi.")]).model, input: "Hi.", app: bad as never });
 });
 

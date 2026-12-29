@@ -102,7 +102,13 @@ export type ToolExposure = "direct" | "deferred" | "hidden";
 /** What a tool's `execute` receives besides its input. */
 export interface ToolContext<A = unknown> {
   readonly runId: string;
+  /**
+   * The id to make an effect key from. It is the call's own id, except for an identical retry of an earlier call whose
+   * outcome allows `same_key`: then it is that call's id, so both have one key.
+   */
   readonly callId: string;
+  /** The call's own id, which the run's events and transcript show. */
+  readonly ownCallId: string;
   /**
    * Fires when the run is aborted, and when a sibling call in the same step throws a programmer error, because the
    * step is then abandoned. A sibling's error result, which the model reads and answers, never fires it.

@@ -371,8 +371,8 @@ async function execute(s: State, tool: Tool, call: Call, input: unknown): Promis
   const update = (details: unknown) => emit(s, { type: "tool_call_update", callId: call.callId, details });
   const { depth = 0, maxDepth = 2, clock = SYSTEM_CLOCK, app } = s.options;
   // This loop can't hand over to a person, so the call's own id is enough here.
-  const handoffId = () => call.callId;
-  const ctx = { runId: s.runId, callId: call.callId, signal: s.signal, depth, maxDepth, clock, app, handoffId, update };
+  const ids = { runId: s.runId, callId: call.callId, ownCallId: call.callId, handoffId: () => call.callId };
+  const ctx = { ...ids, signal: s.signal, depth, maxDepth, clock, app, update };
   const attempt = async () => tool.execute(input, ctx);
   // A tool that asks for `redactErrors` keeps its error message out of the transcript, because it may hold a secret.
   const reason = (error: unknown) => (tool.redactErrors === true ? "its error message is hidden." : messageOf(error));
