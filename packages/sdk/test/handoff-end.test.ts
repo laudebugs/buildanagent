@@ -408,6 +408,18 @@ describe("the id of a handoff", () => {
     );
   });
 
+  test("a question that is signed first doesn't take the id that the tool read", async () => {
+    const { seen, checkout } = noting(BANK);
+    const ask = tool("ask", { content: WAITING, pause: { kind: "clarification", question: "Which bank?" } });
+    const ids = ["run", "handoff", "handoff"];
+    const idGenerator = () => ids.shift() ?? assert.fail("a fourth id");
+    const { result } = await drive(start([ask, checkout], ["ask", "checkout"], { idGenerator }).started);
+    const [question, handoff] = pendingOf(result);
+    assert.deepEqual(seen, ["handoff"]);
+    assert.equal(handoff?.id, "handoff");
+    assert.notEqual(question?.id, "handoff");
+  });
+
   test("two runs whose calls have the same id get two", async () => {
     const { seen, checkout } = noting(BANK);
     for (let runs = 0; runs < 2; runs += 1) {
