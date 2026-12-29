@@ -248,13 +248,17 @@ A page that still asks comes first, because some sites set their cookie before t
 | The page changes only its address | What it could read before |
 | The browser brings back a page | What it could read when the profile left that page, but by default without what its fields hold. A cancelled page is closed again |
 
-After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed. A page that always sends the browser on can stay closed on every try, so the agent must then open the address that it moves to.
+After a cancel, the agent can open another page, open the same address again, or hand the page over again. A call opens the profile only if it loaded the page that the window shows when the call ends. If several pages load during the call, `navigate` can still tell its own by the final address. The drawer names none, so the profile then stays closed.
+
+A page that always sends the browser on can stay closed on every try. The agent can then open another page first and this one afterwards, or the address that it moves to if it knows it.
 
 **Only field contents are hidden.** What a person typed can still reach the agent in two ways: a page can repeat it as text, such as an order summary with the address, and a form can put it into the page's own address. Neither is removed unless your `secrets` function names it.
 
-By default, every page that comes back shows no field contents until it loads anew, because the window can hold pages from before the broker was made. If your app always starts with an empty window, pass `startsWithEmptyWindow: true` to `createBrowserBroker()`. A page that no person had in a handoff then keeps its fields when it comes back. Pass it only when neither profile has shown a page yet. Otherwise the agent can read what a person typed there.
+By default, every page that comes back shows no field contents until it loads anew, because the window can hold pages from before the broker was made. If your app always starts with an empty window, pass `startsWithEmptyWindow: true` to `createBrowserBroker()`. A page that no person had in a handoff then keeps its fields when it comes back. Pass it only when neither profile has shown a page yet. Otherwise the agent can read what a person typed there. Anything but `true` or `false` fails with `invalid_option`, also the text `"false"` from an environment variable.
 
 The broker knows pages by their address, and can't tell two pages in the history apart when they share one. The stricter restriction then counts for both when either comes back. For each profile, the broker remembers up to 10,000 addresses of pages with a restriction. When it must forget one, its restriction holds for every page that comes back.
+
+A page can change its address without a load, and come back under any address that it had. So a restriction of the page holds for all of them. For each profile, the broker remembers up to 10,000 addresses of pages that had several. Above that, it forgets which addresses belong together. If a person then cancels on a page that had come back, every page that comes back is closed.
 
 #### The window has 30 seconds for each step
 
@@ -289,7 +293,10 @@ Pass only handoffs that still wait. If you restore one that has already ended, i
 
 A new broker doesn't know what a person did with the page that is open. So the agent reads it without what its fields hold, until a page loads anew. That also holds for a page that the person had cancelled, and the agent could then read its text. If you want it to stay closed, remember in your app which page was cancelled, and open another page before the agent reads.
 
-If a person cancels a restored handoff before the broker has looked at its page, the broker doesn't know which address to close. Every page that comes back is then closed, and the agent must open it anew.
+A new broker also doesn't know the addresses that a page had before. Two things follow after a cancel:
+
+- **More can be closed than needed.** When a person cancels before the broker has looked at the open page, the broker doesn't know which address to close. Every page that comes back is then closed, and the agent must open it anew. If the open page changes its address before that look, the same follows each later cancel on a page that had come back.
+- **Less can be closed than needed.** When the page had another address before the restart, the browser can go back to that one. The agent then reads the page's text, without what its fields hold.
 
 ### Treat the text of every page as untrusted
 
@@ -327,6 +334,7 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `invalid_login_cookies` | An entry of `loginCookies` names no host or no cookie |
 | `invalid_sites` | A list of sites is missing or malformed |
 | `invalid_timeout` | `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` isn't a whole number from 1 to 2147483647 |
+| `invalid_option` | `startsWithEmptyWindow` is neither `true` nor `false` |
 | `broker_closed` | The broker was closed before the call, or while it ran |
 
 When you stop a call with a `signal`, it rejects at once with the signal's own reason. When you close the broker, every running call fails, and nothing reaches the agent afterwards. If a page was loading, an address was being opened in the person's own browser, or a password was being typed, nobody knows whether that worked, and the error says so.
