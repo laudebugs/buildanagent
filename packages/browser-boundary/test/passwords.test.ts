@@ -281,7 +281,7 @@ describe("a form in a frame", () => {
   });
 
   test("that moves once the fill has begun gets nothing", async () => {
-    const moving = { ...signInOf(SHOP), movesDuringFillTo: signInOf(COPYCAT) };
+    const moving = { ...signInOf(SHOP), movesDuringCallTo: signInOf(COPYCAT) };
     const { fill, shell } = await setUp({ page: pageWith(MALL, moving) });
     await rejects(fill(), "shell_failed");
     assert.deepEqual(shell.typed, []);

@@ -17,37 +17,42 @@ import {
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
 import { rejectionOf, textIn } from "./checks.js";
-import type { FakeFrame, FakePage } from "./fake-shell.js";
+import type { FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
-
-/**
- * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
- * With a real shell, a setup intercepts its requests, so that `https://shop.example` never leaves the machine.
- *
- * The four views may return promises. The suite asks again for up to 5 seconds until something it expects has arrived.
- * Before it concludes that nothing arrived, it waits 50 ms.
- */
-export interface ShellUnderTest {
-  readonly shell: BrowserShellAdapter;
-  /** The path of a file that the shell can read. The cases upload it. */
-  readonly uploadPath: string;
-  /** Makes the shell find `page` at its address, with elements that its own detection recognises. */
-  servePage(page: FakePage): void | Promise<void>;
-  /** Goes back in a profile's history, as a person does with the browser's button. */
-  goBack(partition: BrowserPartition): void | Promise<void>;
-  /** Each text that a page received, with the accessible name of its field. */
-  typed(): Received<{ readonly field: string; readonly text: string }>;
-  /** Each file that a page received, with the accessible name of its field. */
-  uploaded(): Received<{ readonly field: string; readonly artifactPath: string }>;
-  /** Each address that was opened in the person's own browser. */
-  openedExternally(): Received<string>;
-  /** Each handoff that the window shows the person now, with the profile, the site and the obstacle it shows. */
-  shownHandoffs(): Received<Omit<HandoffState, "signal">>;
-  /** Closes the shell. The suite calls it once after each case, also when the case failed. */
-  dispose?(): void | Promise<void>;
-}
-
-type Received<Item> = readonly Item[] | Promise<readonly Item[]>;
+import {
+  abortAfter,
+  addressesOf,
+  type CaseCheck,
+  COOKIE_VALUE,
+  COPYCAT,
+  COPYCAT_PAGE,
+  check,
+  checkHoldsNoSecret,
+  checkReported,
+  checkStopsMidway,
+  type ElementName,
+  frameAround,
+  isElement,
+  MALL,
+  mallPageWith,
+  type NamedCheck,
+  openAndSnapshot,
+  PARTNER,
+  PASSWORD_FIELD,
+  pause,
+  QUIET_MS,
+  readUntil,
+  recordReports,
+  refOf,
+  SECRET_TEXT,
+  SHOP,
+  type ShellUnderTest,
+  SIGN_IN_PAGE,
+  serveAndOpen,
+  signInFrameOf,
+  signInPageOf,
+  sitesOf,
+} from "./suite.js";
 
 /** Makes a fresh shell for each case. */
 export type ShellFactory = () => ShellUnderTest | Promise<ShellUnderTest>;
@@ -70,140 +75,10 @@ export interface ShellConformanceReport {
 /** Long enough for a real window to open a few local pages on a slow machine. */
 const CASE_LIMIT_SECONDS = 10;
 const MAX_KIND_LENGTH = 64;
-/** How often and how long the suite asks for something that must arrive. */
-const POLL_MS = 10;
-const ARRIVAL_LIMIT_MS = 5_000;
-/** How long the suite waits for something that must not arrive. */
-const QUIET_MS = 50;
-
-const SHOP = "https://shop.example";
-/** A host that starts with the shop's name and belongs to someone else. */
-const COPYCAT = "https://shop.example.evil.test";
-const SECRET_TEXT = "correct-horse-battery-staple";
-/** How much of the text a page takes that cuts it. */
-const CUT_LENGTH = 17;
-/** Two more shops, whose pages and frames can hold the first shop's sign-in form in a frame. */
-const MALL = "https://mall.example";
-const PARTNER = "https://partner.example";
-const COOKIE_VALUE = "opaque-session-value";
-
-const SIGN_IN_PAGE = signInPageOf(SHOP);
-const COPYCAT_PAGE = signInPageOf(COPYCAT);
-const PASSWORD_FIELD = { role: "textbox", name: "Password" };
-
-/** The same sign-in page on any site, so that only the site tells a copy from the real one. */
-function signInPageOf(site: string) {
-  return {
-    url: `${site}/sign-in`,
-    nodes: [
-      { role: "heading", name: "Sign in" },
-      { role: "textbox", name: "Email", value: "ada@example.com" },
-      { role: "textbox", name: "Password", isPassword: true },
-      { role: "button", name: "Resume" },
-      { role: "button", name: "Continue" },
-    ],
-    fileFields: ["Resume"],
-    cookies: { sid: COOKIE_VALUE, theme: "dark" },
-  } satisfies FakePage;
-}
-
-function check(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(`BrowserShellAdapter conformance: ${message}`);
-}
-
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Reads until `isExpected` accepts what it reads or the time is up, and returns the last reading. */
-async function readUntil<T>(read: () => T | Promise<T>, isExpected: (reading: T) => boolean): Promise<T> {
-  // A read can take time too, so the limit is a point in time and no number of reads.
-  const deadline = Date.now() + ARRIVAL_LIMIT_MS;
-  let reading = await read();
-  while (Date.now() < deadline && !isExpected(reading)) {
-    await pause(POLL_MS);
-    reading = await read();
-  }
-  return reading;
-}
-
-/** Checks that a rejection, if there is one, holds no text that a case gave the shell to type. */
-function checkHoldsNoSecret(rejection: { readonly reason: unknown } | undefined): void {
-  const isClean = rejection === undefined || !textIn(rejection.reason).includes(SECRET_TEXT);
-  check(isClean, "a rejection holds the text that was to be typed");
-}
-
-/** Every report from now on. The list grows while the shell runs. */
-function recordReports(shell: BrowserShellAdapter): readonly VerifiedOrigin[] {
-  const reports: VerifiedOrigin[] = [];
-  shell.onVerifiedOriginChanged((origin) => reports.push(origin));
-  return reports;
-}
-
-const addressesOf = (reports: readonly VerifiedOrigin[]): string =>
-  reports.map(({ url }) => url).join(", ") || "nothing";
-
-/** Checks what the shell has reported by now, without waiting for more. */
-function checkReported(reports: readonly VerifiedOrigin[], expectedUrls: readonly string[], when: string): void {
-  const reported = addressesOf(reports);
-  check(
-    reported === expectedUrls.join(", "),
-    `${when}, the shell had reported ${reported}, not ${expectedUrls.join(", ")}`,
-  );
-}
-
 function checkObstacle(reported: Obstacle | undefined, expected: Obstacle | undefined, where: string): void {
   const shown = (obstacle: Obstacle | undefined) =>
     obstacle === undefined ? "no obstacle" : `${obstacle.kind} with the address ${obstacle.externalUrl ?? "left out"}`;
   check(shown(reported) === shown(expected), `${where} reported ${shown(reported)}, not ${shown(expected)}`);
-}
-
-/** What the suite knows an element by. A label can have its field's name, so the role counts too. */
-type ElementName = Pick<SnapshotNode, "role" | "name">;
-
-const isElement = (wanted: ElementName) => (node: SnapshotNode) =>
-  node.role === wanted.role && node.name === wanted.name;
-
-function refOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
-  check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}"`);
-  return node.ref;
-}
-
-/** Serves a page and opens it in a profile. */
-async function serveAndOpen(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
-  await underTest.servePage(page);
-  return underTest.shell.navigate({ partition, url: page.url });
-}
-
-/** Serves a page, opens it in a profile and reads it. */
-async function openAndSnapshot(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
-  await serveAndOpen(underTest, page, partition);
-  return underTest.shell.snapshotAccessibility({ partition });
-}
-
-type StoppableCall = (signal: AbortSignal) => Promise<unknown>;
-
-/** Starts a call, and aborts its signal after `delayMs` unless the call has settled by then. */
-async function abortAfter(delayMs: number, start: StoppableCall) {
-  const controller = new AbortController();
-  let isRunning = true;
-  const settled = rejectionOf(start(controller.signal)).finally(() => {
-    isRunning = false;
-  });
-  await pause(delayMs);
-  const wasRunning = isRunning;
-  if (wasRunning) controller.abort();
-  const rejection = await settled;
-  checkHoldsNoSecret(rejection);
-  return { wasRunning, rejection };
-}
-
-/**
- * Checks that a running call rejects once its signal aborts. A call that is done at once leaves nothing to stop, so it
- * passes.
- */
-async function checkStopsMidway(start: StoppableCall, method: string): Promise<void> {
-  const { wasRunning, rejection } = await abortAfter(0, start);
-  check(!wasRunning || rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
 }
 
 /** Checks that a method keeps waiting for a page that never loads, and rejects once its signal aborts. */
@@ -521,26 +396,6 @@ async function keepsElementOrder(underTest: ShellUnderTest): Promise<void> {
   check(places.join() === inOrder.join(), "the elements are not in the page's order");
 }
 
-/** A frame with the sign-in form of `site`. */
-function signInFrameOf(site: string): FakeFrame {
-  const { url, nodes, fileFields } = signInPageOf(site);
-  return { url, nodes, fileFields };
-}
-
-/** A frame of `site` that only holds other frames. */
-const frameAround = (site: string, ...frames: readonly FakeFrame[]): FakeFrame => ({ url: `${site}/frame`, frames });
-
-/** A page of the mall that only holds a frame. */
-const mallPageWith = (frame: FakeFrame): FakePage => ({ url: `${MALL}/checkout`, frames: [frame] });
-
-/** The sites of the page and of the frames that an element is in, as a snapshot names them. */
-function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
-  check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
-  const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
-  return [pageSite, ...(node.frames ?? [])].join(" > ");
-}
-
 async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
   const fields = [
     { role: "textbox", name: "Card number", value: "4111 1111 1111 1111" },
@@ -695,6 +550,8 @@ interface BlindAction {
   content(underTest: ShellUnderTest): string;
 }
 
+/** How much of the text a page takes that cuts it. */
+const CUT_LENGTH = 17;
 const HEADING: ElementName = { role: "heading", name: "Sign in" };
 
 const requestTo = ({ targetRef, partition = "auth", site = SHOP, sitesAround = [], signal }: BlindTarget) => ({
@@ -882,22 +739,22 @@ async function checkReachesFieldOrNothing(underTest: ShellUnderTest, action: Bli
  */
 async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   await underTest.servePage(RENAMED_COPYCAT_PAGE);
-  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
+  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringCall: true };
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   await checkReachesFieldOrNothing(underTest, action, { targetRef });
   const { url } = await snapshotOnceOnCopycat(underTest);
-  check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringFill");
+  check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringCall");
 }
 
 /** As `survivesMoveDuringCall()`, for a frame that moves while the page around it stays. */
 async function survivesFrameMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  const page = mallPageWith({ ...signInFrameOf(SHOP), movesDuringFillTo: RENAMED_COPYCAT_PAGE });
+  const page = mallPageWith({ ...signInFrameOf(SHOP), movesDuringCallTo: RENAMED_COPYCAT_PAGE });
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   await checkReachesFieldOrNothing(underTest, action, { targetRef, sitesAround: [MALL] });
   const hasMoved = ({ nodes }: PageSnapshot) =>
     nodes.some(isElement({ role: action.field.role, name: renamed(action.field.name) }));
   const snapshot = await readUntil(() => underTest.shell.snapshotAccessibility({ partition: "auth" }), hasMoved);
-  check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringFillTo");
+  check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringCallTo");
 }
 
 /** Refuses the field of `page` for each target. Every target names other sites than those that the field is in. */
@@ -1168,9 +1025,6 @@ async function stopsShowingHandoff(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
   await checkStopsMidway((signal) => underTest.shell.setHandoffState({ ...HANDOFF, signal }), "setHandoffState()");
 }
-
-type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
-type NamedCheck = readonly [name: string, check: CaseCheck];
 
 /** The shell behind a broker that lists the shop for both profiles, as an app would use it. */
 function brokerFor({ shell }: ShellUnderTest): BrowserBroker {

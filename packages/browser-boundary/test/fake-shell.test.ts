@@ -152,7 +152,7 @@ test("a page that moves by itself reports each address and ends on the last", as
 
 test("a page that moves during a fill keeps its address until then, and the fill is refused", async () => {
   const movesTo = "https://shop.example.evil.test/sign-in";
-  const { shell, target } = await openSignIn(SHOP, { movesTo, movesDuringFill: true });
+  const { shell, target } = await openSignIn(SHOP, { movesTo, movesDuringCall: true });
   shell.servePage({ url: movesTo });
   assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, `${SHOP}/sign-in`);
   await assert.rejects(shell.blindInsertText({ ...target("Password"), text: PASSWORD }), {
@@ -208,7 +208,7 @@ test("a frame can move during a fill, and only its own refs end", async () => {
   const url = "https://mall.example/";
   const outerFrame = {
     url: "https://partner.example/",
-    frames: [{ ...form("Moves"), movesDuringFillTo: form("Moved") }],
+    frames: [{ ...form("Moves"), movesDuringCallTo: form("Moved") }],
   };
   const shell = fakeShell({ pages: [{ url, nodes: form("Page").nodes, frames: [outerFrame, form("Stays")] }] });
   await shell.navigate({ partition: "auth", url });

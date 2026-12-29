@@ -123,7 +123,7 @@ const PAUSE_MS = 20;
 
 /** The frame as it is after a fill has set off its move, or the move of a frame in it. */
 const afterMove = (frame: FakeFrame): FakeFrame =>
-  frame.movesDuringFillTo ?? (frame.frames === undefined ? frame : { ...frame, frames: frame.frames.map(afterMove) });
+  frame.movesDuringCallTo ?? (frame.frames === undefined ? frame : { ...frame, frames: frame.frames.map(afterMove) });
 
 /** The names of the file fields of a page and of the frames in it. No test page uses one for another button too. */
 const fileFieldsOf = ({ fileFields = [], frames = [] }: FakePage | FakeFrame): readonly string[] => [
@@ -302,7 +302,7 @@ class OwnShell implements BrowserShellAdapter {
     this.open.set(partition, open);
     this.everOpened.push(open);
     this.report(open);
-    if (page.movesTo !== undefined && !page.movesDuringFill) this.moveSoon(open);
+    if (page.movesTo !== undefined && !page.movesDuringCall) this.moveSoon(open);
     if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
   }
@@ -440,7 +440,7 @@ class OwnShell implements BrowserShellAdapter {
   /** Where on the page the element is that a fill or an upload may use. Throws when it may use none. */
   private async targetIndex(request: BlindTextFill | ApprovedUpload, text: string): Promise<number> {
     const open = this.open.get("auth");
-    if (open?.page.movesDuringFill) this.moveSoon(open);
+    if (open?.page.movesDuringCall) this.moveSoon(open);
     if (open !== undefined) this.moveFramesSoon(open);
     await this.work(request.signal);
     if ((request.partition as BrowserPartition) !== "auth") {

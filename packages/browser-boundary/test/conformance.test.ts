@@ -755,26 +755,26 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       error: /servePage\(\) must honour changesAddressTo, and the shell must report it$/,
     },
     {
-      field: "movesDuringFill",
-      forget: ({ movesDuringFill, movesTo, ...page }) =>
-        movesTo === undefined || movesDuringFill ? page : { ...page, movesTo },
+      field: "movesDuringCall",
+      forget: ({ movesDuringCall, movesTo, ...page }) =>
+        movesTo === undefined || movesDuringCall ? page : { ...page, movesTo },
       cases: [
         "blindInsertText() types nothing into another site when the page moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
       ],
-      error: /the page did not move: servePage\(\) must honour movesDuringFill$/,
+      error: /the page did not move: servePage\(\) must honour movesDuringCall$/,
     },
     {
-      field: "movesDuringFillTo",
+      field: "movesDuringCallTo",
       forget: ({ frames = [], ...page }) => ({
         ...page,
-        frames: frames.map(({ movesDuringFillTo: _forgotten, ...frame }) => frame),
+        frames: frames.map(({ movesDuringCallTo: _forgotten, ...frame }) => frame),
       }),
       cases: [
         "blindInsertText() types nothing into another site when a frame moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
       ],
-      error: /the frame did not move: servePage\(\) must honour movesDuringFillTo$/,
+      error: /the frame did not move: servePage\(\) must honour movesDuringCallTo$/,
     },
     {
       field: "neverLoads",

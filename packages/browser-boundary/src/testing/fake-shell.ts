@@ -77,7 +77,7 @@ export interface FakePage {
    * When the page moves. Left out, it moves as soon as it is open. When true, it stays until a fill or an upload into
    * it has begun, so that the move falls between the shell's check and its typing.
    */
-  readonly movesDuringFill?: boolean;
+  readonly movesDuringCall?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
 }
@@ -90,7 +90,7 @@ export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields"
    */
   readonly isSandboxed?: boolean;
   /** What the frame moves to by itself once a fill or an upload into the page has begun. Everything around it stays. */
-  readonly movesDuringFillTo?: FakeFrame;
+  readonly movesDuringCallTo?: FakeFrame;
 }
 
 /** The options of `fakeShell()`. */
@@ -319,7 +319,7 @@ class ScriptedShell implements FakeShell {
   private movesAfter(page: FakePage): readonly FakePage[] {
     const moves: FakePage[] = [];
     let last = page;
-    while (last.movesTo !== undefined && !last.movesDuringFill) {
+    while (last.movesTo !== undefined && !last.movesDuringCall) {
       if (moves.length === MAX_REDIRECTS) throw new Error(`${page.url} moves more than ${MAX_REDIRECTS} times`);
       last = this.pageAfterRedirects(last.movesTo);
       moves.push(last);
@@ -401,8 +401,8 @@ class ScriptedShell implements FakeShell {
   private moveFrames(document: OpenDocument): void {
     document.frames = document.frames.map((frame) => {
       // Only a page's own document has no frame's script, and it is in no list of frames.
-      const { movesDuringFillTo } = frame.script as FakeFrame;
-      if (movesDuringFillTo !== undefined) return this.openDocument(movesDuringFillTo, document);
+      const { movesDuringCallTo } = frame.script as FakeFrame;
+      if (movesDuringCallTo !== undefined) return this.openDocument(movesDuringCallTo, document);
       this.moveFrames(frame);
       return frame;
     });
@@ -427,8 +427,8 @@ class ScriptedShell implements FakeShell {
     const { partition, targetRef, site, sitesAround } = target;
     // The type allows only `auth`, but a caller in plain JavaScript can pass anything.
     if (partition !== "auth") throw new Error("the shell types and uploads only in the auth profile");
-    const { movesTo, movesDuringFill } = this.currentPage(partition).page;
-    if (movesTo !== undefined && movesDuringFill) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
+    const { movesTo, movesDuringCall } = this.currentPage(partition).page;
+    if (movesTo !== undefined && movesDuringCall) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
     const { page, document } = this.currentPage(partition);
     this.moveFrames(document);
     const expectedSites = [...sitesAround, site];

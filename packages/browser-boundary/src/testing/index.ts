@@ -4,7 +4,6 @@ export {
   type ShellCase,
   type ShellConformanceReport,
   type ShellFactory,
-  type ShellUnderTest,
   shellConformanceCases,
 } from "./conformance.js";
 export { type FakeFrame, type FakePage, type FakeShell, type FakeShellOptions, fakeShell } from "./fake-shell.js";
@@ -15,3 +14,4 @@ export {
   type SecretStoreFactory,
   secretStoreConformanceCases,
 } from "./secret-store-conformance.js";
+export type { ShellUnderTest } from "./suite.js";
