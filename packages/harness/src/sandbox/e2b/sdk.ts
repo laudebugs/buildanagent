@@ -1,7 +1,7 @@
 /**
  * The part of the `e2b` SDK that the E2B backend calls, as structural types. The backend never imports `e2b` by value
  * at load time, so the subpath loads without it and a test can pass an in-process fake. `{ Sandbox, Secret }` from
- * `e2b` 2.63.0 satisfies `E2BSdk`, which `test/sandbox/e2b-types.test.ts` checks against the pinned declarations.
+ * `e2b` 2.68.0 satisfies `E2BSdk`, which `test/sandbox/e2b-types.test.ts` checks against the pinned declarations.
  */
 
 /** Connection options the backend passes to every SDK call. */
@@ -127,10 +127,19 @@ export interface E2BSandboxApi {
   list(opts: E2BConnectionOptions & { query: { metadata: Record<string, string> } }): E2BSandboxPaginator;
 }
 
-/** The `Secret` class's static methods the backend calls. Neither one reads or sends a secret's value. */
+/** What `Secret.getInfo()` reports about a secret, as far as the backend reads it. */
+export interface E2BSecretInfo {
+  /** Whether the secret resolves only through a random placeholder, never its name. Missing when E2B doesn't say. */
+  readonly randomizedPlaceholder?: boolean | undefined;
+}
+
+/** The `Secret` class's static methods the backend calls. None of them reads or sends a secret's value. */
 export interface E2BSecretApi {
-  /** Whether a secret with this name or id exists in the project. */
-  exists(secret: string, opts?: E2BConnectionOptions): Promise<boolean>;
+  /**
+   * Reports a secret's metadata by its name or id, without its placeholder when `includePlaceholder` is `false`. Rejects
+   * with an error named `SecretNotFoundError` when the project has no such secret.
+   */
+  getInfo(secret: string, opts?: E2BConnectionOptions & { includePlaceholder?: boolean }): Promise<E2BSecretInfo>;
   /** The placeholder E2B's egress proxy replaces with the secret's value, outside the sandbox. */
   fill(secret: string): string;
 }
