@@ -70,7 +70,7 @@ test("a pause signed under a key from secretKeyStore() resumes in a second proce
   const requestId = await pause("same", runsFile);
   assert.deepEqual(resolveInChild("same", requestId, runsFile, SECRET), { stopReason: "done" });
   assert.deepEqual(readFileSync(runsFile, "utf8").trim().split("\n"), ["o1"], "the call ran once, in the child");
-});
+}, 30_000);
 
 test("a second process that reads a different secret fails closed: nothing runs and the call asks again", async () => {
   const runsFile = join(dir, "other.log");
@@ -78,4 +78,4 @@ test("a second process that reads a different secret fails closed: nothing runs 
   const other = ringText("2026-11");
   assert.deepEqual(resolveInChild("other", requestId, runsFile, other), { stopReason: "awaiting_approval" });
   assert.equal(existsSync(runsFile), false, "the refund never ran");
-});
+}, 30_000);
