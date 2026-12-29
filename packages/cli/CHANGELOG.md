@@ -1,5 +1,15 @@
 # @buildanagent/cli
 
+## 0.1.0-alpha.74
+
+### Patch Changes
+
+- Updated dependencies [6c544b2]
+  - @buildanagent/harness@0.1.0-alpha.74
+  - @buildanagent/gateway@0.1.0-alpha.74
+  - @buildanagent/protocol@0.1.0-alpha.74
+  - @buildanagent/sdk@0.1.0-alpha.74
+
 ## 0.1.0-alpha.73
 
 ### Patch Changes
