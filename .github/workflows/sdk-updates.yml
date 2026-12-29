@@ -140,7 +140,7 @@ jobs:
           if [ "$DOCS" = "failure" ]; then git reset --quiet -- "verify/$HARNESS/results"; fi
           git diff --cached --binary -- "verify/$HARNESS" pnpm-lock.yaml > update.patch
           {
-            echo "Bumps \`verify/$HARNESS\` to the newest releases that are at least a week old (AGENTS.md, Versions)."
+            echo "These are the newest releases that are at least a week old (AGENTS.md, Versions)."
             echo
             echo "| Package | From | To | Published |"
             echo "| --- | --- | --- | --- |"
@@ -150,7 +150,8 @@ jobs:
             if [ "$DOCS" = "failure" ]; then echo "- Fetching the Claude docs: **failure**, so the results don't cover every page and are left out of this update"; fi
             echo "- \`pnpm -C verify/$HARNESS run verify\`: **$VERIFY**"
             case "$DRIFT" in success) drift=no ;; skipped) drift="not run" ;; *) drift=yes ;; esac
-            echo "- Results worse than the committed run: **$drift**"
+            if [ "$DOCS" = "failure" ]; then left_out=", including the Claude results left out of this update"; else left_out=""; fi
+            echo "- Results worse than the committed run: **$drift**$left_out"
             echo
             echo '```'
             tail -n 40 drift.txt
@@ -165,8 +166,8 @@ jobs:
             update.patch
             summary.md
           retention-days: 7
-      # The upload above still lets open-pr propose the update. An install that failed is no finding about the new
-      # releases, unlike a failed verify, so the run counts as failed.
+      # The upload above still lets open-pr propose the update. A failed verify is a finding about the new releases, and
+      # the pull request reports it. A failed install means nothing was verified, so the run fails.
       - name: Fail if the new releases couldn't be installed
         if: steps.install.outcome != 'success'
         run: |

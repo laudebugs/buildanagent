@@ -932,7 +932,7 @@ export async function releaseProblems(unbumped, registry, now = Date.now()) {
 
 /**
  * Refuses each package in `added`, from lockfileProblems, that is younger than MIN_AGE_DAYS or whose age the registry
- * doesn't tell. The plan holds only the bumps to that age, and pnpm's own limit runs in the job that the new releases'
+ * doesn't tell. The plan applies that age only to the bumps, and pnpm's own limit runs in the job that the new releases'
  * code could tamper with, so this check covers the packages they bring along. `registry(name)` returns the package's
  * registry document.
  */

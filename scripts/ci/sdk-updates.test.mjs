@@ -2077,7 +2077,9 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     };
     const update = ["pnpm-lock.yaml", "verify/claude-agent-sdk/package.json"];
     assert.deepEqual(patched("failure"), update);
-    assert.match(readFileSync(path.join(dir, "summary.md"), "utf8"), /Claude docs: \*\*failure\*\*.*left out/);
+    const summary = readFileSync(path.join(dir, "summary.md"), "utf8");
+    assert.match(summary, /Claude docs: \*\*failure\*\*.*left out/);
+    assert.match(summary, /committed run: \*\*no\*\*, including the Claude results left out of this update/);
     const results = ["extra.json", "run-docs.json"].map((name) => `verify/claude-agent-sdk/results/${name}`);
     assert.deepEqual(patched("success"), [...update, ...results]);
   });

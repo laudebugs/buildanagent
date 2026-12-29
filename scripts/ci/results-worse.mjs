@@ -1,7 +1,7 @@
 // Decides, for results-drift.mjs, whether a result file that changed got worse. What a run reads from the internet
 // changes on its own: new releases, the upstream main branches and the live Claude docs. So for the files those reach,
-// a change fails the check only when a doc block has a problem it didn't have, or the docs and the pinned package
-// disagree on something new.
+// a change fails the check only when it is worse, such as a new problem in a doc block, a lost result or a new
+// disagreement between the docs and the pinned package.
 import path from "node:path";
 
 // The harness whose docs are fetched on every run, because their licence keeps the mirror out of the repository. Its
@@ -130,7 +130,10 @@ function compareAnswers(before, after) {
   return { worse, changed };
 }
 
-/** The line that says a block no longer calls any tool, or none. A block that calls fewer or others still calls tools. */
+/**
+ * A line if a block called tools before and now calls none; otherwise no line. A block that calls fewer or others still
+ * calls tools.
+ */
 function lostToolCalls(before, after) {
   if (!before.toolCalls?.length || after.toolCalls?.length) return [];
   return [`tool calls: ${before.toolCalls.join(", ")} -> none`];

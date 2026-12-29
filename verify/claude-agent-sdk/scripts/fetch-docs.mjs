@@ -9,7 +9,8 @@ const INDEX = "https://code.claude.com/docs/llms.txt";
 const PREFIX = "https://code.claude.com/docs/en/agent-sdk/";
 const outDir = resolve(process.argv[2] ?? "../../docs/reference/claude-agent-sdk/source");
 
-// The site sometimes answers one request with an error, so each file gets three tries. After these waits comes the next.
+// The site sometimes answers one request with an error, so each file gets three tries, with these waits between
+// them.
 const WAITS_MS = [2_000, 10_000];
 const TIMEOUT_MS = 15_000;
 
