@@ -2,6 +2,7 @@
 // call can still be open, because a turn may leave a question behind when the app passes a history of its own.
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
+import { pendingApprovals } from "../../src/session/rebuild.js";
 import { askedCallRuns, callsThatRan, settleFailedRun, unansweredCalls } from "../../src/session/resume.js";
 import { answered, asked, call, logOf, turnEnd, turnStart } from "./say-do-fixture.js";
 
@@ -50,4 +51,29 @@ describe("a later call with the id of one that still waits", () => {
       ["m-call_0"],
     );
   });
+});
+
+describe("the waiting requests", () => {
+  const idsIn = (...bodies: Parameters<typeof logOf>[1][]) =>
+    pendingApprovals(logOf("s", ...bodies).entries).map(({ request }) => request.id);
+
+  test("are only those of the last message, though an earlier call still has no result", () => {
+    assert.deepEqual(idsIn(leftBehind()), ["q-call_0"]);
+    assert.deepEqual(idsIn(leftBehind(), call("call_1", INPUT)), []);
+  });
+
+  test("keep their order when one is asked again", () => {
+    const first = asked("a", INPUT);
+    const again = { ...first, request: { ...first.request, id: "q-a-again" } };
+    const made = [call("a", INPUT, "place_order", "m"), call("b", INPUT, "place_order", "m")];
+    assert.deepEqual(idsIn(turnStart(), made, first, asked("b", INPUT), again), ["q-a-again", "q-b"]);
+  });
+});
+
+test("a call that a crash cut off doesn't count as paused because a later turn paused", () => {
+  const { entries } = logOf("s", turnStart(), call("cut", INPUT), leftBehind());
+  assert.deepEqual(
+    unansweredCalls(entries).map(({ callId }) => callId),
+    ["cut"],
+  );
 });

@@ -80,11 +80,10 @@ Round Z (the security and browser boundary, added 2026-12-24) extends the harnes
 ```
  Z1 ─► Z3a ─┐
  Z1, Z2 ─► Z13 ─┴─► Z3b ─► Z14 ─► Z15
- Z7b2 ─► Z16
  Z2 ─► Z7c1 ─► Z7c2 ─► Z7c3 ─┬─► Z8 (with Z3b)
                              └─► Z7c4
  Z7c1 ─► Z7c5
- Z1 ─► Z7a ─► Z7b1 ─► Z7b2 (with Z3b, Z7c1)
+ Z1 ─► Z7a ─► Z7b1 ─► Z7b2 (with Z3b, Z7c1) ─► Z16
  Z2 ─► Z4a1 ─► Z4a2 ─► Z4a3 ─┐
  Z1 ─► Z4b1 ─► Z4b2 ─► Z4b3 ─┴─► Z4b7 ─► Z4b4 ─► Z4b6
  Z4b3 ─► Z4c1
