@@ -65,6 +65,7 @@ import {
   closeTurn,
   mayHaveWritten,
   outcomeOfRuns,
+  type Settling,
   settleCutOffCalls,
   settleFailedRun,
   settleOpenCalls,
@@ -1003,6 +1004,7 @@ async function sharedRunOptions<H>(
     ...(harness.signer === undefined ? {} : { signer: harness.signer }),
     ...cardRunOption(harness),
     ...(harness.checkHandoff === undefined ? {} : { checkHandoff: harness.checkHandoff }),
+    ...(harness.onHandoffEnd === undefined ? {} : { onHandoffEnd: harness.onHandoffEnd }),
   };
 }
 
@@ -1151,14 +1153,24 @@ async function recordCompletion<H>(
  * Settles what a crash left open and returns the session's path after it, so the log reads as a whole and the context
  * has no call without a result.
  */
-async function settleAndReadPath<H>(
+async function settleAndReadPath<H>(session: Session, settling: Settling<H>): Promise<SessionEntry[]> {
+  const path = await session.path();
+  return (await settleOpenCalls(path, settling)) ? session.path() : path;
+}
+
+/** What it takes to settle a crash before a turn of `session` goes on. */
+function settlingOf<H>(
   session: Session,
   harness: Harness<H>,
-  writer: EntryWriter,
-): Promise<SessionEntry[]> {
-  const path = await session.path();
-  const write = (origin: Origin, body: unknown) => writer.write(origin, body as Body);
-  return (await settleOpenCalls(path, harness, write, !session.headMoved())) ? session.path() : path;
+  { hostContext }: Pick<TurnOptions<H>, "hostContext">,
+  { writer, signal }: Pick<ReturnType<typeof turnPlumbing>, "writer" | "signal">,
+): Settling<H> {
+  return {
+    harness,
+    write: (origin, body) => writer.write(origin, body as Body),
+    headMoved: session.headMoved(),
+    endSettings: { hostContext, signal },
+  };
 }
 
 async function runTurnOnce<H = unknown>(
@@ -1174,7 +1186,8 @@ async function runTurnOnce<H = unknown>(
   // are built, so nothing it does lands inside the run.
   const notices = await crossBoundaries(harness, signal);
   const tools = toolsOf(harness, options, plumbing);
-  let path = await settleAndReadPath(session, harness, writer);
+  const settling = settlingOf(session, harness, options, plumbing);
+  let path = await settleAndReadPath(session, settling);
   await recordLoadout(harness, writer, model, tools, path);
   const turnContext = contextFor(harness, session, model, options);
   const waiting = options.history === undefined ? unansweredCalls(path, true) : [];
@@ -1343,8 +1356,7 @@ export async function resumeTurn<H = unknown>(
 /** What a resume continues from: the log and its context. Throws for an answer to a request that doesn't wait. */
 async function pausedTurnOf<H>(
   session: Session,
-  harness: Harness<H>,
-  writer: EntryWriter,
+  settling: Settling<H>,
   resolutions: readonly Resolution[],
 ): Promise<{ readonly path: readonly SessionEntry[]; readonly context: Context }> {
   const path = await session.path();
@@ -1361,11 +1373,10 @@ async function pausedTurnOf<H>(
     }
   }
   // The run refuses a call that has no result and that no request waits for.
-  const write = (origin: Origin, body: object) => writer.write(origin, body as Body);
-  const isSettled = await settleCutOffCalls(path, waiting, harness, write);
+  const isSettled = await settleCutOffCalls(path, waiting, settling);
   // The answers are logged before the resumed turn starts. Without this end, an answer that a crash left there would read
   // as one that the crashed turn got and acted on.
-  const isClosed = !session.headMoved() && (await closeTurn(path, write, 0));
+  const isClosed = !session.headMoved() && (await closeTurn(path, settling.write, 0));
   if (!isSettled && !isClosed) return { path, context };
   const settled = await session.path();
   return { path: settled, context: contextOf(settled) };
@@ -1379,7 +1390,8 @@ async function resumeSignedTurn<H>(
 ): Promise<TurnResult> {
   const plumbing = turnPlumbing(session, harness, options);
   const { signal, newId, writer, outcomes, saver } = plumbing;
-  const { path, context } = await pausedTurnOf(session, harness, writer, options.resolutions);
+  const settling = settlingOf(session, harness, options, plumbing);
+  const { path, context } = await pausedTurnOf(session, settling, options.resolutions);
   // The paused turn's tools: the latest `loadout` names them, and one the registry has lost stops the resume.
   const names = path.findLast((entry) => entry.type === "loadout");
   const toolOptions = {

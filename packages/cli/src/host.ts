@@ -18,7 +18,7 @@ import {
 import { openSession, type PendingApproval, type SessionEntry } from "@buildanagent/harness/session";
 import { fileIndex, fileKeyStore, fileLock, jsonlStore } from "@buildanagent/harness/session/jsonl";
 import { createToolRegistry, type ToolRegistration } from "@buildanagent/harness/tools";
-import { type HandoffCheck, hmacSigner, type Observer } from "@buildanagent/sdk";
+import { type HandoffCheck, type HandoffEndListener, hmacSigner, type Observer } from "@buildanagent/sdk";
 import { otelObserver } from "@buildanagent/sdk/otel";
 import { CliError } from "./errors.js";
 import { terminalLockout, type Unlocker } from "./lockout.js";
@@ -65,6 +65,7 @@ export interface HostOptions {
   readonly tools?: readonly ToolRegistration[];
   readonly rules?: HostRules;
   readonly checkHandoff?: HandoffCheck;
+  readonly onHandoffEnd?: HandoffEndListener;
   readonly budgetUsd?: number;
   readonly otlpEndpoint?: string;
   readonly fetch?: typeof globalThis.fetch;
@@ -172,6 +173,7 @@ export async function openHost(options: HostOptions): Promise<Host> {
     observers,
     ...(signer === undefined ? {} : { signer }),
     ...(options.checkHandoff === undefined ? {} : { checkHandoff: options.checkHandoff }),
+    ...(options.onHandoffEnd === undefined ? {} : { onHandoffEnd: options.onHandoffEnd }),
   });
   const files = {
     store: jsonlStore({ dir: paths.sessions }),

@@ -1663,6 +1663,19 @@ if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, 
 - **Who may report.** One report is enough, whatever the quorum policy says, and the person who asked the agent may give it. `by` names who reported. It is the word of whoever calls `resolve()`: a server checks it only on [a connection bound to a user](#a-host-can-bind-a-connection-to-a-user-and-the-dispatcher-then-checks-every-command-and-every-resolution-against-it).
 - **What never covers a handoff.** The denial lockout neither counts nor blocks one, and `sticky` and `group` leave it alone. A policy that expires old requests is never asked about one, so a handoff waits, with no denial in the log, until somebody reports.
 - **Code calls.** A call from `invokeTool()` has no turn that could wait, so its result is an error. The result keeps the outcome that the tool reported.
+- **How it ended.** Pass `onHandoffEnd` to `createHarness()` to hear how each handoff ended, [as in an SDK run](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person), for example to let the agent use the page again. It gets the same `handoffId` that the tool read from `ctx.handoffId()`, also after a restart. No other handoff has that id, unless your own id generator, `newId`, repeats one. A handoff from a code call ends `not_asked`.
+
+`onHandoffEnd` hears of an ending before the call's result is in the log. If the process dies in between, or the log can't be written, the function can hear of one handoff twice, so write it so that a second call does no harm. If that happens after a person answered, the handoff waits again, and its next answer is reported too. If a turn dies before it could wait for the person, the session's next turn reports the ending. It is `unknown`, or `cancelled` when the person's latest answer in the log is a cancel.
+
+Some endings nobody reports, so give the page back yourself in these cases:
+
+- You give a session up.
+- You call `checkout()` while a handoff waits. After any checkout, also one to the current head, `onHandoffEnd` hears of that handoff only if somebody still answers it.
+- The process dies before the handoff's request is in the log.
+
+Don't start a turn or an `invokeTool()` call on the same session in the function. A code call waits for the function, and the inner call waits for the code call, so neither ends. After a crash, a turn that you start there reports the same handoff again. Do that work once `runTurn()`, `resolve()` or `invokeTool()` has returned.
+
+When the function throws in a turn, the turn's observers get a `hook_error` event. A code call has no observers, and neither has a turn that died, so there the message goes to `details.error` of the logged result. It stays in the log, and `invokeTool()` returns it, so it must hold no secret. After an abort nobody waits for the function or hears that it failed, so catch its errors yourself.
 
 ### One answer can cover more than its call, and a quorum can ask for several
 

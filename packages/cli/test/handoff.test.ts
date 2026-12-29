@@ -5,7 +5,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CliOptions } from "@buildanagent/cli";
 import type { SessionEntry } from "@buildanagent/protocol";
-import { clarificationTool, defineTool, type HandoffCheck, type ToolResult } from "@buildanagent/sdk";
+import {
+  clarificationTool,
+  defineTool,
+  type HandoffCheck,
+  type HandoffEndListener,
+  type ToolResult,
+} from "@buildanagent/sdk";
 import { afterEach, describe, test } from "vitest";
 import { groupRequests } from "../src/ask.js";
 import { callsNotRun } from "../src/not-run.js";
@@ -122,6 +128,14 @@ test("an app's checkHandoff says what happened after finished", async () => {
   await cli(term, fresh(), ["chat"], { model, ...checkout(), checkHandoff });
   assert.deepEqual(asked, [LOGIN]);
   assert.match(JSON.stringify(adapter.calls[1]?.context.messages.at(-1)), /and the app confirmed it/);
+});
+
+test("an app's onHandoffEnd hears that the person cancelled", async () => {
+  const endings: string[] = [];
+  const onHandoffEnd: HandoffEndListener = ({ ending }) => void endings.push(ending);
+  const { model } = steps("Stopped.");
+  await cli(terminal(["Buy it", "c"]), fresh(), ["chat"], { model, ...checkout(), onHandoffEnd });
+  assert.deepEqual(endings, ["cancelled"]);
 });
 
 test("two handoffs of the same call are asked about one by one", async () => {

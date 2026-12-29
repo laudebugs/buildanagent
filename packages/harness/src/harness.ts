@@ -11,6 +11,7 @@ import type { ApprovalPolicy, PermissionMode, SandboxTier } from "@buildanagent/
 import type {
   ApprovalSigner,
   HandoffCheck,
+  HandoffEndListener,
   Interceptors,
   Observer,
   Recheck,
@@ -159,6 +160,26 @@ export interface HarnessOptions<H = unknown> {
    * model reads that nobody confirmed the step.
    */
   readonly checkHandoff?: HandoffCheck;
+  /**
+   * Hears how each handoff ended, for example to let the agent use the page again: `"confirmed"`, `"not_done"`,
+   * `"unknown"`, `"cancelled"` or `"not_asked"`. It gets the host context as `app`. The report comes before the call's
+   * result reaches the log. So when the process dies after an answer and before that result, the handoff waits again
+   * and its next answer is reported too. Write the function so that a second call does no harm. A turn that dies before
+   * it could wait for the person leaves its handoff to the next turn, which reports `"unknown"`, or `"cancelled"` when
+   * the latest logged answer is a cancel. A handoff from a code call is `"not_asked"`.
+   *
+   * Don't start a turn or an `invokeTool()` call on the same session in the function. A code call waits for the
+   * function, and an inner call waits for that code call, so neither would end. A turn started there after a crash
+   * would report the same handoff again.
+   *
+   * A function that throws changes nothing for the model. Its error goes to a turn's observers as a `hook_error` event,
+   * and to `details.error` of the call's `tool_result` entry for a code call and for a turn that died. That entry stays
+   * in the log and `invokeTool()` returns it, so the error's message must hold no secret. The harness sets no time
+   * limit, so set your own. An abort ends the wait, and nobody hears of a failure after it, so catch your own errors.
+   * Nothing is reported for a session that you give up. After any checkout, also one to the current head, a handoff
+   * from before it is reported only if somebody still answers it.
+   */
+  readonly onHandoffEnd?: HandoffEndListener;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */
@@ -181,7 +202,10 @@ export interface CodeCall<H = unknown> {
   readonly signal?: AbortSignal;
   /** The clock of the entries, the signed request and the tool's `ctx.clock`. Default the system clock. */
   readonly clock?: Clock;
-  /** Makes the ids of the entries, the call and the signed request. Default `crypto.randomUUID()`. */
+  /**
+   * Makes the ids of the entries, the call, the signed request and a handoff (`ctx.handoffId()`). Default
+   * `crypto.randomUUID()`.
+   */
   readonly newId?: () => string;
 }
 
