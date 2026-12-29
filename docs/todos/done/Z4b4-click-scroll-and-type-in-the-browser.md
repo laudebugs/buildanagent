@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `Z4b4` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
 | Depends on | Z4b1, Z4b2, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
@@ -68,9 +68,9 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 ## Steps
 
 - [x] Get the owner's answers to the questions marked **before the start**.
-- [ ] Add the methods to the contract, then to the fake shell and the suite, tests first.
-- [ ] Break the shell once for each case, and see the case fail.
-- [ ] Add TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
+- [x] Add the methods to the contract, then to the fake shell and the suite, tests first.
+- [x] Break the shell once for each case, and see the case fail.
+- [x] Add TSDoc and the README. The package is still private, so it needs no changeset before `Z4b5`.
 
 ## Edge cases (must be covered)
 
@@ -88,8 +88,8 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 
 ## Acceptance criteria
 
-- [ ] Every shell that passes the suite supports all three actions.
-- [ ] Each new case fails for a shell that breaks its rule.
+- [x] Every shell that passes the suite supports all three actions.
+- [x] Each new case fails for a shell that breaks its rule.
 
 ## Tests
 
@@ -120,12 +120,32 @@ pnpm test
 - A shell must check and act in one step. The suite moves a page during a call, but can't prove that a real shell leaves no gap.
 - Names that no source above covers are proposals.
 
+## Implementation Record
+
+A shell can now click, scroll and type ordinary text through `clickElement()`, `scrollPage()` and `enterText()`. The fake shell does all three, and the suite tests them. No agent can use them before `Z4b8`.
+
+**How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the sites, and the obstacles that stop the action. The shell compares all of them with the page in one step with the action. `isDone: false` with a reason means that nothing happened, and a rejection means that nobody knows.
+
+**Proposals by the builder, which the owner was not asked about:**
+
+- The five reasons are `element_gone`, `element_changed`, `site_changed`, `obstacle` and `not_usable`. When several hold, a shell gives any of them.
+- `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker` or `other_app`.
+- The value of a tick box, a radio button or a switch is `true`, `false` or `mixed`. The choices of a list follow it as elements with the role `option`, also while it is closed.
+- A password field stays marked after a button such as "Show password" has turned it into an ordinary field, because the next snapshot would otherwise show the password.
+- When a page cuts an ordinary text or writes it another way, the text stays, and `holdsText` is false. A password is different: the shell empties its field.
+- Scrolling to a disabled or covered element works.
+- `FakePage` gets `choices`, `onClick`, `onEnter`, `unusable` and `heightInWindows`, and `ShellUnderTest` gets `clicked()`, `enterPressedIn()` and `scrollPosition()`. `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
+
+**Checks.** Every case for the three methods has a broken shell that must fail it, and a test fails when a case has none. The checks in the fake shell were also removed one at a time by hand, and the suite noticed each time.
+
+**What the suite can't see** is in the README. The most important gap is the detection of a payment: only the shell can tell that a page is one.
+
 ## Definition of done
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/` (`node scripts/todo-claim.mjs claim Z4b4`)
-- [ ] Follows the applicable guidelines
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] Follows the applicable guidelines
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
 - [ ] `pnpm check`, `pnpm check:todos`, `pnpm check:links`, `pnpm typecheck`, and `pnpm test` pass locally
-- [ ] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b4`) in the last work commit and added an **Implementation Record**
+- [x] Moved `ongoing/` -> `done/` (`node scripts/todo-claim.mjs finish Z4b4`) in the last work commit and added an **Implementation Record**
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description
