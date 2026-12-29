@@ -33,6 +33,8 @@ export interface ShellUnderTest {
   readonly uploadPath: string;
   /** Makes the shell find `page` at its address, with elements that its own detection recognises. */
   servePage(page: FakePage): void | Promise<void>;
+  /** Goes back in a profile's history, as a person does with the browser's button. */
+  goBack(partition: BrowserPartition): void | Promise<void>;
   /** Each text that a page received, with the accessible name of its field. */
   typed(): Received<{ readonly field: string; readonly text: string }>;
   /** Each file that a page received, with the accessible name of its field. */
@@ -87,6 +89,7 @@ const COOKIE_VALUE = "opaque-session-value";
 
 const SIGN_IN_PAGE = signInPageOf(SHOP);
 const COPYCAT_PAGE = signInPageOf(COPYCAT);
+const PASSWORD_FIELD = { role: "textbox", name: "Password" };
 
 /** The same sign-in page on any site, so that only the site tells a copy from the real one. */
 function signInPageOf(site: string) {
@@ -339,7 +342,7 @@ async function opensNoDrawerPageOnceAborted(underTest: ShellUnderTest): Promise<
 }
 
 async function reportsOrigins(underTest: ShellUnderTest): Promise<void> {
-  const expected: readonly Omit<VerifiedOrigin, "isNewLoad">[] = [
+  const expected: readonly Omit<VerifiedOrigin, "change">[] = [
     { url: `${SHOP}/a`, host: "shop.example", isHttps: true, partition: "auth" },
     { url: `${SHOP}:8443/a`, host: "shop.example:8443", isHttps: true, partition: "auth" },
     { url: `${COPYCAT}/a`, host: "shop.example.evil.test", isHttps: true, partition: "public" },
@@ -384,8 +387,8 @@ async function reportsReload(underTest: ShellUnderTest): Promise<void> {
   checkReported(reports, [url, url], "after navigate() had opened one address twice");
   await underTest.shell.setDrawerState({ visible: true, url });
   checkReported(reports, [url, url, url], "after the drawer had opened the address again");
-  const areNewLoads = reports.every(({ isNewLoad }) => isNewLoad === true);
-  check(areNewLoads, "a page that loaded was not reported with isNewLoad true");
+  const areLoads = reports.every(({ change }) => change === "loaded");
+  check(areLoads, 'a page that loaded was not reported with the change "loaded"');
 }
 
 /** A page that shows another address and loads nothing still holds what a person typed there. */
@@ -400,7 +403,47 @@ async function tellsLoadFromNewAddress(underTest: ShellUnderTest): Promise<void>
   );
   const advice = "servePage() must honour changesAddressTo, and the shell must report it";
   check(last?.url === changesAddressTo, `the page's new address was not reported: ${advice}`);
-  check(last.isNewLoad === false, "an address that changed without a load was not reported with isNewLoad false");
+  check(last.change === "address_changed", `an address that changed without a load was reported as ${last.change}`);
+}
+
+/** Opens the sign-in page and types into its password field, as a stand-in for what a person types. */
+async function openWithTypedText(underTest: ShellUnderTest): Promise<void> {
+  const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), PASSWORD_FIELD);
+  const fill = { partition: "auth", targetRef, site: SHOP, sitesAround: [], text: SECRET_TEXT } as const;
+  await underTest.shell.blindInsertText(fill);
+}
+
+async function holdsTypedText({ shell }: ShellUnderTest): Promise<boolean> {
+  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  return nodes.some(({ value }) => value === SECRET_TEXT);
+}
+
+/** A browser can take an address that differs only in its fragment for a jump inside the page, and load nothing. */
+async function loadsNewFragment(underTest: ShellUnderTest): Promise<void> {
+  await openWithTypedText(underTest);
+  const url = `${SIGN_IN_PAGE.url}#password`;
+  const reports = recordReports(underTest.shell);
+  await serveAndOpen(underTest, { ...SIGN_IN_PAGE, url }, "auth");
+  const report = reports.at(-1);
+  const isLoad = report?.url === url && report.change === "loaded";
+  check(isLoad, `the same page with a new fragment was reported as ${report?.change ?? "nothing"}, not as loaded`);
+  check(!(await holdsTypedText(underTest)), "the same page with a new fragment still holds the text typed before");
+}
+
+/** A page that comes back may load anew. If the shell says so, it must hold nothing of what was typed there. */
+async function tellsPageBroughtBack(underTest: ShellUnderTest): Promise<void> {
+  await openWithTypedText(underTest);
+  await serveAndOpen(underTest, { url: `${SHOP}/next` }, "auth");
+  const reports = recordReports(underTest.shell);
+  await underTest.goBack("auth");
+  const last = await readUntil(
+    () => reports.at(-1),
+    (report) => report?.url === SIGN_IN_PAGE.url,
+  );
+  check(last?.url === SIGN_IN_PAGE.url, "the page that goBack() brought back was not reported");
+  check(last.change !== "address_changed", "a page that was brought back was reported as address_changed");
+  const isTextShown = last.change === "loaded" && (await holdsTypedText(underTest));
+  check(!isTextShown, "a page that was brought back with its typed text was reported as loaded");
 }
 
 /** Opens `first` and checks that the shell reports `lastUrl`, where the page or its server leads on to. */
@@ -485,13 +528,26 @@ function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
 }
 
 async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
-  const typed = "4111 1111 1111 1111";
-  const field = { role: "textbox", name: "Card number", value: typed };
-  const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/pay`, nodes: [field] }, "auth");
-  const holder = snapshot.nodes.find(isElement(field));
-  check(holder?.value === typed, "the snapshot does not hold the field's content as its value");
-  const isRepeated = snapshot.nodes.some(({ name }) => name.includes(typed));
-  check(!isRepeated, "an element's name repeats what a field holds");
+  const fields = [
+    { role: "textbox", name: "Card number", value: "4111 1111 1111 1111" },
+    { role: "textbox", name: "Message", value: "Ring twice" },
+    { role: "combobox", name: "Country", value: "Norway" },
+    { role: "textbox", name: "Notes", value: "Allergic to nuts" },
+  ];
+  const page: FakePage = {
+    url: `${SHOP}/pay`,
+    nodes: fields,
+    fieldKinds: { Message: "textarea", Country: "list", Notes: "editable" },
+  };
+  const { nodes } = await openAndSnapshot(underTest, page, "auth");
+  // Each choice of a list is an element with a name of its own, whichever one is chosen.
+  const others = nodes.filter(({ role }) => role !== "option");
+  for (const field of fields) {
+    const holder = nodes.find(isElement(field));
+    check(holder?.value === field.value, `the snapshot does not hold the content of "${field.name}" as its value`);
+    const isRepeated = others.some(({ name }) => name.includes(field.value));
+    check(!isRepeated, `an element's name repeats what "${field.name}" holds`);
+  }
 }
 
 async function namesFrames(underTest: ShellUnderTest): Promise<void> {
@@ -1020,6 +1076,7 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
 }
 
 const HANDOFF = { partition: "auth", site: SHOP, obstacle: OUTSIDE_SIGN_IN } as const satisfies HandoffState;
+const HUMAN_CHECK: HandoffState = { partition: "public", site: SHOP, obstacle: { kind: "captcha" } };
 
 /** Waits until the window shows as many handoffs as expected, and checks which ones it shows. */
 async function checkShownHandoffs(underTest: ShellUnderTest, expected: readonly HandoffState[]): Promise<void> {
@@ -1038,10 +1095,9 @@ async function checkShownHandoffs(underTest: ShellUnderTest, expected: readonly 
 async function showsHandoffs(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
   await serveAndOpen(underTest, SIGN_IN_PAGE, "public");
-  const humanCheck: HandoffState = { partition: "public", site: SHOP, obstacle: { kind: "captcha" } };
   await underTest.shell.setHandoffState(HANDOFF);
-  await underTest.shell.setHandoffState(humanCheck);
-  await checkShownHandoffs(underTest, [HANDOFF, humanCheck]);
+  await underTest.shell.setHandoffState(HUMAN_CHECK);
+  await checkShownHandoffs(underTest, [HANDOFF, HUMAN_CHECK]);
 }
 
 async function endsHandoff(underTest: ShellUnderTest): Promise<void> {
@@ -1050,6 +1106,19 @@ async function endsHandoff(underTest: ShellUnderTest): Promise<void> {
   await checkShownHandoffs(underTest, [HANDOFF]);
   await underTest.shell.setHandoffState({ partition: "auth", site: SHOP });
   await checkShownHandoffs(underTest, []);
+}
+
+async function endsOneHandoff(underTest: ShellUnderTest): Promise<void> {
+  await showsHandoffs(underTest);
+  await underTest.shell.setHandoffState({ partition: "auth", site: SHOP });
+  await checkShownHandoffs(underTest, [HUMAN_CHECK]);
+}
+
+async function replacesHandoff(underTest: ShellUnderTest): Promise<void> {
+  await showsHandoffs(underTest);
+  const next: HandoffState = { partition: "auth", site: SHOP, obstacle: { kind: "payment" } };
+  await underTest.shell.setHandoffState(next);
+  await checkShownHandoffs(underTest, [next, HUMAN_CHECK]);
 }
 
 async function keepsPageInHandoff(underTest: ShellUnderTest): Promise<void> {
@@ -1289,6 +1358,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() stops a page that never loads", stopsLoading],
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
   ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
+  ["navigate() loads the same page anew when only the fragment differs", loadsNewFragment],
   ["navigate() keeps the two profiles apart", keepsProfilesApart],
   ["navigate() keeps a sign-in out of the public profile", keepsSignInPrivate],
   ["setDrawerState() opens its address in the signed-in profile", opensDrawerPage],
@@ -1307,10 +1377,13 @@ const CHECKS: readonly NamedCheck[] = [
   ],
   ["onVerifiedOriginChanged() reports a page that loads again", reportsReload],
   ["onVerifiedOriginChanged() tells a page that loads from one that only changes its address", tellsLoadFromNewAddress],
+  ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew", tellsPageBroughtBack],
   ["onVerifiedOriginChanged() calls every listener, in the order of the changes", callsEveryListener],
   ["onVerifiedOriginChanged() stops calling a removed listener", removesListener],
   ["setHandoffState() shows the site and the obstacle of each profile", showsHandoffs],
   ["setHandoffState() ends the handoff once no obstacle is named", endsHandoff],
+  ["setHandoffState() ends the handoff of one profile and leaves the other's", endsOneHandoff],
+  ["setHandoffState() replaces the handoff that a profile had", replacesHandoff],
   ["setHandoffState() leaves the page as it is", keepsPageInHandoff],
   ["setHandoffState() shows nothing once its signal has aborted", showsNoHandoffOnceAborted],
   ["setHandoffState() stops when its signal aborts", stopsShowingHandoff],

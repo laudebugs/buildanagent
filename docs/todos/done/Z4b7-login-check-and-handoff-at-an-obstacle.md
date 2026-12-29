@@ -77,6 +77,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 | File | Change |
 | --- | --- |
 | `packages/browser-boundary/src/handoff.ts` | (new) From obstacle to pause, and from answer to result |
+| `packages/browser-boundary/src/page-view.ts` | (new) What the agent may read of each page, also of one that comes back |
 | `packages/browser-boundary/src/broker.ts` | The lock during a handoff, and the login check |
 | `packages/browser-boundary/src/adapter.ts`, `src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The method that shows a handoff, and its cases |
 | `packages/browser-boundary/test/handoff.test.ts` | (new) Tests, one with a harness session |
@@ -149,14 +150,24 @@ Names that no source above covers are proposals.
 
 **Owner decisions** (2026-12-28), made after the first version:
 
-- The shell reports whether a page has really loaded anew. The agent reads what fields hold only after such a load, whoever caused it.
+- The shell reports whether a page has really loaded anew. The agent reads what fields hold only after such a load.
 - Every handover has a unique number. The broker finds a handoff by that `handoffId` and not by its call id.
+- The shell reports three cases: a page loaded anew, a page brought back, or only a new address. A page that is brought back has the restriction again that it had when the person left it, also after a cancel. A new address keeps the present restriction. When a shell can't tell, the contract demands the safe case.
+- A new broker shows an open page without what its fields hold, until a real load. The app remembers which page was cancelled, and the README says so.
+- The window gets 30 seconds for each answer, and an app can change that. After that, the result is `unknown`.
+- A sign-in or a human check that ends on another site is `unknown`, unless the cookie proves the sign-in.
 
 **Accepted by the coordinator:** The methods are `handOver()`, `checkHandoff()`, `onHandoffEnd()`, `restoreHandoffs()`, `releaseHandoff()` and the shell's `setHandoffState()`. A handoff that the window can't show locks nothing. The names of cookies are locked too, and `openExternal()` isn't. A sign-in is `not_done` while the page asks for a human check.
 
 **Choices by the builder, which the owner was not asked about:**
 
-- `isNewLoad` is false too when a browser puts back what a person typed, as it can after going back or reloading. A shell that can't tell reports false.
+- The three cases are `loaded`, `brought_back` and `address_changed`, in the field `change`. A shell that can't tell a load from a page brought back reports `brought_back`. It must always be able to tell a new address, because no case is safe there. When a report names no case, the broker takes the stricter restriction.
+- It doesn't matter who caused a load: the person, the page or the agent. Only after a cancel must the agent have caused it.
+- The broker remembers restrictions by address. Of two pages with one address, the stricter one counts, also after that address was loaded anew. Every page that the person saw during a handoff gets the restriction of its ending.
+- One option, `shellStepTimeoutMs`, holds for fills and handoffs. It was `fillStepTimeoutMs`, and the builder and the coordinator chose the new name.
+- A site whose name holds a known secret isn't handed over, and neither is a page that asks for an address with a wildcard host.
+- `restoreHandoffs()` refuses an address that no signed request holds, and anything but a human check in `public`. It takes an address from the page only if the page is still on the handoff's site.
+- While the app's secrets can't be read, the error of a window that fails to show a restored handoff is left out of `cause`.
 - A load before the person says "finished" shows no fields, because they may have typed since. After a cancel, a load that the agent didn't cause doesn't open the page.
 - After `not_asked`, the agent reads the page without what fields hold. If a person had left that page before, it stays closed.
 - `releaseHandoff()` counts as a cancel.
@@ -164,24 +175,27 @@ Names that no source above covers are proposals.
 - A page without a site of its own can't be handed over.
 - A page that changes while it is handed over isn't handed over.
 - No handoff starts while the app's secrets can't be read.
-- The sites in `loginCookies` are written as in `sites`, wildcards included, and the first entry that covers the page counts.
+- The sites in `loginCookies` are written as in `sites`, wildcards included. The most specific entry that covers the page counts.
 - If the cookie can't be read before the handoff, the handoff goes on, and the sign-in ends `unknown`.
 - `restoreHandoffs()` locks nothing when one entry is broken. When the window fails, the profiles stay locked, and the app can call it again.
 - `onHandoffEnd()` and `releaseHandoff()` also work after `close()`, so that the window stops asking.
 - The codes `profile_handed_over`, `handoff_cancelled`, `handoff_not_possible`, `invalid_handoff` and `invalid_login_cookies`. A sign-in or a payment in `public` gives `auth_partition_required`.
 - A page load that ends early because the broker was closed now says too that nobody knows whether the page opened.
 - The contract says that `navigate()` always loads anew, and that what a field holds stands only in its `value`.
-- `shownHandoffs()` in `ShellUnderTest`, and `shownHandoffs` in the fake shell.
+- `shownHandoffs()` and `goBack()` in `ShellUnderTest`, `fieldKinds` in `FakePage`, `goBack()` in the fake shell, and `shownHandoffs` in the fake shell.
 
 **Limits, which the README names:**
 
-- A new broker doesn't know which page a person has left or typed into.
+- A new broker doesn't know which page a person has cancelled, so it shows the page's text.
+- What a person typed can still reach the agent as text of the page or in an address.
+- A window may have only one broker.
+- A handoff that is restored although it has ended locks its profile until `releaseHandoff()`.
 - The broker opens no page after a restart, so the app brings the window's page back.
-- No case of the suite checks that `navigate()` loads anew when only the fragment differs.
+- No case of the suite checks that the drawer loads anew when only the fragment differs.
 
-**Size:** about 670 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
+**Size:** 1,100 added lines of source, comments included, instead of 200 to 400. The contract with its cases is a commit of its own.
 
-**Tests:** 99 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has seven new cases.
+**Tests:** 147 cases for the broker, and three with a harness session that restarts during a handoff, all offline. The conformance suite has 11 new cases.
 
 The whole repo's tests have not run together on this branch.
 

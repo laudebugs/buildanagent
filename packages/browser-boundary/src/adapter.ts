@@ -53,6 +53,16 @@ export interface DrawerState {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * How a profile came to show an address:
+ *
+ * - `loaded`: the page was loaded anew, so no field holds what a person typed before.
+ * - `brought_back`: the browser brought back a page that the profile had left, or loaded a page again and kept what its
+ *   fields held. It can do either when the person goes back, goes forward or reloads.
+ * - `address_changed`: the same page stays, and only its address is another one.
+ */
+export type PageChange = "loaded" | "brought_back" | "address_changed";
+
 /** The address of a page that a profile now shows, as the browser itself reports it and never the page. */
 export interface VerifiedOrigin {
   /** The full address. */
@@ -63,11 +73,10 @@ export interface VerifiedOrigin {
   /** The profile that shows it. */
   readonly partition: BrowserPartition;
   /**
-   * True when the profile has loaded the page anew, so that no field holds what a person typed before. False when only
-   * the address changed, and when the browser put typed text back, as it can when the person goes back or reloads. When
-   * the shell can't tell, it is false.
+   * How the profile came to show it. When the shell can't tell whether a page was loaded anew or brought back, it is
+   * `brought_back`. A shell must always be able to tell whether the page itself stayed.
    */
-  readonly isNewLoad: boolean;
+  readonly change: PageChange;
 }
 
 /** What to read, for `snapshotAccessibility()`. */
@@ -222,9 +231,9 @@ export interface BrowserShellAdapter {
 
   /**
    * Calls `listener` for each page that a profile loads, also when it loads the same address again, and for each change
-   * of the address without a load. `isNewLoad` tells the two apart, and the broker shows the agent what fields hold
-   * after a handoff only once it is true. Who caused it doesn't matter: a call, a redirect, the user or the page itself.
-   * Returns a function that removes the listener.
+   * of the address without a load, whoever caused it: a call, a redirect, the user or the page itself. `change` tells
+   * them apart, and the broker decides by it what the agent may read after a handoff. A wrong `loaded` shows the agent
+   * what a person typed. Returns a function that removes the listener.
    *
    * A frame that loads inside a page is no load of the page, so the shell doesn't report it.
    *

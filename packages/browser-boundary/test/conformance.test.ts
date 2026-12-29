@@ -50,6 +50,7 @@ const factoryOf =
       },
       uploadPath: "/private/copies/resume.pdf",
       servePage: (page) => shell.servePage(page),
+      goBack: (partition) => shell.goBack(partition),
       typed: () => shell.typed,
       uploaded: () => shell.uploaded,
       openedExternally: () => shell.openedExternally,
@@ -305,12 +306,12 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
   {
     mistake: "reports every new address as a load",
-    breakShell: changedReport((origin) => ({ ...origin, isNewLoad: true })),
+    breakShell: changedReport((origin) => ({ ...origin, change: "loaded" })),
     failsCase: "onVerifiedOriginChanged() tells a page that loads from one that only changes its address",
   },
   {
-    mistake: "reports no load as one",
-    breakShell: changedReport((origin) => ({ ...origin, isNewLoad: false })),
+    mistake: "reports every load as a page that was brought back",
+    breakShell: changedReport((origin) => ({ ...origin, change: "brought_back" })),
     failsCase: "onVerifiedOriginChanged() reports a page that loads again",
   },
   {
@@ -677,6 +678,13 @@ const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
   hidesStepOfHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
   keepsEndedHandoff: ["setHandoffState() ends the handoff once no obstacle is named"],
+  keepsFirstHandoff: ["setHandoffState() replaces the handoff that a profile had"],
+  endsBothHandoffs: ["setHandoffState() ends the handoff of one profile and leaves the other's"],
+  repeatsValueOfOtherFields: ["snapshotAccessibility() names what a field holds only as its value"],
+  jumpsToFragment: ["navigate() loads the same page anew when only the fragment differs"],
+  jumpsToFragmentAsLoad: ["navigate() loads the same page anew when only the fragment differs"],
+  reportsBackAsLoad: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
+  reportsBackAsNewAddress: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
   reloadsForHandoff: ["setHandoffState() leaves the page as it is"],
   closesPageWithDrawer: ["setDrawerState() keeps the page when it names no address"],
   readsSignalOnlyFirst: [

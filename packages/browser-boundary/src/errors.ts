@@ -17,7 +17,7 @@
  * page can't be handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice,
  * or a handoff given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
  * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:
- * `secretsTimeoutMs`, `passwordsTimeoutMs` or `fillStepTimeoutMs` is out of its range. `broker_closed`: the broker was
+ * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `broker_closed`: the broker was
  * closed, before the call or while it ran.
  */
 export type BrowserBoundaryErrorCode =

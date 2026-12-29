@@ -11,6 +11,7 @@ export {
   OBSTACLE_KINDS,
   type Obstacle,
   type ObstacleKind,
+  type PageChange,
   type PageSnapshot,
   type SessionReadySignal,
   type SnapshotNode,

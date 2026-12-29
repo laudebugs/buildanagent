@@ -9,6 +9,7 @@ import type {
   HandoffState,
   NavigateResult,
   NavigateTarget,
+  PageChange,
   PageSnapshot,
   SnapshotNode,
   SnapshotOptions,
@@ -91,6 +92,13 @@ export type Mistake =
   | "hidesStepOfHandoff"
   | "keepsEndedHandoff"
   | "reloadsForHandoff"
+  | "keepsFirstHandoff"
+  | "endsBothHandoffs"
+  | "repeatsValueOfOtherFields"
+  | "jumpsToFragment"
+  | "jumpsToFragmentAsLoad"
+  | "reportsBackAsLoad"
+  | "reportsBackAsNewAddress"
   // When it stops
   | "readsSignalOnlyFirst"
   | "ignoresSignal";
@@ -131,6 +139,7 @@ class OwnShell implements BrowserShellAdapter {
   readonly openedExternally: string[] = [];
   private readonly open = new Map<BrowserPartition, OpenPage>();
   private readonly everOpened: OpenPage[] = [];
+  private readonly left: OpenPage[] = [];
   private readonly cookies = new Map<string, Set<string>>();
   private readonly lastReported = new Map<BrowserPartition, string>();
   readonly handoffs = new Map<BrowserPartition, HandoffState>();
@@ -176,6 +185,8 @@ class OwnShell implements BrowserShellAdapter {
     if (this.has("reloadsForHandoff")) this.report(this.current(partition));
     if (this.has("sharesOneHandoff")) this.handoffs.clear();
     if (obstacle === undefined && !this.has("keepsEndedHandoff")) this.handoffs.delete(partition);
+    if (obstacle === undefined && this.has("endsBothHandoffs")) this.handoffs.clear();
+    if (this.has("keepsFirstHandoff") && this.handoffs.has(partition)) return;
     const isStepHidden = this.has("hidesStepOfHandoff") && obstacle !== undefined;
     const shown = isStepHidden ? { partition, site, obstacle: { kind: obstacle.kind } } : state;
     if (obstacle !== undefined) this.handoffs.set(partition, shown);
@@ -188,9 +199,13 @@ class OwnShell implements BrowserShellAdapter {
     const isCut = maxNodes !== undefined && open.nodes.length > maxNodes;
     const kept = isCut && this.has("emptiesCutSnapshot") ? [] : open.nodes.slice(0, maxNodes);
     const obstacle = this.obstacleOn(open);
-    const named = this.has("repeatsValueInName")
-      ? kept.flatMap((node) => (node.value ? [node, { ref: this.newRef(), role: "text", name: node.value }] : [node]))
-      : kept;
+    const isRepeated = ({ name, value }: SnapshotNode) =>
+      value !== undefined &&
+      (this.has("repeatsValueInName") ||
+        (this.has("repeatsValueOfOtherFields") && open.page.fieldKinds?.[name] !== undefined));
+    const named = kept.flatMap((node) =>
+      isRepeated(node) ? [node, { ref: this.newRef(), role: "text", name: node.value ?? "" }] : [node],
+    );
     const shown = this.has("namesNoFrames") ? named.map(({ frames: _ignored, ...node }) => node) : named;
     return {
       url: open.page.url,
@@ -258,9 +273,7 @@ class OwnShell implements BrowserShellAdapter {
     openedBy: OpenPage["openedBy"],
     signal?: AbortSignal,
   ): Promise<OpenPage> {
-    let page = this.pages.get(url);
-    while (page?.redirectsTo !== undefined) page = this.pages.get(page.redirectsTo);
-    if (page === undefined) throw new Error("net::ERR_NAME_NOT_RESOLVED");
+    let page = this.pageAfterRedirects(url);
     await this.work(signal);
     if (page.neverLoads) {
       if (this.has("reportsAfterStop")) {
@@ -269,18 +282,48 @@ class OwnShell implements BrowserShellAdapter {
       }
       await this.untilAborted(signal);
     }
+    const shown = this.open.get(partition);
+    if (shown !== undefined && this.jumpsTo(shown, url)) return shown;
     const jar = this.jarOf(partition, page);
     if (page.needsCookie !== undefined && !jar.has(page.needsCookie)) page = { url: page.url, status: 401 };
     for (const name of Object.keys(page.cookies ?? {})) jar.add(name);
     if (this.has("countsRefs")) this.refCount = 0;
     const nodes = this.elementsOf(page).map((node) => ({ ...node, ref: this.newRef() }));
     const open: OpenPage = { page, partition, requestedUrl: url, openedBy, openedAt: Date.now(), nodes };
+    if (shown !== undefined) this.left.push(shown);
     this.open.set(partition, open);
     this.everOpened.push(open);
     this.report(open);
     if (page.movesTo !== undefined && !page.movesDuringFill) this.moveSoon(open);
     if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
+  }
+
+  private pageAfterRedirects(url: string): FakePage {
+    let page = this.pages.get(url);
+    while (page?.redirectsTo !== undefined) page = this.pages.get(page.redirectsTo);
+    if (page === undefined) throw new Error("net::ERR_NAME_NOT_RESOLVED");
+    return page;
+  }
+
+  /** Whether this shell takes the address for a jump inside the shown page. It then loads nothing. */
+  private jumpsTo(shown: OpenPage, url: string): boolean {
+    const isJump = url.includes("#") && shown.page.url.split("#")[0] === url.split("#")[0];
+    if (!isJump || !(this.has("jumpsToFragment") || this.has("jumpsToFragmentAsLoad"))) return false;
+    shown.page = { ...shown.page, url };
+    this.report(shown, this.has("jumpsToFragment") ? "address_changed" : "loaded");
+    return true;
+  }
+
+  /** Brings the page back as it was left, as a browser does that kept it in memory. */
+  async goBack(partition: BrowserPartition): Promise<void> {
+    await this.work(undefined);
+    const back = this.left.findLast((open) => open.partition === partition);
+    if (back === undefined) throw new Error("there is nothing to go back to");
+    back.nodes = back.nodes.map((node) => ({ ...node, ref: this.newRef() }));
+    this.open.set(partition, back);
+    if (this.has("reportsBackAsLoad")) this.report(back, "loaded");
+    else this.report(back, this.has("reportsBackAsNewAddress") ? "address_changed" : "brought_back");
   }
 
   private untilAborted(signal: AbortSignal | undefined): Promise<never> {
@@ -326,12 +369,12 @@ class OwnShell implements BrowserShellAdapter {
 
   private report(
     { page, requestedUrl, partition }: Pick<OpenPage, "page" | "requestedUrl" | "partition">,
-    isNewLoad = true,
+    change: PageChange = "loaded",
   ): void {
     const url = this.has("reportsRequestedAddress") ? requestedUrl : page.url;
     const { protocol, host, hostname } = new URL(url);
     const isHttps = protocol === "https:";
-    const origin = { url, host: this.has("dropsPort") ? hostname : host, isHttps, partition, isNewLoad };
+    const origin = { url, host: this.has("dropsPort") ? hostname : host, isHttps, partition, change };
     const tell = () => {
       for (const listener of this.listeners) listener(origin);
     };
@@ -346,7 +389,7 @@ class OwnShell implements BrowserShellAdapter {
     setTimeout(() => {
       if (this.open.get(open.partition) !== open) return;
       open.page = { ...open.page, url };
-      this.report(open, false);
+      this.report(open, "address_changed");
     }, MOVE_MS);
   }
 
@@ -481,6 +524,7 @@ export function ownShellUnderTest(traits: Traits = {}, mistakes: readonly Mistak
     servePage: (page) => {
       shell.pages.set(page.url, page);
     },
+    goBack: (partition) => shell.goBack(partition),
     typed: async () => [...shell.typed],
     uploaded: async () => [...shell.uploaded],
     openedExternally: async () => [...shell.openedExternally],

@@ -53,6 +53,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface Obstacle`: Something on a page that a person must do.
 - `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that only a person can take.
 - `type ObstacleKind`: What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the visitor is human (`captcha`), or a sign-in through another company (`oauth`).
+- `type PageChange`: How a profile came to show an address: - `loaded`: the page was loaded anew, so no field holds what a person typed before.
 - `interface PageSnapshot`: A page as a list of its elements.
 - `interface PasswordFill`: The password to fill in, and the field for it.
 - `interface SecretStore`: An app's store for the passwords of websites, each under a handle such as `shop`.

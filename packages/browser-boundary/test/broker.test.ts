@@ -478,7 +478,7 @@ describe("a page off the list that is still on screen", () => {
         },
       }),
     });
-    tell({ url: STRANGER_PAGE.url, host: "evil.test", isHttps: true, partition: "auth", isNewLoad: true });
+    tell({ url: STRANGER_PAGE.url, host: "evil.test", isHttps: true, partition: "auth", change: "loaded" });
     await rejects(readAuth(broker), "egress_host_blocked");
     await openAuth(broker, CART.url);
     assert.equal((await readAuth(broker)).url, CART.url);

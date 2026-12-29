@@ -40,6 +40,12 @@ export interface WaitingHandoff extends Handover {
   readonly handoffId: string;
 }
 
+/** A handoff that waits for its person, as the broker keeps it. */
+export interface Handoff extends WaitingHandoff {
+  /** What the window shows. Its address can hold a secret, and then the details leave it out. */
+  readonly obstacle: Obstacle;
+}
+
 /**
  * What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or
  * nobody can tell (`unknown`).
@@ -67,6 +73,13 @@ const notPossible = (message: string) => new BrowserBoundaryError("handoff_not_p
 /** An error about a handoff that the app started twice or stored wrongly. */
 export const invalidHandoff = (problem: string) => new BrowserBoundaryError("invalid_handoff", problem);
 
+/** In `public`, a person only proves that they are human. A sign-in or a payment belongs in `auth`. */
+const mayBeHandedOver = (kind: ObstacleKind, partition: BrowserPartition): boolean =>
+  partition === "auth" || kind === "captcha";
+
+/** Whether an address has a `*` in its host. A URL may, but a signed request refuses it. */
+const hasWildcardHost = (address: string): boolean => new URL(address).hostname.includes("*");
+
 /** Whether the step is a sign-in or a part of one, which the site's cookie proves. */
 export const isSignIn = (kind: ObstacleKind): boolean => kind === "login" || kind === "mfa" || kind === "oauth";
 
@@ -92,8 +105,13 @@ export function describeHandoff(
   if (isWithoutSite === true) {
     throw notPossible("This page can't be handed over, because the browser can't tell which site it belongs to.");
   }
+  if (scrubString(origin, secrets) !== origin) {
+    throw notPossible(
+      "This page can't be handed over, because the name of its site holds a secret, and a signed request would show it.",
+    );
+  }
   const { kind, externalUrl } = obstacle;
-  if (partition === "public" && kind !== "captcha") {
+  if (!mayBeHandedOver(kind, partition)) {
     const message =
       "A sign-in or a payment is never handed over in the public profile. Open the page in the auth profile, and " +
       "hand it over there.";
@@ -103,6 +121,9 @@ export function describeHandoff(
   if (externalUrl === undefined || !mayBeStep(externalUrl)) return { details, obstacle: { kind } };
   // A URL parser drops line breaks, which can hide a secret in the text that the page wrote.
   const { href } = new URL(externalUrl);
+  if (hasWildcardHost(href)) {
+    throw notPossible("This page can't be handed over, because the address it asks to open names no real site.");
+  }
   const maySign = href.length <= MAX_SIGNED_ADDRESS_LENGTH && scrubString(href, secrets) === href;
   return {
     details: maySign ? { ...details, externalUrl: href } : details,
@@ -110,15 +131,26 @@ export function describeHandoff(
   };
 }
 
-/** The obstacle that a stored handoff names. */
-export function storedObstacle({ obstacle, externalUrl }: HandoffDetails): Obstacle {
+/** Whether an address can be one that `describeHandoff()` put into the details. */
+const mayBeInDetails = (address: unknown): boolean =>
+  typeof address === "string" &&
+  address.length <= MAX_SIGNED_ADDRESS_LENGTH &&
+  mayBeStep(address) &&
+  !hasWildcardHost(address);
+
+/** The obstacle that a stored handoff names. Throws `invalid_handoff` when `handOver()` can't have returned it. */
+function storedObstacle({ obstacle, partition, externalUrl }: HandoffDetails): Obstacle {
   const kind = OBSTACLE_KINDS.find((known) => known === obstacle);
   if (kind === undefined) throw invalidHandoff("a waiting handoff names no known obstacle");
+  if (!mayBeHandedOver(kind, partition)) throw invalidHandoff("a waiting handoff in public is no human check");
+  if (externalUrl !== undefined && !mayBeInDetails(externalUrl)) {
+    throw invalidHandoff("a waiting handoff names an address that no signed request holds");
+  }
   return externalUrl === undefined ? { kind } : { kind, externalUrl };
 }
 
 /** Copies the handoffs that an app stored. Throws `invalid_handoff` for one that `handOver()` can't have returned. */
-export function readWaitingHandoffs(value: unknown): readonly WaitingHandoff[] {
+export function readWaitingHandoffs(value: unknown): readonly Handoff[] {
   if (!Array.isArray(value)) throw invalidHandoff("the waiting handoffs must be a list");
   return value.map((entry: unknown) => {
     const { handoffId, details, hadLoginCookie } = (entry ?? {}) as Partial<WaitingHandoff>;
@@ -126,14 +158,21 @@ export function readWaitingHandoffs(value: unknown): readonly WaitingHandoff[] {
     if (typeof handoffId !== "string" || handoffId === "") throw invalidHandoff("a waiting handoff has no id");
     if (partition !== "public" && partition !== "auth") throw invalidHandoff("a waiting handoff names no profile");
     if (details === undefined || !isHttpsOrigin(site)) throw invalidHandoff("a waiting handoff names no https site");
-    storedObstacle(details);
-    return { handoffId, details, ...(typeof hadLoginCookie === "boolean" ? { hadLoginCookie } : {}) };
+    const obstacle = storedObstacle(details);
+    return { handoffId, details, obstacle, ...(typeof hadLoginCookie === "boolean" ? { hadLoginCookie } : {}) };
   });
 }
 
-/** Reads the app's cookie names. Throws `invalid_login_cookies` for an entry without a site or a cookie's name. */
+/** Sorts an exact host before a wildcard, and a longer host before a shorter one. */
+const mostSpecificFirst = ({ site: one }: LoginCookie, { site: other }: LoginCookie): number =>
+  Number(one.withSubdomains) - Number(other.withSubdomains) || other.host.length - one.host.length;
+
+/**
+ * Reads the app's cookie names, the most specific site first. Throws `invalid_login_cookies` for an entry without a site
+ * or a cookie's name.
+ */
 export function parseLoginCookies(loginCookies: Readonly<Record<string, string>>): readonly LoginCookie[] {
-  return Object.entries(loginCookies).map(([host, name]: [string, unknown]) => {
+  const entries = Object.entries(loginCookies).map(([host, name]: [string, unknown]) => {
     const site = parseHostPattern(host);
     const isName = typeof name === "string" && /^[^\s=;]+$/.test(name);
     if (site === undefined || !isName) {
@@ -143,8 +182,9 @@ export function parseLoginCookies(loginCookies: Readonly<Record<string, string>>
     }
     return { site, name };
   });
+  return entries.sort(mostSpecificFirst);
 }
 
-/** The cookie that means "signed in" on a site, from the first entry that covers it. */
+/** The cookie that means "signed in" on a site, from the most specific entry that covers it. */
 export const loginCookieNameOf = (site: string, loginCookies: readonly LoginCookie[]): string | undefined =>
   loginCookies.find((entry) => isListed(new URL(site), [entry.site]))?.name;

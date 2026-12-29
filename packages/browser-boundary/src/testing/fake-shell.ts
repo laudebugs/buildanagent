@@ -12,6 +12,7 @@ import type {
   NavigateResult,
   NavigateTarget,
   Obstacle,
+  PageChange,
   PageSnapshot,
   SessionReadySignal,
   SnapshotNode,
@@ -42,6 +43,12 @@ export interface FakePage {
    * the value in an `input` listener too.
    */
   readonly maxLengths?: Readonly<Record<string, number>>;
+  /**
+   * What a field really is, by its accessible name: a text area, a list to choose from, or another element that a person
+   * can edit, such as one with `contenteditable`. A field that isn't named here is a plain `<input>`. The fake shows
+   * them all alike.
+   */
+  readonly fieldKinds?: Readonly<Record<string, "textarea" | "list" | "editable">>;
   /**
    * True for a page that its server sends with `Content-Security-Policy: sandbox` without `allow-same-origin`. A
    * browser gives it no site, whatever its address says.
@@ -98,6 +105,11 @@ export interface FakeShellOptions {
 export interface FakeShell extends BrowserShellAdapter {
   /** Adds a page, or replaces the one with the same address. */
   servePage(page: FakePage): void;
+  /**
+   * Goes back to the page that the profile showed before, as a person does with the browser's button. The page comes
+   * back as it was left, with what its fields held, and each element has a new `ref`. Throws when there is none.
+   */
+  goBack(partition: BrowserPartition): void;
   /**
    * Each text that was typed and stayed whole, with the accessible name of its field. The next snapshot holds it as the
    * field's value.
@@ -174,6 +186,8 @@ class ScriptedShell implements FakeShell {
   drawer: Omit<DrawerState, "signal"> | undefined;
   private readonly pages = new Map<string, FakePage>();
   private readonly openPages = new Map<BrowserPartition, OpenPage>();
+  /** The pages that each profile has left, the latest last. */
+  private readonly leftPages: Readonly<Record<BrowserPartition, OpenPage[]>> = { public: [], auth: [] };
   /** The cookie names that each host has set, by profile and without the port, which browsers ignore for cookies. */
   private readonly cookies = { public: new Map<string, Set<string>>(), auth: new Map<string, Set<string>>() };
   private readonly listeners = new Set<(origin: VerifiedOrigin) => void>();
@@ -191,6 +205,14 @@ class ScriptedShell implements FakeShell {
       throw new Error(`a page at ${url} can't change its address to another site without a load`);
     }
     this.pages.set(page.url, page);
+  }
+
+  goBack(partition: BrowserPartition): void {
+    const left = this.leftPages[partition].pop();
+    if (left === undefined) throw new Error(`the ${partition} profile showed no page before this one`);
+    for (const element of elementsOf(left.document)) element.node = { ...element.node, ref: this.nextRef() };
+    this.openPages.set(partition, left);
+    this.report(partition, left.page.url, "brought_back");
   }
 
   async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
@@ -338,8 +360,10 @@ class ScriptedShell implements FakeShell {
     for (const name of Object.keys(page.cookies ?? {})) names.add(name);
     this.cookies[partition].set(hostname, names);
     const open: OpenPage = { page, document: this.openDocument(page) };
+    const left = this.openPages.get(partition);
+    if (left !== undefined) this.leftPages[partition].push(left);
     this.openPages.set(partition, open);
-    this.report(partition, page.url, true);
+    this.report(partition, page.url, "loaded");
     return open;
   }
 
@@ -348,12 +372,12 @@ class ScriptedShell implements FakeShell {
     const { changesAddressTo } = open.page;
     if (changesAddressTo === undefined || this.openPages.get(partition) !== open) return;
     open.page = { ...open.page, url: changesAddressTo };
-    this.report(partition, changesAddressTo, false);
+    this.report(partition, changesAddressTo, "address_changed");
   }
 
-  private report(partition: BrowserPartition, url: string, isNewLoad: boolean): void {
+  private report(partition: BrowserPartition, url: string, change: PageChange): void {
     const { host, protocol } = new URL(url);
-    const origin: VerifiedOrigin = { url, host, isHttps: protocol === "https:", partition, isNewLoad };
+    const origin: VerifiedOrigin = { url, host, isHttps: protocol === "https:", partition, change };
     for (const listener of [...this.listeners]) listener(origin);
   }
 
