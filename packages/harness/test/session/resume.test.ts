@@ -6,6 +6,7 @@ import { createModel, type Model } from "@buildanagent/gateway";
 import { isHarnessError } from "@buildanagent/harness";
 import { createHarness } from "@buildanagent/harness/server";
 import {
+  createApprovals,
   type EntryInput,
   effectScope,
   openSession,
@@ -17,7 +18,8 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { BACKENDS, type Backend, KEY } from "./session-helpers.js";
+import { calls, cutBefore, go, setUp } from "./receipt-harness.js";
+import { BACKENDS, type Backend, KEY, say } from "./session-helpers.js";
 
 const entriesOf = async (backend: Backend) => {
   const found: SessionEntry[] = [];
@@ -333,5 +335,46 @@ describe.each(BACKENDS)("%s", (_name, make) => {
     assert.notEqual(effectScope(session, harness, "c1").branch, before);
     assert.ok(!(await entriesOf(backend)).some((entry) => entry.type === "turn_end" && entry.stopReason === "aborted"));
     await session.close();
+  });
+});
+
+// Some providers number the calls of each step from zero, so a later step's call can have the id of an earlier one.
+describe("a call whose id an earlier step used", () => {
+  const outcomesIn = (path: readonly SessionEntry[]) =>
+    path.flatMap((entry) => (entry.type === "tool_result" ? [[entry.callId, entry.tool, entry.outcome]] : []));
+
+  test("is listed while it waits, and runs when a person allows it beside another", async () => {
+    const steps = [calls(["call_0", "lookup"]), calls(["call_0", "refund"], ["call_1", "refund"]), say("Done.")];
+    const { session, plain, runs } = await setUp(steps);
+    await go(session, plain);
+    const approvals = createApprovals(plain);
+    const waiting = (await approvals.pending(session)).map(({ request }) => request);
+    assert.deepEqual(
+      waiting.map(({ callId }) => callId),
+      ["call_0", "call_1"],
+    );
+    await approvals.resolve(
+      session,
+      waiting.map(({ id }) => ({ requestId: id, decision: "allow", by: "ada" })),
+    );
+    assert.equal(runs.filter((run) => run.startsWith("refund:")).length, 2);
+    assert.deepEqual(
+      outcomesIn(await session.path()).filter(([, , outcome]) => outcome === "unknown"),
+      [],
+    );
+  });
+
+  test("gets an unknown outcome when a crash cut it off", async () => {
+    const steps = [calls(["call_0", "export"]), calls(["call_0", "export"]), say("Done."), say("Hello.")];
+    const { session, plain, backend } = await setUp(steps);
+    await go(session, plain);
+    let results = 0;
+    const isSecondResult = (entry: SessionEntry) => entry.type === "tool_result" && ++results === 2;
+    const crashed = await openSession({ ...(await cutBefore(backend, isSecondResult)), key: KEY });
+    await go(crashed, plain);
+    assert.deepEqual(outcomesIn(await crashed.path()), [
+      ["call_0", "export", "applied"],
+      ["call_0", "export", "unknown"],
+    ]);
   });
 });

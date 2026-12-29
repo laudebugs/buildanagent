@@ -161,7 +161,6 @@ export function unansweredCalls(
   path: readonly SessionEntry[],
   includePaused = false,
 ): { callId: string; name: string }[] {
-  const answered = new Set(path.flatMap((entry) => (entry.type === "tool_result" ? [entry.callId] : [])));
   // A paused call whose resume started and died counts as a crash: the approved call may have run.
   const crashed = crashedApprovals(path);
   const requestOf = new Map(
@@ -169,14 +168,17 @@ export function unansweredCalls(
       entry.type === "approval_requested" ? [[entry.request.callId, entry.request.id] as const] : [],
     ),
   );
-  const calls: { callId: string; name: string; turn: number }[] = [];
+  let calls: { callId: string; name: string; turn: number }[] = [];
   const paused = new Set<number>();
   let turn = -1;
   for (const entry of path) {
     if (entry.type === "turn_start") turn += 1;
     else if (entry.type === "turn_end" && PAUSES.has(entry.stopReason)) paused.add(turn);
     else if (entry.type === "message_block" && entry.role === "assistant" && entry.block.type === "tool_call") {
-      if (!answered.has(entry.block.callId)) calls.push({ callId: entry.block.callId, name: entry.block.name, turn });
+      calls.push({ callId: entry.block.callId, name: entry.block.name, turn });
+    } else if (entry.type === "tool_result") {
+      // A result answers the calls before it. A later step's call can have the same id.
+      calls = calls.filter(({ callId }) => callId !== entry.callId);
     }
   }
   return calls.filter(

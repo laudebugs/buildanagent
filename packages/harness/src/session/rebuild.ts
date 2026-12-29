@@ -144,7 +144,11 @@ export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval
     if (entry.type === "message_block" && entry.role === "assistant") {
       if (entry.messageId !== lastMessage) lastCalls = new Set();
       lastMessage = entry.messageId;
-      if (entry.block.type === "tool_call") lastCalls.add(entry.block.callId);
+      if (entry.block.type === "tool_call") {
+        lastCalls.add(entry.block.callId);
+        // An earlier step's call can have had the same id.
+        answered.delete(entry.block.callId);
+      }
     }
   }
   const crashed = crashedApprovals(path);
