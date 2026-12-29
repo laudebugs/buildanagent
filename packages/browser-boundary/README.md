@@ -88,7 +88,7 @@ await broker.fillPassword({ partition: "auth", targetRef, handle: "shop" });
 
 `targetRef` is the `ref` of a password field from a snapshot. The call returns nothing about the password. The broker can't type a user name or submit the form yet.
 
-You write the store. Its `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow four rules:
+Write the store yourself, or use [the one on the system keychain](#keep-the-passwords-in-the-system-keychain). A store's `siteOf` returns the site of a password, and its `readPassword` returns the password with that site. Both return `undefined` for a handle that the store doesn't know. Follow four rules:
 
 - **`siteOf` asks nobody and reads no password.** Keep the site where it can be read by itself. Otherwise the person is asked for two fingerprints, the first before the broker has compared any site.
 - **A handle is only a name.** It can be any text that the model wrote, so never make it part of a path or a command.
@@ -123,6 +123,45 @@ Let the person type a very short password, such as a PIN of four digits, and kee
 - **The agent can guess the password.** It can open addresses such as `?q=4711`, and see which one comes back with `[REDACTED]`.
 
 The same holds for a very short text in `secrets`.
+
+### Keep the passwords in the system keychain
+
+`createKeychainSecretStore()` makes a store on the login keychain of a Mac, the Credential Manager of Windows or the Secret Service of Linux. It needs one more package, in exactly this version: `npm install @napi-rs/keyring@2.1.3`. Its files for Linux contain `libdbus`, which is licensed under `AFL-2.1 OR GPL-2.0-or-later`.
+
+```ts
+import { createKeychainSecretStore } from "@buildanagent/browser-boundary/node";
+
+const passwords = await createKeychainSecretStore({ service: "My Shopping Agent" });
+await passwords.save("shop", { site: "https://shop.example", password: "made-up-horse" });
+```
+
+Give `passwords` to the broker, and give the agent neither `save` nor `remove`. The person sees the entries in their keychain under the `service` name. The sites are next to the passwords, under the same name with ` (sites)` at the end. If you change the name later, the store no longer finds the old entries.
+
+- **`save(handle, { site, password })`** replaces what was there, the site included. It refuses an empty password, one with a line break, and a site that isn't an exact `https` origin.
+- **`remove(handle)`** deletes the password first and then the site.
+- **A call can stop halfway.** After a failed `save`, the handle may give no password until you save it again. After a failed `remove`, the password may still be there, so call `remove` again. The same is true when you stop a call through its `signal`, or when the program ends.
+- **Somebody can edit the keychain by hand.** If only the site was deleted, the handle looks unknown, but the password is still there. Call `remove` for that handle.
+- **On Linux, a Secret Service must run**, such as GNOME Keyring or KWallet. Without one, `createKeychainSecretStore()` fails, and nothing is stored anywhere else.
+
+A failed call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle.
+
+#### What the keychain doesn't protect
+
+We read these limits in the library's source and its documentation. Nobody has tried them on a real keychain yet, on a Mac or elsewhere:
+
+- **The keychain may not ask before a password is read.** We expect that an unlocked Mac doesn't ask when a program reads an entry it saved itself. The library can't request a fingerprint. So your app's approval rules decide whether the person is asked before a sign-in.
+- **`siteOf` can still open a prompt**, for example when the keychain is locked. The prompt then appears before the broker has compared any site.
+- **Other scripts may be able to read the entries.** The system probably sees only the Node program, and not which script it runs. Any script that the same Node program runs could then read every password in the store.
+- **Windows limits the length of an entry.** A password that is too long fails with `keychain_failed` and the library's code `TooLong`.
+
+#### One prompt at a time
+
+The library can't close a system prompt. When a sign-in is stopped or its time is up, its prompt stays open, and answering it types nothing. The next call waits until the prompt is answered:
+
+- A call with a `signal`, such as every call of the broker, waits until its signal aborts. It leaves the queue at once then.
+- A call without a `signal` waits for one minute, and then fails with `prompt_open`.
+
+A call that already reached the keychain can't be taken back. So a `save` or `remove` that you stop can still change one entry.
 
 ### Treat the text of every page as untrusted
 
