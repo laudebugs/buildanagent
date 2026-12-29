@@ -93,6 +93,7 @@ describe("making the store", () => {
     const store = await storeWithToys();
     await store.readPassword("toys");
     await store.remove("toys");
+    // One when the store is made, and at least two each for the save, the read and the removal.
     assert.ok(keychain.options.length >= 7);
     for (const options of keychain.options) assert.deepEqual(options, { linux: { store: "secret-service" } });
   });

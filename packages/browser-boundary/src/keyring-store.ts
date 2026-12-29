@@ -7,6 +7,7 @@
  * password with a site it wasn't saved for, or an old password after a save that stopped halfway.
  */
 import type { AsyncEntry, EntryOptions } from "@napi-rs/keyring";
+import { answerUntilAborted } from "./abort.js";
 import { problemOf, readSite, readStoredPassword, type SecretStore, type StoredPassword } from "./secret-store.js";
 import { isHttpsOrigin } from "./sites.js";
 
@@ -59,9 +60,9 @@ interface CallOptions {
 /**
  * Passwords in the system keychain. Give the agent neither `save()` nor `remove()`: they are for the app.
  *
- * All stores in one process make one keychain call at a time. A call without a `signal` waits up to a minute for its turn, and one
- * with a `signal` waits until that aborts. The library can't close a system prompt, so a stopped call leaves its
- * prompt open. The next call then waits until the person answers it.
+ * All stores in one process make one keychain call at a time. A call without a `signal` waits up to a minute for its
+ * turn, and one with a `signal` waits until that aborts. The library can't close a system prompt, so a stopped call
+ * leaves its prompt open. The prompt stays in the way of later calls until the person answers it.
  */
 export interface KeychainSecretStore extends SecretStore {
   /**
@@ -100,43 +101,35 @@ const AFTER_FAILED_REMOVE = "The password may still be there. Call remove() agai
 const unreadable = () =>
   new KeychainError("entry_unreadable", `This keychain entry can't be read, so it gives no password. ${SAVE_AGAIN}`);
 
-/** The library's own code for an error. Its text is left out, because it can name the entry. */
+/**
+ * The library's own code for an error. Its text is left out, because it can name the entry. For the same reason, a code
+ * counts only when it is one short word.
+ */
 function libraryCodeOf(error: unknown): string {
   const code = (error as { readonly code?: unknown } | null | undefined)?.code;
   return typeof code === "string" && /^[A-Z][A-Za-z]{1,30}$/.test(code) ? code : "unknown";
 }
 
-/** The error for the app. `advice` says what it can do now. */
-function keychainErrorFor(error: unknown, advice: string): KeychainError {
+const sentences = (...parts: readonly (string | undefined)[]): string =>
+  parts.filter((part) => part !== undefined).join(" ");
+
+/** The error for the app. `advice` says what it can do now. An entry that can't be read has advice of its own. */
+function keychainErrorFor(error: unknown, advice: string | undefined): KeychainError {
   const code = libraryCodeOf(error);
   if (code === "BadEncoding" || code === "BadDataFormat") return unreadable();
   if (code === "NoStorageAccess") {
     return new KeychainError(
       "keychain_refused",
-      `The keychain is locked, or access to it was refused. ${advice}`.trim(),
+      sentences("The keychain is locked, or access to it was refused.", advice),
     );
   }
-  const hint = code === "PlatformFailure" ? "It may be locked, or access to it was refused. " : "";
-  return new KeychainError("keychain_failed", `The keychain failed with the code ${code}. ${hint}${advice}`.trim());
-}
-
-/** Settles as `work` does, or rejects as soon as `signal` aborts. */
-async function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return work;
-  signal.throwIfAborted();
-  const aborted = Promise.withResolvers<never>();
-  const giveUp = () => aborted.reject(signal.reason);
-  signal.addEventListener("abort", giveUp, { once: true });
-  try {
-    return await Promise.race([work, aborted.promise]);
-  } finally {
-    signal.removeEventListener("abort", giveUp);
-  }
+  const hint = code === "PlatformFailure" ? "It may be locked, or access to it was refused." : undefined;
+  return new KeychainError("keychain_failed", sentences(`The keychain failed with the code ${code}.`, hint, advice));
 }
 
 /** Waits for a turn: with a signal until that aborts, and without one for a minute. */
 async function waitForTurn(turn: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
-  if (signal !== undefined) return untilAborted(turn, signal);
+  if (signal !== undefined) return answerUntilAborted(() => turn, signal);
   const timedOut = Promise.withResolvers<never>();
   const message = "An earlier call still waits for the keychain. Answer the system's prompt if one is open.";
   const giveUp = () => timedOut.reject(new KeychainError("prompt_open", message));
@@ -164,13 +157,14 @@ class Turns {
     try {
       await waitForTurn(before, signal);
     } catch (error) {
+      // Leaves the queue. Later turns still wait for `before`.
       over.resolve();
       throw error;
     }
     const working = work();
     const endTurn = () => over.resolve();
     working.then(endTurn, endTurn);
-    return untilAborted(working, signal);
+    return signal === undefined ? working : answerUntilAborted(() => working, signal);
   }
 }
 
@@ -207,10 +201,10 @@ function parseEntry(text: string): Readonly<Record<string, unknown>> {
 }
 
 /** Runs a check of `secret-store.ts` on an entry, and throws `entry_unreadable` when it finds nothing usable. */
-function readEntry<T>(read: () => T | undefined): T {
+function requireUsable<T>(check: () => T | undefined): T {
   let value: T | undefined;
   try {
-    value = read();
+    value = check();
   } catch {
     throw unreadable();
   }
@@ -218,27 +212,33 @@ function readEntry<T>(read: () => T | undefined): T {
   return value;
 }
 
-/** What the site's entry says about a handle. `other`: the keychain found the entry of another handle. */
-type SiteEntry =
-  | { readonly kind: "none" | "other" }
-  | { readonly kind: "own"; readonly site: string; readonly saveId: string };
+/** What the site's entry says about its handle. */
+interface SavedSite {
+  readonly site: string;
+  /** The id of the save, which the password's entry holds too. */
+  readonly saveId: string;
+}
 
-function parseSiteEntry(text: string | null, handle: string): SiteEntry {
-  if (text === null) return { kind: "none" };
+/** Reads the site's entry, or gives `undefined` when there is none or it belongs to another handle. */
+function parseSavedSite(text: string | null, handle: string): SavedSite | undefined {
+  if (text === null) return undefined;
   const entry = parseEntry(text);
   if (typeof entry.handle !== "string") throw unreadable();
   // Windows ignores the case of a name, so "Shop" can find the entry of "shop".
-  if (entry.handle !== handle) return { kind: "other" };
+  if (entry.handle !== handle) return undefined;
   if (typeof entry.saveId !== "string") throw unreadable();
-  return { kind: "own", site: readEntry(() => readSite(entry.site)), saveId: entry.saveId };
+  return { site: requireUsable(() => readSite(entry.site)), saveId: entry.saveId };
 }
 
-/** Makes one call to the library after another, and stops between two of them once `signal` has aborted. */
+/**
+ * Makes library calls for one operation: none starts after `signal` has aborted, and errors become a `KeychainError`,
+ * with `advice` for the app when there is some.
+ */
 class KeychainCalls {
   readonly #signal: AbortSignal | undefined;
-  readonly #advice: string;
+  readonly #advice: string | undefined;
 
-  constructor(signal: AbortSignal | undefined, advice: string) {
+  constructor(signal: AbortSignal | undefined, advice?: string) {
     this.#signal = signal;
     this.#advice = advice;
   }
@@ -271,8 +271,8 @@ class KeyringStore implements KeychainSecretStore {
     signal?.throwIfAborted();
     if (!isUsableHandle(handle)) return undefined;
     return turns.run(signal, async () => {
-      const entry = await this.#readSiteEntry(handle, new KeychainCalls(signal, ""));
-      return entry.kind === "own" ? entry.site : undefined;
+      const saved = await this.#readSavedSite(handle, new KeychainCalls(signal));
+      return saved?.site;
     });
   };
 
@@ -280,19 +280,19 @@ class KeyringStore implements KeychainSecretStore {
     signal?.throwIfAborted();
     if (!isUsableHandle(handle)) return undefined;
     return turns.run(signal, async () => {
-      const calls = new KeychainCalls(signal, "");
-      const siteEntry = await this.#readSiteEntry(handle, calls);
-      if (siteEntry.kind !== "own") return undefined;
-      const text = await calls.make(() => this.#passwordEntry(handle).getPassword());
+      const calls = new KeychainCalls(signal);
+      const saved = await this.#readSavedSite(handle, calls);
+      if (saved === undefined) return undefined;
+      const text = await calls.make(() => this.#passwordItem(handle).getPassword());
       if (text === null) return undefined;
       const entry = parseEntry(text);
       if (entry.handle !== handle || typeof entry.saveId !== "string") throw unreadable();
-      const stored = readEntry(() => readStoredPassword(entry));
-      if (stored.site !== siteEntry.site) {
+      const stored = requireUsable(() => readStoredPassword(entry));
+      if (stored.site !== saved.site) {
         const message = `The two keychain entries name different sites, so they give no password. ${SAVE_AGAIN}`;
         throw new KeychainError("sites_differ", message);
       }
-      if (entry.saveId !== siteEntry.saveId) {
+      if (entry.saveId !== saved.saveId) {
         const message = `The last save stopped halfway, so this handle gives no password. ${SAVE_AGAIN}`;
         throw new KeychainError("save_incomplete", message);
       }
@@ -314,8 +314,8 @@ class KeyringStore implements KeychainSecretStore {
       const calls = new KeychainCalls(signal, AFTER_FAILED_SAVE);
       await this.#requireOwnEntries(handle, calls);
       // The site goes first: a save that stops here leaves a known handle, and no password that nobody can see.
-      await calls.make(() => this.#siteEntry(handle).setPassword(siteText));
-      await calls.make(() => this.#passwordEntry(handle).setPassword(passwordText));
+      await calls.make(() => this.#siteItem(handle).setPassword(siteText));
+      await calls.make(() => this.#passwordItem(handle).setPassword(passwordText));
     });
   };
 
@@ -326,38 +326,38 @@ class KeyringStore implements KeychainSecretStore {
       const calls = new KeychainCalls(signal, AFTER_FAILED_REMOVE);
       await this.#requireOwnEntries(handle, calls);
       // The password goes first, so the handle stays known until its password is gone.
-      await calls.make(() => this.#passwordEntry(handle).deleteCredential());
-      await calls.make(() => this.#siteEntry(handle).deleteCredential());
+      await calls.make(() => this.#passwordItem(handle).deleteCredential());
+      await calls.make(() => this.#siteItem(handle).deleteCredential());
     });
   };
 
-  #siteEntry(handle: string): AsyncEntry {
+  #siteItem(handle: string): AsyncEntry {
     return new this.#Entry(`${this.#service}${SITES_SUFFIX}`, handle, ENTRY_OPTIONS);
   }
 
-  #passwordEntry(handle: string): AsyncEntry {
+  #passwordItem(handle: string): AsyncEntry {
     return new this.#Entry(this.#service, handle, ENTRY_OPTIONS);
   }
 
-  async #readSiteEntry(handle: string, calls: KeychainCalls): Promise<SiteEntry> {
-    return parseSiteEntry(await calls.make(() => this.#siteEntry(handle).getPassword()), handle);
+  async #readSavedSite(handle: string, calls: KeychainCalls): Promise<SavedSite | undefined> {
+    return parseSavedSite(await calls.make(() => this.#siteItem(handle).getPassword()), handle);
   }
 
   /** Throws `handle_taken` when the keychain finds another handle's entry under this one. */
   async #requireOwnEntries(handle: string, calls: KeychainCalls): Promise<void> {
     // The password is opened only when the site's entry can't say whose it is.
     const owner =
-      (await this.#ownerOf(() => this.#siteEntry(handle), calls)) ??
-      (await this.#ownerOf(() => this.#passwordEntry(handle), calls));
+      (await this.#ownerOf(() => this.#siteItem(handle), calls)) ??
+      (await this.#ownerOf(() => this.#passwordItem(handle), calls));
     if (owner === undefined || owner === handle) return;
     const message = "The keychain finds the entry of another handle under this one, so nothing was changed.";
     throw new KeychainError("handle_taken", `${message} Windows doesn't tell upper case from lower case.`);
   }
 
   /** The handle that an entry was saved under, or `undefined` when there is no entry or it can't be read. */
-  async #ownerOf(entry: () => AsyncEntry, calls: KeychainCalls): Promise<string | undefined> {
+  async #ownerOf(item: () => AsyncEntry, calls: KeychainCalls): Promise<string | undefined> {
     try {
-      const text = await calls.make(() => entry().getPassword());
+      const text = await calls.make(() => item().getPassword());
       if (text === null) return undefined;
       const { handle } = parseEntry(text);
       return typeof handle === "string" ? handle : undefined;
@@ -403,6 +403,7 @@ export async function createKeychainSecretStore({ service }: KeychainSecretStore
     // On Linux, the library looks for the Secret Service when it makes an entry. It reads nothing yet.
     new Entry(service, "probe", ENTRY_OPTIONS);
   } catch (error) {
+    // No `cause`, because the library's text can name the entry.
     const message = `This computer has no keychain that can be used (${libraryCodeOf(error)}). On Linux, a Secret Service such as GNOME Keyring or KWallet must run.`;
     throw new KeychainError("keychain_unavailable", message);
   }

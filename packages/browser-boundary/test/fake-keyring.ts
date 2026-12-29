@@ -84,24 +84,21 @@ export function fakeKeyringModule(current: () => FakeKeychain) {
     }
 
     getPassword(): Promise<string | null> {
-      const { call, textOf } = this.#bound();
-      return call("get", () => textOf() ?? null);
+      return this.#call("get", () => this.#keychain.textOf(this.#service, this.#account) ?? null);
     }
 
     setPassword(text: string): Promise<void> {
-      return this.#bound().call("set", () => this.#keychain.put(this.#service, this.#account, text));
+      return this.#call("set", () => this.#keychain.put(this.#service, this.#account, text));
     }
 
     deleteCredential(): Promise<boolean> {
-      const key = this.#keychain.keyOf(this.#service, this.#account);
-      return this.#bound().call("delete", () => this.#keychain.entries.delete(key));
+      return this.#call("delete", () =>
+        this.#keychain.entries.delete(this.#keychain.keyOf(this.#service, this.#account)),
+      );
     }
 
-    #bound() {
-      return {
-        call: <Result>(kind: Method, work: () => Result) => this.#keychain.call(kind, this.#service, work),
-        textOf: () => this.#keychain.textOf(this.#service, this.#account),
-      };
+    #call<Result>(kind: Method, work: () => Result): Promise<Result> {
+      return this.#keychain.call(kind, this.#service, work);
     }
   }
   return { AsyncEntry };
