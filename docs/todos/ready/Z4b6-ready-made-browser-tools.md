@@ -5,14 +5,14 @@
 | ID | `Z4b6` |
 | Status | `ready` |
 | Plan | [Security and browser boundary §3](../../plans/security-and-browser-boundary.md#phase-2-shell-agnostic-browser-boundary-cef-156-hybrid-primary-chrome-side-panel-optional) |
-| Depends on | Z4b3, Z4b4, Z4b7 |
+| Depends on | Z4b3, Z4b7, Z4b8, Z4b9 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4b6-ready-made-browser-tools` |
 | PR title | `feat(browser-boundary): add ready-made browser tools for the agent` |
 | Size | M (200-400) |
 | PR | — |
 
-**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills, `Z4b7` the handoff, and `Z4b4` clicks, scrolling and typing. The tools call all of them.
+**Dependency note:** `Z4b2` supplied the broker. `Z4b3` adds password fills, `Z4b7` the handoff, and `Z4b8` clicks, scrolling and typing. The tools call all of them. `Z4b9` tells the tool that asks a person how far the yes goes.
 
 ## Goal
 
@@ -31,6 +31,11 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 - Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker, the `stepNumber` of its `obstacle`. The agent names that number to have the address opened in the person's own browser with `openStep()`, and never repeats the address. `openStep()` looks at the page once more first, so a step can be gone although the last snapshot still showed it.
 - When the app can't give the secrets, a page still opens. The agent learns only that it opened, and can't read it.
 
+**What the owner decided on 2026-12-29:**
+
+- In the `auth` profile, the agent asks before its first action on a site. The person allows only the shown step, or the site for the session. The broker refuses an action without that yes and names the sites (`Z4b8`).
+- So a tool of its own asks for the yes. Its input holds the sites and, for one step, the action itself. It always needs an approval, and then calls `allowActions()`. The harness covers a repeated call with the same input, so a yes for the session also counts after a restart.
+
 ## Scope
 
 **In scope:**
@@ -41,7 +46,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 
 **Out of scope** (name the todo that covers it):
 
-- New checks in the broker (`Z4b3`, `Z4b4`, `Z4b7`).
+- New checks in the broker (`Z4b3`, `Z4b7`, `Z4b8`).
 - Uploads (`Z4c2`).
 - The shells (`Z5`, `Z6`).
 

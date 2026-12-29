@@ -4,7 +4,7 @@
 - **Date:** 2026-12-24
 - **Research:** [Unified security boundary and handoffs](../research/security-boundary/unified-security-boundary-and-handoffs.md) · [Chromium desktop browser shells and CEF](../research/security-boundary/chromium-browser-shells-and-cef.md) · [Browser use research](../research/browser-use/browser-use.md)
 - **ADRs:** [0063](../decisions/0063-buildanagent-shared-security-boundary-and-tier3-opt-in.md) · [0064](../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) · [0065](../decisions/0065-sandboxed-check-verifiers-and-adaptive-offense-taste-loops.md) · [0066](../decisions/0066-publish-browser-boundary-as-seventh-package.md)
-- **Todos:** `Z1`, `Z2`, `Z13`, `Z14`, `Z15`, `Z16`, `Z17`, `Z18`, `Z19`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4a4`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4b6`, `Z4b7`, `Z4c1`, `Z4c2`, `Z4c3`, `Z4c4`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
+- **Todos:** `Z1`, `Z2`, `Z13`, `Z14`, `Z15`, `Z16`, `Z17`, `Z18`, `Z19`, `Z3a`, `Z3b`, `Z3c`, `Z4a1`, `Z4a2`, `Z4a3`, `Z4a4`, `Z4b1`, `Z4b2`, `Z4b3`, `Z4b4`, `Z4b5`, `Z4b6`, `Z4b7`, `Z4b8`, `Z4b9`, `Z4c1`, `Z4c2`, `Z4c3`, `Z4c4`, `Z6`, `Z6b`, `Z5`, `Z7a`, `Z7b1`, `Z7b2`, `Z7c1`, `Z7c2`, `Z7c3`, `Z7c4`, `Z7c5`, `Z8`, `Z9`, `Z10`, `Z11`, `Z12`
 
 ## 1. Goal and non-goals
 
@@ -53,7 +53,7 @@ On 2026-12-27 the owner settled the contract for shells:
 - **Stopping.** Every call that can hang takes a `signal`. After a stopped fill or upload, nobody knows whether it reached the page.
 - **Sign-in.** The shell returns cookie names, and the app says which name means signed in.
 - **Profiles.** Every shell offers both, and an address change says which one it came from.
-- **Clicks.** Clicking, scrolling and typing ordinary text are a todo of their own, `Z4b4`.
+- **Clicks.** Clicking, scrolling and typing ordinary text have todos of their own: `Z4b4` for the shells, and `Z4b8` for the broker and a person's yes.
 
 On 2026-12-28 the owner settled the broker:
 - **Addresses.** `auth` opens `https` only, and `public` opens `http` too. After a page off the list, the agent goes on once a listed site is back.
@@ -114,17 +114,19 @@ Run `node scripts/check-todos.mjs --plan security-and-browser-boundary` to print
 | `Z4b1` | `@buildanagent/browser-boundary`: the `BrowserShellAdapter` contract, a fake shell and the conformance suite | `Z1` | M |
 | `Z4b2` | The broker with its list of sites, and the snapshot scrubber | `Z4b1` | M |
 | `Z4b3` | `SecretStore`, password fills bound to the exact site, and forms inside frames | `Z4b2` | M |
-| `Z4b4` | Clicking, scrolling and typing ordinary text, with an approval where the owner asks for one | `Z4b1`, `Z4b2`, `Z4b7` | M |
+| `Z4b4` | Clicking, scrolling and typing ordinary text in the contract, the fake shell and the suite | `Z4b1`, `Z4b2`, `Z4b7` | M |
 | `Z4b5` | Publish `@buildanagent/browser-boundary` to npm as the seventh package | `Z4b1` | S |
-| `Z4b6` | Ready-made browser tools for the agent, such as "open page" and "look at page" | `Z4b3`, `Z4b4`, `Z4b7` | M |
+| `Z4b6` | Ready-made browser tools for the agent, such as "open page" and "look at page" | `Z4b3`, `Z4b7`, `Z4b8`, `Z4b9` | M |
 | `Z4b7` | The handoff at a named obstacle, its lock, and the login check | `Z4a4`, `Z4b2`, `Z4b3` | M |
+| `Z4b8` | The broker's checks before a click, a scroll or a text, and a person's yes for a step or a site | `Z4b4` | L |
+| `Z4b9` | Tell a tool whether a person's yes covers one call, the run or the session | None | M |
 | `Z4c1` | Keychain store for site passwords (`@napi-rs/keyring`, optional) | `Z4b3` | S |
 | `Z4c2` | Uploads that match the approved card, from a private copy | `Z2`, `Z4b2` | M |
 | `Z4c3` | List the handles and sites in the keychain store, never the passwords | `Z4c1` | S |
 | `Z4c4` | A keychain store that asks for a fingerprint every time, with native code of our own | `Z4c1` | L (split before it starts) |
-| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b7`, `Z4c2` | M |
+| `Z6` | `CefHybridViewsAdapter` (`kind: "cef-hybrid-views"`), the TypeScript `BrowserShellAdapter` for the primary CEF 156 Hybrid Views shell (`storePaneRuntimeStyle: "chrome"`, `appPaneRuntimeStyle: "alloy" \| "chrome"`) over authenticated local IPC/CDP, plus the Electron compatibility adapter | `Z4b7`, `Z4b8`, `Z4c2` | M |
 | `Z6b` | Reusable cross-platform C++ CEF 156 Hybrid Views host shell (`hybrid_shell.cc`, `CMakeLists.txt`, `main_mac.mm`, `main_win.cc`, `main_linux.cc`, Unix socket / named pipe IPC, fail-closed `OnBeforeResourceLoad`, CI & packaging) | `Z6` | L (split before it starts) |
-| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b7`, `Z4c2` | M |
+| `Z5` | Optional / secondary Real Chrome / Chromium MV3 Side Panel + Native Messaging `BrowserShellAdapter` and reference extension bridge | `Z4b7`, `Z4b8`, `Z4c2` | M |
 
 ### Phase 3: Live Say-Do truthfulness and tamper-evident receipts
 
@@ -159,9 +161,10 @@ Z7b2 ──────────► Z16 ──► Z17, Z18, Z19
 Z4a1 ──────────► Z4a2 ──► Z4a3 ──► Z4a4
 Z4b1 ──────────► Z4b2, Z4b5
 Z4b2 ──────────► Z4b3 ──► Z4c1 ──► Z4c3, Z4c4
-Z4a4, Z4b3 ────► Z4b7 ──► Z4b4 ──► Z4b6
+Z4a4, Z4b3 ────► Z4b7 ──► Z4b4 ──► Z4b8
+Z4b8, Z4b9 ────► Z4b6
 Z2, Z4b2 ──────► Z4c2
-Z4b7, Z4c2 ────► Z5, Z6
+Z4b8, Z4c2 ────► Z5, Z6
 Z6 ────────────► Z6b
 Z7a ───────────► Z7b1
 Z7c1 ──────────► Z7c2 ──► Z7c3 ──► Z7c4

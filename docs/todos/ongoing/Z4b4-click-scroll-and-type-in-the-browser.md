@@ -1,4 +1,4 @@
-# Z4b4: Let the agent click, scroll and type ordinary text
+# Z4b4: Let a shell click, scroll and type ordinary text
 
 | Field | Value |
 | --- | --- |
@@ -8,21 +8,20 @@
 | Depends on | Z4b1, Z4b2, Z4b7 |
 | ADRs | [0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md) |
 | Branch | `todo/Z4b4-click-scroll-and-type-in-the-browser` |
-| PR title | `feat(browser-boundary): let the agent click, scroll and type ordinary text` |
-| Size | M (200-400) |
+| PR title | `feat(browser-boundary): let shells click, scroll and type ordinary text` |
+| Size | L (over 400, split on 2026-12-29: the broker's part is `Z4b8`) |
 | PR | — |
 
-**Dependency note:** `Z4b1` supplies the contract, `Z4b2` the broker that decides which sites are open, and `Z4b7` the lock that refuses every action during a handoff.
+**Dependency note:** `Z4b1` supplies the contract, `Z4b2` the snapshot it reads, and `Z4b7` the obstacles that stop an action.
 
 ## Goal
 
-Let an agent act on a page. With the contract of `Z4b1` it can open a shop and read it, but it can't press "Add to cart" or fill in a search. This todo adds clicking, scrolling and typing ordinary text, with a person's approval wherever the owner asks for one.
+Give every browser shell one way to act on a page. With the contract of `Z4b1`, a shell can open a shop and read it, but it can't press "Add to cart" or fill in a search. This todo adds three methods to the contract, the fake shell and the conformance suite. `Z4b8` then lets an agent use them through the broker.
 
 ## Context
 
 - `packages/browser-boundary/src/adapter.ts` (from `Z4b1`): the contract, and `SnapshotNode.ref`, which names an element.
-- `packages/browser-boundary/src/broker.ts` (from `Z4b2`): the check of every address.
-- `packages/harness/src/permissions/`: the rules and approvals that a tool call passes today.
+- `packages/browser-boundary/src/testing/` (from `Z4b1`): the fake shell and the suite.
 
 **What the owner decided on 2026-12-27:**
 
@@ -31,59 +30,70 @@ Let an agent act on a page. With the contract of `Z4b1` it can open a shop and r
 **What the owner decided on 2026-12-29:**
 
 - In the `auth` profile, the agent asks before its first action on a site, and the person can allow that site for the session. In `public`, it acts without a question.
-- A step on a payment page always goes to the person.
+- A step on a payment page always goes to the person. A payment page is every page that asks for payment details, and every page where one click places a paid order, also with a saved card.
 - Typing ordinary text follows the same rule as clicking, and one yes covers both on that site.
 - Ordinary text for a password field is always refused. The agent reads that it should use the password fill or hand the page over.
 - The agent may act inside a frame only if the frame's own site, the page and every frame around the element are on the profile's list.
+- If an element's role or name has changed since the agent read it, nothing is clicked, and the agent looks again.
+- A click that wants a new window opens the page in the same window, in place of the current page.
+- A download, a file picker, another app or a dialog box that a click sets off is stopped, and a box is answered with Cancel. The agent reads what happened, and can hand the page over.
+- Enter after typing, choices from lists, tick boxes and radio buttons are in, under the same yes as clicks.
+- Scrolling is looking: it needs no yes, and works on a payment page.
 
 ## Scope
 
 **In scope:**
 
-- Methods in the contract to click an element, scroll a page and type a text that isn't secret, each with its cases in the conformance suite and its place in the fake shell.
-- The broker's checks before each one, as the owner decided above.
+- `clickElement()`, `scrollPage()` and `enterText()` in the contract, each with its cases in the suite and its place in the fake shell.
+- What a snapshot says about tick boxes, radio buttons and the choices of a list.
 
 **Out of scope** (name the todo that covers it):
 
+- The broker's checks and a person's yes (`Z4b8`).
 - Passwords (`Z4b3`), the handoff (`Z4b7`) and uploads (`Z4c2`).
 - The shells' own code (`Z5`, `Z6`).
+- Other keys, shortcuts, hovering, dragging, and double and right clicks. No todo plans them.
 
 ## Target files
 
 | File | Change |
 | --- | --- |
-| `packages/browser-boundary/src/adapter.ts` | The new methods and their types |
-| `packages/browser-boundary/src/broker.ts` | The checks before each action |
-| `packages/browser-boundary/src/testing/fake-shell.ts`, `src/testing/conformance.ts` | The fake's records, and a case or more for each method |
-| `packages/browser-boundary/test/actions.test.ts` | (new) Tests |
+| `packages/browser-boundary/src/adapter.ts` | The three methods, their types, and the additions to the snapshot |
+| `packages/browser-boundary/src/testing/fake-shell.ts` | The three methods, and what a page does when it is clicked |
+| `packages/browser-boundary/src/testing/suite.ts` | (new) What the files with cases share |
+| `packages/browser-boundary/src/testing/action-cases.ts` | (new) The cases for the three methods |
+| `packages/browser-boundary/src/testing/conformance.ts` | The new cases in the list |
+| `packages/browser-boundary/test/actions.test.ts` | (new) The fake shell's own tests, and broken shells that the new cases must catch |
 
 ## Steps
 
 - [x] Get the owner's answers to the questions marked **before the start**.
-- [ ] Add the methods to the contract, then to the fake shell and the suite.
-- [ ] Add the broker's checks.
-- [ ] Add tests, TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
+- [ ] Add the methods to the contract, then to the fake shell and the suite, tests first.
+- [ ] Break the shell once for each case, and see the case fail.
+- [ ] Add TSDoc and the README. Add a changeset (`pnpm changeset`) once `Z4b5` has published the package.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 | --- | --- |
-| A click that opens a site off the list | The agent is stopped, and the page's content is never returned |
-| The first action on a site in `auth`, without a person's yes | Refused, and nothing is clicked or typed |
-| An action on a payment page | Refused, and the agent hands the page to the person |
-| Ordinary text for a password field | Refused. The agent reads that it should use the password fill or hand the page over |
-| An element that is gone since the snapshot | Nothing is clicked or typed, and the call fails |
-| A click or a text for an element in a frame from a site off the list, or with one around it | Refused |
-| Any action while a handoff waits | Refused until the person answers (`Z4b7`) |
+| A click on a link, also one that wants a new window | The page opens in the same window, and is reported before the call resolves |
+| An element that is gone, or that has another role or name now | Nothing happens, and the answer says why |
+| An element on another site, or in other frames than expected | Nothing happens |
+| An obstacle on the page that the call names in `refuseAt` | Nothing happens |
+| A disabled element, or one that another element covers | Nothing happens |
+| Ordinary text for a password field | Nothing is typed |
+| A page that cuts the text or writes it another way | The text stays, and the answer says that the field holds something else |
+| A click that sets off a download, a dialog box, a file picker or another app | It is stopped, and the answer names it |
+| A signal that aborts | The call rejects |
 
 ## Acceptance criteria
 
-- [ ] No click, scroll or text reaches a shell before the broker's checks pass.
 - [ ] Every shell that passes the suite supports all three actions.
+- [ ] Each new case fails for a shell that breaks its rule.
 
 ## Tests
 
-At least 10 cases across the contract, the broker and broken fakes, all offline.
+At least 30 cases in the suite, and a broken shell for each kind of mistake, all offline.
 
 ## Verification
 
@@ -102,13 +112,13 @@ pnpm test
 ## Docs to update
 
 - `packages/browser-boundary/README.md`, which says that the contract can't click, scroll or type ordinary text.
+- [ADR 0064](../../decisions/0064-shell-agnostic-browser-boundary-for-chrome-cef-and-electron.md): what a shell does when it acts on a page.
 - `docs/plans/security-and-browser-boundary.md` (status note when done).
 
 ## Risks and open questions
 
-The owner answered the three questions from before the start on 2026-12-29, under **Context**. The design's remaining choices are with the owner.
-
-Names that neither a question nor a source above covers are proposals.
+- A shell must check and act in one step. The suite moves a page during a call, but can't prove that a real shell leaves no gap.
+- Names that no source above covers are proposals.
 
 ## Definition of done
 
