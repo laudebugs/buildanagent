@@ -20,6 +20,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Steer a running agent with `run.steer()`, or queue a follow-up with `run.followUp()`](README.md#steer-a-running-agent-with-runsteer-or-queue-a-follow-up-with-runfollowup)
 - [A run streams one closed set of events](README.md#a-run-streams-one-closed-set-of-events)
   - [`includeRaw` adds the provider's own events](README.md#includeraw-adds-the-providers-own-events)
+  - [A tool call gets a new id when its own is already used](README.md#a-tool-call-gets-a-new-id-when-its-own-is-already-used)
 - [`run_start` records which release and which defaults ran](README.md#run_start-records-which-release-and-which-defaults-ran)
   - [`CAPABILITIES` tells a peer what it can rely on](README.md#capabilities-tells-a-peer-what-it-can-rely-on)
   - [Unstable names start with `experimental_`](README.md#unstable-names-start-with-experimental_)
@@ -95,6 +96,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface AwaitingHandoffResult`: A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for example to sign in.
 - `blockingApprovals()`: Answers approvals inside the run, for a host where the person answers while the process waits, such as a terminal.
 - `interface BudgetResult`: A run that ended before a model call because that call could have taken the spend past `budgetUsd`.
+- `type CallIdChangeReason`: Why a tool call got a new id.
 - `type CallOptions`: The options of one model call, without the abort signal, which the run supplies, and without `includeRaw`, which the run's own `includeRaw` sets.
 - `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.

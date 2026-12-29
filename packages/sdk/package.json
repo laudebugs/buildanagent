@@ -74,7 +74,8 @@
     "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs && node ../../scripts/write-docs-index.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "call-ids:live": "pnpm --filter @buildanagent/sdk... build && SDK_CALL_IDS_LIVE=1 tsx test/live/call-ids-live.ts"
   },
   "dependencies": {
     "@buildanagent/gateway": "workspace:*",

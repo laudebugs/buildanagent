@@ -1,7 +1,8 @@
 /**
- * The calls of a log that have no result yet, each with the requests that were made for it. A provider may use a call id
- * again in a later message, so an entry belongs to the latest call before it that has its id. Whoever asks what was
- * requested for a call reads it here, so that a request never counts for another call with the same id.
+ * The calls of a log that have no result yet, each with the requests that were made for it. A log that an earlier
+ * version wrote can hold a call id again in a later message, so an entry belongs to the latest call before it that has
+ * its id. Whoever asks what was requested for a call reads it here, so that a request never counts for another call
+ * with the same id.
  */
 import type { SessionEntry } from "@buildanagent/protocol";
 
