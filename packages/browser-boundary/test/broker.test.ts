@@ -478,7 +478,7 @@ describe("a page off the list that is still on screen", () => {
         },
       }),
     });
-    tell({ url: STRANGER_PAGE.url, host: "evil.test", isHttps: true, partition: "auth" });
+    tell({ url: STRANGER_PAGE.url, host: "evil.test", isHttps: true, partition: "auth", change: "loaded" });
     await rejects(readAuth(broker), "egress_host_blocked");
     await openAuth(broker, CART.url);
     assert.equal((await readAuth(broker)).url, CART.url);
@@ -603,7 +603,7 @@ describe("snapshotAccessibility()", () => {
     const error = await rejects(readAuth(broker), "snapshot_not_cleaned");
     assert.equal(
       error.message,
-      "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+      "The app's secrets can't be read, so you can't read a page, hand it over, open a step or see names of cookies.",
     );
     assert.ok(error.cause instanceof Error, "the app can't find out why");
     assert.deepEqual(calls, []);
@@ -1270,7 +1270,7 @@ describe("openStep()", () => {
       const { message } = await rejects(broker.openStep(1), "snapshot_not_cleaned");
       assert.equal(
         message,
-        "The app's secrets can't be read, so you can't read a page, open a step or see the names of cookies.",
+        "The app's secrets can't be read, so you can't read a page, hand it over, open a step or see names of cookies.",
       );
       assert.deepEqual(calls, []);
     });
@@ -1562,6 +1562,14 @@ describe("secretsTimeoutMs", () => {
 });
 
 describe("createBrowserBroker()", () => {
+  test.each(["false", "true", 1, 0, null, {}])("refuses startsWithEmptyWindow as %j", (startsWithEmptyWindow) => {
+    const options = { startsWithEmptyWindow: startsWithEmptyWindow as unknown as boolean };
+    assert.throws(
+      () => setUp({ options }),
+      (error) => isBrowserBoundaryError(error) && error.code === "invalid_option",
+    );
+  });
+
   test.each<[string, unknown]>([
     ["an address", { public: ["https://shop.example"], auth: [] }],
     ["a path", { public: [], auth: ["shop.example/cart"] }],
