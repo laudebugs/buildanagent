@@ -7,7 +7,7 @@
  * 2. A cancel closes the profile. It opens again when a call of the agent's ends on a page that this call loaded, or
  *    when a person finishes a later handoff.
  * 3. A handoff changes the view of the pages that it showed, and of no other page. A cancel closes them, and a finish
- *    shows them without fields. A handoff that nobody was asked about hides their fields, and leaves a closed one closed.
+ *    shows them without fields. A handoff that nobody was asked about hides fields and leaves a closed page closed.
  * 4. A page that comes back has the strictest view that any page at its address had when the profile left it. It is
  *    never looser than the view for pages that nobody knows: those from before the broker was made, and those that are
  *    forgotten here.
@@ -54,7 +54,10 @@ interface Load {
 /** By address, the strictest view that a page there had. The entry `undefined` holds for addresses nobody knows. */
 type ViewsByAddress = Map<string | undefined, AgentView>;
 
-/** Adds a view, and moves the oldest addresses above the limit to the entry `undefined`. */
+/**
+ * Adds a view for the pages of a running handoff. Above the limit, it forgets the oldest addresses and not those with
+ * the loosest view, as `#remember()` does, because the ending can still change every view here.
+ */
 function restrict(views: ViewsByAddress, address: string | undefined, view: AgentView): void {
   const strictest = stricterOf(views.get(address) ?? "whole", view);
   // The newest address goes last, so that it is forgotten last.
@@ -77,9 +80,9 @@ export interface PageViewsOptions {
 /** The view of the page that one profile shows, and of the pages it showed before. */
 export class PageViews {
   #current: AgentView;
-  /** The view for pages that nobody knows. No page that comes back gets a looser one. */
-  #ofUnknown: AgentView;
-  /** By address, each view of a page that was stricter than `#ofUnknown` when the profile left it. */
+  /** The loosest view of any page that comes back. Pages that nobody knows have it. */
+  #loosestWhenBack: AgentView;
+  /** By address, each view of a page that was stricter than `#loosestWhenBack` when the profile left it. */
   readonly #whenLeft = new Map<string, AgentView>();
   /** Whether a person has cancelled, and neither the agent nor a person has opened the profile since. */
   #isClosed = false;
@@ -104,8 +107,8 @@ export class PageViews {
 
   constructor({ startsWithEmptyWindow }: PageViewsOptions) {
     // A page that was open before the broker was made can hold what a person typed.
-    this.#ofUnknown = startsWithEmptyWindow ? "whole" : "withoutFields";
-    this.#current = this.#ofUnknown;
+    this.#loosestWhenBack = startsWithEmptyWindow ? "whole" : "withoutFields";
+    this.#current = this.#loosestWhenBack;
   }
 
   get current(): AgentView {
@@ -172,7 +175,7 @@ export class PageViews {
   async whileOpening<T>(stop: AbortSignal, open: () => Promise<T>, finalUrlOf?: (result: T) => string): Promise<T> {
     const loadCountBefore = this.#loadCount;
     const result = await open();
-    if (!stop.aborted && this.#wasLoadedSince(loadCountBefore, finalUrlOf?.(result))) {
+    if (!stop.aborted && this.#isShownPageFromCall(loadCountBefore, finalUrlOf?.(result))) {
       this.#isClosed = false;
       this.#set("whole");
     }
@@ -180,10 +183,11 @@ export class PageViews {
   }
 
   /**
-   * Whether a call that ends now has loaded the shown page. The shell reports the call's own load before the call ends,
-   * so a load that is the only one since the call began is the call's. Of several, it is the one of `finalUrl`.
+   * Whether the shown page is the one that a call loaded, asked when the call ends. The shell reports the call's own
+   * load before the call ends, so a load that is the only one since the call began is the call's. Of several, it is the
+   * one of `finalUrl`.
    */
-  #wasLoadedSince(loadCountBefore: number, finalUrl: string | undefined): boolean {
+  #isShownPageFromCall(loadCountBefore: number, finalUrl: string | undefined): boolean {
     const load = this.#shownLoad;
     if (load === undefined || load.number <= loadCountBefore) return false;
     if (finalUrl !== undefined && load.address === keyOf(finalUrl)) return true;
@@ -221,7 +225,8 @@ export class PageViews {
     if (change === "loaded") return whenLoaded;
     const whenLeft = this.#viewWhenLeft(url);
     if (change === "brought_back") return whenLeft;
-    // Without a readable answer, the page can be a new one, the present one or an old one, so the strictest view counts.
+    // Without a readable answer, the page can be a new one, the present one or an old one, so the strictest view
+    // counts.
     return stricterOf(stricterOf(whenLoaded, whenLeft), this.#current);
   }
 
@@ -231,7 +236,7 @@ export class PageViews {
     const known = key === undefined ? undefined : this.#whenLeft.get(key);
     const left = this.#leftInHandoff;
     const inHandoff = stricterOf(left?.get(key) ?? "whole", left?.get(undefined) ?? "whole");
-    return stricterOf(stricterOf(known ?? "whole", this.#ofUnknown), inHandoff);
+    return stricterOf(stricterOf(known ?? "whole", this.#loosestWhenBack), inHandoff);
   }
 
   #addAddress(url: unknown): void {
@@ -253,8 +258,8 @@ export class PageViews {
    */
   #leave(): PageAddresses {
     const addresses = new Set([...this.#origins.flatMap((page) => [...page]), ...this.#addresses]);
-    // The view of a page that came back can be the one of another page at its address. So it spreads to the page's other
-    // addresses only when something has restricted the page since.
+    // The view of a page that came back can be the one of another page at its address. So it spreads to the page's
+    // other addresses only when something has restricted the page since.
     const viewElsewhere = this.#isRestrictedSince ? this.#current : "whole";
     for (const address of addresses) {
       const view = this.#addresses.has(address) ? this.#current : viewElsewhere;
@@ -267,13 +272,17 @@ export class PageViews {
     return addresses;
   }
 
-  /** Remembers a view for when a page at this address comes back. The history can hold several pages with one address. */
+  /**
+   * Remembers a settled view for when a page at this address comes back. The history can hold several pages with one
+   * address. It keeps only views that are stricter than `#loosestWhenBack`, which `restrict()` can't know yet.
+   */
   #remember(address: string | undefined, view: AgentView): void {
     if (address === undefined) {
-      this.#ofUnknown = stricterOf(this.#ofUnknown, view);
+      this.#loosestWhenBack = stricterOf(this.#loosestWhenBack, view);
     } else {
       const strictest = stricterOf(this.#whenLeft.get(address) ?? "whole", view);
-      if (stricterOf(strictest, this.#ofUnknown) !== this.#ofUnknown) this.#whenLeft.set(address, strictest);
+      if (stricterOf(strictest, this.#loosestWhenBack) !== this.#loosestWhenBack)
+        this.#whenLeft.set(address, strictest);
     }
     this.#forgetExtraAddresses();
   }
@@ -285,8 +294,8 @@ export class PageViews {
   #forgetExtraAddresses(): void {
     if (this.#whenLeft.size <= MAX_REMEMBERED_ADDRESSES) return;
     const views = [...this.#whenLeft.values()];
-    this.#ofUnknown = views.includes("withoutFields") ? "withoutFields" : "none";
-    for (const [address, view] of this.#whenLeft) if (view === this.#ofUnknown) this.#whenLeft.delete(address);
+    this.#loosestWhenBack = views.includes("withoutFields") ? "withoutFields" : "none";
+    for (const [address, view] of this.#whenLeft) if (view === this.#loosestWhenBack) this.#whenLeft.delete(address);
   }
 
   #set(view: AgentView): void {
