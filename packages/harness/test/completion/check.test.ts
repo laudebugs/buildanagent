@@ -618,14 +618,15 @@ const done = [{ content: [{ type: "text" as const, text: "Fixed." }] }];
 
 const model = (adapter: ScriptedModel) => createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
 
+type OnLogError = NonNullable<HarnessOptions["onLogError"]>;
+
 async function turn(
   settings: CompletionSettings,
   steps: ConstructorParameters<typeof ScriptedModel>[0],
   maxSteps?: number,
   turnSignal?: AbortSignal,
   onLookup?: () => Promise<void>,
-  /** The store refuses the turn's `completion_check` entry, and the harness has these options. */
-  refusal?: Pick<HarnessOptions, "onLogError">,
+  { refusesCheckEntry = false, onLogError }: { refusesCheckEntry?: boolean; onLogError?: OnLogError } = {},
 ) {
   const registry = createToolRegistry();
   registry.register({
@@ -645,11 +646,11 @@ async function turn(
     registry,
     model: model(new ScriptedModel(steps)),
     system: "You fix bugs.",
-    ...refusal,
+    ...(onLogError === undefined ? {} : { onLogError }),
   });
   const backend = memoryBackend();
   // A store that refuses the completion entry, as a lost lock or a conflict would.
-  const store: typeof backend.store = refusal
+  const store: typeof backend.store = refusesCheckEntry
     ? {
         append: (key, entries, options) =>
           entries.some((entry) => entry.type === "completion_check")
@@ -675,9 +676,9 @@ async function turn(
 }
 
 describe("a turn that checks its completion", () => {
-  const heard: Parameters<NonNullable<HarnessOptions["onLogError"]>>[] = [];
+  const heard: Parameters<OnLogError>[] = [];
   const hear = (...failure: (typeof heard)[number]) => void heard.push(failure);
-  test.each<[string, Pick<HarnessOptions, "onLogError">]>([
+  test.each<[string, { onLogError?: OnLogError }]>([
     ["nobody listens", {}],
     ["the app hears of it", { onLogError: hear }],
     [
@@ -707,7 +708,7 @@ describe("a turn that checks its completion", () => {
         },
       },
     ],
-  ])("a completion entry the store refuses leaves the done turn's result when %s", async (_who, refusal) => {
+  ])("a completion entry the store refuses leaves the done turn's result when %s", async (_who, listener) => {
     heard.length = 0;
     const { sandbox } = await sandboxWith({ ".agents/harness.json": JSON.stringify({ completionChecks: ["true"] }) });
     const { result, entries, events } = await turn(
@@ -716,7 +717,7 @@ describe("a turn that checks its completion", () => {
       undefined,
       undefined,
       undefined,
-      refusal,
+      { refusesCheckEntry: true, ...listener },
     );
     assert.equal(result.stopReason, "done");
     assert.equal(entries.at(-1)?.type, "turn_end");
@@ -728,7 +729,7 @@ describe("a turn that checks its completion", () => {
     ];
     assert.deepEqual(
       heard.map(([error, failure]) => [String(error), failure]),
-      refusal.onLogError === undefined ? [] : [expected],
+      listener.onLogError === undefined ? [] : [expected],
     );
   });
 

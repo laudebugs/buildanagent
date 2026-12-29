@@ -255,13 +255,15 @@ function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): voi
   if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
 }
 
-// Returns undefined when the harness kept the tool from starting.
+/** What `execute()` returns for a call whose tool the harness kept from starting. */
+const KEPT_BACK = "kept_back";
+
 async function execute(
   tool: AnyTool,
   call: ToolCall,
   input: unknown,
   ctx: PipelineContext,
-): Promise<ToolResult | undefined> {
+): Promise<ToolResult | typeof KEPT_BACK> {
   const context = {
     runId: ctx.runId,
     callId: call.callId,
@@ -277,7 +279,7 @@ async function execute(
   try {
     result = await tool.execute(input, context);
   } catch (error) {
-    if (isKeptBack(error)) return undefined;
+    if (isKeptBack(error)) return KEPT_BACK;
     ctx.onExecuted?.(call);
     const message = messageOf(error);
     const redacted = tool.redactErrors === true;
@@ -482,7 +484,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
-    if (result === undefined) return cancelled();
+    if (result === KEPT_BACK) return cancelled();
     if (ctx.after === undefined) return result;
     const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
     noteHandoff(item.call, replaced, ctx);
@@ -494,21 +496,22 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
 }
 
 // Starts every ready call by the scheduling rules and returns, in model order, the promise of each call's result.
-// `reached[index]` resolves once every result before that index has been passed on.
+// `resultsBeforePassedOn[index]` resolves once every result before that index has been passed on.
 function start(
   prepared: readonly Prepared[],
   sequential: boolean,
   ctx: PipelineContext,
   batch: AbortController,
-  reached: readonly PromiseWithResolvers<void>[],
+  resultsBeforePassedOn: readonly PromiseWithResolvers<void>[],
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
   const run = async (item: Ready) => {
-    // A call may start only once the results already in are passed on, because the run may fail to record one of them.
-    // Those behind a call that still runs have to wait for it, but this call doesn't.
+    // The run may fail to record a result, and then no further call may start. So this call first waits until every
+    // result before the first unfinished call is passed on. Later results can't be passed on yet, and it doesn't wait
+    // for them.
     const firstUnfinished = prepared.findIndex((other) => unfinished.has(other));
-    if (firstUnfinished > 0) await reached[firstUnfinished]?.promise;
+    if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
     try {
       return await runReady(item, ctx, batch);
     } finally {
@@ -590,8 +593,14 @@ async function runCalls(
     prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
   const { batch, release } = batchController(ctx.signal);
   try {
-    const reached = prepared.map(() => Promise.withResolvers<void>());
-    return await deliver(prepared, start(prepared, sequential, ctx, batch, reached), ctx, batch, reached);
+    const resultsBeforePassedOn = prepared.map(() => Promise.withResolvers<void>());
+    return await deliver(
+      prepared,
+      start(prepared, sequential, ctx, batch, resultsBeforePassedOn),
+      ctx,
+      batch,
+      resultsBeforePassedOn,
+    );
   } finally {
     release();
   }
@@ -606,12 +615,12 @@ async function deliver(
   running: readonly (Promise<Settled<ToolResult | undefined>> | undefined)[],
   ctx: PipelineContext,
   batch: AbortController,
-  reached: readonly PromiseWithResolvers<void>[],
+  resultsBeforePassedOn: readonly PromiseWithResolvers<void>[],
 ): Promise<ToolCallResult[]> {
   const results: ToolCallResult[] = [];
   let failure: { readonly error: unknown } | undefined;
   for (const [index, pending] of running.entries()) {
-    reached[index]?.resolve();
+    resultsBeforePassedOn[index]?.resolve();
     if (pending === undefined) continue;
     const settled = await pending;
     if (!settled.ok) {
