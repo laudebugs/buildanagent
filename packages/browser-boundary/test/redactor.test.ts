@@ -82,6 +82,7 @@ describe("the code of a cleaned error", () => {
     ["a secret", "hunter"],
     ["a word with a secret in it", "bad_hunter_code"],
     ["a secret in capitals", "BAD_HUNTER"],
+    ["a secret in base64", "aHVudGVy"],
     ["a sentence", "keychain refused"],
     ["a text with a line break at its end", "ENOENT\n"],
     ["a word with a digit", "hunger2"],

@@ -146,7 +146,7 @@ Give `passwords` to the broker, and give the agent neither `save` nor `remove`. 
 - **Let only one process save and remove.** The store puts its own calls in order, but not those of another process. When two processes change one handle at the same time, a password can stay under a handle that looks unknown. Two processes that save one handle at the same time can both succeed and still leave it without a password. Save it again then.
 - **On Linux, a Secret Service must run**, such as GNOME Keyring or KWallet. Without one, `createKeychainSecretStore()` fails, and nothing is stored anywhere else.
 
-When the keychain fails a call, or the store can't use what it finds there, the call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, it keeps the `code`, unless a known secret is part of it.
+When the keychain fails a call, or the store can't use what it finds there, the call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, it keeps the `code`, unless a known secret is part of it. Check `code`, and not `instanceof KeychainError`, because the broker may pass on a copy that is a plain `Error`.
 
 #### What the keychain doesn't protect
 
