@@ -276,6 +276,18 @@ export class HookRunner {
   }
 
   /**
+   * The id under which the app hears of a handoff that nobody is asked about. The app must hear of it in any case, so a
+   * random id stands in when the app's `idGenerator` throws. The tool then has no id either.
+   */
+  unaskedHandoffId(call: ToolCall): string {
+    try {
+      return this.handoffId(call);
+    } catch {
+      return globalThis.crypto.randomUUID();
+    }
+  }
+
+  /**
    * The gate `continueRun()` puts in front of a call whose stored request failed its check: the run's own gate is
    * asked as for a new call, but the call never runs. A deny still blocks it and an `ask` pauses it as usual, and an
    * `allow`, or no gate at all, pauses it too, with a new request over the input the gate allowed.
@@ -319,7 +331,7 @@ export class HookRunner {
   ): Promise<GateOutcome> {
     const fields = { kind: "handoff", callId: call.callId, tool: call.name, input, handoff } as const;
     const signed = outcome === undefined ? fields : { ...fields, outcome };
-    return this.#sign(call.name, signed, input, this.handoffId(call));
+    return this.#sign(call.name, signed, input, () => this.handoffId(call));
   }
 
   /** The gate and the after-hook, for the tool pipeline. */
@@ -463,10 +475,10 @@ export class HookRunner {
   }
 
   /**
-   * Signs one pending request through the one signing path, or blocks the call when it can't be signed. A handoff brings
-   * the `reservedId` that its tool may have read.
+   * Signs one pending request through the one signing path, or blocks the call when it can't be signed. For a
+   * handoff, `reservedId` returns the id that its tool may have read.
    */
-  async #sign(tool: string, fields: PendingFields, input: unknown, reservedId?: string): Promise<GateOutcome> {
+  async #sign(tool: string, fields: PendingFields, input: unknown, reservedId?: () => string): Promise<GateOutcome> {
     const { signer, clock } = this.#setup;
     let request: SignedPendingRequest;
     const { app } = this.#setup;
@@ -481,14 +493,14 @@ export class HookRunner {
     const bound = { ...fields, ...(app === undefined ? {} : { app }), ...(card === undefined ? {} : { card }) };
     try {
       request = await signPause(bound, signer, {
-        generateId: () => reservedId ?? this.#requestId(),
+        generateId: reservedId ?? (() => this.#requestId()),
         now: () => new Date(clock.now()),
       });
     } catch (error) {
       return this.#unsigned(fields, reportedCause(error, "signer_failed"));
     }
     // A resolution names its request by id, so two pending requests of one run must never share one.
-    if (request.id !== reservedId && this.#requestIds.has(request.id))
+    if (reservedId === undefined && this.#requestIds.has(request.id))
       return this.#unsigned(fields, "duplicate_request_id");
     this.#requestIds.add(request.id);
     return { paused: request, input, ...(card === undefined ? {} : { card }) };

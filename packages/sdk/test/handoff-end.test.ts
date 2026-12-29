@@ -214,6 +214,30 @@ describe("a handoff that nobody is asked about", () => {
     assert.deepEqual(withoutIds(ends), [{ ...UNASKED, handoff: UNSIGNABLE }]);
   });
 
+  test.each([undefined, null])("a handoff whose details are %s", async (missing) => {
+    const { ends, onHandoffEnd } = listener();
+    const checkout = tool("checkout", handingOver(missing as never));
+    const { result } = await drive(start([checkout], ["checkout"], { onHandoffEnd }).started);
+    assert.equal(result.stopReason, "done");
+    assert.deepEqual(withoutIds(ends), [{ ...UNASKED, handoff: missing }]);
+  });
+
+  test("a handoff whose id the app's idGenerator can't make: the call is blocked, and the app hears of it", async () => {
+    const { ends, onHandoffEnd } = listener();
+    let made = 0;
+    const idGenerator = () => {
+      made += 1;
+      if (made > 1) throw new Error("no more ids");
+      return "run";
+    };
+    const checkout = tool("checkout", handingOver(BANK));
+    const { result, events } = await drive(start([checkout], ["checkout"], { onHandoffEnd, idGenerator }).started);
+    assert.equal(result.stopReason, "done");
+    assert.ok(events.some((event) => event.type === "hook_error" && event.hook === "signer"));
+    assert.deepEqual(withoutIds(ends), [UNASKED]);
+    assert.ok(ends[0]?.handoffId);
+  });
+
   test("a request that can't be signed after the call was approved", async () => {
     const { ends, onHandoffEnd } = listener();
     const tools = [tool("refund", handingOver(UNSIGNABLE))];

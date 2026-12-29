@@ -51,7 +51,8 @@ export interface HandoffEnd {
   readonly tool: string;
   /**
    * What the tool handed over: the site, the obstacle and the browser partition. With the ending `"not_asked"` these
-   * are the tool's own details, which may be the reason why nobody was asked, such as an `http` site.
+   * are the tool's own details, which may be the reason why nobody was asked, such as an `http` site. They may then be
+   * malformed or missing, so check them before you use them.
    */
   readonly handoff: HandoffDetails;
   /**

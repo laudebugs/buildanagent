@@ -563,11 +563,12 @@ function needsPerson({ pause, isError }: ToolResult): boolean {
  * the handoff, its request couldn't be signed, or the step failed.
  */
 async function endUnaskedHandoff(state: LoopState, call: ToolCall): Promise<void> {
-  const handoff = state.unasked.get(call);
-  if (handoff === undefined) return;
+  // The details can be missing, so only the entry itself tells whether the call handed over.
+  if (!state.unasked.has(call)) return;
+  const handoff = state.unasked.get(call) as HandoffDetails;
   state.unasked.delete(call);
   const { app, signal, onHandoffEnd } = state.setup;
-  const end = { call, handoff, handoffId: state.hooks.handoffId(call) };
+  const end = { call, handoff, handoffId: state.hooks.unaskedHandoffId(call) };
   await tellNotAsked(end, { app, signal, onHandoffEnd, send: (body) => state.send(body) });
 }
 
