@@ -30,7 +30,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 - **`bash`:** only the same command again counts as a repeat, and a timeout counts as unknown.
 - **`write`, `edit` and `memory`** are marked as safe to repeat.
-- **MCP:** the app can name single tools of a server as safe to repeat. All others are protected.
+- **MCP:** the app names the tools that are safe to repeat in the server's settings, as in `safeToRepeat: ["search"]`. All others are protected. A name that the server doesn't have leads to a warning.
 
 ## Scope
 
@@ -38,7 +38,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 - `safeToRepeat` on the four built-in tools. For `bash` it is a function that compares the two commands.
 - The outcome `unknown` for a `bash` command that ran into its timeout, with the output that it has today.
-- A setting for each MCP server that names the tools that are safe to repeat.
+- `safeToRepeat` in each MCP server's settings, and the warning for a name that the server doesn't have.
 - The outcome `not_applied` for a disabled MCP tool, because nothing was sent.
 
 **Out of scope** (name the todo that covers it):
@@ -56,7 +56,6 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 ## Steps
 
-- [ ] Get the owner's answer on the MCP setting's name.
 - [ ] Write the tests, then the marks, the setting and the two outcomes.
 - [ ] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
 
@@ -71,7 +70,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | A command exits with 124 by itself | No outcome, as today |
 | `write`, `edit` or `memory` fails in the middle | Safe to repeat |
 | An MCP tool that the app named | Safe to repeat |
-| The app names a tool that the server doesn't have | The tool's absence is reported as the MCP settings report others |
+| The app names a tool that the server doesn't have | A warning names the server and the tool, and the other names count |
 | A disabled MCP tool is called | `not_applied`, and nothing stays open |
 
 ## Acceptance criteria
@@ -103,8 +102,6 @@ pnpm test
 - `docs/plans/security-and-browser-boundary.md` (status note when done).
 
 ## Risks and open questions
-
-For the owner: the name of the MCP setting, and what happens when it names a tool that the server doesn't have. Proposal: `safeToRepeat: ["search"]` on the server's config, and a warning for an unknown name.
 
 An action that is repeated in a differently written `bash` command isn't caught. A repeated `edit` can, in rare cases, insert a text twice. The docs say both.
 

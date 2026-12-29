@@ -44,7 +44,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - **`partial`** gets the same protection, and the question says that part went out.
 - **Without the harness,** the protection holds within one run. The docs advise a business key across runs.
 - **A look-up may take 30 seconds,** adjustable per tool.
-- **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat` and the capability `repeat_protection_v1`. A request signs its `repeatOf`, and requests without it stay valid.
+- **When the SDK can ask:** the app says so with the run option `interactive`. Without it, the SDK asks only where the app already asks people: with `blockingApprovals()`, or when its own rules ask about that call.
+- **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat`, the capability `repeat_protection_v1`, `Context.openWrites`, `RepeatedCall`, and the reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`. A request signs its `repeatOf`, and requests without it stay valid.
 
 ## Scope
 
@@ -55,6 +56,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - `ownCallId` on `ToolContext`. For a retry that reuses the first key, `callId` is the first call's id.
 - `repeatOf` on the signed request, in `agent-safety` and in the SDK's copy.
 - `openWrites` on `Context`, so that a pause and `continueRun()` keep them.
+- `interactive` on `RunOptions`.
 - The `write_repeat` event, the sentences and the capability.
 - An internal link that keeps the guard off inside the harness until `Z19c`.
 
@@ -83,9 +85,9 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 - [x] Write the open writes, the decision and the sentences in new files, tests first.
 - [x] Sign `repeatOf`, and test that a request without it verifies as before.
-- [ ] Once #654 is on `main`, hook the two checks into the pipeline.
-- [ ] Carry `openWrites` over a pause.
-- [ ] Keep the guard off inside the harness.
+- [x] Once #654 is on `main`, hook the two checks into the pipeline.
+- [x] Carry `openWrites` over a pause.
+- [x] Keep the guard off inside the harness.
 - [ ] Update TSDoc and docs, and add a changeset (`pnpm changeset`).
 
 ## Edge cases (must be covered)
@@ -146,10 +148,7 @@ pnpm test
 
 ## Risks and open questions
 
-For the owner:
-
-- `Context.openWrites` and the outcome reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`, and the type name `RepeatedCall` for an entry of `repeatOf`, are proposals.
-- **How does a run without the harness know whether it can ask a person?** Every run has a signer, by default one of its own, so a signer says nothing about it.
+The owner has answered every question of this todo. The sentence that the model reads for `same_key` stays as it is: within a run of the SDK it is now true, and `Z19d` makes it true in the harness.
 
 Two calls that run at the same time are both under way before either outcome is known, so neither is held. The docs say so.
 
