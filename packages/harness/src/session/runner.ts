@@ -74,6 +74,7 @@ import {
 import type { Session } from "./session.js";
 import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
+import { usedCallIds } from "./used-call-ids.js";
 
 /** One call to a `client_request` tool, as `TurnOptions.clientTool` receives it. */
 export interface ClientToolCall {
@@ -264,10 +265,11 @@ class EntryWriter {
 const refKey = (ref: ModelRef): string => `${ref.api}\u0000${ref.provider}\u0000${ref.id}`;
 
 /**
- * What each call's runs did, by call id, until its result is queued for the log: the outcome its tool returned, or
- * `unknown` for a write that gave no result, because it threw or its client could not say. The run's events can't tell:
- * the write cap or a hook may replace the `details` that say a tool threw, a hook that fails has the whole result
- * withheld, and a question to the person takes the place of the result that asked it.
+ * What each call's runs did, by call id, kept for the whole turn: the outcome its tool returned, or `unknown` for a
+ * write that gave no result, because it threw or its client could not say. The SDK gives each new call an id of its
+ * own, so no later call finds an earlier one's entry. The run's events can't tell what a call did: the write cap or a
+ * hook may replace the `details` that say a tool threw, a hook that fails has the whole result withheld, and a question
+ * to the person takes the place of the result that asked it.
  */
 type CallOutcomes = Map<string, CallRuns & { readonly ranInThisTurn?: true }>;
 
@@ -489,12 +491,6 @@ async function crossBoundaries<H>(harness: Harness<H>, signal: AbortSignal): Pro
 
 type ModelMessage = Extract<AgentEvent, { type: "model_call_end" }>["message"];
 
-/** The call ids that a message uses more than once. */
-function sharedCallIds({ content }: ModelMessage): Set<string> {
-  const ids = content.flatMap((block) => (block.type === "tool_call" ? [block.callId] : []));
-  return new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
-}
-
 /** How the run started, what its calls did, and where its context policy put the full text of a result. */
 interface RecorderOptions {
   readonly session: Session;
@@ -514,9 +510,6 @@ class EventRecorder {
   readonly #inputs = new Map<string, unknown>();
   readonly #outcomes: CallOutcomes;
   #pending: ModelMessage | undefined;
-
-  /** The ids that several calls of the last message share, so an outcome can't be told apart by its call id. */
-  #sharedIds: ReadonlySet<string> = new Set();
   readonly #session: Session;
   readonly #mode: RecorderOptions["mode"];
   readonly #saver: RecorderOptions["saver"];
@@ -626,7 +619,6 @@ class EventRecorder {
       }
       case "model_call_end":
         this.#pending = event.message;
-        this.#sharedIds = sharedCallIds(event.message);
         // A call the SDK refuses to start (unknown tool, bad input) gets no tool_call_start, so its name comes from here.
         for (const block of event.message.content) {
           if (block.type === "tool_call") this.#tools.set(block.callId, block.name);
@@ -669,10 +661,9 @@ class EventRecorder {
     }
   }
 
-  /** What the call did, if anyone can tell. It also drops the note, so a later call with the same id starts afresh. */
-  #takeOutcome({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
+  /** What the call did, if anyone can tell. */
+  #outcomeOf({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
     const noted = this.#outcomes.get(callId);
-    this.#outcomes.delete(callId);
     return outcomeOfRuns({
       latest: result.outcome?.kind ?? noted?.latest,
       appliedEarlier: noted?.appliedEarlier ?? false,
@@ -681,7 +672,6 @@ class EventRecorder {
 
   /** What the log won't say about a call: whether its tool ran since the turn began or went on. */
   #noteOf(callId: string, { details }: { readonly details?: unknown }): EntryNote {
-    if (this.#sharedIds.has(callId)) return {};
     // Without such details, the log's entries show that the tool ran.
     return { ran: this.#outcomes.get(callId)?.ranInThisTurn === true, mustOutlastProcess: marksNotRun(details) };
   }
@@ -691,9 +681,8 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
-    // Before #takeOutcome(), which forgets the call's runs.
     const note = this.#noteOf(event.callId, result);
-    const outcome = this.#takeOutcome(event);
+    const outcome = this.#outcomeOf(event);
     const spill = this.#spillOf?.(event.callId);
     this.#queueNoted(
       "tool",
@@ -988,8 +977,18 @@ type RunSettings<H> = Pick<
   | "onContextFill"
 >;
 
-function optionalRunOptions<H>(options: RunSettings<H>, harness: Harness<H>, history: readonly Message[]) {
+/**
+ * The run options that a turn, a resume and an overflow retry all pass. It reads the log for the call ids that the
+ * session has used.
+ */
+async function sharedRunOptions<H>(
+  session: Session,
+  harness: Harness<H>,
+  options: RunSettings<H>,
+  history: readonly Message[] = [],
+) {
   return {
+    usedCallIds: await usedCallIds(session),
     ...(history.length === 0 ? {} : { history }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.newId === undefined ? {} : { idGenerator: options.newId }),
@@ -1234,7 +1233,7 @@ async function runTurnOnce<H = unknown>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(options, harness, history),
+    ...(await sharedRunOptions(session, harness, options, history)),
   });
   options.onRun?.(handle);
   return settleTurn(handle, plumbing, session);
@@ -1429,7 +1428,7 @@ async function resumeSignedTurn<H>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(options, harness, []),
+    ...(await sharedRunOptions(session, harness, options)),
   });
   options.onRun?.(handle);
   return settleTurn(handle, plumbing, session);
@@ -1488,6 +1487,7 @@ async function retryAfterOverflow<H>(
     spillOf: turnContext.spillOf,
   });
   turnContext.attach(attachment(writer, recorder));
+  const retryOptions = stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft };
   const handle = continueRun(context, {
     model,
     tools: toolsOf(harness, options, plumbing),
@@ -1499,7 +1499,7 @@ async function retryAfterOverflow<H>(
       ...afterWrites(harness.observers, writer),
       ...afterWrites(harness.ablation?.telemetry === false ? undefined : options.observers, writer),
     ],
-    ...optionalRunOptions(stepsLeft === undefined ? options : { ...options, maxSteps: stepsLeft }, harness, []),
+    ...(await sharedRunOptions(session, harness, retryOptions)),
   });
   options.onRun?.(handle);
   const retried = await settleTurn(handle, plumbing, session);

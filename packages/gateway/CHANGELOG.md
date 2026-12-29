@@ -1,5 +1,13 @@
 # @buildanagent/gateway
 
+## 0.1.0-alpha.72
+
+No changes in this release.
+
+## 0.1.0-alpha.71
+
+No changes in this release.
+
 ## 0.1.0-alpha.70
 
 No changes in this release.

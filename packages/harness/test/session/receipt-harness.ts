@@ -1,10 +1,12 @@
 // A session whose harness writes receipts, with a scripted model, and what the receipt tests do with it.
 import assert from "node:assert/strict";
+import { pendingPayload } from "@buildanagent/agent-safety";
 import { type Check, createChecks, createPermissionPipeline } from "@buildanagent/harness/permissions";
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import type { Harness, ReceiptSettings } from "@buildanagent/harness/server";
 import { createApprovals, openSession, runTurn, type Session, type SessionEntry } from "@buildanagent/harness/session";
-import { codeCallHarness } from "../permissions/code-call-fixture.js";
+import { hmacSigner } from "@buildanagent/sdk";
+import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
 import { type Backend, memoryBackend } from "./memory-backend.js";
 import { receiptStore } from "./receipt-helpers.js";
 import { KEY, say } from "./session-helpers.js";
@@ -59,6 +61,27 @@ export async function cutBefore(backend: Backend, at: (entry: SessionEntry) => b
     all.slice(0, cut).map(({ seq: _seq, ...entry }) => entry),
   );
   return crashed;
+}
+
+/**
+ * The log as an earlier version wrote it when the model used an id again: each call of `ids` has the id beside it
+ * instead of its own, and its request is signed for that id. A turn of this version gives every call its own id.
+ */
+export async function withSharedIds(backend: Backend, ids: Readonly<Record<string, string>>): Promise<Backend> {
+  const signer = hmacSigner(FIXTURE_KEYS);
+  const shared = memoryBackend();
+  for (const { seq: _seq, ...entry } of await loadAll(backend)) {
+    let text = JSON.stringify(entry);
+    for (const [own, id] of Object.entries(ids)) text = text.replaceAll(`"callId":"${own}"`, `"callId":"${id}"`);
+    const renamed = JSON.parse(text) as typeof entry;
+    if (renamed.type === "approval_requested") {
+      const signature = await signer.sign(pendingPayload(renamed.request));
+      await shared.store.append(KEY, [{ ...renamed, request: { ...renamed.request, signature } }]);
+    } else {
+      await shared.store.append(KEY, [renamed]);
+    }
+  }
+  return shared;
 }
 
 /** The whole log in a new backend: what another process finds after this one ended as it should. */

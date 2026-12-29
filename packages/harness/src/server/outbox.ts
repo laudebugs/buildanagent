@@ -44,7 +44,10 @@ function sessionOf(message: ServerMessage): string | undefined {
 export class Outbox {
   readonly #deliver: Deliver;
   readonly #limit: number;
-  readonly #queue: Queued[] = [];
+  /** What goes out first, last element first. */
+  #reversed: Queued[] = [];
+  /** What was queued after `#reversed` was filled, in order. It goes out once `#reversed` is empty. */
+  #incoming: Queued[] = [];
   readonly #gaps = new Map<string, Gap>();
   #waitingEvents = 0;
   #pumping = false;
@@ -90,14 +93,30 @@ export class Outbox {
   /** Drops everything still queued and refuses what comes after. */
   close(): void {
     this.#closed = true;
-    this.#queue.length = 0;
+    this.#reversed = [];
+    this.#incoming = [];
     this.#gaps.clear();
     this.#waitingEvents = 0;
   }
 
   #enqueue(item: Queued): void {
-    this.#queue.push(item);
+    this.#incoming.push(item);
     if (item.droppable) this.#waitingEvents += 1;
+  }
+
+  /**
+   * Takes the first message that waits. On average the cost doesn't grow with the queue, because each message is moved
+   * once, when `#incoming` is reversed. A long replay queues tens of thousands at once, and `shift()` on so long an
+   * array can move all the others for each message.
+   */
+  #dequeue(): Queued | undefined {
+    if (this.#reversed.length === 0) {
+      this.#reversed = this.#incoming.reverse();
+      this.#incoming = [];
+    }
+    const item = this.#reversed.pop();
+    if (item?.droppable) this.#waitingEvents -= 1;
+    return item;
   }
 
   /** Queues the marker for a session's dropped events, so it goes out before the session's next message. */
@@ -124,14 +143,13 @@ export class Outbox {
     if (this.#pumping) return;
     this.#pumping = true;
     while (!this.#closed) {
-      const next = this.#queue.shift();
+      const next = this.#dequeue();
       if (next === undefined) {
         // The queue has room again, so the sessions whose events were dropped are told now.
         if (this.#gaps.size === 0) break;
         for (const session of [...this.#gaps.keys()]) this.#flushGap(session);
         continue;
       }
-      if (next.droppable) this.#waitingEvents -= 1;
       const sent = this.#send(next);
       if (sent !== undefined) {
         const resume = () => {

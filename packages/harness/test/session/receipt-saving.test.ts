@@ -20,7 +20,18 @@ import { receiptStateOf } from "../../src/session/receipt-memory.js";
 import { DEFAULT_MAX_ENTRY_BYTES } from "../../src/session/store.js";
 import { codeCallHarness } from "../permissions/code-call-fixture.js";
 import type { Backend } from "./memory-backend.js";
-import { answer, calls, cutBefore, exporting, go, input, movedTo, setUp, withChecks } from "./receipt-harness.js";
+import {
+  answer,
+  calls,
+  cutBefore,
+  exporting,
+  go,
+  input,
+  movedTo,
+  setUp,
+  withChecks,
+  withSharedIds,
+} from "./receipt-harness.js";
 import { itemsOf, receiptSigner, receiptStore } from "./receipt-helpers.js";
 import { KEY, memoryBackend, say } from "./session-helpers.js";
 
@@ -305,20 +316,22 @@ describe("an input that the app's code changes", () => {
     assert.deepEqual(shownInput(all()[0]), { orderId: "o2" });
   });
 
-  test("goes to its own call when two calls share an id", async () => {
+  test("goes to its own call when the model gives two calls one id", async () => {
     const { session, harness, all } = await setUp([calls(["c1", "cancel"], ["c1", "export"]), say("Done.")]);
     const interceptors: Harness["interceptors"] = {
       beforeToolCall: async ({ tool }) =>
         tool === "export" ? { decision: "allow", input: { orderId: "o2" } } : { decision: "allow" },
     };
     await go(session, { ...harness, interceptors });
+    const items = itemsOf(all()[0], "policy");
     assert.deepEqual(
-      itemsOf(all()[0], "policy").map((item) => [item.callId, item.input]),
+      items.map((item) => [item.tool, item.input]),
       [
-        ["c1", { orderId: "o1" }],
-        ["c1#2", { orderId: "o2" }],
+        ["cancel", { orderId: "o1" }],
+        ["export", { orderId: "o2" }],
       ],
     );
+    assert.equal(new Set(items.map(({ callId }) => callId)).size, 2);
   });
 
   test("is shown when the harness's wrapper changed it, for a turn and for a code call", async () => {
@@ -415,7 +428,7 @@ test("a purge blanks what the log keeps for the receipt of a marked call", async
 describe("a purge in the process that still knows what was checked", () => {
   const PRIVATE: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
 
-  /** Runs `steps` while the secrets can't be read, purges the call c1, and opens the session again. */
+  /** Runs `steps` while the secrets can't be read, purges the first call of each tool of `purged`, and opens the session again. */
   async function purgedWhileLocked(
     steps: Parameters<typeof setUp>[0],
     tools: string[],
@@ -434,10 +447,14 @@ describe("a purge in the process that still knows what was checked", () => {
     };
     const harness = await withChecks(adapt(set.harness), tools, [PRIVATE, PRIVATE], evidence);
     await go(set.session, harness);
-    const start = (await set.session.path()).find((entry) => entry.type === "turn_start");
+    const path = await set.session.path();
+    const start = path.find((entry) => entry.type === "turn_start");
     const runId = start?.type === "turn_start" ? start.runId : "";
     await set.session.close();
-    const marks = purged.map((tool) => ({ runId, callId: "c1", tool }));
+    const made = path.flatMap((entry) =>
+      entry.type === "message_block" && entry.block.type === "tool_call" ? [entry.block] : [],
+    );
+    const marks = purged.map((tool) => ({ runId, callId: made.find(({ name }) => name === tool)?.callId ?? "", tool }));
     if (isPurged) await purgeSession({ ...set.backend, key: KEY, marks });
     isLocked = false;
     return { ...set, harness, session: await openSession({ ...set.backend, key: KEY }) };
@@ -455,23 +472,17 @@ describe("a purge in the process that still knows what was checked", () => {
     assert.ok(!JSON.stringify([all(), await session.path()]).includes("private page 1"));
   });
 
-  test("keeps it out when two calls of one message share an id and only the second was purged", async () => {
+  test("keeps it out when the model gives two calls one id and only the second was purged", async () => {
     const steps = [calls(["c1", "export"], ["c1", "cancel"]), say("Done."), say("Hello.")];
     const { session, harness, all } = await purgedWhileLocked(steps, ["export", "cancel"], { purged: ["cancel"] });
     await go(session, harness);
-    assert.deepEqual(
-      itemsOf(all()[0], "policy").map(({ callId, tool }) => [callId, tool]),
-      [
-        ["c1", "export"],
-        ["c1#2", "cancel"],
-      ],
-    );
-    // The log can't tell which note belongs to which of the two, so neither is shown.
+    const [kept, purged] = itemsOf(all()[0], "policy");
+    assert.deepEqual([kept?.tool, purged?.tool], ["export", "cancel"]);
     assert.deepEqual(itemsOf(all()[0], "evidence"), [
-      { callId: "c1", status: "lost" },
-      { callId: "c1#2", status: "lost" },
+      { callId: kept?.callId, evidence: "private page 1" },
+      { callId: purged?.callId, status: "lost" },
     ]);
-    assert.ok(!JSON.stringify([all(), await session.path()]).includes("private"));
+    assert.ok(!JSON.stringify([all(), await session.path()]).includes("private page 2"));
   });
 
   test("keeps the deleted input of an app's change out too", async () => {
@@ -634,5 +645,61 @@ describe("the mark that a purge leaves", () => {
     await purge({ store });
     assert.ok(appends.length > 0);
     assert.ok(appends.every((types) => types.at(-1) === "call_purged" && types.includes("tool_result")));
+  });
+});
+
+describe("a log of an earlier version, in which two calls of one message share an id", () => {
+  test("still gets its receipt, with each call's own tool, decision and outcome", async () => {
+    const { session, harness, backend } = await setUp([calls(["c1", "export"], ["c2", "cancel"]), say("Done.")]);
+    await go(session, harness);
+    const unnoted = await cutBefore(backend, (entry) => entry.type === "receipt_written");
+    const next = await setUp([say("Hello.")]);
+    await go(await openSession({ ...(await withSharedIds(unnoted, { c2: "c1" })), key: KEY }), next.harness);
+    const [receipt, ...others] = next.all();
+    assert.equal(others.length, 0);
+    assert.deepEqual(
+      itemsOf(receipt, "policy").map(({ callId, tool, decision }) => [callId, tool, decision]),
+      [
+        ["c1", "export", "allow"],
+        ["c1#2", "cancel", "deny"],
+      ],
+    );
+    assert.deepEqual(
+      itemsOf(receipt, "effect").map(({ outcome, status }) => outcome ?? status),
+      ["applied", "none"],
+    );
+  });
+
+  test("shows no evidence of a purged call", async () => {
+    const PRIVATE: CheckResult = { status: "verdict", verdict: "YES", reason: "A private reason." };
+    const steps = [calls(["c1", "export"], ["c2", "cancel"], ["c3", "refund"]), say("Done.")];
+    const { session, harness: plain, backend, all } = await setUp(steps);
+    let page = 0;
+    const evidence = () => {
+      page += 1;
+      return `private page ${page}`;
+    };
+    const harness = await withChecks(plain, ["export", "cancel"], [PRIVATE, PRIVATE], evidence);
+    await go(session, harness);
+    const start = (await session.path()).find((entry) => entry.type === "turn_start");
+    const runId = start?.type === "turn_start" ? start.runId : "";
+    const shared = { ...(await withSharedIds(backend, { c2: "c1" })), key: KEY };
+    const before = await openSession(shared);
+    assert.ok(JSON.stringify(dataIn(await before.path())).includes("private page 2"));
+    await before.close();
+    await purgeSession({ ...shared, marks: [{ runId, callId: "c1", tool: "cancel" }] });
+    const reopened = await openSession(shared);
+    await answer(reopened, harness);
+    assert.equal(all().length, 1);
+    assert.deepEqual(
+      itemsOf(all()[0], "policy").map(({ tool }) => tool),
+      ["export", "cancel", "refund"],
+    );
+    // Nothing in such a log tells the two calls apart, so the export's evidence isn't shown either.
+    assert.deepEqual(
+      itemsOf(all()[0], "evidence").map(({ status }) => status),
+      ["lost", "lost", "none"],
+    );
+    assert.ok(!JSON.stringify([all(), await reopened.path()]).includes("private page 2"));
   });
 });

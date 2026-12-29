@@ -1,6 +1,6 @@
 {
   "name": "@buildanagent/sdk",
-  "version": "0.1.0-alpha.70",
+  "version": "0.1.0-alpha.72",
   "description": "The buildanagent SDK: the agent loop, tools, hooks, signed pauses and budgets over the gateway.",
   "keywords": [
     "ai",
@@ -74,7 +74,8 @@
     "prepack": "pnpm run build && node ../../scripts/copy-licenses.mjs && node ../../scripts/write-docs-index.mjs",
     "prepublishOnly": "node ../../scripts/refuse-local-publish.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "call-ids:live": "pnpm --filter @buildanagent/sdk... build && SDK_CALL_IDS_LIVE=1 tsx test/live/call-ids-live.ts"
   },
   "dependencies": {
     "@buildanagent/gateway": "workspace:*",

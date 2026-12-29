@@ -33,6 +33,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
+      # Written by sdk-updates.mjs: false when it had to leave a harness out.
+      complete: ${{ steps.plan.outputs.complete }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -46,6 +48,22 @@ jobs:
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           if [ "$matrix" = '{"include":[]}' ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
           echo "$matrix"
+
+  # Fails the run when the plan had to leave a harness out, as on a registry error, so that report-run tells the owner.
+  # It is a job of its own because a failed plan job would hold back the other harnesses' updates.
+  every-harness-planned:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if the plan left a harness out
+        env:
+          COMPLETE: ${{ needs.plan.outputs.complete }}
+        run: |
+          if [ "$COMPLETE" != "true" ]; then
+            echo "::error::The plan left out at least one harness. The plan job's log names each one and why."
+            exit 1
+          fi
 
   update:
     needs: plan
@@ -67,17 +85,30 @@ jobs:
           # by later runs on main.
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # pnpm prefers the versions its store already holds. Filled from main's lockfile, the store keeps packages this
+      # update has nothing to do with where main has them, and the check in open-pr refuses an update that moves those.
+      - name: Fill the store from main's lockfile
+        run: pnpm fetch --ignore-scripts
       - name: Bump the harness's pins
         env:
           HARNESS: ${{ matrix.harness }}
           BUMPS: ${{ matrix.bumps }}
         run: node scripts/ci/sdk-updates.mjs apply "$HARNESS" "$BUMPS" > bumps.md
+      # Main's own packages stay allowed whatever their age: an urgent security fix enters main younger than seven days,
+      # and without this pnpm would go back to the vulnerable release or fail.
+      - name: Exempt the packages main already holds from the age limit
+        run: node scripts/ci/sdk-updates.mjs exempt-main
       - name: Install the new releases
         id: install
         continue-on-error: true
-        run: pnpm install --no-frozen-lockfile
+        # Seven days, in minutes: the packages the new releases bring along keep to the same age rule as the pins.
+        run: pnpm install --no-frozen-lockfile --config.minimumReleaseAge=10080
       - name: Fetch the Claude docs mirror (gitignored)
+        id: docs
         if: matrix.harness == 'claude-agent-sdk'
+        # The last step fails the job if a page is missing, once the update is uploaded.
+        continue-on-error: true
+        timeout-minutes: 10
         run: pnpm -C verify/claude-agent-sdk run fetch-docs
       - name: Verify the harness against the new releases
         id: verify
@@ -90,29 +121,37 @@ jobs:
         id: drift
         if: steps.install.outcome == 'success'
         continue-on-error: true
+        env:
+          # The planned versions differ from the committed run by design, so they don't count as worse.
+          BUMPS: ${{ matrix.bumps }}
         run: node scripts/ci/results-drift.mjs > drift.txt 2>&1
       - name: Write the patch and the summary
         env:
           HARNESS: ${{ matrix.harness }}
           INSTALL: ${{ steps.install.outcome }}
+          DOCS: ${{ steps.docs.outcome }}
           VERIFY: ${{ steps.verify.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
         run: |
           touch drift.txt
           # Staged first, so that a results file verify created is in the patch too; .gitignore keeps scratch out.
           git add -A -- "verify/$HARNESS" pnpm-lock.yaml
+          # Results that miss a page of the docs would become the committed run that later ones are compared with.
+          if [ "$DOCS" = "failure" ]; then git reset --quiet -- "verify/$HARNESS/results"; fi
           git diff --cached --binary -- "verify/$HARNESS" pnpm-lock.yaml > update.patch
           {
-            echo "Bumps \`verify/$HARNESS\` to the newest releases that are at least a week old (AGENTS.md, Versions)."
+            echo "These are the newest releases that are at least a week old (AGENTS.md, Versions)."
             echo
             echo "| Package | From | To | Published |"
             echo "| --- | --- | --- | --- |"
             cat bumps.md
             echo
             echo "- \`pnpm install\`: **$INSTALL**"
+            if [ "$DOCS" = "failure" ]; then echo "- Fetching the Claude docs: **failure**, so the results don't cover every page and are left out of this update"; fi
             echo "- \`pnpm -C verify/$HARNESS run verify\`: **$VERIFY**"
-            case "$DRIFT" in success) drift=none ;; skipped) drift="not run" ;; *) drift=yes ;; esac
-            echo "- Results drift against the committed run: **$drift**"
+            case "$DRIFT" in success) drift=no ;; skipped) drift="not run" ;; *) drift=yes ;; esac
+            if [ "$DOCS" = "failure" ]; then left_out=", including the Claude results left out of this update"; else left_out=""; fi
+            echo "- Results worse than the committed run: **$drift**$left_out"
             echo
             echo '```'
             tail -n 40 drift.txt
@@ -127,6 +166,18 @@ jobs:
             update.patch
             summary.md
           retention-days: 7
+      # The upload above still lets open-pr propose the update. A failed verify is a finding about the new releases, and
+      # the pull request reports it. A failed install means nothing was verified, so the run fails.
+      - name: Fail if the new releases couldn't be installed
+        if: steps.install.outcome != 'success'
+        run: |
+          echo "::error::pnpm install failed, so the new releases weren't verified."
+          exit 1
+      - name: Fail if a page of the Claude docs is missing
+        if: steps.docs.outcome == 'failure'
+        run: |
+          echo "::error::Not every page of the Claude docs could be fetched, so the results don't cover them all."
+          exit 1
 
   open-pr:
     needs: [plan, update]
@@ -162,9 +213,8 @@ jobs:
           set -euo pipefail
           patch="$RUNNER_TEMP/update/update.patch"
           if [ ! -s "$patch" ]; then
-            echo "No change to propose for $HARNESS."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::The update of $HARNESS changed nothing, although the plan found a newer release."
+            exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -184,9 +234,8 @@ jobs:
             echo
             cat "$RUNNER_TEMP/update/summary.md"
           } > "$RUNNER_TEMP/body.md"
-          { echo "changed=true"; echo "base=$base"; } >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Commit through the API and open or update the pull request
-        if: steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.SDK_UPDATES_TOKEN || secrets.RELEASE_PR_TOKEN }}
           REPO: ${{ github.repository }}
@@ -212,3 +261,17 @@ jobs:
           else
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
           fi
+
+  report-run:
+    needs: [plan, every-harness-planned, update, open-pr]
+    # Later attempts of a run too: report-scheduled-run.yml lets those close only an issue that links to the same run.
+    if: ${{ always() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-scheduled-run.yml
+    with:
+      # A success closes the issue, so it must be proven: every job succeeded, or the complete plan found no update.
+      failed: >-
+        ${{ !(needs.plan.result == 'success' && needs.every-harness-planned.result == 'success' &&
+        (needs.plan.outputs.any == 'false' ||
+        (needs.update.result == 'success' && needs.open-pr.result == 'success'))) }}

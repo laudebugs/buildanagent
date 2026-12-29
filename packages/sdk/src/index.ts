@@ -22,6 +22,7 @@ export {
   AGENT_EVENT_TYPES,
   type AgentEvent,
   type AgentEventBody,
+  type CallIdChangeReason,
   type EventBase,
   type ModelCallRequest,
   type ResolutionRejectionCause,

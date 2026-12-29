@@ -47,7 +47,7 @@ It shows a permission refusal and not an operating-system sandbox. The SDK's `sa
 
 | Command | Does |
 |---|---|
-| `pnpm run fetch-docs` | Mirror the 32 agent-sdk pages from `code.claude.com/docs/llms.txt` into `docs/reference/claude-agent-sdk/source/` (gitignored) |
+| `pnpm run fetch-docs` | Mirror the 32 agent-sdk pages from `code.claude.com/docs/llms.txt` into `docs/reference/claude-agent-sdk/source/` (gitignored). Tries each page three times, and exits with an error if one is still missing |
 | `pnpm run extract` | Pull every TypeScript block into `extracted/` (gitignored), with `_manifest.json` |
 | `pnpm run typecheck:docs` | Compile each block against the pinned SDK and classify errors → `results/typecheck-docs.json` |
 | `pnpm run run:docs` | Run complete, type-clean blocks against the mock (fresh temp cwd, fixtures, placeholder-path substitution, timeout) → `results/run-docs.json` |

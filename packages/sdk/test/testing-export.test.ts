@@ -30,7 +30,7 @@ import {
   testSigner,
 } from "@buildanagent/sdk/testing";
 import { test } from "vitest";
-import { determinism, drive, lookup, START, scripted, text } from "./run-helpers.js";
+import { determinism, drive, lookup, START, scripted, text, toolCall } from "./run-helpers.js";
 
 const KEY = "sk-test-not-a-real-key";
 const LATER = "2026-12-19T12:00:00.000Z";
@@ -265,6 +265,44 @@ async function recorded(): Promise<{ events: AgentEvent[]; pairs: RecordedPair[]
   assert.equal(result.stopReason, "done");
   return { events, pairs: recorder.pairs() };
 }
+
+/** Records a run whose model gives `id` in two messages, and returns its pairs. */
+async function recordedWithOneId(id: string): Promise<{ events: AgentEvent[]; pairs: RecordedPair[] }> {
+  const call = (order: number) => toolCall("lookup", { order }, id);
+  const recorder = recordPairs(scripted([call(1), call(2), text("Done.")]).model, {
+    providerVersion: "test",
+    expiresAt: LATER,
+    clock: fixedClock(START),
+  });
+  const { events } = await orderRun(recorder.model);
+  return { events, pairs: recorder.pairs() };
+}
+
+async function replayed(pairs: readonly RecordedPair[]) {
+  const replay = replayPairs(pairs, { clock: fixedClock(START) });
+  return orderRun(createModel({ adapter: replay, id: replay.modelId, retries: 0 }));
+}
+
+test.each(["c1", ""])("a recording whose model gave the call id %j twice replays with the same new ids", async (id) => {
+  const { events, pairs } = await recordedWithOneId(id);
+  assert.deepEqual((await replayed(pairs)).events, events);
+});
+
+test.each(["c1", ""])(
+  "a recording from before calls got new ids no longer matches when the model gave %j twice",
+  async (id) => {
+    const { events, pairs } = await recordedWithOneId(id);
+    const newIds = events.flatMap((event) =>
+      event.type === "tool_call_end" && event.callId !== id ? [event.callId] : [],
+    );
+    assert.notEqual(newIds.length, 0);
+    const olderJson = newIds.reduce((json, newId) => json.replaceAll(newId, id), JSON.stringify(pairs));
+    const older = JSON.parse(olderJson) as RecordedPair[];
+    const { result } = await replayed(older);
+    assert.ok(result.stopReason === "error");
+    assert.match(result.error.message, /differ|match/);
+  },
+);
 
 test("a run recorded on the Anthropic adapter replays through replayPairs() to the same event log", async () => {
   const { events, pairs } = await recorded();

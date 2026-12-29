@@ -1095,6 +1095,12 @@ A turn that ended `awaiting_approval`, `awaiting_handoff` or `clarification_requ
 
 When a tool has a business key, a model that proposes the same write again reaches the same effect key, so the write goes out once. `effectScope(session, harness, toolCallId)` builds the scope that key takes: the harness's `tenant` (default `local`), the session id, the branch and the call id. The branch is the log's file plus its latest checkout.
 
+Without a business key, the call id tells one write from the next. Some providers use an id again in a later message, so the harness passes every call id in the log to the SDK as `usedCallIds`, and [the SDK gives a repeat a new id](../sdk/README.md#a-tool-call-gets-a-new-id-when-its-own-is-already-used). Three limits remain:
+
+- **If a write's outcome is unknown and the model asks for it again, it can go out twice.** The outcome is unknown after a crash, a timeout or another failure after the request was sent, or an abort in the middle of the write. The new call has a new id, so it counts as a new write. After a crash, or with the outcome that `guardedWrite()` builds itself when the write throws, the model reads that it must check first. Only a business key makes sure of it.
+- **A write can be skipped when the log lacks an earlier call.** In a harness without permission rules, a tool still runs when the log can't be saved, for example because the disk is full. A later write can then get that call's id and be skipped. A business key prevents this too.
+- **A helper's tools need the helper's own session.** Two helper agents with their own logs can use the same ids. If their tools build the scope with the parent's session, one helper's write can be taken for the other's. Pass the session that the call is logged in, or set a business key.
+
 ## Two cheap layers keep a long run small: a write cap that spills, and masking in steps
 
 `createContextPolicy()` from `@buildanagent/harness/context` builds the first two of the five context layers, and `createHarness({ ..., context })` applies it to every turn. Neither layer edits a stored entry. The write cap stores the cut text, so the model reads what the log holds, and masking changes only the request view.

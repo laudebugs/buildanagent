@@ -177,7 +177,7 @@ The events come in two layers. The delta layer streams each content block by its
 - **`steer_applied`** reports a queued steer or follow-up that entered the transcript, with its receipt.
 - **`approval_request`** reports a call that waits for a person, with its signed `request` and the `input` that request signs: a call a gate paused, a tool's question or a handoff. That call gets no `tool_call_end`. In a resumed run, **`resolution_rejected`** reports a request or resolution that failed its check, with the cause.
 - **`hook_error`** reports an interceptor, an observer, a `checkHandoff` or an `onHandoffEnd` function that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
-- **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap or a model warning.
+- **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap, a model warning or [a tool call that got a new id](#a-tool-call-gets-a-new-id-when-its-own-is-already-used).
 - **`raw`** carries one event of the provider's own stream, and only a run started with `includeRaw: true` emits it, as [the next section](#includeraw-adds-the-providers-own-events) explains.
 - **`error`** and **`abort`** report a failed call and an abort request.
 - **`agent_settled`** fires once nothing is running any more, retries and tools included. **`run_end`** follows it and carries the result.
@@ -190,6 +190,22 @@ Pass `includeRaw: true` to `run()` or `continueRun()` when you need a field the 
 
 The option is off by default, and the run's `includeRaw` alone decides: an `includeRaw` in `modelOptions` or in a `beforeModelCall` patch is ignored. With it off, the run asks for no raw events and emits none. Raw events never enter the transcript, the interceptors, the result or the OpenTelemetry spans. They change no other event either, so a gateway retry still happens after them; the raw events before a `retry` belong to the attempt it supersedes. A raw event holds the model's output and provider metadata, so keep raw events out of your logs.
 
+### A tool call gets a new id when its own is already used
+
+Every call of a conversation needs an id of its own, because results, approvals and the effect key of a write without a business key go by it. Most providers send unique ids. Some servers count from zero again in each message, give two calls of one message the same id, or send none. The run then gives the call a new id of nine letters and digits, a form that fits the id rules we know of Anthropic, OpenAI and Mistral. Its events, hooks and transcript, and the next request, hold only the new id.
+
+A `warning` event with `code: "call_id_changed"` tells your app. It carries the `tool`, the new `callId`, the `givenCallId` that the model sent, and a `reason`:
+
+- **`same_message`**: another call of the message has the id. The run warns for each such call.
+- **`earlier_message`**: a call of an earlier message used the id. The run warns once, however many follow.
+- **`missing`**: the model sent an empty id. The run warns once here too.
+
+The provider's own dashboard and the run's `raw` events still show the given id, so keep the warning if you compare them with your log.
+
+A run knows the ids in its own transcript. If you shorten a long conversation, or start a run without its history, pass the ids of all earlier calls as `usedCallIds` to `run()` or `continueRun()`. Otherwise a new write can get the id of an old one, and the safety package's guard then skips it when it has no business key. The harness passes them for you.
+
+A call that waits for a person keeps its id when `continueRun()` resumes it.
+
 ## `run_start` records which release and which defaults ran
 
 When an agent starts behaving differently, the cause may be the model or the SDK, and a log can tell them apart only if it records what the SDK was. So every run opens with three stamps. `run_start.sdkVersion` names the release, such as `0.1.0-alpha.13`, and `SDK_VERSION` exports the same string, so a host can stamp a session before its first run starts. `run_start.defaultsHash` is `DEFAULTS_HASH`, a SHA-256 over every default value, built-in prompt and tool description the SDK uses. They are the 20-step cap, the progress thresholds, the error text a failed tool call shows the model, the output and clarification tools' descriptions, the texts for a handoff and the write-outcome sentences. `run_start.capabilities` is `CAPABILITIES`, the list of behaviours this release supports. Store all three with the session, and compare them first when two runs differ.
@@ -198,7 +214,7 @@ The hash changes whenever one of those values changes, even in a patch release, 
 
 ### `CAPABILITIES` tells a peer what it can rely on
 
-A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists sixteen:
+A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists seventeen:
 
 - **`abort_v1`**: `run.abort()` and the `signal` option stop a run, which ends `aborted`.
 - **`steering_v1`**: `run.steer()` and `run.followUp()` queue messages with delivery receipts, and `steer_applied` reports each one.
@@ -216,6 +232,7 @@ A program versioned apart from the SDK, such as a harness that talks to the agen
 - **`raw_events_v1`**: `includeRaw` makes the run emit the provider's own stream events as `raw` events.
 - **`before_model_call_stop_v1`**: `beforeModelCall` may return `{ stop }`, which ends the run `stopped` before that call.
 - **`interactive_handoff_v1`**: a tool can hand the browser to a person, which ends the run `awaiting_handoff`, and `checkHandoff` says what happened.
+- **`unique_call_ids_v1`**: a tool call whose id is empty, or already used in the transcript or `usedCallIds`, gets a new one.
 
 A test fails when this list and `CAPABILITIES` disagree.
 
