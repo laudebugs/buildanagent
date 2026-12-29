@@ -465,6 +465,34 @@ describe("a tool whose service recognises a retry", () => {
     assert.deepEqual(repeatsIn(events), [["c2", "first_key", "c1"]]);
     assert.match(textOf(result, "c2"), /^The send_email call took effect\./);
   });
+
+  test("two identical retries at the same time share the first key, and a real guarded write goes out once", async () => {
+    const outbox: string[] = [];
+    const keyIds: string[] = [];
+    const inner = guarded(mailer([]).tool, outbox, "same_key");
+    let retriesUnderWay = 0;
+    let bothStarted = () => {};
+    const together = new Promise<void>((resolve) => {
+      bothStarted = resolve;
+    });
+    const execute = async (input: Input, ctx: ToolContext) => {
+      keyIds.push(ctx.callId);
+      if (ctx.ownCallId !== "c1") {
+        retriesUnderWay += 1;
+        if (retriesUnderWay === 2) bothStarted();
+        await together;
+      }
+      return inner.execute(input, ctx);
+    };
+    const retries = calls([operation, ADA, "c2"], [operation, ADA, "c3"]);
+    const { events } = await start({ ...inner, execute }, [email("c1"), retries]);
+    assert.deepEqual(keyIds, ["c1", "c1", "c1"]);
+    assert.deepEqual(outbox, ["ada"]);
+    assert.deepEqual(repeatsIn(events), [
+      ["c2", "first_key", "c1"],
+      ["c3", "first_key", "c1"],
+    ]);
+  });
 });
 
 test("a rule that compares the inputs decides, and one that throws leads to the question", async () => {
