@@ -196,7 +196,7 @@ If your caller runs 1.x and the agent speaks 0.3, send the `A2A-Version`{checked
 [[lst:a2a-serve]] serves a "billing" agent, whose two tools look up an invoice and ask a human to approve a refund. Everything runs offline on the loopback address, with a mock model behind each agent.
 
 :::listing[Serving the billing agent over A2A, behind a bearer token]{#a2a-serve file="verify/google-adk/examples/09-a2a-delegation.ts" region="serve"}
-::note[Set `basePath` yourself: ADK's typings say the default is "a2a", but the code mounts at the root when it is empty.]{#base-path}
+::note[`basePath` is the path that the card and both endpoints mount under. Leave it out, and they mount at the root.]{#base-path}
 ::note[`toA2a` refuses to mount without authentication, unless you pass `allowUnauthenticated: true`{checked=row-126}.]{#auth}
 :::
 
