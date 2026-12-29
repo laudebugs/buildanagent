@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { createDispatcher, createHarness } from "@buildanagent/harness/server";
 import type { SessionStore } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { ErrorCodes, type ServerMessage } from "@buildanagent/protocol";
+import { ErrorCodes, type ServerMessage, type SessionEntry } from "@buildanagent/protocol";
 import { describe, test } from "vitest";
-import { memoryBackend } from "../session/session-helpers.js";
+import { header, memoryBackend, record } from "../session/session-helpers.js";
 import {
   approvalSetup,
   callTool,
@@ -282,5 +282,96 @@ describe("a slow client under a flood of events", () => {
       seen.some((m) => "method" in m && m.method === "event" && m.params.event.type === "events_dropped"),
       false,
     );
+  });
+});
+
+/** A backend with one session, `long`, of `count` entries. The store makes its log up, so a long one costs nothing. */
+function longSession(count: number) {
+  const entries = [header("e0"), ...Array.from({ length: count - 1 }, (_, i) => record(`e${i + 1}`, `e${i}`))].map(
+    (entry, seq) => ({ ...entry, seq }) as SessionEntry,
+  );
+  const backend = memoryBackend();
+  const store: SessionStore = {
+    ...backend.store,
+    async *load(_key, options) {
+      yield* entries.slice(options?.fromSeq ?? 0);
+    },
+  };
+  return { ...backend, store };
+}
+
+const openLong = (id: number, fromSeq: number) =>
+  ({ jsonrpc: "2.0", id, method: "session/open", params: { session: "long", cwd: "/work", fromSeq } }) as const;
+
+/**
+ * How many array elements can move while `work` runs: the length of each array that a method shifts or reorders. A
+ * count shows the cost of a long queue the same way on every run, which a time on a busy machine doesn't.
+ */
+async function elementsMoved(work: () => Promise<void>): Promise<number> {
+  const methods = ["shift", "unshift", "splice", "reverse"] as const;
+  const originals = methods.map((name) => [name, Array.prototype[name] as (...args: unknown[]) => unknown] as const);
+  let moved = 0;
+  const replace = (name: string, value: unknown) =>
+    Object.defineProperty(Array.prototype, name, { value, writable: true, configurable: true, enumerable: false });
+  for (const [name, original] of originals) {
+    replace(name, function (this: unknown[], ...args: unknown[]) {
+      moved += this.length;
+      return original.apply(this, args);
+    });
+  }
+  try {
+    await work();
+  } finally {
+    for (const [name, original] of originals) replace(name, original);
+  }
+  return moved;
+}
+
+describe("a long replay that waits for a slow client", () => {
+  test("goes out in order, before what was queued while it went out", async () => {
+    const { dispatcher } = approvalSetup([], [], {}, longSession(6));
+    const taken: ServerMessage[] = [];
+    // The client takes a message only when the test lets it.
+    let take = () => {};
+    const connection = dispatcher.connect((message) => {
+      taken.push(message);
+      return new Promise<void>((resolve) => {
+        take = resolve;
+      });
+    });
+    const takeUntil = async (count: number) => {
+      while (taken.length < count) {
+        const before = taken.length;
+        take();
+        await until(() => taken.length > before, "the next message");
+      }
+    };
+    await connection.receive(openLong(1, 0));
+    await takeUntil(4);
+    await connection.receive(openLong(2, 4));
+    await takeUntil(10);
+    const order = taken.map((message) => ("method" in message ? entrySeqs([message])[0] : `response ${message.id}`));
+    assert.deepEqual(order, ["response 1", 0, 1, 2, 3, 4, 5, "response 2", 4, 5]);
+    connection.close();
+  });
+
+  test("moves each message a few times at most, however many wait", async () => {
+    const count = 2000;
+    const { dispatcher } = approvalSetup([], [], {}, longSession(count));
+    const held = gate();
+    let taken = 0;
+    const connection = dispatcher.connect(() => {
+      taken += 1;
+      return taken === 1 ? held.promise : undefined;
+    });
+    await connection.receive(openLong(1, 0));
+    assert.equal(taken, 1, "the replay waits behind the response");
+    const moved = await elementsMoved(async () => {
+      held.open();
+      await until(() => taken === count + 1, "the replay");
+    });
+    // Taking each message off the front of one array would move about two million.
+    assert.ok(moved < 10 * count, `${moved} elements moved for ${count} messages`);
+    connection.close();
   });
 });
