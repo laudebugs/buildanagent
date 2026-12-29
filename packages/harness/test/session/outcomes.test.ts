@@ -519,7 +519,7 @@ describe("a tool that returns an outcome and also asks a question", () => {
     }
   });
 
-  test("an applied run doesn't count for a later call with the same id", async () => {
+  test("an applied run doesn't count for a later call that the model gives the same id", async () => {
     const backend = await askingTurn(() => askAfter("applied"));
     // The turn that resumes c1 calls it again, and so does the later turn that resumes c2.
     const callAgain: Asking = {
@@ -532,18 +532,15 @@ describe("a tool that returns an outcome and also asks a question", () => {
     await runTurn(session, other, { input: "Order another." });
     await session.close();
     await answerLatest(backend, "Yes", callAgain);
+    const results = await resultsOf(backend);
     assert.deepEqual(
-      (await resultsOf(backend)).map((entry) => [entry.callId, entry.outcome]),
-      [
-        ["c1", "applied"],
-        ["c1", "not_applied"],
-        ["c2", undefined],
-        ["c1", "not_applied"],
-      ],
+      results.map((entry) => entry.outcome),
+      ["applied", "not_applied", undefined, "not_applied"],
     );
+    assert.equal(new Set(results.map((entry) => entry.callId)).size, 4);
   });
 
-  test("leaves no trace on a later call with the same id, once the question is answered", async () => {
+  test("leaves no trace on a later call that the model gives the same id, once the question is answered", async () => {
     const backend = await askingTurn(() => askAfter("applied"));
     await answerLatest(backend, "Yes");
     const session = await open(backend);
@@ -553,12 +550,8 @@ describe("a tool that returns an outcome and also asks a question", () => {
     // The turn that resumes c2 calls c1 again with input that is invalid, so nothing runs.
     const invalid = { ...orderCall("c1"), input: { orderId: 1 } };
     await answerLatest(backend, "Yes", { steps: [{ content: [invalid] }, say("Done.")] });
-    const outcomes = (await resultsOf(backend)).map((entry) => [entry.callId, entry.outcome]);
-    assert.deepEqual(outcomes, [
-      ["c1", "applied"],
-      ["c2", undefined],
-      ["c1", undefined],
-    ]);
+    const outcomes = (await resultsOf(backend)).map((entry) => entry.outcome);
+    assert.deepEqual(outcomes, ["applied", undefined, undefined]);
   });
 
   test("has no outcome on an answer when the tool returned none", async () => {

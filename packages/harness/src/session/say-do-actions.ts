@@ -159,7 +159,7 @@ class CallReader {
 
   /**
    * The call with this id that `entry` can be about: the nearest one above it on its branch with no result there yet. A
-   * provider may use an id again in a later message.
+   * log that an earlier version wrote can hold an id again in a later message.
    */
   #openCall(entry: SessionEntry, callId: string): Call | undefined {
     if (!this.#latestById.has(callId)) return undefined;

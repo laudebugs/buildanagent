@@ -173,6 +173,32 @@ describe("a write whose call id the session used before", () => {
     assert.deepEqual(there.sent, ["bob", "eve"]);
   });
 
+  test("goes out in a fork whose turn passes a history of its own", async () => {
+    const there = world();
+    const backend = memoryBackend();
+    const { session, go } = await processOn(backend, there, [send("bob"), say("Done.")]);
+    await go();
+    const fork = await session.fork(session.head() as string);
+    const forked = await processOn(backend, there, [send("bob"), say("Done.")], { session: fork });
+    await runTurn(fork, forked.harness, { input: "Go.", history: [] });
+    assert.deepEqual(there.sent, ["bob", "bob"]);
+    assert.equal(new Set(callsIn(await fork.path())).size, 2);
+  });
+
+  test("gets a question under its own id while the earlier call still has no answer", async () => {
+    const there = world();
+    const { session, harness, go } = await processOn(memoryBackend(), there, [send("bob"), send("eve")], {
+      asks: true,
+    });
+    await go();
+    await runTurn(session, harness, { input: "Go.", history: [] });
+    const [first, second] = callsIn(await session.path());
+    assert.equal(first, "call_0");
+    const [waiting] = await createApprovals(harness).pending(session);
+    assert.equal(waiting?.request.callId, second);
+    assert.notEqual(second, first);
+  });
+
   test("goes out in another process, and in one that took over the session", async () => {
     const there = world();
     const backend = memoryBackend();

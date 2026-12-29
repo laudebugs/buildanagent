@@ -247,7 +247,7 @@ A child session exists. It names the tool call or workflow step that started it,
 
 A tool call waits for a person. The entry holds no key bytes: the signature names the key by id.
 
-A provider may use a call id again in a later message. A request belongs to the latest call before it with its `callId`, and an answer counts only for that call.
+Each call of a session has a `callId` of its own. A log that an earlier version wrote can hold one twice, because some providers use an id again. A request belongs to the latest call before it with its `callId`, and an answer counts only for that call.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

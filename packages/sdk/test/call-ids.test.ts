@@ -187,6 +187,14 @@ describe("an id that an earlier message used", () => {
     assert.deepEqual(callsOf(unknown.result.messages), ["call_0"]);
   });
 
+  test("is known from a result whose call was cut out of the history", async () => {
+    const { result } = await go([zero(1), text("Done.")]);
+    const fromTheResult = result.context.messages.slice(2);
+    assert.equal(fromTheResult[0]?.role, "tool");
+    const next = await go([zero(2), text("Done.")], { history: fromTheResult });
+    assert.match(callsOf(next.result.messages)[0] ?? "", NEW_ID);
+  });
+
   test("still warns for each repeat within one message", async () => {
     const { events } = await go([
       zero(1),

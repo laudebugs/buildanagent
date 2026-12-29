@@ -19,7 +19,7 @@ import { createToolRegistry } from "@buildanagent/harness/tools";
 import { defineTool } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
-import { calls, cutBefore, go, setUp } from "./receipt-harness.js";
+import { calls, cutBefore, go, setUp, withSharedIds } from "./receipt-harness.js";
 import { BACKENDS, type Backend, KEY, say } from "./session-helpers.js";
 
 const entriesOf = async (backend: Backend) => {
@@ -351,14 +351,16 @@ test("an answer after a checkout into the middle of a turn doesn't record that t
 });
 
 // Some providers number the calls of each step from zero, so a later step's call can have the id of an earlier one.
+// The logs here are ones that an earlier version wrote. The call that shares its id is named `later` until then.
 describe("a call whose id an earlier step used", () => {
   const outcomesIn = (path: readonly SessionEntry[]) =>
     path.flatMap((entry) => (entry.type === "tool_result" ? [[entry.callId, entry.tool, entry.outcome]] : []));
 
   test("is listed while it waits, and runs when a person allows it beside another", async () => {
-    const steps = [calls(["call_0", "lookup"]), calls(["call_0", "refund"], ["call_1", "refund"]), say("Done.")];
-    const { session, plain, runs } = await setUp(steps);
-    await go(session, plain);
+    const steps = [calls(["call_0", "lookup"]), calls(["later", "refund"], ["call_1", "refund"]), say("Done.")];
+    const { session: written, plain, backend, runs } = await setUp(steps);
+    await go(written, plain);
+    const session = await openSession({ ...(await withSharedIds(backend, { later: "call_0" })), key: KEY });
     const approvals = createApprovals(plain);
     const waiting = (await approvals.pending(session)).map(({ request }) => request);
     assert.deepEqual(
@@ -376,9 +378,9 @@ describe("a call whose id an earlier step used", () => {
     );
   });
 
-  /** Turn one asks about `call_0`, which a person allows. Turn two calls `tool` as `call_0` again. */
+  /** Turn one asks about `call_0`, which a person allows. Turn two calls `tool` as `later`. */
   async function askedBefore(tool: string) {
-    const steps = [calls(["call_0", "refund"]), say("Refunded."), calls(["call_0", tool]), say("Done."), say("Hello.")];
+    const steps = [calls(["call_0", "refund"]), say("Refunded."), calls(["later", tool]), say("Done."), say("Hello.")];
     const set = await setUp(steps);
     await go(set.session, set.plain);
     const approvals = createApprovals(set.plain);
@@ -400,7 +402,8 @@ describe("a call whose id an earlier step used", () => {
       await go(session, plain);
       let seen = 0;
       const isCut = (entry: SessionEntry) => entry.type === type && ++seen === nth;
-      const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
+      const cut = await withSharedIds(await cutBefore(backend, isCut), { later: "call_0" });
+      const crashed = await openSession({ ...cut, key: KEY });
       runs.length = 0;
       assert.deepEqual(await approvals.pending(crashed), []);
       await assert.rejects(approvals.resolve(crashed, [answer]), isNotPending);
@@ -426,8 +429,9 @@ describe("a call whose id an earlier step used", () => {
   });
 
   test("isn't covered by the earlier call's answer while it waits for its own", async () => {
-    const { session, plain, runs, approvals, answer } = await askedBefore("refund");
-    await go(session, plain);
+    const { session: written, plain, backend, runs, approvals, answer } = await askedBefore("refund");
+    await go(written, plain);
+    const session = await openSession({ ...(await withSharedIds(backend, { later: "call_0" })), key: KEY });
     runs.length = 0;
     const waiting = (await approvals.pending(session)).map(({ request }) => request.id);
     assert.equal(waiting.length, 1);
@@ -441,12 +445,13 @@ describe("a call whose id an earlier step used", () => {
     ["it and the one beside it", 2, ["applied", "unknown", "unknown"]],
     ["the one beside it", 3, ["applied", "applied", "unknown"]],
   ])("gets its own result when a crash cut off %s", async (_name, cutAtResult, outcomes) => {
-    const steps = [calls(["call_0", "export"]), calls(["call_0", "export"], ["call_1", "export"]), say("Done.")];
+    const steps = [calls(["call_0", "export"]), calls(["later", "export"], ["call_1", "export"]), say("Done.")];
     const { session, plain, backend } = await setUp([...steps, say("Hello.")]);
     await go(session, plain);
     let results = 0;
     const isCut = (entry: SessionEntry) => entry.type === "tool_result" && ++results === cutAtResult;
-    const crashed = await openSession({ ...(await cutBefore(backend, isCut)), key: KEY });
+    const cut = await withSharedIds(await cutBefore(backend, isCut), { later: "call_0" });
+    const crashed = await openSession({ ...cut, key: KEY });
     await go(crashed, plain);
     const settled = outcomesIn(await crashed.path());
     assert.deepEqual(

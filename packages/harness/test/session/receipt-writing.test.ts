@@ -104,7 +104,7 @@ describe("at the end of a turn", () => {
     assert.equal(typeof reason, "string");
   });
 
-  test("the receipt holds the input that a hook changed, and the ids of calls that share one", async () => {
+  test("the receipt holds the input that a hook changed, and an id for each of two calls that the model gave one", async () => {
     const { session, harness, all } = await setUp([calls(["c1", "export"], ["c1", "cancel"]), say("Done.")]);
     const changing: Harness = {
       ...harness,
@@ -115,13 +115,12 @@ describe("at the end of a turn", () => {
     };
     await go(session, changing);
     const [receipt] = all();
+    const effects = itemsOf(receipt, "effect");
     assert.deepEqual(
-      itemsOf(receipt, "effect").map(({ callId, outcome, status }) => [callId, outcome ?? status]),
-      [
-        ["c1", "applied"],
-        ["c1#2", "none"],
-      ],
+      effects.map(({ outcome, status }) => outcome ?? status),
+      ["applied", "none"],
     );
+    assert.equal(new Set(effects.map(({ callId }) => callId)).size, 2);
     // The tool changes the object it was given, and the receipt still holds what it was given.
     const { harness: plain } = await codeCallHarness({
       steps: exporting(),
@@ -818,7 +817,7 @@ describe("a helper's session", () => {
         await child.close();
         storedDuringTheTurn = kept.all?.().length ?? -1;
       },
-      [delegating("call_0"), delegating("call_0"), delegating("call_0#2"), say("Done.")],
+      [delegating("call_0"), delegating("call_0"), say("Done.")],
     );
     kept.all = set.all;
     await go(set.session, set.harness);
@@ -828,7 +827,7 @@ describe("a helper's session", () => {
     const helpers = set.all().filter(({ parent }) => parent !== undefined);
     assert.equal(own.length, 1);
     const ids = itemsOf(own[0], "policy").map(({ callId }) => callId);
-    assert.deepEqual(ids, ["call_0", "call_0#3", "call_0#2"]);
+    assert.deepEqual([ids[0], new Set(ids).size], ["call_0", 2]);
     assert.deepEqual(
       helpers.map(({ parent }) => parent),
       ids.map((callId) => ({ sessionId: "s1", callId })),

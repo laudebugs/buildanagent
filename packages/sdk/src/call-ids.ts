@@ -75,7 +75,7 @@ export class ResponseCallIds {
     const content = message.content.map((block) => {
       if (block.type !== "tool_call") return block;
       const at = streamed.findIndex(({ given }) => given === block.callId);
-      const [known] = at === -1 ? [] : streamed.splice(at, 1);
+      const known = at === -1 ? undefined : streamed.splice(at, 1)[0];
       return withId(block, known?.id ?? this.#settle(block));
     });
     return content.every((block, at) => block === message.content[at]) ? message : { ...message, content };
