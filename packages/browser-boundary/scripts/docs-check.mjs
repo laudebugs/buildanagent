@@ -16,7 +16,7 @@ export const CONFIG = {
   globals: "scripts/readme-globals.ts",
   blocksFromExamples: true,
   // Prose names that look like exports but are not this package's.
-  notExports: { TooLong: "an error code of @napi-rs/keyring" },
+  notExports: { PlatformFailure: "an error code of @napi-rs/keyring" },
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main(PACKAGE_DIR, CONFIG));

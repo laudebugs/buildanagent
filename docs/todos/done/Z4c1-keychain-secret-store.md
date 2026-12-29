@@ -21,7 +21,7 @@ Keep website passwords in the keychain of the person's computer, so that they su
 ## Context
 
 - [`@napi-rs/keyring`](https://raw.githubusercontent.com/Brooooooklyn/keyring-node/main/README.md): version 2.1.3, MIT, published on 2026-12-14. On Linux it tries Secret Service, then falls back without a warning to a kernel store in memory; `{ linux: { store: "secret-service" } }` prevents that.
-- The same README: the Linux files contain `libdbus`, licensed `AFL-2.1 OR GPL-2.0-or-later`. It names no mechanism for Windows, so our docs name none.
+- The same README: the Linux files contain `libdbus`, licensed `AFL-2.1 OR GPL-2.0-or-later`. It names no mechanism for Windows. The source of the library's Windows part uses the Credential Manager, so our docs name that.
 - `packages/harness/package.json`: the AWS SDK as a peer dependency, the pattern to follow.
 - `packages/browser-boundary/src/secret-store.ts` (from `Z4b3`): `SecretStore`. `siteOf()` returns an `https` origin written as `URL.origin` writes it, and `readPassword()` the password with that site. Both return `undefined` for an unknown handle and get a `signal`. The broker refuses any other answer. `siteOf()` must not ask the person or read the password. The owner decided on 2026-12-28 that a store must stop when it is told to. A call whose signal has already aborted asks nobody and rejects. On a later abort it rejects, and closes the keychain's prompt if the library can.
 
@@ -38,14 +38,23 @@ Keep website passwords in the keychain of the person's computer, so that they su
 - Listing what is saved is a todo of its own (`Z4c3`).
 - One keychain call runs at a time. The next one waits until the old prompt is answered or its own time limit ends. An answer to an old prompt types nothing.
 - The app must give the `service` name under which the entries appear.
-- The README states the limits: the keychain may not ask before a read, `siteOf()` can still open a prompt, and other scripts under the same Node may be able to read the entries. The app's approval rules decide whether the person is asked. A store that asks for a fingerprint every time is a todo of its own (`Z4c4`).
+- The README states the limits: the keychain may not ask before a read, and other scripts under the same Node may be able to read the entries. The app's approval rules decide whether the person is asked. A store that asks for a fingerprint every time is a todo of its own (`Z4c4`).
+- A changed password that was saved only halfway gives no password, also when the site stayed the same. Both entries carry the same mark for one save, and reading compares them.
+- `remove()` rejects with `handle_taken` when it finds another handle's entry, as `save()` does.
+- One length limit holds on every system, the one of Windows. It is checked over the whole entry before the first write, so an existing entry stays intact.
+- The README says that Windows may carry the entries to the person's other computers in networks with roaming profiles.
 
 **Builder's choices:**
 
 - `createKeychainSecretStore({ service })` is async, because it loads the library only then. It fails at once on Linux without a Secret Service.
 - The passwords are under `service`, and the sites under `<service> (sites)`.
-- `save()` writes the site first and the password second, and `remove()` deletes the password first and the site second. So a call that stops halfway never leaves a password under a handle that looks unknown. The brief had named the other order for `save()`.
-- Each entry also holds its handle. As far as we know, Windows ignores case in names, so "Shop" could otherwise open "shop". `save()` refuses a handle whose name finds another handle's entry (`handle_taken`).
+- `save()` writes the site first and the password second, and `remove()` deletes the password first and the site second. So one call that stops halfway never leaves a password under a handle that looks unknown. Two processes that change one handle at the same time can, and the README says so. The brief had named the other order for `save()`.
+- Each entry also holds its handle. [Windows ignores case in names](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw), so "Shop" could otherwise open "shop". When the site's entry is missing or damaged, `save()` and `remove()` open the password's entry to see whose it is. `siteOf()` never does.
+- The README also says that `siteOf()` can still open a prompt.
+- The limits, from the source of `windows-native-keyring-store` 1.1.0: 2,560 bytes of UTF-16 for an entry, so 1,280 units, and 513 bytes of UTF-8 for a handle. `siteOf()` and `readPassword()` treat a longer handle as unknown, `remove()` does nothing, and `save()` throws a `TypeError`.
+- The store loads the library only at version 2.1.3, because older ones ignore the Linux option. It reads the version from the library's `package.json`. This works under Node, and esbuild keeps or includes that file together with the library.
+- A `service` that ends in ` (sites)` is refused, because it would collide with another store's sites.
+- After a save with another site that stopped halfway, the code is `sites_differ`, and with the same site `save_incomplete`.
 - An empty handle, or one with a NUL character, is unknown without a question to the keychain. `save()` refuses it.
 - All stores in one process share one queue, and a whole `save()` or `remove()` is one turn.
 - A waiting call without a `signal` fails after 60 seconds with `prompt_open`. One with a `signal` waits until that aborts.
@@ -140,7 +149,7 @@ If the library's behaviour differs from its README, ask the owner before working
 
 `createKeychainSecretStore({ service })` in the new entry `@buildanagent/browser-boundary/node` keeps site passwords in the system keychain, and can save and remove them for the app. The owner's decisions and the builder's choices are listed under "Context".
 
-- **Interrupted calls.** After a second save that stopped halfway, the two entries name different sites. `readPassword()` then fails with `sites_differ`, and tests with the broker show that nothing is typed into either site. After a removal that stopped halfway, no password is left under a handle that looks unknown.
+- **Interrupted calls.** After a second save that stopped halfway, the two entries hold different marks. `readPassword()` then fails, and tests with the broker show that nothing is typed into the old site or the new one. After a removal that stopped halfway, no password is left under a handle that looks unknown.
 - **Prompts.** The library can't close a prompt. A stopped call rejects at once, and its turn ends only when the keychain has answered. Waiting calls leave the queue as soon as their signal aborts.
 - **Not tried yet.** Nobody has run the store on a real keychain. The limits in the README come from the library's source and documentation. This command tries the store on a real keychain, under a service name of its own, and removes its entries:
 
@@ -148,4 +157,5 @@ If the library's behaviour differs from its README, ask the owner before working
   BROWSER_BOUNDARY_KEYCHAIN_LIVE=1 pnpm --filter @buildanagent/browser-boundary exec vitest run test/keyring-store.live.test.ts
   ```
 
-- **Checks on 2026-12-28.** The package's suite: 566 passed, 1 skipped (the test above). The docs app's suite: 1312 passed, and one test for the harness's reference pages timed out on a busy machine, then passed when run alone. The full `pnpm test` was not run.
+- **Also not tried, from the first review.** An open prompt may keep the Node process from ending. A Mac may ask again after a Node update, and may open a second prompt after a cancelled one during `save()`. On Linux, making an entry connects to the session bus on the main thread, with a limit of 2 seconds for each call, so a slow keychain service could hold up the app.
+- **Checks on 2026-12-28, before the first review.** The package's suite: 566 passed, 1 skipped (the test above). The docs app's suite: 1312 passed, and one test for the harness's reference pages timed out on a busy machine, then passed when run alone. The full `pnpm test` was not run.

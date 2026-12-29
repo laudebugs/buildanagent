@@ -20,7 +20,10 @@ Let an app show which passwords it has saved, for example on a settings screen w
 
 - `packages/browser-boundary/src/keyring-store.ts` (from `Z4c1`): each handle has two entries. The one under `<service> (sites)` holds the handle and the site as JSON, and no password.
 - `@napi-rs/keyring` 2.1.3 has `findCredentials(service)`, which returns the content of every entry under a service name. It takes no Linux option, unlike a single entry, where `{ linux: { store: "secret-service" } }` keeps the library away from the kernel's store.
-- From the library's source, not tried: on Linux the function reads locked entries too, so it can open a prompt.
+- From the library's source, not tried:
+  - On Linux the function connects only to the Secret Service, so it can't reach the kernel's store. It asks for the content of locked entries without unlocking them, so one locked entry probably makes the whole list fail, without a prompt.
+  - On a Mac it leaves out entries that it can't read, and says nothing.
+  - On Windows it searches for `*.<service>`, so it also finds the entries of another service whose name ends in `.<service>`.
 
 **What the owner decided on 2026-12-28:**
 
@@ -50,7 +53,7 @@ Let an app show which passwords it has saved, for example on a settings screen w
 ## Steps
 
 - [ ] Try `findCredentials()` on Linux, and write down what it does.
-- [ ] Report to the owner if it can reach the kernel's store or opens a password, before you build on it.
+- [ ] Report to the owner if it behaves otherwise, reaches the kernel's store or opens a password, before you build on it.
 - [ ] Write the failing tests, then the list.
 - [ ] Update the TSDoc, the README and `llms.txt`.
 

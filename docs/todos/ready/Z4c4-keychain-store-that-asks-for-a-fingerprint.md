@@ -24,7 +24,7 @@ Give apps a password store where the system itself asks the person before every 
 
 **What the owner decided on 2026-12-28:**
 
-- The store that asks every time is a todo of its own, with native code of our own.
+- The store that asks every time is a todo of its own, with native code of our own. So one answer counts for one read.
 
 ## Scope
 
@@ -93,7 +93,6 @@ None of these is decided:
 - In which language is the native code written, and in which package does it live?
 - Who builds and signs the prebuilt files, and on which machines?
 - Must the app itself be signed for the system to protect its entries, and what does that mean for an agent that runs under plain Node?
-- Does an answer count for one read only, or for a short time as well?
 - Do passwords move over from the store of `Z4c1`, and how?
 
 ## Definition of done

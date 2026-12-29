@@ -126,7 +126,7 @@ The same holds for a very short text in `secrets`.
 
 ### Keep the passwords in the system keychain
 
-`createKeychainSecretStore()` makes a store on the login keychain of a Mac, the Credential Manager of Windows or the Secret Service of Linux. It needs one more package, in exactly this version: `npm install @napi-rs/keyring@2.1.3`. Its files for Linux contain `libdbus`, which is licensed under `AFL-2.1 OR GPL-2.0-or-later`.
+`createKeychainSecretStore()` makes a store on the login keychain of a Mac, the Credential Manager of Windows or the Secret Service of Linux. It needs one more package, in exactly this version: `npm install --save-exact @napi-rs/keyring@2.1.3`. The store refuses any other version, because an older one can lose the passwords on Linux without an error. Its files for Linux contain `libdbus`, which is licensed under `AFL-2.1 OR GPL-2.0-or-later`.
 
 ```ts
 import { createKeychainSecretStore } from "@buildanagent/browser-boundary/node";
@@ -135,33 +135,40 @@ const passwords = await createKeychainSecretStore({ service: "My Shopping Agent"
 await passwords.save("shop", { site: "https://shop.example", password: "made-up-horse" });
 ```
 
-Give `passwords` to the broker, and give the agent neither `save` nor `remove`. The person sees the entries in their keychain under the `service` name. The sites are next to the passwords, under the same name with ` (sites)` at the end. If you change the name later, the store no longer finds the old entries.
+Give `passwords` to the broker, and give the agent neither `save` nor `remove`. The person sees the entries in their keychain under the `service` name. The sites are next to the passwords, under the same name with ` (sites)` at the end. If you change the name later, the store no longer finds the old entries. The name can't end in ` (sites)` itself.
 
-- **`save(handle, { site, password })`** replaces what was there, the site included. It refuses an empty password, one with a line break, and a site that isn't an exact `https` origin.
-- **`remove(handle)`** deletes the password first and then the site.
-- **A call can stop halfway.** After a failed `save`, the handle may give no password until you save it again. After a failed `remove`, the password may still be there, so call `remove` again. The same is true when you stop a call through its `signal`, or when the program ends.
+- **`save(handle, { site, password })`** replaces what was there, the site included. It refuses an empty password, one with a line break, and a site that isn't an exact `https` origin. It also refuses an entry that is too long. Nothing changes then.
+- **`remove(handle)`** deletes the password first and then the site. It does nothing for an unknown handle, or for one that `save` refuses.
+- **An entry holds 1,280 characters, on every system.** That is what Windows can store. The handle, the site and about 90 characters of our own count towards it, and a quote or a backslash counts twice. A handle can take 513 bytes. The store treats a longer one as unknown.
+- **Handles that differ only in upper and lower case are the same on Windows.** When "shop" is saved there, `save` and `remove` fail with `handle_taken` for "Shop", and nothing changes.
+- **A call can stop halfway.** After a `save` that stopped between its two entries, the handle gives no password until you save it again, and not the old one either. If it failed before that, the old password stays. After a failed `remove`, the password may still be there, so call `remove` again. The same is true when you stop a call through its `signal`, or when the program ends.
 - **Somebody can edit the keychain by hand.** If only the site was deleted, the handle looks unknown, but the password is still there. Call `remove` for that handle.
+- **Let only one process save and remove.** The store puts its own calls in order, but not those of another process. When two processes change one handle at the same time, a password can stay under a handle that looks unknown.
 - **On Linux, a Secret Service must run**, such as GNOME Keyring or KWallet. Without one, `createKeychainSecretStore()` fails, and nothing is stored anywhere else.
 
-A failed call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle.
+A failed call rejects with a `KeychainError`. Its `code` says why, and its text holds no password, site or handle. When the broker passes such an error on as the `cause` of its own, `code` can be missing: once the broker has read a password, it copies only the name and the message.
 
 #### What the keychain doesn't protect
 
-We read these limits in the library's source and its documentation. Nobody has tried them on a real keychain yet, on a Mac or elsewhere:
+These limits come from the library's source, its documentation and what we know about the systems. Nobody has tried them on a real keychain yet, on a Mac or elsewhere:
 
 - **The keychain may not ask before a password is read.** We expect that an unlocked Mac doesn't ask when a program reads an entry it saved itself. The library can't request a fingerprint. So your app's approval rules decide whether the person is asked before a sign-in.
 - **`siteOf` can still open a prompt**, for example when the keychain is locked. The prompt then appears before the broker has compared any site.
-- **Other scripts may be able to read the entries.** The system probably sees only the Node program, and not which script it runs. Any script that the same Node program runs could then read every password in the store.
-- **Windows limits the length of an entry.** A password that is too long fails with `keychain_failed` and the library's code `TooLong`.
+- **On a Mac, other scripts may be able to read the entries.** The system probably sees only the Node program, and not which script it runs. Any script that the same Node program runs could then read every password in the store.
+- **On Windows, any program that the same person runs can probably read the entries.** The library saves them as [generic credentials](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) and sets no protection for a single program.
+- **On Linux, any program in the same session can probably read the entries** while the keychain is unlocked. The library sets no protection for a single program there either.
+- **Windows may carry the entries to the person's other computers.** This happens in networks with roaming profiles, because the library saves entries with the setting that [allows it](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw). The library gives us no way to change that.
+- **A Mac may ask again after a Node update**, once for each entry, because the access belongs to the program that saved it.
+- **A Mac reports a cancelled prompt as `keychain_failed`**, with the library's code `PlatformFailure`. Only some refusals arrive as `keychain_refused`. A prompt that is cancelled during `save` may be followed by a second one.
 
 #### One prompt at a time
 
 The library can't close a system prompt. When a sign-in is stopped or its time is up, its prompt stays open, and answering it types nothing. The next call waits until the prompt is answered:
 
 - A call with a `signal`, such as every call of the broker, waits until its signal aborts. It leaves the queue at once then.
-- A call without a `signal` waits for one minute, and then fails with `prompt_open`.
+- A call without a `signal` waits one minute for its turn, and then fails with `prompt_open`. Once it has its turn, it waits as long as its own prompt is open.
 
-A call that already reached the keychain can't be taken back. So a `save` or `remove` that you stop can still change one entry.
+A call that already reached the keychain can't be taken back. So a `save` or `remove` that you stop can still change one entry. A prompt that nobody answers probably also keeps the Node process from ending by itself. Nobody has tried that yet.
 
 ### Treat the text of every page as untrusted
 
