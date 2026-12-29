@@ -4,8 +4,8 @@
  *
  * By default the sandbox holds no credentials, and authenticated work belongs in host-side tools. An `EgressPolicy`
  * with a credential route opts in to E2B Secrets, which E2B's egress proxy injects outside the sandbox, keyed on host.
- * Use that only for scoped, short-lived, low-value tokens. Provisioning fails when a secret doesn't exist, because E2B
- * would silently send the request without it.
+ * Use that only for scoped, short-lived, low-value tokens. Provisioning and resuming fail when a secret doesn't exist or
+ * doesn't resolve by its name, because E2B would silently send the request without it.
  *
  * The backend claims all three stops, reads the network policy back from E2B after it provisions, and can pause and
  * resume.
@@ -45,7 +45,14 @@ import {
   networkFromInfo,
   plainNetwork,
 } from "./network.js";
-import type { E2BCommandHandle, E2BConnectionOptions, E2BSandboxInfo, E2BSandboxInstance, E2BSdk } from "./sdk.js";
+import type {
+  E2BCommandHandle,
+  E2BConnectionOptions,
+  E2BSandboxInfo,
+  E2BSandboxInstance,
+  E2BSdk,
+  E2BSecretInfo,
+} from "./sdk.js";
 
 export {
   compileE2BEgress,
@@ -71,6 +78,7 @@ export type {
   E2BSandboxPaginator,
   E2BSdk,
   E2BSecretApi,
+  E2BSecretInfo,
 } from "./sdk.js";
 
 /** The options of `e2bSandbox()`. */
@@ -113,6 +121,11 @@ export interface E2BSandboxOptions {
    * its host, from every process in the sandbox, whatever the method or path.
    */
   readonly unscopedInjection?: boolean;
+  /**
+   * Receives a warning when a sandbox starts or resumes with a secret for which E2B doesn't say whether its name
+   * resolves to it. The message names the secret and the credential, never a value. Defaults to `console.warn`.
+   */
+  readonly warn?: (message: string) => void;
 }
 
 /** The E2B backend's client: a `SandboxClient` that can resume and pause. */
@@ -249,6 +262,10 @@ const isNotFound = (error: unknown): boolean => {
   const name = (error as { name?: unknown } | null)?.name;
   return name === "FileNotFoundError" || name === "NotFoundError";
 };
+
+/** Whether the SDK's error says that the project has no such secret. */
+const isSecretNotFound = (error: unknown): boolean =>
+  (error as { name?: unknown } | null)?.name === "SecretNotFoundError";
 
 /** How a command ended: on its own, by a failure of the SDK, at its timeout, by its signal, or by a dispose or pause. */
 type Outcome =
@@ -598,10 +615,12 @@ async function loadSdk(option: E2BSandboxOptions["sdk"]): Promise<E2BSdk> {
   const { Sandbox: api, Secret: secrets } = (sdk ?? {}) as Partial<E2BSdk>;
   if (
     typeof api?.create !== "function" ||
-    typeof secrets?.exists !== "function" ||
+    typeof secrets?.getInfo !== "function" ||
     typeof secrets.fill !== "function"
   ) {
-    throw unavailable("the sdk option has no Sandbox.create, Secret.exists or Secret.fill");
+    throw unavailable(
+      "the sdk option, or the installed e2b package, lacks Sandbox.create, Secret.getInfo or Secret.fill",
+    );
   }
   return { Sandbox: api, Secret: secrets };
 }
@@ -614,6 +633,7 @@ class E2BClient implements E2BSandboxClient {
   private readonly options: E2BSandboxOptions;
   private readonly template: string;
   private readonly lifetime: number;
+  private readonly warn: (message: string) => void;
   private readonly connection: E2BConnectionOptions;
   private loading: Promise<E2BSdk> | undefined;
 
@@ -627,6 +647,7 @@ class E2BClient implements E2BSandboxClient {
     if (!Number.isInteger(this.lifetime) || this.lifetime < 1000 || this.lifetime > MAX_TIMEOUT_MS) {
       throw invalid(`timeoutMs must be a whole number of milliseconds from 1000 to ${MAX_TIMEOUT_MS}`);
     }
+    this.warn = options.warn ?? ((message) => console.warn(message));
     this.connection = {
       ...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
       ...(options.domain === undefined ? {} : { domain: options.domain }),
@@ -660,16 +681,36 @@ class E2BClient implements E2BSandboxClient {
     return compiled;
   }
 
-  /** Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist. Nothing reads a value. */
+  /**
+   * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or whose name doesn't resolve to it.
+   * Warns about each one for which E2B doesn't say whether its placeholder is randomized. Nothing reads a value.
+   */
   private async checkSecrets({ sdk }: Context, compiled: E2BCompiledEgress): Promise<void> {
     for (const { secret, credential } of compiled.secrets) {
-      let exists: boolean;
+      let info: E2BSecretInfo;
       try {
-        exists = await sdk.Secret.exists(secret, this.connection);
+        // A randomized placeholder is as sensitive as a credential, so the backend asks E2B to leave it out.
+        info = await sdk.Secret.getInfo(secret, { ...this.connection, includePlaceholder: false });
       } catch (error) {
-        throw unavailable("E2B could not say whether a secret the egress rules name exists", error);
+        if (isSecretNotFound(error)) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
+        throw unavailable("E2B could not say whether a secret the egress rules name can be used", error);
       }
-      if (exists !== true) throw new SandboxSecretUnresolvedError(BACKEND, secret, credential);
+      if (typeof info !== "object" || info === null) {
+        throw unavailable("Secret.getInfo gave no information about a secret the egress rules name");
+      }
+      // The rules refer to a secret by its name. A secret with a randomized placeholder resolves only through that
+      // placeholder, never its name.
+      if (info.randomizedPlaceholder === true) {
+        const problem =
+          "has a randomized placeholder, which stops its name from resolving to it (destroy it and create it again without randomizedPlaceholder)";
+        throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
+      }
+      // An E2B installation without such placeholders may not report `randomizedPlaceholder`, so its secrets stay usable.
+      if (info.randomizedPlaceholder !== false) {
+        this.warn(
+          `WARNING: E2B did not say whether the secret ${JSON.stringify(secret)} for the credential ${credential} has a randomized placeholder. If it has one, requests go out without the credential: destroy the secret and create it again without randomizedPlaceholder.`,
+        );
+      }
     }
   }
 
@@ -745,8 +786,9 @@ class E2BClient implements E2BSandboxClient {
 
 /**
  * The E2B backend. Each `provision()` checks the policy, compiles the network, checks that every secret the rules name
- * exists, creates a sandbox with exactly that network, writes the manifest's files and reads the network back from
- * E2B. A sandbox is killed on every path that doesn't return it, and E2B kills any sandbox at `timeoutMs` regardless.
+ * exists and resolves by its name, creates a sandbox with exactly that network, writes the manifest's files and reads
+ * the network back from E2B. A resume checks the secrets again before it wakes the sandbox. A sandbox is killed on
+ * every path that doesn't return it, and E2B kills any sandbox at `timeoutMs` regardless.
  */
 export function e2bSandbox(options: E2BSandboxOptions = {}): E2BSandboxClient {
   return new E2BClient(options);

@@ -172,7 +172,7 @@ The same opt-in tests run the conformance suite and the lock-down cases against 
 
 By default the sandbox holds no credentials and needs none. Do authenticated work, such as a push, an API call that spends money or a read of production data, in host-side tools behind the permission pipeline, with the loop outside the sandbox. Without an `egress` option, or with an `EgressPolicy` that has no routes, the backend creates no E2B rule, calls no secrets API and injects nothing.
 
-The SDK is an optional peer dependency, pinned at `e2b` 2.63.0. Pass `{ Sandbox, Secret }` from `e2b` as `sdk`, or install `e2b` and let the backend import it on first use. The backend imports no Node module, so it runs wherever the SDK runs; on a bundled target such as Workers, pass `sdk`, because the backend's own import of `e2b` is left for the runtime to resolve. The code below provisions a sandbox that reaches `registry.npmjs.org` and holds no credential:
+The SDK is an optional peer dependency, pinned at `e2b` 2.68.0. Pass `{ Sandbox, Secret }` from `e2b` as `sdk`, or install `e2b` and let the backend import it on first use. The backend imports no Node module, so it runs wherever the SDK runs; on a bundled target such as Workers, pass `sdk`, because the backend's own import of `e2b` is left for the runtime to resolve. The code below provisions a sandbox that reaches `registry.npmjs.org` and holds no credential:
 
 ```ts
 import { e2bSandbox } from "@buildanagent/harness/sandbox/e2b";
@@ -199,7 +199,7 @@ The opt-in has four costs, and the backend makes you accept or avoid each:
 - **Every method, path and process.** E2B adds the header to every HTTPS request to the host, from every process in the sandbox. The backend refuses a policy with a route unless `unscopedInjection` is `true`. To scope a credential by method, reach the host through our own egress proxy instead, through E2B's SOCKS5 proxy option. A git route is refused, because E2B can't filter a push by ref.
 - **E2B holds the secret.** The value lives in your E2B project, and E2B's proxy resolves it for each request.
 - **E2B intercepts TLS.** E2B decrypts requests to a host with a rule, so its proxy sees their plaintext, and the sandbox's trust store carries E2B's certificate authority. The project accepted this for the hosted backends on 2026-11-25. The harness's own proxy and the local backends still never intercept TLS.
-- **A missing secret is dropped silently.** E2B forwards the request with the header left out, so provisioning checks every secret first (below). A secret deleted after that check is still dropped silently.
+- **A missing secret is dropped silently.** E2B forwards the request with the header left out, so the backend checks every secret before it creates or resumes a sandbox (below). The check also refuses a secret with a randomized placeholder, whose header E2B would drop too. A secret deleted after that check is still dropped silently.
 
 The backend compiles `egress` with `compileE2BEgress()`, which runs every check of `compileEgressPolicy()` first. Each header route becomes a rule on its host that sets the route's header to the placeholder `Secret.fill()` returns for the credential's secret. A `schemes` entry puts a word such as `Bearer` before it. The secret's name defaults to the credential's name in lower case, so `GITHUB_TOKEN` reads the secret `github_token`, and `secretName` can map it otherwise. Two credentials may not share one secret, so a policy can't give routes to two credentials whose names differ only in case, unless `secretName` maps them apart. The egress policy's `allow` and its routes' hosts together must equal the policy's `network.allow`. The code below opts a sandbox into one read-only token for `api.github.com`:
 
@@ -213,7 +213,11 @@ const sandbox = await client.provision({ root: "/home/user/workspace" }, { readR
 
 The backend never reads, holds or logs a secret's value. You store the value in your E2B project with `Secret.create()`, from a trusted process outside the sandbox, and the sandbox's configuration holds only the placeholder. E2B's proxy resolves it for each HTTPS request to the rule's host. Plain HTTP gets no header.
 
-Before it creates a sandbox, `provision()` calls `Secret.exists()` for each secret the rules name. A missing secret throws `SandboxSecretUnresolvedError`, code `sandbox_secret_unresolved`, whose `secret` and `credential` fields hold the two names. Without the check, a misspelled name would surface only as a 401 from the host. A secrets API that can't answer throws `SandboxUnavailableError`, and nothing is created.
+Before `provision()` creates a sandbox and before `resumeSandbox()` wakes one, the backend calls `Secret.getInfo()` once for each secret the rules name. A missing secret throws `SandboxSecretUnresolvedError`, code `sandbox_secret_unresolved`, whose `secret` and `credential` fields hold the two names. Without the check, a misspelled name would surface only as a 401 from the host. A secrets API that can't answer throws `SandboxUnavailableError`, and nothing is created or woken.
+
+The check also refuses, with the same error as for a missing secret, one that was created with `randomizedPlaceholder: true`. Such a secret resolves only through its random placeholder, which the backend doesn't use. E2B can't change that later, so destroy the secret and create it again without the option.
+
+When E2B doesn't report which kind a secret is, the sandbox starts and the backend warns, through `console.warn` or the `warn` option. If the placeholder is randomized after all, requests go out without the credential.
 
 ### A sandbox that fails or is disposed is killed, and E2B's timeout is the backstop
 

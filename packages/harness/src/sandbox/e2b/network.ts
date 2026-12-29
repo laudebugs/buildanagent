@@ -59,7 +59,10 @@ export interface E2BSecretReference {
 export interface E2BCompiledEgress {
   /** The `network` option of `Sandbox.create()`. */
   readonly network: E2BNetworkOptions;
-  /** The secrets the rules name, each once, which provisioning checks exist before it creates a sandbox. */
+  /**
+   * The secrets the rules name, each once. The backend checks that each one exists and resolves by its name before it
+   * creates or resumes a sandbox.
+   */
   readonly secrets: readonly E2BSecretReference[];
 }
 
