@@ -1,8 +1,8 @@
 /**
  * What a run does with a person's report on a handoff. The report says only "finished" or "cancelled", so after a
- * "finished" the app's `checkHandoff` function says what really happened. Every ending except its "confirmed" gives the
- * model an error result. The app's `onHandoffEnd` function hears of each ending, so that it can stop holding the page
- * back from the agent.
+ * "finished" the app's `checkHandoff` function says what really happened. After a report, every ending except its "confirmed"
+ * gives the model an error result. The app's `onHandoffEnd` function hears of each ending from here, also of one that
+ * nobody was asked about, so that it can stop holding the page back from the agent.
  */
 import type { ApprovalCheck } from "./approval-cards.js";
 import { fillTemplate, SDK_DEFAULTS } from "./defaults.js";
@@ -36,7 +36,7 @@ export type HandoffCheck = (
 ) => Promise<"confirmed" | "not_done" | "unknown">;
 
 /** What the model is told came of a handoff that a person reported on. */
-type Ending = Awaited<ReturnType<HandoffCheck>> | "cancelled";
+type ReportedEnding = Awaited<ReturnType<HandoffCheck>> | "cancelled";
 
 /** How one handoff ended, as `onHandoffEnd` hears it. */
 export interface HandoffEnd {
@@ -164,7 +164,7 @@ async function checkedEnding(
   request: SignedPendingRequest,
   input: unknown,
   { checkHandoff, app, signal, send }: HandoffContext,
-): Promise<Exclude<Ending, "cancelled">> {
+): Promise<Exclude<ReportedEnding, "cancelled">> {
   if (checkHandoff === undefined || signal.aborted) return "unknown";
   let answer: unknown;
   try {

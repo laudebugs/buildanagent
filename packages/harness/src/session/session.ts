@@ -40,7 +40,7 @@ export const DERIVED = "~";
 export const isDerivedFile = (file: string): boolean => file.startsWith(DERIVED);
 
 /** The HEAD a log leaves: each entry moves it to itself, and a `checkout` moves it to the entry it names. */
-function headOf(entries: readonly SessionEntry[]): string | null {
+export function headOf(entries: readonly SessionEntry[]): string | null {
   let head: string | null = null;
   for (const entry of entries) head = entry.type === "checkout" ? entry.headId : entry.id;
   return head;
@@ -68,8 +68,28 @@ function inheritedFrom(
   };
 }
 
+/** What the modules beside this one may read of a session and its users may not. */
+export interface SessionStorage {
+  readonly options: OpenSessionOptions;
+  /** Every entry of the current file, on every branch. */
+  readonly entries: readonly SessionEntry[];
+  /** The path to an entry in a parent file, through that file's own parents. */
+  ancestry(file: string, entryId: string): Promise<readonly SessionEntry[]>;
+}
+
+/** Reads a session's storage. The package doesn't export it. */
+export let storageOf: (session: Session) => SessionStorage;
+
 /** One session. Open it with `openSession()`. */
 export class Session {
+  static {
+    storageOf = (session) => ({
+      options: session.#options,
+      entries: session.#entries,
+      ancestry: (file, entryId) => session.#ancestry(file, entryId),
+    });
+  }
+
   readonly key: SessionKey;
   readonly #options: OpenSessionOptions;
   readonly #handle: LockHandle | undefined;
@@ -245,9 +265,12 @@ export class Session {
     return path.reverse();
   }
 
-  /** Whether the log's last entry is a `checkout`, so HEAD was moved and the path's end is not where the log ends. */
+  /**
+   * Whether the log ends with a `checkout`, so HEAD was moved and the path's end is not where the log ends. A purge's
+   * marks after it don't count, because a purge does nothing in the session.
+   */
   headMoved(): boolean {
-    return this.#entries.at(-1)?.type === "checkout";
+    return this.#entries.findLast(({ type }) => type !== "call_purged")?.type === "checkout";
   }
 
   /**
@@ -314,7 +337,7 @@ export class Session {
    */
   async #writeFile(
     file: string,
-    parent: { session: string; entryId: string } | undefined,
+    parent: SessionHeaderEntry["parent"],
     spawn?: SessionHeaderEntry["spawn"],
   ): Promise<void> {
     const header = this.#header();
@@ -384,7 +407,7 @@ export class Session {
     const sessionId = this.#newId();
     const linkId = this.#newId();
     const spawn = spawningCallId === undefined ? { stepId: stepId as string } : { spawningCallId };
-    await this.#writeFile(sessionId, { session: this.#file, entryId: linkId }, spawn);
+    await this.#writeFile(sessionId, { session: this.#file, entryId: linkId, sessionId: this.key.sessionId }, spawn);
     await this.append([
       {
         ...this.#base(),

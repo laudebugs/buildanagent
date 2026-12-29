@@ -151,6 +151,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `type ReceiptCheck`: What `verifyReceipt()` returns: a copy of the receipt and its `receiptHash()` once every check passed, or the first cause it found.
 - `type ReceiptContent`: A text or a picture of a message or a result.
 - `interface ReceiptFields`: What you pass to `signReceipt()`: one turn, or one call that the app's own code made.
+- `type ReceiptGoalContent`: A text or a picture that the turn began with, or that came while it ran.
 - `receiptHash()`: Hashes a whole receipt, its signature included, as 64 lowercase hex digits.
 - `type ReceiptRejectionCause`: Why `verifyReceipt()` refused.
 - `type ReceiptSeriesCheck`: What `verifyReceiptSeries()` returns: that the series is whole, or every problem in it, in the list's order.

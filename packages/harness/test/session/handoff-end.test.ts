@@ -198,6 +198,45 @@ describe("a process that dies", () => {
     await restarted.close();
   });
 
+  /** A session whose finished checkout `c1` is followed by a step that calls `next`, with the id `c1` again. */
+  async function reusingId(next: "look" | "checkout") {
+    const { session, harness, requestId } = await waiting({}, [calls("checkout"), calls(next), say("Done.")]);
+    await createApprovals(harness).resolve(session, [{ requestId, report: "finished" }]);
+    return { session, requestId };
+  }
+
+  test("during a call with the id of an earlier handoff: the app doesn't hear of that handoff again", async () => {
+    const { session } = await reusingId("look");
+    const firstResult = resultsOf(await session.path())[0];
+    const isSecondResult = (entry: SessionEntry) => entry.type === "tool_result" && entry !== firstResult;
+    const restarted = await crashedBefore(session, isSecondResult);
+    const { ends, onHandoffEnd } = listener();
+    const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd });
+    await runTurn(restarted, harness, { input: "Are you there?" });
+    assert.deepEqual(ends, []);
+    assert.equal(resultsOf(await restarted.path()).length, 2, "the call that the crash cut off gets its result");
+    await session.close();
+    await restarted.close();
+  });
+
+  test("before a second handoff with the id of an earlier one could wait: the app hears of the second", async () => {
+    const { session, requestId } = await reusingId("checkout");
+    const secondId = await requestIdOf(session);
+    assert.notEqual(secondId, requestId);
+    let ended = 0;
+    // The first turn ended once the first handoff waited. The second one's turn dies before its end.
+    const restarted = await crashedBefore(session, ({ type }) => type === "turn_end" && ++ended === 2);
+    const { ends, onHandoffEnd } = listener();
+    const { harness } = handoffHarness([say("Hello.")], { onHandoffEnd });
+    await runTurn(restarted, harness, { input: "Are you there?" });
+    assert.deepEqual(
+      ends.map(({ handoffId, ending }) => [handoffId, ending]),
+      [[secondId, "unknown"]],
+    );
+    await session.close();
+    await restarted.close();
+  });
+
   test("a function that fails after such a crash leaves its error in the result's details", async () => {
     const { session } = await waiting();
     const restarted = await crashedBefore(session, ({ type }) => type === "turn_end");

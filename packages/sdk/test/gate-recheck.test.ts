@@ -345,3 +345,36 @@ describe("a recheck beside an allow's confirm", () => {
     await assert.rejects(setPriceThenRefund(joined(() => true)), { code: "invalid_hook_result" });
   });
 });
+
+describe("the harness's link for the answers", () => {
+  /** Hooks that ask about each refund, with `onAnswer` under the symbol that the harness repeats. */
+  const linked = (onAnswer: (answer: unknown) => Promise<void>, answers = person().answers): Interceptors => ({
+    ...composeInterceptors(asks(), answers),
+    [Symbol.for("buildanagent.blocking.onAnswer")]: onAnswer,
+  });
+
+  test("hears each answer before its call runs, with only the fields that an answer has", async () => {
+    const log: string[] = [];
+    const answers = blockingApprovals(async ({ id }) => ({ requestId: id, decision: "allow", by: "ada", token: "s3" }));
+    const hears = async (answer: unknown) => {
+      const { requestId, ...rest } = answer as { requestId: string };
+      assert.ok(requestId);
+      log.push(JSON.stringify(rest));
+    };
+    await setPriceThenRefund(linked(hears, answers), {}, log);
+    const given = '{"decision":"allow","by":"ada"}';
+    assert.deepEqual(log, [given, given, "set_price", "refund", "refund"]);
+  });
+
+  test("denies the call when it rejects", async () => {
+    const { events, refund } = await setPriceThenRefund(linked(() => Promise.reject(new Error("the disk is full"))));
+    assert.deepEqual(refund.inputs, []);
+    assert.deepEqual(hookErrors(events), ["blockingApprovals", "blockingApprovals"]);
+  });
+
+  test("hears nothing of an answer that doesn't fit its request", async () => {
+    const answers = blockingApprovals(() => ({ requestId: "another", decision: "allow" }));
+    const { refund } = await setPriceThenRefund(linked(async () => assert.fail("it isn't an answer"), answers));
+    assert.deepEqual(refund.inputs, []);
+  });
+});

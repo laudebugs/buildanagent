@@ -148,6 +148,38 @@ test("a steer and a follow-up each emit one steer_applied that carries kind, mes
   for (const event of applied(events)) assert.equal(event.stepIndex, event.receipt.stepIndex);
 });
 
+test("a receipt says whether the user or the app wrote the message", async () => {
+  const { model } = scripted([text("First answer."), text("Second answer.")]);
+  const started = run({ model, system: SYSTEM, input: "Go.", ...determinism() });
+  const sent = [
+    started.steer("Be brief."),
+    started.steer("The store closes in an hour.", { inputOrigin: "operator" }),
+    started.followUp("Anything else?", { inputOrigin: "user" }),
+    started.followUp("Log out now.", { inputOrigin: "operator" }),
+  ];
+  const { events } = await drive(started);
+  const origins = ["user", "operator", "user", "operator"];
+  assert.deepEqual(
+    (await Promise.all(sent)).map(({ inputOrigin }) => inputOrigin),
+    origins,
+  );
+  assert.deepEqual(
+    applied(events).map(({ receipt }) => receipt.inputOrigin),
+    origins,
+  );
+});
+
+test("an unknown inputOrigin rejects and queues nothing", async () => {
+  const { model } = scripted([text("Answer.")]);
+  const started = run({ model, system: SYSTEM, input: "Go.", ...determinism() });
+  for (const inputOrigin of ["app", null, 7]) {
+    const error = await rejection(started.steer("Be brief.", { inputOrigin } as never));
+    assert.ok(isSdkError(error) && error.code === "invalid_run_options", String(error));
+    assert.match(error.message, /inputOrigin must be "user" or "operator"/);
+  }
+  assert.equal(applied((await drive(started)).events).length, 0);
+});
+
 test("every receipt resolves with the step index at which its message was applied", async () => {
   const probe = new Probe();
   const { model } = scripted([twoProbeCalls(), text("Done.")]);

@@ -16,7 +16,7 @@ All six buildanagent packages share one version, and the harness depends on that
 
 The AWS SDK clients are optional peers, so a host off AWS never installs them. Each AWS subpath needs only its own client, at the release its tests run against: `./aws/dynamodb` needs `@aws-sdk/client-dynamodb`, `./aws/scheduler` needs `@aws-sdk/client-scheduler` and `./aws/secrets-manager` needs `@aws-sdk/client-secrets-manager`, each 3.1169.0.
 
-## The session log holds twenty-two entry types
+## The session log holds twenty-six entry types
 
 `@buildanagent/harness/session` re-exports the entry union from `@buildanagent/protocol`, where the [stable fields and the JSON Schema](https://github.com/laudebugs/buildanagent/blob/main/packages/protocol/README.md#a-session-file-is-a-list-of-entries-one-per-line) are documented. Every entry carries `id`, `parentId`, `seq`, `timestamp`, `type` and `origin`. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md) lists every field of every type and says which are stable, and a test checks it against the JSON Schema. The types, in the order of the union:
 
@@ -37,6 +37,9 @@ The AWS SDK clients are optional peers, so a host off AWS never installs them. E
 - `approval_requested` and `approval_resolved`: a call waits for a person (with its signed request, the input it would run with and its approval card, if any), and the person's answer. A request that holds a tool's question also says what the call had done by then, when the tool reported it.
 - `denial_lockout_unlocked`: an owner unlocked a case that a person had denied too many times in a row.
 - `shadow_call`: a call that shadow mode recorded and did not run.
+- `receipts_switched` and `receipt_written`: receipts were turned on or off, and a receipt was signed, with its id and hash.
+- `receipt_data`: what a receipt needs and no other entry holds, such as what the checks saw before a turn waited, or a receipt that your store has yet to take.
+- `call_purged`: a purge deleted what the log held of one call. It names the call and holds nothing of it.
 - `product_record`: a record the product owns, under a namespaced name.
 
 ## A sandbox says what it stops, and the host decides what it may touch
@@ -585,7 +588,7 @@ Each tool's contract:
 
 `@buildanagent/harness/permissions` decides each tool call in one order: hooks, deny rules, leases, ask rules, the mode, allow rules, the host callback, then the no-match default. A deny at any step ends the decision, so a deny rule beats every mode, `bypass` included, and a hook's deny beats everything. `createPermissionPipeline(config, registry)` returns a pipeline, and `pipeline.gate(context)` is the SDK's `beforeToolCall` gate, where `context` gives each call its session, host context and entries.
 
-- **A second look after a person's yes.** Things can change while a person decides, so the pipeline decides an approved call again right before it runs, with every hook, rule and lease. A deny stops the call, and the model reads the reason. A question then doesn't: the person's answer covers it. This holds when a paused turn or code call is resumed, and with the SDK's `blockingApprovals()`, where the run waits for the answer. The log keeps both decisions.
+- **A second look after a person's yes.** Things can change while a person decides, so the pipeline decides an approved call again right before it runs, with every hook, rule and lease. A deny stops the call, and the model reads the reason. A question then doesn't: the person's answer covers it. This holds when a paused turn or code call is resumed, and with the SDK's `blockingApprovals()`, where the run waits for the answer. The log keeps both decisions and the answer between them.
 - **Another gate's question.** A gate of your own may ask about a call that the pipeline allowed, by a rule, the mode, your host callback, a lease or an earlier answer for the session. After the yes, the pipeline then looks again too. It judges the input that the person approved, even when your gate replaced the model's. Join the gates with `composeInterceptors()`. If your own gate wraps `pipeline.gate()` instead, return its whole answer, for example with a spread. An answer built anew without the `recheck` leaves out the second look inside a run. If your gate wraps the `recheck` of `pipeline.gate()`, pass it the request you got, not a copy. A copy loses who answered, so the yes no longer counts as a person's.
 - **Your own second look.** Your gate's `ask` or `allow` may carry a `recheck` too. That function is gone when a turn ends to wait for a person and continues later, for example after a restart. So set it once as `createHarness({ recheck })`. The harness asks it about each approved call of a turn, unless the pipeline denies the call. `{ deny: reason }` stops the call.
 - **A `recheck` that would be lost.** If your gate gives one and `createHarness()` has none, a turn that would end to ask a person about that call rejects with `invalid_hook_result` instead. Nobody is asked, and that call doesn't run. In the next turn, the model reads that the call did not run.
@@ -926,7 +929,7 @@ const { archived, purged, kept, skipped, errors } = await pruneSessions({
 });
 ```
 
-The package sets no default period, and `days` must be a positive number or the call throws `invalid_retention`. Pass the memory extension's purge list as `marks`, and the result says which marks a purge removed with their sessions (`purgedMarks`) and which archived sessions still hold marked entries (`markedArchives`) for `purgeSession()`. An archive keeps a marked entry as it is. The [session format page](docs/session-format.md#nothing-expires-unless-you-set-a-retention-period) says where the archive is, and it has the [disk-cost projection](docs/session-format.md#what-a-month-of-sessions-costs-on-disk).
+A run never touches your store of [receipts](#a-receipt-shows-what-a-turn-did-and-outlives-the-log), which keep the text of what it deletes. The package sets no default period, and `days` must be a positive number or the call throws `invalid_retention`. Pass the memory extension's purge list as `marks`, and the result says which marks a purge removed with their sessions (`purgedMarks`) and which archived sessions still hold marked entries (`markedArchives`) for `purgeSession()`. An archive keeps a marked entry as it is. The [session format page](docs/session-format.md#nothing-expires-unless-you-set-a-retention-period) says where the archive is, and it has the [disk-cost projection](docs/session-format.md#what-a-month-of-sessions-costs-on-disk).
 
 ## `runTurn()` writes one SDK run into the log, and the user entry goes first
 
@@ -1598,15 +1601,17 @@ export async function purgeDeleted(
 }
 ```
 
-A purge blanks each marked call's input to `{}` and its result's content to `PURGED_TEXT`, and every entry keeps its base fields, so the session still rebuilds. The result's `spills` lists the spill file of each purged result, for the caller to delete with the spill store that wrote it. Its `residual` lists, by entry id, the compaction summaries and the model's own text after the first marked call, which the purge leaves as they are. A fork that continues a file the purge would rewrite must be purged first, or the purge throws `session_conflict` before it writes anything. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md#a-memory-delete-marks-entries-and-a-targeted-purge-removes-their-content) says how marks match, how the new files are named and replaced, and what a purge leaves behind.
+A purge leaves [receipts](#a-receipt-shows-what-a-turn-did-and-outlives-the-log) as they are, so delete the record's text from your receipt store too. In the log, a purge blanks each marked call's input to `{}` and its result's content to `PURGED_TEXT`, and every entry keeps its base fields, so the session still rebuilds. The result's `spills` lists the spill file of each purged result, for the caller to delete with the spill store that wrote it. Its `residual` lists, by entry id, the compaction summaries and the model's own text after the first marked call, which the purge leaves as they are. A fork that continues a file the purge would rewrite must be purged first, or the purge throws `session_conflict` before it writes anything. The [session format page](https://github.com/laudebugs/buildanagent/blob/main/packages/harness/docs/session-format.md#a-memory-delete-marks-entries-and-a-targeted-purge-removes-their-content) says how marks match, how the new files are named and replaced, and what a purge leaves behind.
 
 ## A call that needs a person is a signed pause that any process with the key file can resume
 
-When the permission pipeline's gate returns `ask`, the turn ends `awaiting_approval`, and the signed request is the log's `approval_requested` entry, written before any observer of the harness sees the event. A client that listens on the run's own handle, not on the harness's observers, can hear of a request a moment before the log has it. The harness never blocks on an approval, so a restart loses nothing. The entry holds the SDK's request unchanged, with the input the call would run with. It names its key by id and holds no key bytes.
+When the permission pipeline's gate returns `ask`, the turn ends `awaiting_approval`, and the signed request is the log's `approval_requested` entry, written before any observer of the harness sees the event. A client that listens on the run's own handle, not on the harness's observers, can hear of a request a moment before the log has it. The harness itself never blocks on an approval, so a restart loses nothing. The entry holds the SDK's request unchanged, with the input the call would run with. It names its key by id and holds no key bytes.
+
+With the SDK's [`blockingApprovals()`](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#blockingapprovals-answers-inside-the-run-where-the-person-waits-with-the-process) among your interceptors, the turn waits for the answer instead. The log then holds the answer too, as an `approval_resolved` entry that is written before the call can run. If your function asks several people, the log holds the one answer that it returns.
 
 `createApprovals(harness)` from `@buildanagent/harness/session` reads and answers the pauses:
 
-- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs.
+- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs. In a turn that has no end yet, because it still runs or crashed, an allowed call isn't listed, because it may have run.
 - `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
 - Each approved call goes through the permission pipeline once more before it runs. A deny rule added after the pause turns the approval into a denial result, and a question the pipeline would ask again does not stop a call a person approved.
 - `options` takes the same settings as a turn: `budgetUsd`, `signal`, `hostContext`, `clock`, `newId`, `maxSteps`, `output`, `turnRetries` and `modelOptions`, plus `model`. The log holds none of the settings except the tools, so the host passes them again.
@@ -1681,7 +1686,7 @@ When the function throws in a turn, the turn's observers get a `hook_error` even
 - **Grouped answers.** With `group: true`, an answer reaches every waiting request of the step with the same tool, the same whole input and the same card. Questions must also have the same wording, and a question never shares an answer with an approval. For a shell command the spaces outside quotes are normalised first, and a field such as `cwd` still tells two commands apart. The entries share a `groupId`, and each counts as that approver's answer on its request, so a quorum above one still needs more approvers. Only a group that joins more than one request needs its tool to allow grouping. `group: "named"` adds no request: the resolutions you pass must already be for calls that are the same, and they count as one answer.
 - **An answer that doesn't fit.** An approval takes `decision`, a question takes `answer` and a handoff takes `report`. `resolve()` throws `approval_refused` for any other answer and writes nothing, and no quorum policy sees it.
 - **Quorum policy.** A `QuorumPolicy` has one method, `evaluate(request, resolutions)`, that returns `met`, `pending`, `rejected` or `expired`. `oneResolution` is the default and follows the latest answer. `quorumOf(n)` needs `n` distinct approvers named in `Resolution.by`, counts only allows, and refuses an `n` that is not a whole number of at least one. `met` runs the call, `rejected` and `expired` turn it into a denial result, and `pending` leaves it waiting: the turn ends `awaiting_approval` again. Calling `resolve(session, [])` asks the policy about every request of a paused turn, which is how a policy that keeps its own clock expires an old one. It leaves a code call's request waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back `denied`.
-- **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. That name belongs to the harness, so `resolve()` throws `approver_name_reserved` for an answer that uses it. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
+- **What the log keeps.** A denial by the policy, not a person, is written with `by: "policy"`. That name belongs to the harness, so `resolve()` throws `approver_name_reserved` for an answer that uses it. An answer that uses it in `blockingApprovals()` is refused before the log gets it: the call doesn't run, and a `hook_error` event says why. If your app signs answers with `policy` today, pick another name. A pending answer is marked `quorum: "pending"` so that crash detection does not read it as an answer a run received.
 - **Requester.** `requesterId` names who asked, and an approver equal to it throws `approver_is_requester`. The host authenticates approvers and fills `Resolution.by`; the harness trusts what it is given.
 
 ### Once an app names its owners, three denials in a row lock a tool
@@ -1702,7 +1707,7 @@ for (const { caseId } of locked) await approvals.unlockDenialLockout(session, { 
 - **Who can unlock.** Only an id in `lockoutOwners` can, so without the list every unlock throws `unlock_refused`. Never offer the unlock as a tool.
 - **Setting the list later.** Only the current list counts, and denials are in the log either way. An app that sets the list later therefore starts with the count the log holds.
 - **What fails at startup.** `createApprovals()` throws `invalid_permission_config` when `lockoutOwners` isn't an array, such as one name on its own, and for an id in it that isn't a non-empty string, even beside good ones. It also throws for a `maxConsecutiveDenials` with no owners, because that limit would do nothing.
-- **What counts.** Only a person's denials count, and one answer given to a group counts once. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
+- **What counts.** Only a person's denials count, and one answer given to a group counts once. The answers of `blockingApprovals()` count too, though the lock itself holds only in `resolve()`. An answer with no `by` counts as a person's. One whose `by` starts with `classifier:` counts neither way. A request that expires, or that the quorum policy refuses, does not count. A person's approval and an unlock each start the count over.
 - **What is locked.** The count is per tool, by canonical name, across turns and code calls. `maxConsecutiveDenials` changes the number. `denialCaseId({ tool, input })` names a narrower case, such as one customer, and has no effect without `lockoutOwners`. Don't build that name from text the model can vary, because each new name starts a new count.
 - **What still works.** The model can still ask, so a fourth request can appear. Calls that need no approval run as before, and other tools' requests can be answered. The other answers in the same `resolve()` are applied.
 - **Where the count lives.** It is read from the session's log, so it holds after a restart and in any process. The unlock is a `denial_lockout_unlocked` entry with the case and the owner. A re-run from an earlier entry starts with the count as it stood at that entry. A client that answers a locked request over the server is asked about it again, at most three times.
@@ -1777,6 +1782,66 @@ The owner rotates such a ring with the platform's own tooling: add a new key and
 `keyStoreConformanceCases(factory)` and `runKeyStoreConformance(factory)` in `@buildanagent/harness/testing` check a store with five cases. `load()` returns a usable ring, returns the same ring twice, and gives a ring that signs and verifies through `hmacSigner()`. `rotate()` keeps the old key loadable, and `prune()` keeps the current and in-use keys and returns the ids it removed. The rotate and prune cases skip with a reason when a store leaves the methods out. Run `runKeyStoreConformance(factory)` against any store you write.
 
 
+
+## A receipt shows what a turn did, and outlives the log
+
+A session log can expire or be purged, but someone may still ask next year who allowed a purchase. A receipt answers from one signed record of the turn. Set `receipts`, and the harness signs one with your Ed25519 key and passes it to your store:
+
+```ts
+import type { ApprovalSigner, SignedReceipt } from "@buildanagent/agent-safety";
+import { createHarness, type HarnessOptions } from "@buildanagent/harness/server";
+
+/** Where the app keeps its receipts. A real one is a table with the receipt's id as its key. */
+export const receiptsById = new Map<string, SignedReceipt>();
+
+/** Creates a harness that writes receipts. `signer` comes from `ed25519Signer()`. */
+export function harnessWithReceipts(options: HarnessOptions, signer: ApprovalSigner, secrets: readonly string[]) {
+  return createHarness({
+    ...options,
+    receipts: {
+      signer,
+      // Keep the first receipt with an id: after a crash, the harness may pass the same one again.
+      store(receipt) {
+        const held = receiptsById.get(receipt.receiptId) ?? receipt;
+        receiptsById.set(receipt.receiptId, held);
+        return held;
+      },
+      secrets: () => secrets,
+      // The harness tries again with the session's next turn.
+      onError: ({ error }) => console.error("A receipt was not stored", error),
+    },
+  });
+}
+```
+
+[The agent-safety page](https://github.com/laudebugs/buildanagent/blob/main/packages/agent-safety/README.md#a-signed-receipt-shows-what-an-agent-did-and-why) explains the seven steps of a receipt and how anyone with the public key checks them.
+
+### What gets a receipt, and when
+
+- **Turns.** A turn gets one receipt when a call may have changed something outside, or when a call was refused. A turn that only read gets none.
+- **Your own calls and reruns.** Each [code call](#code-runs-a-side-effect-through-the-same-pipeline-and-pause-as-the-model-with-no-model-call) that acted or was refused gets its own, and so does each command that a person was asked to let [run again outside the sandbox](#a-denied-command-becomes-a-signed-request-and-an-approved-one-reruns-once). A call that your code makes while a turn runs gets its receipt when the turn ends.
+- **A turn that waits.** The receipt is written when the turn ends. If the agent buys something and then asks a question, the purchase has no receipt until you answer or the session goes on without you. If nobody goes on, it never gets one. The log has the purchase from the start.
+- **A turn with two receipts.** If you go back to a question that the session had left behind and answer it, the turn gets a second receipt with only what is new. Both have the same `turnId`.
+- **Turns from before.** A turn that began before you set `receipts` gets none. The log notes where receipts start and stop.
+- **A copied session.** A fork starts a series of its own. What ran before the copy is only in the original's receipts, and what each copy does afterwards is in its own.
+- **A helper's session.** The receipts of a session made with `Session.child()` name the call that started it, by the id that the parent's receipt gives that call. They are written when the parent's turn ends, and wait as long as that turn does. A helper that goes on after that writes its later receipts itself. Give the helper's harness `receipts` too, or it has none. After a crash, the parent's harness writes what is missing, so register the helper's tools there as well. A tool that it doesn't know counts as one that may have changed something.
+
+### What a receipt says
+
+- **The model's reads.** A read that ran isn't listed. If your [checks](#createchecks-judges-calls-and-asks-a-person-when-a-check-cant-decide) relied on one, its facts stand in the evidence step, because that step holds what your app gave the checks.
+- **Evidence and checks.** They show the last decision on each call. Before a turn waits for a person, the log saves what the checks saw and said, so another process can show it too. It does the same when a receipt can't be written at the end of a turn. Two things can still lose it, and then both steps say `lost`. One is a crash. The other is that `secrets` fails or doesn't answer at that moment, and the process ends before a later try succeeds. A purge of the call deletes it too, and the steps then say the same.
+- **An input that your code changed.** The receipt shows the input that the tool got, not the one that the model wrote. The log saves a changed input before the tool runs, so a crash doesn't lose it.
+- **A tool that says it was refused.** The receipt ignores that claim unless something else shows the refusal, such as a rule, a person's answer or the harness itself. The effect step then says `not_reported` and holds the tool's text.
+- **A text of your app.** Input with `inputOrigin: "operator"`, such as a scheduled task, stands in the goal with `writtenBy: "app"`. Mark what you send during a turn in the same way, with `run.steer(text, { inputOrigin: "operator" })`. Without the mark, the text counts as the person's.
+- **Long results.** A receipt holds a result as the log does, cut to the same length.
+
+### When a receipt is missing or can't be stored
+
+- **After a crash.** The session's next turn first writes each missing receipt, with today's key and store. An action that the crash cut off has the outcome `unknown`. The new receipt has the id of the lost one, so keep the first receipt with an id and return the one you hold.
+- **When your store fails.** The turn still succeeds, because the action has happened. `onError` gets the error and the finished receipt, once in each process. The log keeps the signed receipt, and the end of each later turn passes the same one to `store` until it succeeds. New receipts don't wait for it, so your store can get them in another order.
+- **When a function doesn't answer.** The harness waits up to `timeoutMs` for each answer of `store`, `secrets` and the signer: 5 seconds, unless you set another limit. A `store` or a signer that didn't answer isn't asked again for any receipt that the same turn writes, not for its helpers either. The turn then goes on, and `onError` gets the code `receipt_timeout`. Stopping the turn ends the wait too: all its receipts together then have one more second.
+- **When a secret can't be removed.** `secrets` returns the known secrets to blank out, as [`scrubSecrets()`](#credentials-and-sandboxes-the-sandbox-holds-none-and-an-authenticated-action-runs-on-the-host) does in the log. If it throws, no new receipt is signed or stored, and no text goes into the log. `onError` gets the error, and the session's next turn tries again. A tool whose input your code changed runs all the same, and the log then says only that the input changed.
+- **Data that you delete.** A receipt keeps its text when you purge the log or let a session expire. If you must delete someone's data, delete it from your receipt store too. The rest of the series then shows a gap where the receipt was. A purge also empties the log's copy of a receipt that your store has yet to take, if the deleted call may be in it. Your store then never gets that receipt. The end of the session's next turn tells `onError` so once, with the code `receipt_purged` and the receipt's id. A receipt that wasn't signed yet is still written, but without what the purge deleted. To make that possible, the purge notes in the log which calls it purged, but nothing of what they held.
 
 ## Every removable component has one ablation switch and one header hash
 
