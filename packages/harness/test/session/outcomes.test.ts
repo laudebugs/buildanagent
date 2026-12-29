@@ -18,6 +18,7 @@ import { type ApprovalSigner, defineTool, hmacSigner, type ToolResult } from "@b
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { codeCallHarness, FIXTURE_KEYS } from "../permissions/code-call-fixture.js";
+import { withSharedIds } from "./receipt-harness.js";
 import { type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
 
 type ResultEntry = Extract<SessionEntry, { type: "tool_result" }>;
@@ -182,25 +183,28 @@ describe("a result in a model's turn", () => {
 test.each([
   ["runs", INPUT],
   ["never runs, because its input is invalid", { orderId: 1 }],
-])("a write that threw leaves no trace on a later call with the same id that %s", async (_how, input) => {
-  const registry = createToolRegistry();
-  const answers = [failure, () => text("OK")];
-  const execute = () => (answers.shift() ?? failure)();
-  registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
-  const callWith = (given: unknown) => ({
-    content: [{ type: "tool_call" as const, callId: "c1", name: "order", input: given }],
-  });
-  const steps = [callWith(INPUT), callWith(input), say("Done.")];
-  const model = createModel({ adapter: new ScriptedModel(steps), id: "m", retries: 0 }) as Model;
-  const backend = memoryBackend();
-  const session = await open(backend);
-  await runTurn(session, createHarness({ registry, model, system: "s" }), { input: "Order it." });
-  await session.close();
-  const [threw, returned, ...others] = await resultsOf(backend);
-  assert.ok(threw !== undefined && returned !== undefined && others.length === 0);
-  assert.equal(threw.outcome, "unknown");
-  assert.ok(!("outcome" in returned));
-});
+])(
+  "a write that threw leaves no trace on a later call that the model gives the same id and that %s",
+  async (_how, input) => {
+    const registry = createToolRegistry();
+    const answers = [failure, () => text("OK")];
+    const execute = () => (answers.shift() ?? failure)();
+    registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
+    const callWith = (given: unknown) => ({
+      content: [{ type: "tool_call" as const, callId: "c1", name: "order", input: given }],
+    });
+    const steps = [callWith(INPUT), callWith(input), say("Done.")];
+    const model = createModel({ adapter: new ScriptedModel(steps), id: "m", retries: 0 }) as Model;
+    const backend = memoryBackend();
+    const session = await open(backend);
+    await runTurn(session, createHarness({ registry, model, system: "s" }), { input: "Order it." });
+    await session.close();
+    const [threw, returned, ...others] = await resultsOf(backend);
+    assert.ok(threw !== undefined && returned !== undefined && others.length === 0);
+    assert.equal(threw.outcome, "unknown");
+    assert.ok(!("outcome" in returned));
+  },
+);
 
 test("a write that throws in the retry after an overflow records unknown", async () => {
   const registry = createToolRegistry();
@@ -540,18 +544,22 @@ describe("a tool that returns an outcome and also asks a question", () => {
     assert.equal(new Set(results.map((entry) => entry.callId)).size, 4);
   });
 
-  test("leaves no trace on a later call that the model gives the same id, once the question is answered", async () => {
-    const backend = await askingTurn(() => askAfter("applied"));
-    await answerLatest(backend, "Yes");
-    const session = await open(backend);
+  test("leaves no trace on a later question with the same id, in a log of an earlier version", async () => {
+    const asked = await askingTurn(() => askAfter("applied"));
+    await answerLatest(asked, "Yes");
+    const session = await open(asked);
     const again = harnessFor({ execute: () => askOnly(), steps: [{ content: [orderCall("c2")] }] });
     await runTurn(session, again, { input: "Order another." });
     await session.close();
-    // The turn that resumes c2 calls c1 again with input that is invalid, so nothing runs.
-    const invalid = { ...orderCall("c1"), input: { orderId: 1 } };
-    await answerLatest(backend, "Yes", { steps: [{ content: [invalid] }, say("Done.")] });
-    const outcomes = (await resultsOf(backend)).map((entry) => entry.outcome);
-    assert.deepEqual(outcomes, ["applied", undefined, undefined]);
+    const older = await withSharedIds(asked, { c2: "c1" });
+    await answerLatest(older, "Yes");
+    assert.deepEqual(
+      (await resultsOf(older)).map((entry) => [entry.callId, entry.outcome]),
+      [
+        ["c1", "applied"],
+        ["c1", undefined],
+      ],
+    );
   });
 
   test("has no outcome on an answer when the tool returned none", async () => {

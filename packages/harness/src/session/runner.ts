@@ -490,12 +490,6 @@ async function crossBoundaries<H>(harness: Harness<H>, signal: AbortSignal): Pro
 
 type ModelMessage = Extract<AgentEvent, { type: "model_call_end" }>["message"];
 
-/** The call ids that a message uses more than once. */
-function sharedCallIds({ content }: ModelMessage): Set<string> {
-  const ids = content.flatMap((block) => (block.type === "tool_call" ? [block.callId] : []));
-  return new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
-}
-
 /** How the run started, what its calls did, and where its context policy put the full text of a result. */
 interface RecorderOptions {
   readonly session: Session;
@@ -515,9 +509,6 @@ class EventRecorder {
   readonly #inputs = new Map<string, unknown>();
   readonly #outcomes: CallOutcomes;
   #pending: ModelMessage | undefined;
-
-  /** The ids that several calls of the last message share, so an outcome can't be told apart by its call id. */
-  #sharedIds: ReadonlySet<string> = new Set();
   readonly #session: Session;
   readonly #mode: RecorderOptions["mode"];
   readonly #saver: RecorderOptions["saver"];
@@ -627,7 +618,6 @@ class EventRecorder {
       }
       case "model_call_end":
         this.#pending = event.message;
-        this.#sharedIds = sharedCallIds(event.message);
         // A call the SDK refuses to start (unknown tool, bad input) gets no tool_call_start, so its name comes from here.
         for (const block of event.message.content) {
           if (block.type === "tool_call") this.#tools.set(block.callId, block.name);
@@ -670,10 +660,9 @@ class EventRecorder {
     }
   }
 
-  /** What the call did, if anyone can tell. It also drops the note, so a later call with the same id starts afresh. */
-  #takeOutcome({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
+  /** What the call did, if anyone can tell. */
+  #outcomeOf({ callId, result }: Extract<AgentEvent, { type: "tool_call_end" }>): ToolResultEntry["outcome"] {
     const noted = this.#outcomes.get(callId);
-    this.#outcomes.delete(callId);
     return outcomeOfRuns({
       latest: result.outcome?.kind ?? noted?.latest,
       appliedEarlier: noted?.appliedEarlier ?? false,
@@ -682,7 +671,6 @@ class EventRecorder {
 
   /** What the log won't say about a call: whether its tool ran since the turn began or went on. */
   #noteOf(callId: string, { details }: { readonly details?: unknown }): EntryNote {
-    if (this.#sharedIds.has(callId)) return {};
     // Without such details, the log's entries show that the tool ran.
     return { ran: this.#outcomes.get(callId)?.ranInThisTurn === true, mustOutlastProcess: marksNotRun(details) };
   }
@@ -692,9 +680,8 @@ class EventRecorder {
     const registered = this.#harness.registry.get(tool);
     const trust = registered?.outputTrust ?? "untrusted";
     const { result } = event;
-    // Before #takeOutcome(), which forgets the call's runs.
     const note = this.#noteOf(event.callId, result);
-    const outcome = this.#takeOutcome(event);
+    const outcome = this.#outcomeOf(event);
     const spill = this.#spillOf?.(event.callId);
     this.#queueNoted(
       "tool",
