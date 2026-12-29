@@ -338,6 +338,17 @@ describe.each(BACKENDS)("%s", (_name, make) => {
   });
 });
 
+test("an answer after a checkout into the middle of a turn doesn't record that turn as aborted", async () => {
+  const { session, plain } = await setUp([calls(["c1", "refund"]), say("Refunded.")]);
+  await go(session, plain);
+  const asked = (await session.path()).find((entry) => entry.type === "approval_requested");
+  assert.ok(asked?.type === "approval_requested");
+  await session.checkout(asked.id);
+  await createApprovals(plain).resolve(session, [{ requestId: asked.request.id, decision: "allow", by: "ada" }]);
+  const ends = (await session.path()).flatMap((entry) => (entry.type === "turn_end" ? [entry.stopReason] : []));
+  assert.deepEqual(ends, ["done"]);
+});
+
 // Some providers number the calls of each step from zero, so a later step's call can have the id of an earlier one.
 describe("a call whose id an earlier step used", () => {
   const outcomesIn = (path: readonly SessionEntry[]) =>

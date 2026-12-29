@@ -931,18 +931,17 @@ describe("a helper's session", () => {
     }
 
     /** A turn that starts three helpers one after another, each with settings and checks of its own. */
-    async function turnWithHelpers(broken: Partial<ReceiptSettings>, stopMs?: number): Promise<void> {
+    async function turnWithHelpers(broken: Partial<ReceiptSettings>, stopMs?: number) {
       const hanging = () => ({ ...receiptStore().settings, ...broken }) as ReceiptSettings;
       const stop = new AbortController();
-      const set = await withHelper(
-        async (child, helper) => {
-          const checked = await withChecks(helper, ["export"], [VERDICT]);
-          await runTurn(child, { ...checked, receipts: hanging() }, { input: "Go.", signal: stop.signal });
-        },
-        [delegating("d1"), delegating("d2"), delegating("d3"), say("Done.")],
-      );
+      const help = async (child: Session, helper: Harness) => {
+        const checked = await withChecks(helper, ["export"], [VERDICT]);
+        await runTurn(child, { ...checked, receipts: hanging() }, { input: "Go.", signal: stop.signal });
+      };
+      const set = await withHelper(help, [delegating("d1"), delegating("d2"), delegating("d3"), say("Done.")]);
       if (stopMs !== undefined) setTimeout(() => stop.abort(), stopMs);
       await runTurn(set.session, { ...set.harness, receipts: hanging() }, { input: "Go.", signal: stop.signal });
+      return { ...set, help };
     }
 
     test.each([
@@ -955,6 +954,13 @@ describe("a helper's session", () => {
       assert.equal(calls.count, 1);
     });
 
+    test("a helper that runs again after that turn waits anew", async () => {
+      const { calls, never } = unanswered();
+      const { children, helper, help } = await turnWithHelpers({ secrets: never, timeoutMs: 300 });
+      await help(children[0] as Session, helper);
+      assert.equal(calls.count, 2);
+    });
+
     test("a stopped turn and its helpers wait one second in all", async () => {
       const { calls, never } = unanswered();
       const start = performance.now();
@@ -965,14 +971,16 @@ describe("a helper's session", () => {
 
     test("a stopped turn's second passes once while several helpers write at the same time", async () => {
       const waits = newTurnWaits();
-      const writing = () =>
-        withReceiptHost(receiptStore().settings, AbortSignal.abort(), waits, () => setTimeoutPromise(200));
+      const writing = async (startMs: number) => {
+        await setTimeoutPromise(startMs);
+        await withReceiptHost(receiptStore().settings, AbortSignal.abort(), waits, () => setTimeoutPromise(200));
+      };
       const { leftMs } = waits;
       const start = Date.now();
-      await Promise.all([writing(), writing(), writing()]);
+      await Promise.all([writing(0), writing(0), writing(100)]);
       const passedMs = Date.now() - start;
       const usedMs = leftMs - waits.leftMs;
-      assert.ok(usedMs >= 190 && usedMs <= passedMs, `used ${usedMs} of ${passedMs} ms`);
+      assert.ok(usedMs >= passedMs - 50 && usedMs <= passedMs, `used ${usedMs} of ${passedMs} ms`);
     });
   });
 

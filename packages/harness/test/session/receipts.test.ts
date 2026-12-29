@@ -133,6 +133,19 @@ describe("a receipt of a scripted turn", () => {
     assert.equal(stepOf(receipt, "reply").text, "Refunded.");
   });
 
+  test("holds the decision on a call that the model made by the tool's alias", async () => {
+    const { harness, session } = await shopTurn(calls(["c1", "cancel"]), say("I can't."));
+    // The decision names the tool by its canonical name, whatever the call says.
+    const path = (await session.path()).map((entry) =>
+      entry.type === "message_block" && entry.block.type === "tool_call"
+        ? { ...entry, block: { ...entry.block, name: "cancel_alias" } }
+        : entry,
+    );
+    const [turn] = turnsOf(path);
+    assert.ok(turn !== undefined);
+    assert.equal(itemsOf(await turnReceipt(turn, sourceOf(harness.registry)), "policy")[0]?.decision, "deny");
+  });
+
   test("is not written for a turn that only read", async () => {
     const { harness, session } = await shopTurn(calls(["c1", "lookup"]), say("Found it."));
     const path = await session.path();
