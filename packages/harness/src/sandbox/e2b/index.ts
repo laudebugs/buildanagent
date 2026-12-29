@@ -618,7 +618,9 @@ async function loadSdk(option: E2BSandboxOptions["sdk"]): Promise<E2BSdk> {
     typeof secrets?.getInfo !== "function" ||
     typeof secrets.fill !== "function"
   ) {
-    throw unavailable("the SDK needs Sandbox.create, Secret.getInfo and Secret.fill, and one is missing");
+    throw unavailable(
+      "the sdk option, or the installed e2b package, lacks Sandbox.create, Secret.getInfo or Secret.fill",
+    );
   }
   return { Sandbox: api, Secret: secrets };
 }
@@ -631,6 +633,7 @@ class E2BClient implements E2BSandboxClient {
   private readonly options: E2BSandboxOptions;
   private readonly template: string;
   private readonly lifetime: number;
+  private readonly warn: (message: string) => void;
   private readonly connection: E2BConnectionOptions;
   private loading: Promise<E2BSdk> | undefined;
 
@@ -644,6 +647,7 @@ class E2BClient implements E2BSandboxClient {
     if (!Number.isInteger(this.lifetime) || this.lifetime < 1000 || this.lifetime > MAX_TIMEOUT_MS) {
       throw invalid(`timeoutMs must be a whole number of milliseconds from 1000 to ${MAX_TIMEOUT_MS}`);
     }
+    this.warn = options.warn ?? ((message) => console.warn(message));
     this.connection = {
       ...(options.apiKey === undefined ? {} : { apiKey: options.apiKey }),
       ...(options.domain === undefined ? {} : { domain: options.domain }),
@@ -679,7 +683,7 @@ class E2BClient implements E2BSandboxClient {
 
   /**
    * Throws `SandboxSecretUnresolvedError` for the first secret that doesn't exist or whose name doesn't resolve to it.
-   * Warns about each one for which E2B doesn't say. Nothing reads a value.
+   * Warns about each one for which E2B doesn't say whether its placeholder is randomized. Nothing reads a value.
    */
   private async checkSecrets({ sdk }: Context, compiled: E2BCompiledEgress): Promise<void> {
     for (const { secret, credential } of compiled.secrets) {
@@ -694,16 +698,16 @@ class E2BClient implements E2BSandboxClient {
       if (typeof info !== "object" || info === null) {
         throw unavailable("Secret.getInfo gave no information about a secret the egress rules name");
       }
-      // The rules hold the secret's name, and E2B resolves a secret with a randomized placeholder only through that.
+      // The rules refer to a secret by its name. A secret with a randomized placeholder resolves only through that
+      // placeholder, never its name.
       if (info.randomizedPlaceholder === true) {
         const problem =
-          "has a randomized placeholder, so its name does not resolve to it (destroy it and create it again without randomizedPlaceholder)";
+          "has a randomized placeholder, which stops its name from resolving to it (destroy it and create it again without randomizedPlaceholder)";
         throw new SandboxSecretUnresolvedError(BACKEND, secret, credential, { problem });
       }
-      // An E2B installation without such placeholders may not report the kind, so its secrets stay usable.
+      // An E2B installation without such placeholders may not report `randomizedPlaceholder`, so its secrets stay usable.
       if (info.randomizedPlaceholder !== false) {
-        const warn = this.options.warn ?? ((message: string) => console.warn(message));
-        warn(
+        this.warn(
           `WARNING: E2B did not say whether the secret ${JSON.stringify(secret)} for the credential ${credential} has a randomized placeholder. If it has one, requests go out without the credential: destroy the secret and create it again without randomizedPlaceholder.`,
         );
       }

@@ -302,7 +302,7 @@ test("a secret with a randomized placeholder fails provisioning and says how to 
 test("a secret whose kind E2B doesn't report is accepted, with a warning each time a sandbox starts", async () => {
   const warnings: string[] = [];
   const { client } = setup(
-    { secrets: { github_token: SECRET_VALUE }, secretModeUnreported: true },
+    { secrets: { github_token: SECRET_VALUE }, placeholderKindUnreported: true },
     { egress: githubPolicy, unscopedInjection: true, warn: (message) => warnings.push(message) },
   );
   const policy = policyFor(githubAllow);
@@ -319,12 +319,12 @@ test("a secret whose kind E2B doesn't report is accepted, with a warning each ti
 test("the backend warns on the console without a warn option, and says nothing about a secret of a known kind", async () => {
   const written = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    for (const [secretModeUnreported, calls] of [
+    for (const [placeholderKindUnreported, calls] of [
       [false, 0],
       [true, 1],
     ] as const) {
       const { client } = setup(
-        { secrets: { github_token: SECRET_VALUE }, secretModeUnreported },
+        { secrets: { github_token: SECRET_VALUE }, placeholderKindUnreported },
         { egress: githubPolicy, unscopedInjection: true },
       );
       await (await client.provision({ root: ROOT }, policyFor(githubAllow))).dispose();

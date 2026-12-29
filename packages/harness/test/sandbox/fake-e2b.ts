@@ -12,7 +12,8 @@ import type {
 import { inAddressRange, isAddressLiteral } from "../../src/credentials/addresses.js";
 
 // An in-process stand-in for the part of the `e2b` SDK the backend calls, written from the 2.63.0 declarations
-// and E2B's network and secrets pages (docs/plans/reviews/fact-check-e2b-backend.md). It keeps sandboxes by id, runs a
+// and E2B's network and secrets pages (docs/plans/reviews/fact-check-e2b-backend.md). 2.68.0 added
+// `includePlaceholder` and `randomizedPlaceholder` to `Secret.getInfo()`. The fake keeps sandboxes by id, runs a
 // handful of programs on an in-memory file system, and plays E2B's firewall and egress proxy as documented:
 //
 // - egress is open unless `denyOut` holds `0.0.0.0/0` or internet access is off, and an `allowOut` entry beats a deny;
@@ -64,7 +65,7 @@ export interface FakeE2BOptions {
   /** `before`: `create()` rejects and makes nothing. `after`: it makes the sandbox, then rejects, as a lost reply would. */
   readonly createFails?: "before" | "after";
   /** `Secret.getInfo()` leaves out whether a secret has a randomized placeholder, as E2B may. */
-  readonly secretModeUnreported?: boolean;
+  readonly placeholderKindUnreported?: boolean;
   /** `Secret.getInfo()` rejects, as when the API is down. */
   readonly secretInfoFails?: boolean;
   /** How many `Sandbox.kill()` calls reject before one succeeds. */
@@ -232,7 +233,7 @@ export class FakeE2B {
           assert.equal(opts?.includePlaceholder, false, "the backend must not ask for a placeholder");
           if (options.secretInfoFails) throw sdkError("SecretError", "the secrets API is unavailable");
           if (!this.secrets.has(name.toLowerCase())) throw sdkError("SecretNotFoundError", "no such secret");
-          if (options.secretModeUnreported) return {};
+          if (options.placeholderKindUnreported) return {};
           return { randomizedPlaceholder: options.randomizedSecrets?.includes(name.toLowerCase()) ?? false };
         },
         fill: (name) => {

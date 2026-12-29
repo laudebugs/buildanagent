@@ -24,24 +24,24 @@ import type {
 type RealSdk = typeof import("e2b");
 export const fromRealSdk = (sdk: RealSdk): E2BSdk => ({ Sandbox: sdk.Sandbox, Secret: sdk.Secret });
 
-// The assignment above still compiles when e2b renames or drops an optional option, and the SDK would then ignore what
-// the backend sends. So each option type below, nested ones included, may have only keys that the SDK's own type has.
+// The assignment above still compiles when e2b renames or drops an optional option, and e2b would then ignore what the
+// backend sends. So each option type below, nested ones included, may have only keys that the SDK's own type has.
 type KeysTheSdkLacks<Ours, Real> = Exclude<keyof Ours, keyof Real>;
 type SecretInfoOptions = NonNullable<Parameters<E2BSecretApi["getInfo"]>[1]>;
 type ConnectOptions = Parameters<E2BSandboxApi["connect"]>[1];
 type ListOptions = Parameters<E2BSandboxApi["list"]>[0];
-type None<Keys extends never> = Keys;
+type AssertNoKeys<Keys extends never> = Keys;
 export type SentOptionsTheSdkLacks = [
-  None<KeysTheSdkLacks<E2BCreateOptions, SandboxOpts>>,
-  None<KeysTheSdkLacks<E2BCreateOptions["lifecycle"], NonNullable<SandboxOpts["lifecycle"]>>>,
-  None<KeysTheSdkLacks<E2BNetworkOptions, SandboxNetworkOpts>>,
-  None<KeysTheSdkLacks<E2BNetworkRule, SandboxNetworkRule>>,
-  None<KeysTheSdkLacks<NonNullable<E2BNetworkRule["transform"]>, SandboxNetworkTransform>>,
-  None<KeysTheSdkLacks<ConnectOptions, SandboxConnectOpts>>,
-  None<KeysTheSdkLacks<ListOptions, SandboxListOpts>>,
-  None<KeysTheSdkLacks<ListOptions["query"], NonNullable<SandboxListOpts["query"]>>>,
-  None<KeysTheSdkLacks<E2BRunOptions, CommandStartOpts>>,
-  None<KeysTheSdkLacks<SecretInfoOptions, SecretGetInfoOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<E2BCreateOptions, SandboxOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<E2BCreateOptions["lifecycle"], NonNullable<SandboxOpts["lifecycle"]>>>,
+  AssertNoKeys<KeysTheSdkLacks<E2BNetworkOptions, SandboxNetworkOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<E2BNetworkRule, SandboxNetworkRule>>,
+  AssertNoKeys<KeysTheSdkLacks<NonNullable<E2BNetworkRule["transform"]>, SandboxNetworkTransform>>,
+  AssertNoKeys<KeysTheSdkLacks<ConnectOptions, SandboxConnectOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<ListOptions, SandboxListOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<ListOptions["query"], NonNullable<SandboxListOpts["query"]>>>,
+  AssertNoKeys<KeysTheSdkLacks<E2BRunOptions, CommandStartOpts>>,
+  AssertNoKeys<KeysTheSdkLacks<SecretInfoOptions, SecretGetInfoOpts>>,
 ];
 
 test("the real e2b classes satisfy E2BSdk and know every option the backend sends, which tsc checks", () => {});
