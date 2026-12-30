@@ -27,6 +27,7 @@ Let an agent act on a page without acting behind a person's back. The broker che
 
 **What the owner decided on 2026-12-29:**
 
+- If the state of a tick box or a radio button has changed since the agent read it, nothing is clicked, and the agent looks again.
 - In the `auth` profile, the agent asks before its first action on a site, and the person can allow that site for the session. In `public`, it acts without a question.
 - A step on a payment page always goes to the person. A payment page is every page that asks for payment details, and every page where one click places a paid order, also with a saved card.
 - Typing ordinary text follows the same rule as clicking, and one yes covers both on that site.
@@ -92,6 +93,8 @@ Let an agent act on a page without acting behind a person's back. The broker che
 | A click or a text on a page that asks for a payment, a second code, a human check or a sign-in through another company | `person_required`, also with a yes |
 | Scrolling on such a page | It scrolls |
 | Ordinary text for a password field | Refused. The agent reads that it should use the password fill or hand the page over |
+| A page that asks for a sign-in and also for a payment | `person_required` |
+| A tick box, a radio button or a switch whose state has changed since the agent read it | `element_changed`. A yes for one step doesn't cover it either |
 | An element that is gone, or has another role or name than the agent read | Nothing is clicked or typed, and the call fails |
 | A click or a text for an element in a frame from a site off the list, or with one around it | Refused |
 | An element that only another session has read | Nothing is clicked or typed, and the call fails |
@@ -141,13 +144,16 @@ pnpm test
 
 The agent can click, scroll and type ordinary text through `click()`, `scroll()` and `typeText()`. In `auth`, the broker refuses each click and each text until `allowActions()` has recorded a person's yes for the exact site.
 
-**The order of the checks.** The broker checks the handoff lock and waits for earlier actions and fills in the profile. Then it looks at the page and checks the list, the obstacle, the element, the sites of the frames and the yes. The shell gets the action right after that, and checks the page once more itself.
+**The order of the checks.** The broker checks the handoff lock and waits for earlier actions and fills in the profile. Then it looks at the page and checks the list, every obstacle, the element, the sites of the frames, the state of a box and the yes. The shell gets the action right after that, and checks the page once more itself.
 
 **Proposals by the builder, which the owner was not asked about:**
 
 - The new codes are `element_not_found`, `element_changed`, `element_not_usable`, `password_field_refused`, `invalid_action` and `invalid_approval`. The error for `approval_required` lists in `sites` only the sites that lack a yes.
 - A yes for one step is used up when nobody knows whether the step happened, and when a text is in but Enter was refused. A page that loads ends it.
-- Such a yes holds for the element as the agent last read it, with its role and its name.
+- Such a yes holds for the element as the agent last read it, with its role, its name and the state of a box.
+- After its own click on a box, the agent must look again before it clicks the box a second time, because the state is another one then.
+- What a text field or a list holds is no state. An action goes ahead although it has changed.
+- Scrolling to a box doesn't compare its state.
 - `click()`, `typeText()`, `scroll()` and `snapshotAccessibility()` need a `sessionId` in both profiles. `fillPassword()` takes none, because it checks the field and the site of its form by itself.
 - What the sessions have read ends for all of them when a page loads in the profile, whoever caused it. A new address without a load ends nothing.
 - It also ends for all of them when a person takes the profile over, although the page may be the same afterwards. The person can have changed what a button stands for.

@@ -589,6 +589,24 @@ describe("what goes to a person", () => {
     assertUntouched(shell);
   });
 
+  test.each(["auth", "public"] as const)(
+    "a payment beside a sign-in, before the shell acts (%s)",
+    async (partition) => {
+      const obstacles = [{ kind: "login" }, { kind: "payment" }] as const;
+      const { click, typeText, shell } = await setUp({
+        page: mugs({ obstacles }),
+        partition,
+        changeShell: () => ({
+          clickElement: async () => assert.fail("the shell got the click"),
+          enterText: async () => assert.fail("the shell got the text"),
+        }),
+      });
+      await rejects(click(), "person_required");
+      await rejects(typeText(), "person_required");
+      assertUntouched(shell);
+    },
+  );
+
   test("a plain sign-in page doesn't, so the agent can press the button", async () => {
     const { click, shell } = await setUp({ page: asking("login") });
     await click();
@@ -752,6 +770,93 @@ describe("the element and its page", () => {
       changeShell: () => ({ clickElement: async () => ({ isDone: false, reason: "site_changed" }) }),
     });
     await rejects(click(), "element_changed");
+  });
+});
+
+describe("a tick box, a radio button or a switch", () => {
+  const BOX = "Gift wrap";
+  const boxes = (role = "checkbox", page: Partial<FakePage> = {}): FakePage =>
+    mugs({
+      nodes: [
+        { role, name: BOX, value: "false" },
+        { role: "textbox", name: "Search", value: "" },
+      ],
+      ...page,
+    });
+  const TICKED = { elements: { [BOX]: { value: "true" } } };
+  const stateOf = async (shell: FakeShell, partition: BrowserPartition = "auth") =>
+    (await shell.snapshotAccessibility({ partition })).nodes.find(({ name }) => name === BOX)?.value;
+
+  test.each([
+    ["checkbox", "auth"],
+    ["checkbox", "public"],
+    ["radio", "auth"],
+    ["switch", "auth"],
+  ] as const)("a %s that the page has ticked since is left alone (%s)", async (role, partition) => {
+    const { click, look, shell } = await setUp({ page: boxes(role), partition });
+    shell.changePage(partition, TICKED);
+    await rejects(click(BOX), "element_changed");
+    assertUntouched(shell);
+    assert.equal(await stateOf(shell, partition), "true");
+    await look();
+    await click(BOX);
+    assert.deepEqual(shell.clicked, [BOX]);
+  });
+
+  test("one that the page ticks as the click runs is left alone by the shell", async () => {
+    const { click, shell } = await setUp({ page: boxes("checkbox", { changesDuringCall: TICKED }) });
+    await rejects(click(BOX), "element_changed");
+    assertUntouched(shell);
+    assert.equal(await stateOf(shell), "true");
+  });
+
+  test("a second click needs a new look, because the first one has changed the state", async () => {
+    const { click, look, shell } = await setUp({ page: boxes() });
+    await click(BOX);
+    await rejects(click(BOX), "element_changed");
+    assert.equal(await stateOf(shell), "true");
+    await look();
+    await click(BOX);
+    assert.equal(await stateOf(shell), "false");
+  });
+
+  test("a state that only another session has read doesn't count", async () => {
+    const { broker, click, look, shell, refOf } = await setUp({ page: boxes() });
+    broker.allowActions({ sessionId: "session-2", sites: [SHOP] });
+    shell.changePage("auth", TICKED);
+    await look("session-2");
+    await rejects(click(BOX), "element_changed");
+    await broker.click({ sessionId: "session-2", partition: "auth", targetRef: refOf(BOX) });
+    assert.deepEqual(shell.clicked, [BOX]);
+  });
+
+  test("a yes for one step doesn't cover the click once the state is another", async () => {
+    const { broker, click, look, shell, refOf } = await setUp({ page: boxes(), yes: undefined });
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only: { action: "click", targetRef: refOf(BOX) } });
+    shell.changePage("auth", TICKED);
+    await look();
+    await rejects(click(BOX), "approval_required");
+    shell.changePage("auth", { elements: { [BOX]: { value: "false" } } });
+    await look();
+    await click(BOX);
+    assert.equal(await stateOf(shell), "true");
+  });
+
+  test("the agent can scroll to one whose state has changed", async () => {
+    const { broker, shell, refOf } = await setUp({ page: boxes() });
+    shell.changePage("auth", TICKED);
+    await broker.scroll({ sessionId: SESSION, partition: "auth", targetRef: refOf(BOX) });
+  });
+
+  test("what a text field holds is no state, so the agent can type over a new text", async () => {
+    const { broker, typeText, click, shell, refOf } = await setUp({ page: boxes(), yes: undefined });
+    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT } as const;
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
+    shell.changePage("auth", { elements: { Search: { value: "red mug" } } });
+    await typeText();
+    assert.deepEqual(shell.typed, [{ field: "Search", text: TEXT }]);
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP] });
+    await click("Search");
   });
 });
 

@@ -13,6 +13,7 @@ import {
   ActionAllowances,
   type ActionApproval,
   type ActionWithdrawal,
+  type NamedElement,
   requireExactAction,
   requireSessionId,
   requireSites,
@@ -65,12 +66,14 @@ import {
   effectsOf,
   errorOfRefusal,
   findReadElement,
+  namedElementOf,
   PERSON_STEPS,
   passwordFieldRefused,
   personRequired,
   ReadElements,
   readScroll,
   requireReadElement,
+  requireSameState,
   requireSession,
   requireText,
   type ScrollAction,
@@ -261,7 +264,9 @@ export interface BrowserBroker {
    *   company. Only a person acts there, also when they have allowed the site.
    * - `element_not_found`: the element is gone, or this session hasn't read it since the page loaded or a person had it.
    *   What another session has read doesn't count.
-   * - `element_changed`: it has another role or name than in the last snapshot that this session read.
+   * - `element_changed`: it has another role or name than in the last snapshot that this session read, or it is a tick
+   *   box, a radio button or a switch with another state. A click would then do the opposite of what the agent wants. So
+   *   after a click on such a box, the agent must look again before the next one.
    * - `approval_required`: in the `auth` profile, a person hasn't allowed this session to act on the page's site, or on
    *   the site of a frame that the element is in. The error names them in `sites`. In `public`, no yes is needed.
    * - `element_not_usable`: the element is disabled or covered.
@@ -584,7 +589,7 @@ interface ElementUse<Done> {
    * element is in, outermost first. It returns how to take back a yes that it used up.
    */
   readonly permit: (element: SnapshotNode, sites: readonly string[]) => () => void;
-  readonly act: (target: ElementTarget) => Promise<unknown>;
+  readonly act: (target: ElementTarget, element: NamedElement) => Promise<unknown>;
   readonly readAnswer: (answer: unknown) => Done | ActionRefused;
 }
 
@@ -781,9 +786,12 @@ class ListedSitesBroker implements BrowserBroker {
       refuseAt: PERSON_STEPS,
       permit: (element, sites) => {
         this.#requireAllListed(sites, partition);
-        return this.#requireYes(partition, { sessionId, sites, step: { action: "click", targetRef }, element });
+        requireSameState(element, action, this.#profileOf(partition).readElements);
+        const step = { action: "click", targetRef } as const;
+        return this.#requireYes(partition, { sessionId, sites, step, element: namedElementOf(element) });
       },
-      act: (target) => this.#shell.clickElement(target),
+      act: (target, { state }) =>
+        this.#shell.clickElement(state === undefined ? target : { ...target, expectedValue: state }),
       readAnswer: readClickAnswer,
     });
     return { hasNewPage, ...effectsOf(done) };
@@ -803,7 +811,7 @@ class ListedSitesBroker implements BrowserBroker {
         this.#requireAllListed(sites, partition);
         if (element.isPassword === true) throw passwordFieldRefused();
         const step = { action: "typeText", targetRef, text, pressEnter } as const;
-        return this.#requireYes(partition, { sessionId, sites, step, element });
+        return this.#requireYes(partition, { sessionId, sites, step, element: namedElementOf(element) });
       },
       act: (target) => this.#shell.enterText({ ...target, text, pressEnter }),
       readAnswer: readTextAnswer,
@@ -1208,7 +1216,7 @@ class ListedSitesBroker implements BrowserBroker {
       };
       const done = await this.#shellAction(
         stop,
-        (actionSignal) => act({ ...target, signal: actionSignal }),
+        (actionSignal) => act({ ...target, signal: actionSignal }, namedElementOf(element)),
         readAnswer,
       );
       if (!done.isDone) {

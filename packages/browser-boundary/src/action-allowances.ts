@@ -45,10 +45,12 @@ export interface ActionWithdrawal {
   readonly sites?: readonly string[];
 }
 
-/** The role and the name of the element that a step uses, as the agent read them. */
+/** The element that a step uses, as the agent read it. */
 export interface NamedElement {
   readonly role: string;
   readonly name: string;
+  /** The state of a tick box, a radio button or a switch. Left out for every other element. */
+  readonly state?: string | undefined;
 }
 
 const invalidApproval = (problem: string) =>
@@ -77,9 +79,9 @@ export function requireExactAction(value: unknown): void {
 }
 
 /** One text for each step, so that two are equal only if every part of them is. */
-function keyOf(step: ExactAction, { role, name }: NamedElement): string {
+function keyOf(step: ExactAction, { role, name, state }: NamedElement): string {
   const details = step.action === "click" ? [] : [step.text, step.pressEnter === true];
-  return JSON.stringify([step.action, step.targetRef, role, name, ...details]);
+  return JSON.stringify([step.action, step.targetRef, role, name, state ?? null, ...details]);
 }
 
 /** A yes for one step. */

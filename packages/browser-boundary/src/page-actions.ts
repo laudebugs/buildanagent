@@ -167,13 +167,25 @@ export function errorOfRefusal(reason: ActionRefusal, partition: BrowserPartitio
   return elementChanged();
 }
 
+/** The roles of elements that a click turns or chooses, so that their state decides what a click does. */
+const ROLES_WITH_STATE: readonly string[] = ["checkbox", "radio", "switch"];
+
+/** What the broker remembers and compares of an element. What a text field or a list holds isn't a part of it. */
+export const namedElementOf = ({ role, name, value }: SnapshotNode): NamedElement =>
+  ROLES_WITH_STATE.includes(role) ? { role, name, state: value } : { role, name };
+
+/** Throws `element_changed` when a box has another state than the session's agent last read. */
+export function requireSameState(element: SnapshotNode, wanted: WantedElement, read: ReadElements): void {
+  if (namedElementOf(element).state !== requireReadElement(wanted, read).state) throw elementChanged();
+}
+
 /** How many elements of a page are remembered for each session. A page can add new ones without end. */
 export const MAX_READ_ELEMENTS = 10_000;
 /** How many sessions have what they read remembered. An app can start new ones without ending the old. */
 export const MAX_READING_SESSIONS = 20;
 
 /**
- * The role and the name of each element of the shown page, as each session's agent last read them. A session acts only
+ * The role, the name and the state of each element of the shown page, as each session's agent last read them. A session acts only
  * on what it has read itself, because another one can have read a newer name that this one doesn't know.
  */
 export class ReadElements {
@@ -186,7 +198,7 @@ export class ReadElements {
     this.#bySession.delete(sessionId);
     this.#bySession.set(sessionId, elements);
     if (elements.size + nodes.length > MAX_READ_ELEMENTS) elements.clear();
-    for (const { ref, role, name } of nodes) elements.set(ref, { role, name });
+    for (const node of nodes) elements.set(node.ref, namedElementOf(node));
     const [longestAgo] = this.#bySession.keys();
     if (this.#bySession.size > MAX_READING_SESSIONS && longestAgo !== undefined) this.forgetSession(longestAgo);
   }

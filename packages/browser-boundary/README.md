@@ -186,7 +186,7 @@ A yes covers clicks and texts, and this is how far it reaches:
 
 - **One session.** It doesn't count for another `sessionId`, although several sessions can share the window.
 - **The exact site.** A yes for `https://shop.example` doesn't cover `https://pay.shop.example`. If the element is in a frame, the page's site and each frame's site need a yes, and `sites` names every one that lacks it.
-- **The whole session, or one step.** With `only`, the yes covers one click or one text, and that step uses it up. If the browser says that nothing was clicked or typed, for example because something covers the button, it still counts for exactly that step. If the element gets another role or name, the person is asked again. A page that loads ends it.
+- **The whole session, or one step.** With `only`, the yes covers one click or one text, and that step uses it up. If the browser says that nothing was clicked or typed, for example because something covers the button, it still counts for exactly that step. If the element gets another role or name, or a box another state, the person is asked again. A page that loads ends it.
 
 `withdrawActions({ sessionId })` takes back every yes of a session and forgets what it has read, so call it when the session is over. The broker stores nothing. After a restart, call `allowActions` again for each yes that the person gave for the whole session. A yes for one step can't be given again then: the agent must first read the page, and the person must be asked anew.
 
@@ -194,7 +194,7 @@ In `public`, nobody is signed in, so the agent acts there without a question.
 
 #### Some steps always go to the person
 
-On a page that asks for a payment, a second code, a human check or a sign-in through another company, a click or a text fails with `person_required`, also with a yes. The agent can still read and scroll there, and hand the page over. On a plain sign-in page, it may press the button itself.
+On a page that asks for a payment, a second code, a human check or a sign-in through another company, also beside something else, a click or a text fails with `person_required`, also with a yes. The agent can still read and scroll there, and hand the page over. On a plain sign-in page, it may press the button itself.
 
 **The broker is only as good as the shell's detection of a payment.** If the shell doesn't name the obstacle, the broker can't know that a button buys something, and a click with a yes goes through.
 
@@ -205,6 +205,8 @@ A password field never takes an ordinary text. `typeText` then fails with `passw
 Each snapshot names its session, and a session can act only on the elements that it has read itself. Suppose that a button changes from "Save" to "Delete", and only session A has looked again. A click by session B then fails with `element_changed`, although A knows the new name. An element that B has never read fails with `element_not_found`.
 
 The broker looks at the page right before each action and compares the element's role and name with what the session last read. If they differ, nothing happens, and the agent must look again.
+
+For a click on a tick box, a radio button or a switch, the state must be the same too. If the page has ticked a box since, a click would clear it. The agent's own click also changes the state, so it must look again before it clicks the box a second time.
 
 What the sessions have read is kept only in memory. It ends in these cases, and the agent then needs a new snapshot:
 
