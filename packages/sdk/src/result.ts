@@ -37,7 +37,8 @@ export interface Context {
   /**
    * The writes whose outcome is unknown or partial, and that neither a person nor a look-up has settled, whatever the
    * run's stop reason. `continueRun()` holds the next call of the same tool because of them, as the run itself would
-   * have. Store them with the messages: a run without them doesn't know of these writes. Absent when there are none.
+   * have. Store them with the messages, and pass them to `run()` as `openWrites`
+   * when you go on with `history`: a run without them doesn't know of these writes. Absent when there are none.
    */
   readonly openWrites?: readonly OpenWrite[];
 }

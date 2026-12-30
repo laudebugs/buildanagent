@@ -84,7 +84,7 @@ const result = await runOrThrow(run({ model, system, input }));
 
 ### Continue a conversation with `continueRun()`
 
-`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. It also holds `openWrites` when [a write isn't settled](#a-call-that-may-repeat-a-write-is-held). Store the whole context, not only its messages. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history` to `run()` with the new input. `run()` takes only messages, so it starts without the open writes. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
+`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. It also holds `openWrites` when [a write isn't settled](#a-call-that-may-repeat-a-write-is-held). Store the whole context, not only its messages. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history`, and `context.openWrites` as `openWrites`, to `run()` with the new input. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
 
 ### Abort a run with `run.abort()` or a signal
 
@@ -675,7 +675,7 @@ A write is a call of a tool that declares `effect: { kind: "write" }`. It counts
 
 What happens to the held call depends on what the tool and your app offer, in this order:
 
-1. **The tool looks the first write up.** With `lookUp` on the tool's `effect`, the run asks it first. If the write is in effect, the new call doesn't run, and the model reads that it may call again. If it isn't, the new call runs, and its result says so.
+1. **The tool looks the first write up.** With `lookUp` on the tool's `effect`, the run asks it first. If the write is in effect, the new call doesn't run, and neither does any other call that the model planned in the same message. The model reads which writes are in effect, and may then call again. If none is, the new call runs, and its result says so.
 2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes runs the call and settles them all. After a no they stay open, and the next call asks again.
 3. **The call is refused.** When nobody can be asked, the call gets a `not_applied` outcome with the reason `POSSIBLE_REPEAT`. The model goes on and reports that the first write isn't settled.
 
@@ -688,15 +688,27 @@ Four fields of `effect` change what the run does:
 - **`safeToRepeat`** is `true` for a tool that does no harm twice, such as one that sets a status. It can also be a function that gets both inputs and returns `true` when the new call can't repeat the first.
 - **`businessKey`** turns the hold off, because the key already recognises the same write. If you give a key only to `guardedWrite()`, set it here too.
 
-**An identical retry can reuse the first key.** When the open outcome allows `same_key` and the input is exactly the same, the call runs without a question. Its `ctx.callId` is then the first call's id, so `guardedWrite()` makes the same effect key. `ctx.ownCallId` always holds the call's own id, which events and the transcript show.
+**An identical retry can reuse the first key.** When the open outcome allows `same_key` and the input is exactly the same, the call runs without a question. If two identical calls are open, both must allow it. Its `ctx.callId` is then the first call's id, so `guardedWrite()` makes the same effect key. `ctx.ownCallId` always holds the call's own id, which events and the transcript show. If you build a key yourself, leave out `ctx.runId`, because each `run()` and `continueRun()` has a new one.
 
 Each step emits a `write_repeat` event with the call's `callId`, the `tool`, the `firstCallIds` and an `action`: `looked_up`, `asked`, `refused` or `first_key`.
 
-The protection has three limits:
+**Keep the protection when you continue a chat.** Every result lists the open writes in `context.openWrites`, also after an error, an abort or the step limit. Store the whole `context`. `continueRun()` reads the list from there, and `run()` takes it beside the messages:
 
-- **It covers a run and the runs that continue it.** Every result keeps the open writes in `context.openWrites`, also after an error, an abort or the step limit. Store the whole `context`, and go on with `continueRun()`. A new `run()` starts without them, even with the old messages as `history`. Use a business key for a write that must never repeat.
+```ts
+const { messages, openWrites } = await store.load(id); // an earlier result's context
+const next = run({ model, tools, system, input, history: messages, openWrites });
+```
+
+**An open write holds the input that the tool ran with**, including what a gate put in. The approval request shows it, and you store it with the context. Pass secrets, such as a token, in [`app`](#tools-read-the-signed-in-user-from-app-never-from-an-argument) instead of the input.
+
+The protection has six limits:
+
+- **It covers a run and the runs that get its open writes.** Any other run starts without them. Use a business key for a write that must never repeat.
 - **It doesn't hold calls that run at the same time.** Neither outcome is known yet, so both run. Set `executionMode: "sequential"` to have the second one held.
 - **It needs `effect`.** A tool without it counts as read-only, so a tool that writes without declaring it isn't protected.
+- **It doesn't see into a helper.** When a tool starts a run of its own, that run's open writes stay in its own result. Report `unknown` from such a tool when its run leaves any, so that its next call is held.
+- **It goes by the tool's name.** After you rename a tool, its old open writes hold nothing. They stay in the context until you remove them.
+- **It needs an input with a JSON form.** An open write leaves out an input that holds, for example, a `Date`. A later run then can't look it up and asks a person. If the new call has such an input too, no request can be signed, so the call is refused.
 
 ## End the run with `outputTool()`, or ask with `clarificationTool()`
 
