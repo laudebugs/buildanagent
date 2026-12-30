@@ -425,11 +425,16 @@ describe("two calls of one message", () => {
   test("a yes before the first one ran doesn't cover it", async () => {
     const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
     const { interceptors, asked } = answering("allow", "allow", "deny");
-    const gate: Interceptors = { beforeToolCall: () => ({ decision: "ask" }) };
+    const gate: Interceptors = {
+      beforeToolCall: () => ({ decision: "ask", reason: "Emails need a yes.", policyVersion: "policy-1" }),
+    };
     const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
     await start(tool, [message], { interceptors: composeInterceptors(gate, interceptors) });
     assert.deepEqual(asked.map(firstIdsIn), [undefined, undefined, ["c1"]]);
     assert.deepEqual(idsOf(ran), ["c1"]);
+    // The second question keeps what the gate said about the call.
+    assert.equal(asked[2]?.policyVersion, "policy-1");
+    assert.match(asked[2]?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
   });
 });
 
@@ -726,7 +731,10 @@ describe("the run pauses for the question", () => {
   test("a yes to a request that didn't show the write asks again", async () => {
     const { tool, ran } = mailer([lost]);
     const gate: Interceptors = {
-      beforeToolCall: ({ callId }) => ({ decision: callId === "c2" ? "ask" : "allow" }),
+      beforeToolCall: ({ callId }) =>
+        callId === "c2"
+          ? { decision: "ask", reason: "Emails need a yes.", policyVersion: "policy-1" }
+          : { decision: "allow" },
     };
     const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"]);
     const { result } = await start(tool, [message], { interceptors: gate });
@@ -734,7 +742,9 @@ describe("the run pauses for the question", () => {
     assert.equal(request?.repeatOf, undefined);
     const again = await resumed(tool, result.context, answer(request?.id ?? "", "allow"));
     assert.deepEqual(idsOf(ran), ["c1"]);
-    assert.deepEqual(firstIdsIn(pendingOf(again.result)[0]), ["c1"]);
+    const [asksAgain] = pendingOf(again.result);
+    assert.deepEqual([firstIdsIn(asksAgain), asksAgain?.policyVersion], [["c1"], "policy-1"]);
+    assert.match(asksAgain?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
     const second = pendingOf(again.result)[0]?.id ?? "";
     await resumed(tool, again.result.context, answer(second, "allow"));
     assert.deepEqual(idsOf(ran), ["c1", "c2"]);
@@ -756,6 +766,22 @@ describe("the run pauses for the question", () => {
     });
     assert.deepEqual(idsOf(ran), ["c1"]);
     assert.deepEqual(firstIdsIn(pendingOf(again.result)[0]), ["c1"]);
+  });
+
+  test("a second question about a call says once why each question is asked", async () => {
+    const { tool, ran } = mailer([lost, lost], {}, { executionMode: "sequential" });
+    const interceptors: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "c1" ? { decision: "allow" } : { decision: "ask", reason: "Emails need a yes." },
+    };
+    const both = calls([operation, ADA, "c2"], [operation, BOB, "c3"]);
+    const { result } = await start(tool, [email("c1"), both], { interceptors });
+    const resolutions = pendingOf(result).map(({ id }) => ({ requestId: id, decision: "allow" as const }));
+    const again = await resumed(tool, result.context, { resolutions });
+    assert.deepEqual(idsOf(ran), ["c1", "c2"]);
+    const [asksAgain] = pendingOf(again.result);
+    assert.deepEqual([asksAgain?.callId, firstIdsIn(asksAgain)], ["c3", ["c2"]]);
+    assert.match(asksAgain?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
   });
 
   test("a changed card of one call doesn't cancel the yes to another one", async () => {

@@ -1008,6 +1008,17 @@ interface ApprovedRun {
 
 const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
 
+/** What the gate said about an approved call, as its request keeps it, for a second question about the call. */
+function termsOfRequest(state: LoopState, request: SignedPendingRequest | undefined, recheck: Recheck | undefined) {
+  const reason = request === undefined ? undefined : state.repeats?.gateReasonOf(request);
+  const policyVersion = request?.policyVersion;
+  return {
+    ...(recheck === undefined ? {} : { recheck }),
+    ...(reason === undefined ? {} : { reason }),
+    ...(policyVersion === undefined ? {} : { policyVersion }),
+  };
+}
+
 /**
  * Runs the approved calls of a resume. When a call's turn comes, `recheck` may block it, and a call whose card has
  * changed is held.
@@ -1044,7 +1055,10 @@ async function runApproved(
     },
     ...(after === undefined ? {} : { after }),
     // Somebody has just answered for the app, so a person can be asked again.
-    checkRepeat: (item) => state.hooks.checkRepeat(item, { canAsk: true, recheck }),
+    checkRepeat: (item) => {
+      const terms = termsOfRequest(state, verdictOf.get(item.call.callId)?.request, recheck);
+      return state.hooks.checkRepeat(item, { canAsk: true, terms });
+    },
   };
   // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
   const batch = batchOf(

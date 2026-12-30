@@ -145,11 +145,14 @@ type RepeatVerdict =
   | { readonly kind: "blocked"; readonly blocked: ToolResult }
   | Exclude<RepeatDecision, { readonly kind: "found" | "aborted" }>;
 
-/** Whether a person can be asked about a call that is about to run, and what looks at it again after the yes. */
+/** What a call's gate said that a later question about the call keeps. */
+type GateTerms = Partial<Pick<AskDecision, "recheck" | "policyVersion" | "reason">>;
+
+/** Whether a person can be asked about a call that is about to run, and what the gate said about the call. */
 interface RepeatAsking {
   readonly canAsk: boolean;
-  /** Defaults to how the call's gate looks again. */
-  readonly recheck?: Recheck | undefined;
+  /** Defaults to what the gate said in this run. */
+  readonly terms?: GateTerms | undefined;
 }
 
 type AllowDecision = Extract<GateDecision, { decision: "allow" }>;
@@ -213,21 +216,21 @@ function refusedByGate(tool: string, reason: string): { readonly blocked: ToolRe
   return { blocked: blocked(fillTemplate(APPROVALS.denied, { tool, reason }), { decision: "deny" }) };
 }
 
-/** The question about a call that may repeat `writes`. When the gate asks about the call too, it covers both. */
-function repeatAsk(decision: AllowDecision | AskDecision | undefined, writes: readonly OpenWrite[]): AskDecision {
-  const reason = repeatReason(writes);
-  if (decision === undefined) return { decision: "ask", reason };
-  if (decision.decision === "ask") {
-    return { ...decision, reason: decision.reason ? `${decision.reason}\n${reason}` : reason };
-  }
-  const { input } = decision;
+/** The terms of a gate's decision. An allow has no reason and no policy version of its own. */
+function termsOf(decision: AllowDecision | AskDecision): GateTerms {
   const recheck = recheckOf(decision);
+  const { reason, policyVersion } = decision.decision === "ask" ? decision : {};
   return {
-    decision: "ask",
-    reason,
-    ...(input === undefined ? {} : { input }),
     ...(recheck === undefined ? {} : { recheck }),
+    ...(reason === undefined ? {} : { reason }),
+    ...(policyVersion === undefined ? {} : { policyVersion }),
   };
+}
+
+/** The question about a call that may repeat `writes`. The gate's own reason comes first. */
+function repeatAsk(terms: GateTerms, writes: readonly OpenWrite[]): AskDecision {
+  const reason = repeatReason(writes);
+  return { ...terms, decision: "ask", reason: terms.reason ? `${terms.reason}\n${reason}` : reason };
 }
 
 /** The input that a call would run with, or `undefined` when the gate's `replacement` doesn't pass the tool's schema. */
@@ -307,8 +310,8 @@ export class HookRunner {
   readonly #requestIds = new Set<string>();
   readonly #handoffIds = new Map<ToolCall, string>();
   readonly #blocking: ApprovalHandler | undefined;
-  /** How the gate looks again at each call that it let through, once a person has allowed the call. */
-  readonly #rechecks = new WeakMap<ToolCall, Recheck>();
+  /** What the gate said about each call that it let through or asked about. */
+  readonly #terms = new WeakMap<ToolCall, GateTerms>();
 
   constructor(setup: HookRunnerSetup) {
     this.#setup = setup;
@@ -463,7 +466,8 @@ export class HookRunner {
     const { call, tool } = input;
     const decision = await this.#askGate(input);
     if (decision !== undefined && "blocked" in decision) return decision;
-    this.#keepRecheck(call, decision);
+    // For `checkRepeat()`, which may ask a person right before the call runs.
+    if (decision !== undefined && decision.decision !== "deny") this.#terms.set(call, termsOf(decision));
     const held = await this.#holdRepeat(input, decision, block);
     if (held !== undefined || decision === undefined) return held;
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
@@ -473,13 +477,6 @@ export class HookRunner {
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
     const { confirm } = decision;
     return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, allow: decision }) };
-  }
-
-  /** Keeps how the gate looks again at `call`, for `checkRepeat()`, which may ask a person right before the call runs. */
-  #keepRecheck(call: ToolCall, decision: GateDecision | undefined): void {
-    if (decision === undefined || decision.decision === "deny") return;
-    const recheck = recheckOf(decision);
-    if (recheck !== undefined) this.#rechecks.set(call, recheck);
   }
 
   /** What the gate decides about a call: `undefined` without a gate, or when one that failed is skipped. */
@@ -524,7 +521,11 @@ export class HookRunner {
     const canAsk = decision?.decision === "ask" || !block || this.#canAsk();
     if (!canAsk) return this.#refuseRepeat(repeats, call, writes);
     if (decision?.decision === "allow") await tellPersonAsked([decision]);
-    const ask = repeatAsk(decision, writes);
+    const { input: replacement } = decision ?? {};
+    const ask = {
+      ...repeatAsk(this.#terms.get(call) ?? {}, writes),
+      ...(replacement === undefined ? {} : { input: replacement }),
+    };
     return this.#pause(call, tool, seen, ask, block, writes);
   }
 
@@ -556,14 +557,13 @@ export class HookRunner {
     return { keyCallId: call.callId, beforeRun };
   }
 
-  /** Asks about a call that is about to run. An answered yes looks at the call through the gate's `recheck`, if any. */
+  /** Asks about a call that is about to run, on the terms of its gate. */
   async #askAboutRepeat(
     { call, tool, input }: GuardedCall,
     writes: readonly OpenWrite[],
-    { recheck = this.#rechecks.get(call) }: RepeatAsking,
+    { terms = this.#terms.get(call) ?? {} }: RepeatAsking,
   ): Promise<GateOutcome> {
-    const ask = { ...repeatAsk(undefined, writes), ...(recheck === undefined ? {} : { recheck }) };
-    return (await this.#pause(call, tool, input, ask, true, writes)) ?? {};
+    return (await this.#pause(call, tool, input, repeatAsk(terms, writes), true, writes)) ?? {};
   }
 
   /** The guard's decision about a call, with the result of a call that it stops. */

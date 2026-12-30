@@ -294,6 +294,13 @@ export class RepeatGuard {
     this.#open.reopen(writes.filter(({ callId }) => !covered.includes(callId)));
   }
 
+  /** The reason that the gate gave in an allowed `request`, without what it says of the writes it covers. */
+  gateReasonOf({ id, reason }: SignedPendingRequest): string | undefined {
+    const ofRepeat = repeatReason(this.#coveredBy.get(id) ?? []);
+    if (reason === ofRepeat) return undefined;
+    return reason?.endsWith(`\n${ofRepeat}`) ? reason.slice(0, -ofRepeat.length - 1) : reason;
+  }
+
   #covered(): readonly OpenWrite[] {
     return [...this.#coveredBy.values()].flat();
   }
