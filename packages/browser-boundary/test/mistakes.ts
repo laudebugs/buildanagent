@@ -1,5 +1,24 @@
 // The mistakes of the second shell, each with the cases of the conformance suite that must catch it.
+import { casesOf, inEachProfile, inPublic, USING_METHODS } from "./broken-shells.js";
 import type { Mistake } from "./own-shell.js";
+
+/** What a page can change after a snapshot, as the cases for a click name it. */
+const LATE_CHANGES = [
+  "once the element has got another name",
+  "once the element has got another role",
+  "once an obstacle has come that stops it",
+];
+const LATE_CHANGES_OF_USE = ["once the element is disabled", "once the element is covered"];
+const LATE_CHANGES_OF_FIELD = ["once the field is a password field", "once the field can only be read"];
+
+const lateChangeCases = [
+  ...LATE_CHANGES.flatMap((change) => casesOf(`does nothing ${change}`)),
+  ...LATE_CHANGES_OF_USE.flatMap((change) => casesOf(`does nothing ${change}`, USING_METHODS)),
+  ...LATE_CHANGES_OF_FIELD.map((change) => `enterText() does nothing ${change}`),
+];
+const enterCases = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_FIELD].map(
+  (change) => `enterText() doesn't press Enter ${change}`,
+);
 
 /** Each mistake of the second shell, with the cases that must catch it. */
 export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
@@ -27,6 +46,8 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() does nothing on another site when the page moves during the call",
     "enterText() does nothing on another site when a frame moves during the call",
     "scrollPage() does nothing on another site when the page moves during the call",
+    ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
+    ...inPublic(casesOf("does nothing on another site when the page moves during the call")),
   ],
   typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
   namesNoFrames: [
@@ -78,6 +99,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() does nothing for a ref from before the page loaded again",
     "enterText() does nothing for a ref from before the page loaded again",
     "scrollPage() does nothing for a ref from before the page loaded again",
+    ...inPublic(casesOf("does nothing for a ref from before the page loaded again")),
   ],
   takesRefFromBeforeDrawer: [
     "blindInsertText() types nothing for a ref from before the drawer loaded the page again",
@@ -156,6 +178,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() does nothing once its signal has aborted",
     "enterText() does nothing once its signal has aborted",
     "scrollPage() does nothing once its signal has aborted",
+    ...inPublic(casesOf("does nothing once its signal has aborted")),
   ],
   usesAnyElement: [
     "clickElement() does nothing to a disabled element",
@@ -164,9 +187,11 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() does nothing to a covered element",
     "enterText() puts nothing into a password field",
     "enterText() puts nothing into an element that takes no text",
+    ...inPublic(casesOf("does nothing to a disabled element", USING_METHODS)),
+    ...inPublic(casesOf("does nothing to a covered element", USING_METHODS)),
   ],
   clicksOnlyInView: ["clickElement() reaches an element that is out of view"],
-  scrollsOnlyToUsable: ["scrollPage() goes to a disabled element too"],
+  scrollsOnlyToUsable: ["scrollPage() goes to a disabled element too", "scrollPage() goes to a covered element too"],
   opensWindowOutside: ["clickElement() opens a new window's page in the same window"],
   leavesLoadRunning: [
     "clickElement() reports the page that it opened before it resolves",
@@ -176,5 +201,53 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() stops the effect dialog and says so",
     "enterText() stops what Enter sets off and says so",
   ],
+  comparesWithSnapshot: [...lateChangeCases.flatMap(inEachProfile), ...enterCases],
+  comparesOnlyNamedObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
+    inEachProfile,
+  ),
+  deniesItsAction: [
+    ...casesOf("does nothing on another site when the page moves during the call", USING_METHODS),
+    ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS),
+    ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
+  ].flatMap(inEachProfile),
+  trustsPublicPages: inPublic([
+    ...casesOf("does nothing when the element has another name now"),
+    ...casesOf("does nothing when the element has another role now"),
+    ...casesOf("does nothing for an element whose name only starts like the expected one"),
+    ...casesOf("does nothing when the page has another site now"),
+    ...casesOf("does nothing on another port of the site"),
+    ...casesOf("does nothing in another site's frame on the site's own page"),
+    ...casesOf("does nothing in the site's frame inside another frame than expected"),
+    ...casesOf("does nothing in a frame without a site"),
+    ...casesOf("does nothing on a page without a site"),
+    ...casesOf("does nothing at an obstacle that stops it"),
+    ...casesOf("does nothing at an obstacle that came after the load"),
+  ]),
+  pressesEnterUnchecked: enterCases,
+  pressesEnterAtFocus: ["enterText() presses Enter only in its own field"],
+  letsEffectsOut: [
+    "clickElement() stops the effect download and says so",
+    "clickElement() stops the effect dialog and says so",
+    "clickElement() stops the effect file_picker and says so",
+    "clickElement() stops the effect other_app and says so",
+    "clickElement() stops the effect new_window and says so",
+  ],
+  stopsEffectsOnlyDuringCall: [
+    "clickElement() stops the effect download also when it comes later",
+    "clickElement() stops the effect dialog also when it comes later",
+    "clickElement() stops the effect other_app also when it comes later",
+    "clickElement() stops the effect new_window also when it comes later",
+  ],
+  rejectsAfterFailedLoad: [
+    "clickElement() says when the page that it opened failed to load",
+    "enterText() says when the page that Enter opened failed to load",
+  ],
+  hidesFailedLoad: [
+    "clickElement() says when the page that it opened failed to load",
+    "enterText() says when the page that Enter opened failed to load",
+  ],
+  typesIntoShownPassword: ["enterText() puts nothing into a password field whose text is shown"],
+  choosesFromDisabledList: ["clickElement() chooses nothing from a disabled list"],
+  refusesNumberFields: ["enterText() types into a number field"],
   unmarksShownPassword: ["snapshotAccessibility() keeps a password field marked once its text is shown"],
 };

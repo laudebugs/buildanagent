@@ -30,6 +30,7 @@ import {
   check,
   checkHoldsNoSecret,
   checkReported,
+  checkStopsForGood,
   checkStopsMidway,
   type ElementName,
   frameAround,
@@ -859,7 +860,11 @@ async function actsNotOnceAborted(underTest: ShellUnderTest, action: BlindAction
 
 async function stopsActing(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
-  await checkStopsMidway((signal) => action.act(underTest, { targetRef, signal }), action.method);
+  await checkStopsForGood(
+    (signal) => action.act(underTest, { targetRef, signal }),
+    action.method,
+    () => action.received(underTest),
+  );
 }
 
 /** Checks the rejection of each fill that `refusedTargets` makes from a snapshot of the sign-in page. */

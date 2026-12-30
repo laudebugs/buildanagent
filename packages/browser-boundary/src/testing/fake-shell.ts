@@ -41,8 +41,28 @@ export interface FakeEffect {
    * `if (confirm("Really delete?")) location = …`. A click on a file field opens the file picker without an entry here.
    */
   readonly setsOff?: PreventedEffect;
+  /** True when it sets that off about 10 ms after the click, once the call has probably resolved. */
+  readonly comesLater?: boolean;
   /** The accessible name of a password field that becomes an ordinary one, as "Show password" does it. */
   readonly showsPassword?: string;
+}
+
+/**
+ * What a page changes while it stays open, as a script on it can. Each element keeps its `ref`. The change reaches only
+ * the elements of the page itself, and none in a frame.
+ */
+export interface FakePageChange {
+  /** What an element becomes, by the accessible name that it had before. */
+  readonly elements?: Readonly<Record<string, Partial<Pick<SnapshotNode, "role" | "name" | "isPassword">>>>;
+  /** Why a person can't use an element from now on, by the accessible name that it now has. */
+  readonly unusable?: FakePage["unusable"];
+  /** What gets in the way. Any other obstacle stays. */
+  readonly obstacle?: Obstacle;
+  /**
+   * The accessible name of an element that the page gives the focus to. The fake ignores it, because it presses Enter
+   * only in the field that a call names.
+   */
+  readonly movesFocusTo?: string;
 }
 
 /**
@@ -79,6 +99,10 @@ export interface FakePage {
   readonly onClick?: Readonly<Record<string, FakeEffect>>;
   /** What Enter does in a field, by its accessible name. */
   readonly onEnter?: Readonly<Record<string, FakeEffect>>;
+  /** What the page changes as soon as an ordinary text is in a field, by the field's accessible name. */
+  readonly onInput?: Readonly<Record<string, FakePageChange>>;
+  /** What the page changes once a fill, an upload or an action has begun. */
+  readonly changesDuringCall?: FakePageChange;
   /**
    * Why a person can't use an element, by its accessible name: it is disabled, another element covers it, or it is a
    * field that can only be read. The suite names only elements of the page itself here, and none in a frame.
@@ -100,6 +124,8 @@ export interface FakePage {
   readonly obstacle?: Obstacle;
   /** What gets in the way once the page is open, so only a snapshot reports it. */
   readonly obstacleAfterLoad?: Obstacle;
+  /** Other obstacles that the page has from the start. A snapshot names only one, but each can stop an action. */
+  readonly furtherObstacles?: readonly Obstacle[];
   /** The address of another scripted page that this one redirects to. */
   readonly redirectsTo?: string;
   /** The cookies the page sets for its own host, by name, each with `HttpOnly`. */
@@ -120,6 +146,8 @@ export interface FakePage {
   readonly movesDuringCall?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
+  /** True for a page whose load fails, as it does when the network breaks off. */
+  readonly failsToLoad?: boolean;
 }
 
 /** A frame inside a page or inside another frame, with elements of its own. */
@@ -150,6 +178,8 @@ export interface FakeShell extends BrowserShellAdapter {
    * back as it was left, with what its fields held, and each element has a new `ref`. Throws when there is none.
    */
   goBack(partition: BrowserPartition): void;
+  /** Changes the page that a profile shows now, as a script on it can. Nothing loads. */
+  changePage(partition: BrowserPartition, change: FakePageChange): void;
   /**
    * Each password that was typed and stayed whole, and what the page kept of each ordinary text, with the accessible
    * name of the field. The next snapshot holds it as the field's value.
@@ -173,7 +203,7 @@ export interface FakeShell extends BrowserShellAdapter {
 
 /** A page as one profile shows it, with the refs its elements got when it opened. */
 interface OpenPage {
-  /** A page that changes its address replaces it with a copy that has the new one. */
+  /** A page that changes its address or anything else replaces it with a copy. */
   page: FakePage;
   readonly document: OpenDocument;
   scrollPosition: number;
@@ -218,9 +248,19 @@ function siteOf(url: string, isSandboxed: boolean, around: OpenDocument | undefi
 /** The roles whose value says whether they are ticked. */
 const TICKED_ROLES: readonly string[] = ["checkbox", "radio", "switch"];
 /** The roles of elements that take a text, unless the script makes them a list. */
-const TEXT_ROLES: readonly string[] = ["textbox", "searchbox", "combobox"];
+const TEXT_ROLES: readonly string[] = ["textbox", "searchbox", "combobox", "spinbutton"];
 
 const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
+
+/** Every obstacle that a page has now. A snapshot names the first. */
+const obstaclesOn = ({ obstacleAfterLoad, obstacle, furtherObstacles = [] }: FakePage): readonly Obstacle[] =>
+  [obstacleAfterLoad, obstacle, ...furtherObstacles].filter((found) => found !== undefined);
+
+/** The list that a choice belongs to, or `undefined` for any other element. */
+function listOf({ elements }: OpenDocument, element: OpenElement): OpenElement | undefined {
+  if (element.node.role !== "option") return undefined;
+  return elements.slice(0, elements.indexOf(element)).findLast(({ node }) => node.role !== "option");
+}
 
 /** The nodes of a page or a frame, each list followed by its choices. */
 function scriptedNodes(script: FakePage | FakeFrame): readonly Omit<SnapshotNode, "ref">[] {
@@ -278,10 +318,24 @@ class ScriptedShell implements FakeShell {
     this.report(partition, left.page.url, "brought_back");
   }
 
+  changePage(partition: BrowserPartition, change: FakePageChange): void {
+    const open = this.currentPage(partition);
+    for (const element of open.document.elements) {
+      element.node = { ...element.node, ...change.elements?.[element.node.name] };
+    }
+    const { obstacle, unusable } = change;
+    open.page = {
+      ...open.page,
+      unusable: { ...open.page.unusable, ...unusable },
+      furtherObstacles: [...(open.page.furtherObstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
+    };
+  }
+
   async navigate({ partition, url, signal }: NavigateTarget): Promise<NavigateResult> {
     signal?.throwIfAborted();
     const scripted = this.pageAfterRedirects(url);
     if (scripted.neverLoads) return abortOf(signal);
+    if (scripted.failsToLoad) throw new Error(`${url} failed to load`);
     const { page } = this.openWithMoves(partition, scripted);
     return {
       finalUrl: page.url,
@@ -324,7 +378,7 @@ class ScriptedShell implements FakeShell {
     }
     const { page, document } = this.currentPage(partition);
     const nodes = elementsOf(document).map(({ node }) => node);
-    const obstacle = page.obstacleAfterLoad ?? page.obstacle;
+    const [obstacle] = obstaclesOn(page);
     return {
       url: page.url,
       ...(document.site === "null" ? { isWithoutSite: true } : {}),
@@ -355,6 +409,7 @@ class ScriptedShell implements FakeShell {
 
   async clickElement(target: ElementTarget): Promise<ClickDone | ActionRefused> {
     target.signal?.throwIfAborted();
+    this.startCallOn(target.partition);
     const element = this.usableElement(target);
     if ("reason" in element) return element;
     const { name } = element.node;
@@ -367,24 +422,27 @@ class ScriptedShell implements FakeShell {
 
   async enterText({ text, pressEnter, ...target }: TextEntry): Promise<TextEntryDone | ActionRefused> {
     target.signal?.throwIfAborted();
-    const field = this.usableElement(target);
+    this.startCallOn(target.partition);
+    const field = this.usableTextField(target);
     if ("reason" in field) return field;
     const { page } = this.currentPage(target.partition);
-    const { name, role, isPassword } = field.node;
-    const isList = page.fieldKinds?.[name] === "list";
-    const isReadOnly = page.unusable?.[name] === "read_only";
-    if (!TEXT_ROLES.includes(role) || isList || isReadOnly || isPassword === true) return refusedFor("not_usable");
+    const { name } = field.node;
     const kept = text.slice(0, field.maxLength);
     field.node = { ...field.node, value: kept };
     this.typed.push({ field: name, text: kept });
-    const holdsText = kept === text;
-    if (!pressEnter) return { isDone: true, holdsText };
+    this.changePage(target.partition, page.onInput?.[name] ?? {});
+    const typed: TextEntryDone = { isDone: true, holdsText: kept === text };
+    if (!pressEnter) return typed;
+    // The page may have answered the text with anything, so the field is checked again.
+    const fieldAfterText = this.usableTextField(target);
+    if ("reason" in fieldAfterText) return { ...typed, enterRefused: fieldAfterText.reason };
     this.enterPressedIn.push(name);
-    return { ...(await this.carryOut(page.onEnter?.[name], target)), holdsText };
+    return { ...typed, ...(await this.carryOut(page.onEnter?.[name], target)) };
   }
 
   async scrollPage(scroll: PageScroll): Promise<ScrollDone | ActionRefused> {
     scroll.signal?.throwIfAborted();
+    if (!("direction" in scroll)) this.startCallOn(scroll.partition);
     const refusal = "direction" in scroll ? this.refusalOfSites(scroll, []) : this.refusalOfTarget(scroll);
     if (refusal !== undefined) return refusal;
     const open = this.currentPage(scroll.partition);
@@ -531,13 +589,12 @@ class ScriptedShell implements FakeShell {
     return open;
   }
 
-  /** The page that a profile shows once a call has set off the moves that its script has for that moment. */
-  private pageAfterMoves(partition: BrowserPartition): OpenPage {
-    const { movesTo, movesDuringCall } = this.currentPage(partition).page;
+  /** Does what the script of the shown page has for the moment when a call begins. */
+  private startCallOn(partition: BrowserPartition): void {
+    const { movesTo, movesDuringCall, changesDuringCall } = this.currentPage(partition).page;
+    if (changesDuringCall !== undefined) this.changePage(partition, changesDuringCall);
     if (movesTo !== undefined && movesDuringCall) this.openWithMoves(partition, this.pageAfterRedirects(movesTo));
-    const open = this.currentPage(partition);
-    this.moveFrames(open.document);
-    return open;
+    this.moveFrames(this.currentPage(partition).document);
   }
 
   /** Why an action may not happen on these sites, or `undefined` when it may. `frames` are those of its element. */
@@ -552,17 +609,17 @@ class ScriptedShell implements FakeShell {
     return isExpected && isAllowed ? undefined : refusedFor("site_changed");
   }
 
-  /** Why an action may not use its element, or `undefined` when it may, on the page after the moves of its script. */
+  /** Why an action may not use its element, or `undefined` when it may. */
   private refusalOfTarget(target: ElementTarget): ActionRefused | undefined {
-    const { page } = this.pageAfterMoves(target.partition);
+    const { page } = this.currentPage(target.partition);
     const node = this.elementWith(target)?.node;
     if (node === undefined) return refusedFor("element_gone");
     const siteRefusal = this.refusalOfSites(target, node.frames ?? [], target.sitesAround);
     if (siteRefusal !== undefined) return siteRefusal;
     const { role, name } = target.expected;
     if (node.role !== role || node.name !== name) return refusedFor("element_changed");
-    const obstacle = page.obstacleAfterLoad ?? page.obstacle;
-    return obstacle !== undefined && target.refuseAt.includes(obstacle.kind) ? refusedFor("obstacle") : undefined;
+    const isStopped = obstaclesOn(page).some(({ kind }) => target.refuseAt.includes(kind));
+    return isStopped ? refusedFor("obstacle") : undefined;
   }
 
   private elementWith({ partition, targetRef }: ElementTarget): OpenElement | undefined {
@@ -575,18 +632,32 @@ class ScriptedShell implements FakeShell {
     if (refusal !== undefined) return refusal;
     const element = this.elementWith(target);
     if (element === undefined) return refusedFor("element_gone");
-    const problem = this.currentPage(target.partition).page.unusable?.[element.node.name];
-    return problem === "disabled" || problem === "covered" ? refusedFor("not_usable") : element;
+    const { page, document } = this.currentPage(target.partition);
+    const isInTheWay = (used: OpenElement | undefined) => {
+      const problem = used === undefined ? undefined : page.unusable?.[used.node.name];
+      return problem === "disabled" || problem === "covered";
+    };
+    return isInTheWay(element) || isInTheWay(listOf(document, element)) ? refusedFor("not_usable") : element;
+  }
+
+  /** The field of an action into which a person could type, or why the action may not use it. */
+  private usableTextField(target: ElementTarget): OpenElement | ActionRefused {
+    const field = this.usableElement(target);
+    if ("reason" in field) return field;
+    const { page } = this.currentPage(target.partition);
+    const { name, role, isPassword } = field.node;
+    const isList = page.fieldKinds?.[name] === "list";
+    const isReadOnly = page.unusable?.[name] === "read_only";
+    const takesText = TEXT_ROLES.includes(role) && !isList && !isReadOnly && isPassword !== true;
+    return takesText ? field : refusedFor("not_usable");
   }
 
   /** Changes what a tick box, a radio button or a list holds after a click on it or on one of its choices. */
   private tickOrChoose({ document }: OpenPage, clicked: OpenElement): void {
     const { role, name, value } = clicked.node;
     const { elements } = document;
-    if (role === "option") {
-      const list = elements.slice(0, elements.indexOf(clicked)).findLast(({ node }) => node.role !== "option");
-      if (list !== undefined) list.node = { ...list.node, value: name };
-    }
+    const list = listOf(document, clicked);
+    if (list !== undefined) list.node = { ...list.node, value: name };
     if (!TICKED_ROLES.includes(role)) return;
     // A page's script puts all its radio buttons in one group, of which only one is chosen.
     if (role === "radio") {
@@ -603,9 +674,10 @@ class ScriptedShell implements FakeShell {
     { partition, signal }: Pick<ElementTarget, "partition" | "signal">,
   ): Promise<ClickDone> {
     // `showsPassword` changes nothing here, because the fake keeps the field marked in any case.
-    const { opens, setsOff } = effect ?? {};
-    if (setsOff !== undefined) return { isDone: true, prevented: [setsOff] };
+    const { opens, setsOff, comesLater } = effect ?? {};
+    if (setsOff !== undefined) return comesLater ? { isDone: true } : { isDone: true, prevented: [setsOff] };
     if (opens !== undefined) {
+      if (this.pageAfterRedirects(opens).failsToLoad) return { isDone: true, hasLoadFailed: true };
       await this.navigate({ partition, url: opens, ...(signal === undefined ? {} : { signal }) });
     }
     return { isDone: true };
@@ -619,7 +691,8 @@ class ScriptedShell implements FakeShell {
     const { partition, targetRef, site, sitesAround } = target;
     // The type allows only `auth`, but a caller in plain JavaScript can pass anything.
     if (partition !== "auth") throw new Error("the shell types and uploads only in the auth profile");
-    const { page, document } = this.pageAfterMoves(partition);
+    this.startCallOn(partition);
+    const { page, document } = this.currentPage(partition);
     const expectedSites = [...sitesAround, site];
     if (document.site !== expectedSites[0] || !isHttpsOrigin(document.site)) {
       throw new Error(`the page at ${page.url} is not on ${expectedSites[0]} over https`);

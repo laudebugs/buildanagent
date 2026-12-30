@@ -34,15 +34,31 @@ export const factoryOf =
       uploadPath: "/private/copies/resume.pdf",
       servePage: (page) => shell.servePage(page),
       goBack: (partition) => shell.goBack(partition),
+      changePage: (partition, change) => shell.changePage(partition, change),
       typed: () => shell.typed,
       uploaded: () => shell.uploaded,
       clicked: () => shell.clicked,
       enterPressedIn: () => shell.enterPressedIn,
       scrollPosition: (partition) => shell.scrollPosition(partition),
       openedExternally: () => shell.openedExternally,
+      // The fake opens no real window and saves no real file, so nothing can get out.
+      escapedEffects: () => [],
       shownHandoffs: () => shell.shownHandoffs,
     };
   };
+
+/** The methods that act on a page, as the names of the cases begin with them. */
+export const ACTION_METHODS = ["clickElement()", "enterText()", "scrollPage()"] as const;
+/** The methods that a disabled or covered element stops. */
+export const USING_METHODS = ACTION_METHODS.slice(0, 2);
+
+/** The cases with this ending for some methods, or for all three. */
+export const casesOf = (ending: string, methods: readonly string[] = ACTION_METHODS) =>
+  methods.map((method) => `${method} ${ending}`);
+
+export const inPublic = (names: readonly string[]) => names.map((name) => `${name} in the public profile`);
+/** The names of one case, which runs in both profiles. */
+export const inEachProfile = (name: string) => [name, ...inPublic([name])];
 
 export interface BrokenShell {
   readonly mistake: string;

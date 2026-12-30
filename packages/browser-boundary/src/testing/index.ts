@@ -10,6 +10,7 @@ export {
   type FakeEffect,
   type FakeFrame,
   type FakePage,
+  type FakePageChange,
   type FakeShell,
   type FakeShellOptions,
   fakeShell,

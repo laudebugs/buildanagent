@@ -408,9 +408,9 @@ The obstacle's `externalUrl` is the real address and can hold a secret. Show it 
 
 Write what a field holds only into its `value`, and never into the `name` of an element. A browser's own accessibility tree can repeat it as a text inside the field. Leave that text out, or the broker can't hide it.
 
-The agent must see what a click changes. The `value` of a tick box, a radio button or a switch is therefore `true` or `false`, or `mixed` for a tick box that is neither. The `value` of a list is the chosen text. Each choice follows its list as an element with the role `option`, also while the list is closed.
+The agent must see what a click changes. The `value` of a tick box, a radio button or a switch is therefore `true` or `false`, or `mixed` for a tick box that is neither. The `value` of a list is the chosen text. Each choice follows its list as an element with the role `option`. For the browser's own lists, such as a `<select>`, that holds also while the list is closed. A list that a page builds itself often has no choices before it opens.
 
-A password field stays marked with `isPassword` when a button such as "Show password" turns it into an ordinary field. Otherwise the next snapshot would show the password to the agent.
+A password field stays marked with `isPassword` when a button such as "Show password" turns it into an ordinary field. Otherwise the next snapshot would show the password to the agent. Some pages put a new field in its place instead. Your shell can't tell that the old one held a password, so the mark is gone, and the agent can read what the new field holds.
 
 An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
 
@@ -435,29 +435,39 @@ An upload carries no hash. Your app must check that the file is the approved one
 
 ### An action happens only on the element that the agent read
 
-`clickElement`, `enterText` and `scrollPage` do what a person does with a mouse and a keyboard. Each names the element's `ref`, and the role and the name that the agent read. It also names the sites as a fill does, and the obstacles that stop it in `refuseAt`. The shell compares all of them with the page at the moment it acts. If something differs, it does nothing, and answers `isDone: false` with one of these reasons:
+`clickElement`, `enterText` and `scrollPage` do what a person does with a mouse and a keyboard. Each names the element's `ref`, and the role and the name that the agent read, except a scroll by the height of the window. Each also names the sites as a fill does. For an element, `refuseAt` lists the obstacles that stop the action. The shell compares all of that with the page as it is now, and never with its last snapshot. If something differs, it neither clicks, types nor scrolls, and answers `isDone: false` with one of these reasons:
 
 | Reason | What it means |
 | --- | --- |
 | `element_gone` | The page holds no element with this `ref` now |
 | `element_changed` | The element has another role or name, such as "Delete" in place of "Save" |
 | `site_changed` | The page or a frame has another site or none, or it lacks `https` in the `auth` profile |
-| `obstacle` | The page names an obstacle from `refuseAt` |
+| `obstacle` | The page has an obstacle from `refuseAt`, also one that the snapshot left out |
 | `not_usable` | A person couldn't do it either: the element is disabled or covered, or takes no text |
 
 `enterText` also answers `not_usable` for a password field, because a password goes in only through `blindInsertText`. Scrolling to a disabled or covered element is fine.
 
-These answers are certain: nothing has happened. A rejection is different, because nobody then knows whether the action was done.
+These answers are certain: nothing was clicked, typed or pressed. The page may have scrolled, because you must bring an element into view to see whether something covers it. A rejection is different, because nobody then knows whether the action was done. Resolve whenever you do know.
 
-**What a click opens.** If the page starts to load another one while it handles the click, resolve once that page has loaded, and report the load before. A page that wants a new window opens in place of the shown one, in the same profile.
+**What to check in one step.** Compare the element, its role and name, its sites and whether it is disabled in one step with the action, inside the element's own frame. A mouse click that you send through DevTools is a step of its own, so guard it: a listener in the page can cancel a click that no longer fits. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
 
-**What a click must not set off.** While an action runs, save no file, open no window to choose one, and start no other program. Answer a box such as "Really delete?" with Cancel at once. Name what you stopped in `prevented`, so that the agent can hand the page over.
+**What nobody checks.** A page can use a "Delete" button for another row of its list. The `ref`, the role and the name then stay the same, so the action goes ahead.
+
+**What a click opens.** If the page starts to load another one while it handles the click, resolve once that page has loaded, and report the load before. If the load fails, answer `isDone: true` with `hasLoadFailed: true`, because the site may have got the order all the same. If it turns out to be a file, name `download` in `prevented`.
+
+A page that wants a new window opens in place of the shown one, in the same profile. Some pages open an empty window and give it an address later. Keep such a window hidden, and open the address in place of the shown page when it comes. If none has come once the click is handled, close the window and name `new_window` in `prevented`.
+
+**What a page must not set off.** Save no file, open no window to choose one, and start no other program. Answer a box such as "Really delete?" with Cancel at once. The same holds for everything else that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey, or the browser's own payment sheet. All of these count as `dialog`.
+
+Name what you stopped while the action ran in `prevented`, so that the agent can hand the page over. A page can also set one off long after a click, so stop them at all times. Only what a person sets off goes through, for example while a handoff shows them the page.
 
 **What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`.
 
+**What must hold before Enter.** The page can answer the text with anything, a payment form included. So check everything again before you press Enter. If something differs, leave the text in the field and name the reason in `enterRefused`. Enter goes to that field only, also when the page has moved the focus.
+
 ### A signal stops a call that hangs
 
-Every method that returns a promise takes a `signal`. A call whose signal has aborted before it starts does nothing and rejects.
+Every method that returns a promise takes a `signal`. A call whose signal has aborted before it starts does nothing and rejects. After any call has rejected, start nothing more for it, and let nothing that you sent before arrive later. A person may work on the page by then.
 
 If you stop a fill, an upload or an action while it runs, nobody knows whether it reached the page. Look at the page before you try again.
 
@@ -476,15 +486,16 @@ const { failed } = await runShellConformance(makeShell);
 for (const { name, error } of failed) console.error(`${name}: ${error}`);
 ```
 
-You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do seven things:
+You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do eight things:
 
 1. Make a shell with nothing open.
 2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group.
 3. Go back in a profile's history in `ShellUnderTest.goBack`, as a person does with the browser's button.
-4. Show what the pages received: texts, files, clicks and Enter. Show too how far a page is scrolled, and what opened in the person's own browser. The functions for that may return promises.
-5. Show in `ShellUnderTest.shownHandoffs` each handoff that the window shows now.
-6. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
-7. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
+4. Change the open page in `ShellUnderTest.changePage`, as a script on it can.
+5. Show what the pages received: texts, files, clicks and Enter. Show too how far a page is scrolled, and what opened in the person's own browser. `ShellUnderTest.escapedEffects` lists each download, box, window or program that got out, so look for them outside your shell. The functions for that may return promises.
+6. Show in `ShellUnderTest.shownHandoffs` each handoff that the window shows now.
+7. Name a file that the shell can read in `ShellUnderTest.uploadPath`. The cases upload it.
+8. Close the shell after the case, if it needs closing. The suite calls the optional `ShellUnderTest.dispose` for that.
 
 To run each case as a test of its own, loop over `shellConformanceCases()`. Neither function needs a test runner. A case fails when it is still running 10 seconds after its shell is made, so a method that never settles can't hold up the rest.
 
@@ -504,9 +515,14 @@ A shell that passes can still break the contract in these ways:
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
-- **An element that changes during a call.** The cases ask for an element under a name that it doesn't have. None changes the name while the shell works, so check it in one step with the click.
+- **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types. They can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
+- **An element that another row uses.** No case gives an element a new meaning under the same role and name, because the contract compares nothing else.
+- **A field that leaves the page.** No case removes a field between the text and Enter, or swaps a password field for a new one.
 - **Your detection of a payment.** The cases serve a page that is a `payment`, and your setup decides what marks it. They can't see whether you recognise the payment pages of real shops.
-- **Effects that come late.** A page can start a download or open a box some time after a click. The cases set them off at once.
+- **Effects that got out.** The suite knows only what your `escapedEffects` shows. If that looks at the shell's own answer instead of the computer, the cases prove nothing.
+- **Effects that come much later.** Some cases set one off about 10 milliseconds after the click. None waits longer, and none lets a person set one off.
+- **Boxes of other kinds.** Every case for a `dialog` uses one such as "Really delete?". None asks for a permission, prints, or shows a passkey or a payment sheet.
+- **Windows that get their address later.** One case opens an empty window that never gets one.
 - **Which button of a dialog box you press.** One case sees that a box wasn't confirmed. No case has one that asks for a text, or that warns before the page closes.
 - **An action in an odd place.** No case has an element that moves, one that a frame's edge hides, or a radio button in a second group. No case scrolls a part of a page.
 - **A parent domain's cookies.** No case sets one.
@@ -515,6 +531,6 @@ A shell that passes can still break the contract in these ways:
 
 ## Script pages with the fake shell
 
-`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, hold frames, or grow an obstacle after it has opened. With `onClick` and `onEnter`, you say what an action sets off: another page, a download or a dialog box, for example. `FakePage` lists every field. The method `fakeShell().goBack()` brings back the page before, with what its fields held.
+`fakeShell()` opens only the pages you script, and it passes the same suite. A page can redirect, move to another by itself, set cookies or ask for one, never finish loading, fail to load, hold frames, or grow an obstacle after it has opened. With `onClick` and `onEnter`, you say what an action sets off: another page, a download or a dialog box, for example. `FakePage` lists every field. The method `fakeShell().goBack()` brings back the page before, with what its fields held. `fakeShell().changePage()` changes the open page, for example the name of a button.
 
 After a test, read `typed`, `uploaded`, `clicked`, `enterPressedIn`, `openedExternally`, `shownHandoffs` and `drawer` to see what the shell did. `fakeShell().scrollPosition()` says how far a page is scrolled. Those records hold the typed texts, so use made-up passwords in tests.

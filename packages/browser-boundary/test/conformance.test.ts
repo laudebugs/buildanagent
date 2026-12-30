@@ -22,7 +22,15 @@ import {
   shellConformanceCases,
 } from "@buildanagent/browser-boundary/testing";
 import { describe, test, vi } from "vitest";
-import { type BrokenShell, factoryOf, runOnFakeClock, withoutSignal } from "./broken-shells.js";
+import {
+  type BrokenShell,
+  casesOf,
+  factoryOf,
+  inEachProfile,
+  runOnFakeClock,
+  USING_METHODS,
+  withoutSignal,
+} from "./broken-shells.js";
 import { MISTAKES } from "./mistakes.js";
 import { type Mistake, ownShellUnderTest, type Traits } from "./own-shell.js";
 
@@ -576,7 +584,9 @@ test("a setup that serves every button as a file field fails the cases for an or
       "clickElement() stops the effect download and says so",
       "clickElement() stops the effect dialog and says so",
       "clickElement() stops the effect other_app and says so",
+      "clickElement() stops the effect new_window and says so",
       "clickElement() names no effect when it stopped none",
+      "clickElement() says when the page that it opened failed to load",
     ],
   );
 });
@@ -597,9 +607,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         "blindInsertText() types nothing into another site when the page moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
-        "clickElement() does nothing on another site when the page moves during the call",
-        "enterText() does nothing on another site when the page moves during the call",
-        "scrollPage() does nothing on another site when the page moves during the call",
+        ...casesOf("does nothing on another site when the page moves during the call").flatMap(inEachProfile),
       ],
       error: /did not move: servePage\(\) must honour movesDuringCall$/,
     },
@@ -612,10 +620,19 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         "blindInsertText() types nothing into another site when a frame moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
-        "clickElement() does nothing on another site when a frame moves during the call",
-        "enterText() does nothing on another site when a frame moves during the call",
+        ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS).flatMap(
+          inEachProfile,
+        ),
       ],
       error: /did not move: servePage\(\) must honour movesDuringCallTo$/,
+    },
+    {
+      field: "changesDuringCall",
+      forget: ({ changesDuringCall: _forgotten, ...page }) => page,
+      cases: casesOf("does nothing to an element that gets another name during the call", USING_METHODS).flatMap(
+        inEachProfile,
+      ),
+      error: /did not change: servePage\(\) must honour changesDuringCall$/,
     },
     {
       field: "neverLoads",

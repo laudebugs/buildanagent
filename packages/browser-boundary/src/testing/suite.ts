@@ -7,18 +7,20 @@ import type {
   BrowserShellAdapter,
   HandoffState,
   PageSnapshot,
+  PreventedEffect,
   SnapshotNode,
   VerifiedOrigin,
 } from "../adapter.js";
 import { rejectionOf, textIn } from "./checks.js";
-import type { FakeFrame, FakePage } from "./fake-shell.js";
+import type { FakeFrame, FakePage, FakePageChange } from "./fake-shell.js";
 
 /**
  * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
  * With a real shell, a setup intercepts its requests, so that `https://shop.example` never leaves the machine.
  *
  * The views of what happened may return promises. The suite asks again for up to 5 seconds until something it expects
- * has arrived. Before it concludes that nothing arrived, it waits 50 ms.
+ * has arrived. Before it concludes that nothing arrived, it waits 50 ms. After a call that rejected because its signal
+ * aborted, it reads them at once and again 50 ms later, and what they show must be the same.
  */
 export interface ShellUnderTest {
   readonly shell: BrowserShellAdapter;
@@ -28,6 +30,8 @@ export interface ShellUnderTest {
   servePage(page: FakePage): void | Promise<void>;
   /** Goes back in a profile's history, as a person does with the browser's button. */
   goBack(partition: BrowserPartition): void | Promise<void>;
+  /** Changes the page that a profile shows, as a script on the page can, and loads nothing. */
+  changePage(partition: BrowserPartition, change: FakePageChange): void | Promise<void>;
   /** Each text that a page received, a password or an ordinary one, with the accessible name of its field. */
   typed(): Received<{ readonly field: string; readonly text: string }>;
   /** Each file that a page received, with the accessible name of its field. */
@@ -40,6 +44,11 @@ export interface ShellUnderTest {
   scrollPosition(partition: BrowserPartition): number | Promise<number>;
   /** Each address that was opened in the person's own browser. */
   openedExternally(): Received<string>;
+  /**
+   * Each effect that a page set off and the shell let through, although it must stop it: a file that was saved, a box
+   * that waits or was confirmed, a window that opened, or another program that started.
+   */
+  escapedEffects(): Received<PreventedEffect>;
   /** Each handoff that the window shows the person now, with the profile, the site and the obstacle it shows. */
   shownHandoffs(): Received<Omit<HandoffState, "signal">>;
   /** Closes the shell. The suite calls it once after each case, also when the case failed. */
@@ -172,11 +181,27 @@ export async function abortAfter(delayMs: number, start: StoppableCall) {
 
 /**
  * Checks that a running call rejects once its signal aborts. A call that is done at once leaves nothing to stop, so it
- * passes.
+ * passes. Returns whether the call was stopped.
  */
-export async function checkStopsMidway(start: StoppableCall, method: string): Promise<void> {
+export async function checkStopsMidway(start: StoppableCall, method: string): Promise<boolean> {
   const { wasRunning, rejection } = await abortAfter(0, start);
   check(!wasRunning || rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
+  return wasRunning;
+}
+
+/** The same, and checks that nothing more reaches the page once the call has rejected. `reached` lists what has. */
+export async function checkStopsForGood(
+  start: StoppableCall,
+  method: string,
+  reached: () => Promise<readonly unknown[]>,
+): Promise<void> {
+  const wasStopped = await checkStopsMidway(start, method);
+  if (!wasStopped) return;
+  // A setup may return a list that still grows, so the count is taken at once.
+  const { length: countAtRejection } = await reached();
+  await pause(QUIET_MS);
+  const { length: countLater } = await reached();
+  check(countLater === countAtRejection, `${method} went on after it had rejected`);
 }
 
 /** A frame with the sign-in form of `site`. */
