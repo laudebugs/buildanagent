@@ -3,12 +3,12 @@
   "example": "10-refusals-are-recorded",
   "file": "verify/claude-agent-sdk/examples/10-refusals-are-recorded.ts",
   "harness": "verify/claude-agent-sdk",
-  "pin": "@anthropic-ai/claude-agent-sdk@0.3.330",
-  "mock": "@anthropic-ai/claude-agent-sdk@0.3.330",
+  "pin": "@anthropic-ai/claude-agent-sdk@0.3.355",
+  "mock": "@anthropic-ai/claude-agent-sdk@0.3.355",
   "events": [
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 0,
       "messages": [
         {
@@ -25,7 +25,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
@@ -44,7 +44,7 @@
     },
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 2,
       "messages": [
         {
@@ -74,7 +74,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
@@ -93,7 +93,7 @@
     },
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 5,
       "messages": [
         {
@@ -115,7 +115,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
@@ -165,7 +165,7 @@
     },
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 0,
       "messages": [
         {
@@ -182,7 +182,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
@@ -201,7 +201,7 @@
     },
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 2,
       "messages": [
         {
@@ -231,7 +231,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
@@ -247,7 +247,7 @@
     },
     {
       "kind": "request",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "repeated": 5,
       "messages": [
         {
@@ -268,7 +268,7 @@
     },
     {
       "kind": "response",
-      "model": "claude-opus-5-5",
+      "model": "claude-opus-5-6",
       "message": {
         "role": "assistant",
         "parts": [
