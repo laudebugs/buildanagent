@@ -129,7 +129,7 @@ function isOpenWriteList(value: unknown): value is readonly OpenWrite[] {
     const { callId, tool, outcome, retry, at, applied = [] } = write;
     if (![callId, tool, retry, at].every((field) => typeof field === "string" && field !== "")) return false;
     if (outcome !== "unknown" && outcome !== "partial") return false;
-    return "input" in write && Array.isArray(applied) && applied.every((effect) => typeof effect === "string");
+    return Array.isArray(applied) && applied.every((effect) => typeof effect === "string");
   });
 }
 

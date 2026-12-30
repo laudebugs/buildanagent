@@ -42,7 +42,7 @@ import type {
   ModelCallPatch,
   ModelCallStop,
 } from "./hooks.js";
-import type { OpenWrite } from "./open-writes.js";
+import { hasJsonForm, type OpenWrite } from "./open-writes.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
 import { type ApprovedCall, policyBlock } from "./recheck.js";
 import {
@@ -51,7 +51,6 @@ import {
   type RepeatDecision,
   type RepeatGuard,
   refusedResult,
-  repeatOf,
   repeatReason,
   stillOpenText,
 } from "./repeat-guard.js";
@@ -519,7 +518,7 @@ export class HookRunner {
     if (verdict.kind !== "unresolved") return undefined;
     const { writes } = verdict;
     const canAsk = decision?.decision === "ask" || !block || this.#canAsk();
-    if (!canAsk) return this.#refuseRepeat(repeats, call, writes);
+    if (!canAsk || !this.#canShow(input.value)) return this.#refuseRepeat(repeats, call, writes);
     if (decision?.decision === "allow") await tellPersonAsked([decision]);
     const { input: replacement } = decision ?? {};
     const ask = {
@@ -544,9 +543,7 @@ export class HookRunner {
       if (verdict.kind === "run") break;
       // The look-up took a while, so another call may have left an open write meanwhile.
       if (verdict.kind === "not_in_effect") continue;
-      const outcome = asking.canAsk
-        ? await this.#askAboutRepeat(guardedCall, verdict.writes, asking)
-        : this.#refuseRepeat(repeats, call, verdict.writes);
+      const outcome = await this.#askOrRefuse(repeats, guardedCall, verdict.writes, asking);
       if ("blocked" in outcome || "paused" in outcome) return { stopped: outcome };
       // So did the person who said yes.
       beforeRun = outcome.beforeRun;
@@ -554,12 +551,14 @@ export class HookRunner {
     return { keyCallId: call.callId, beforeRun };
   }
 
-  /** Asks about a call that is about to run, on the terms of its gate. */
-  async #askAboutRepeat(
+  /** Asks about a call that is about to run, on the terms of its gate, or refuses it when nobody can be asked. */
+  async #askOrRefuse(
+    repeats: RepeatGuard,
     { call, tool, input }: GuardedCall,
     writes: readonly OpenWrite[],
-    { terms = this.#terms.get(call) ?? {} }: RepeatAsking,
+    { canAsk, terms = this.#terms.get(call) ?? {} }: RepeatAsking,
   ): Promise<GateOutcome> {
+    if (!canAsk || !this.#canShow(input)) return this.#refuseRepeat(repeats, call, writes);
     return (await this.#pause(call, tool, input, repeatAsk(terms, writes), true, writes)) ?? {};
   }
 
@@ -575,6 +574,13 @@ export class HookRunner {
   /** Whether a person can be asked about a call that the app's own rules don't ask about. */
   #canAsk(): boolean {
     return this.#setup.interactive || this.#blocking !== undefined;
+  }
+
+  /** Whether a request can sign the input of a call that may repeat a write. The app hears of one that it can't. */
+  #canShow(input: unknown): boolean {
+    if (hasJsonForm(input)) return true;
+    this.#reportUnsigned("approval", "invalid_input");
+    return false;
   }
 
   #refuseRepeat(repeats: RepeatGuard, call: ToolCall, writes: readonly OpenWrite[]): { readonly blocked: ToolResult } {
@@ -631,6 +637,7 @@ export class HookRunner {
   ): Promise<GateOutcome | undefined> {
     const { reason, policyVersion } = decision;
     const input = thawedCopy(decision.input === undefined ? seen : await this.#replacement(tool, decision.input));
+    const repeatOf = writes.length === 0 ? undefined : this.#setup.repeats?.repeatOf(writes);
     const fields: PendingFields = {
       kind: "approval",
       callId: call.callId,
@@ -639,7 +646,7 @@ export class HookRunner {
       ...(policyVersion === undefined ? {} : { policyVersion }),
       // Display text only, so a blank reason is left out rather than failing the signature.
       ...(reason === undefined || reason === "" ? {} : { reason }),
-      ...(writes.length === 0 ? {} : { repeatOf: repeatOf(writes) }),
+      ...(repeatOf === undefined ? {} : { repeatOf }),
     };
     const outcome = await this.#sign(tool.name, fields, input);
     if (writes.length > 0) this.#setup.repeats?.report(call, writes, "paused" in outcome ? "asked" : "refused");
@@ -830,12 +837,16 @@ export class HookRunner {
       clarification: APPROVALS.unsignedQuestion,
       handoff: SDK_DEFAULTS.handoffs.unsigned,
     };
+    this.#reportUnsigned(kind, cause);
+    return { blocked: blocked(fillTemplate(texts[kind], { tool }), { decision: "ask", error: cause }) };
+  }
+
+  #reportUnsigned(kind: PendingFields["kind"], cause: string): void {
     this.#setup.send({
       type: "hook_error",
       hook: "signer",
       error: `the ${kind === "handoff" ? "handoff" : "approval"} request could not be signed (${cause})`,
     });
-    return { blocked: blocked(fillTemplate(texts[kind], { tool }), { decision: "ask", error: cause }) };
   }
 
   async #afterTool(input: { call: ToolCall; tool: AnyTool; input: unknown; result: ToolResult }): Promise<ToolResult> {

@@ -213,6 +213,7 @@ class LoopState {
           signal,
           now: () => clock.now(),
           send,
+          argumentsOf: (callId) => callIn(this.messages, callId)?.input,
           contextOf: (call, keyCallId, lookUpSignal) =>
             toolContextOf(call, keyCallId, { ...toolIoOf(this), signal: lookUpSignal }),
         });
@@ -614,6 +615,12 @@ async function endUnaskedHandoff(state: LoopState, call: ToolCall): Promise<void
 async function endUnaskedHandoffThenRecord(state: LoopState, entry: ToolCallResult): Promise<void> {
   await endUnaskedHandoff(state, entry.call);
   recordResult(state, entry);
+}
+
+/** The latest call with this id in the transcript. */
+function callIn(messages: readonly Message[], callId: string): ToolCall | undefined {
+  const calls = messages.flatMap((message) => (message.role === "assistant" ? message.content : []));
+  return calls.findLast((block): block is ToolCall => block.type === "tool_call" && block.callId === callId);
 }
 
 /** What a tool's functions reach of the run. */

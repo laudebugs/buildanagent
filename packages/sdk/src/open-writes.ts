@@ -17,8 +17,11 @@ export interface OpenWrite {
   readonly callId: string;
   /** The tool's name. */
   readonly tool: string;
-  /** The input that the call ran with. */
-  readonly input: unknown;
+  /**
+   * The input that the call ran with. Absent when it has no JSON form, such as one that holds a `Date`. The arguments
+   * that the model sent are then in the transcript, under `callId`.
+   */
+  readonly input?: unknown;
   /** `unknown`: nobody knows whether it took effect. `partial`: only a part of it did. */
   readonly outcome: OpenOutcome["kind"];
   /** What the tool says about a retry. `same_key` means that the same input is safe under the same effect key. */
@@ -81,6 +84,16 @@ function isSettledBy(ended: RunEnd): boolean {
   return ended.kind === "returned" && ended.outcome?.kind !== "not_applied";
 }
 
+/** Whether an input stays what it is on its way through JSON, so that it can be stored and signed. */
+export function hasJsonForm(input: unknown): boolean {
+  try {
+    canonicalJson(input);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether two inputs have one canonical JSON form. An input without such a form equals none. */
 function isSameInput(first: unknown, second: unknown): boolean {
   try {
@@ -93,6 +106,8 @@ function isSameInput(first: unknown, second: unknown): boolean {
 /** The open writes of one run, by the id that each one's effect key is made from. */
 export class OpenWrites {
   readonly #writes = new Map<string, OpenWrite>();
+  /** The inputs of this run's own calls that have no JSON form, by the call's id. */
+  readonly #unstoredInputs = new Map<string, unknown>();
   /** The ids of the writes that a look-up found in effect, until the model has read of them. */
   readonly #found = new Set<string>();
 
@@ -107,10 +122,19 @@ export class OpenWrites {
     const open = openOutcomeOf(ended);
     if (open !== undefined) {
       const at = this.#writes.get(callId)?.at ?? startedAt;
-      this.#writes.set(callId, { callId, tool: tool.name, input: frozenCopy(input), ...open, at });
+      const stored = hasJsonForm(input) ? { input: frozenCopy(input) } : {};
+      if (!("input" in stored)) this.#unstoredInputs.set(callId, frozenCopy(input));
+      this.#writes.set(callId, { callId, tool: tool.name, ...stored, ...open, at });
     } else if (isSettledBy(ended)) {
       this.#writes.delete(callId);
     }
+  }
+
+  /** The input that an earlier call ran with, or `undefined` when an earlier run couldn't store it. */
+  inputOf(write: OpenWrite): { readonly value: unknown } | undefined {
+    if (write.input !== undefined) return { value: write.input };
+    const { callId } = write;
+    return this.#unstoredInputs.has(callId) ? { value: this.#unstoredInputs.get(callId) } : undefined;
   }
 
   /** The open writes that a call of `tool` with `input` may repeat, in the order in which they were made. */
@@ -121,8 +145,10 @@ export class OpenWrites {
     if (typeof rule !== "function") return { writes: sameTool };
     let failure: { readonly ruleError: unknown } | undefined;
     const writes = sameTool.filter((write) => {
+      const first = this.inputOf(write);
+      if (first === undefined) return true;
       try {
-        return rule(write.input, frozenCopy(input)) !== true;
+        return rule(first.value, frozenCopy(input)) !== true;
       } catch (ruleError) {
         failure = { ruleError };
         return true;

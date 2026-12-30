@@ -21,6 +21,7 @@ import {
 } from "@buildanagent/sdk";
 import type { ScriptStep } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
+import { z } from "zod";
 import { calls, pendingOf, processSigner, roundTrip, toolTexts } from "./resume-helpers.js";
 import { determinism, drive, scripted, text, toolCall } from "./run-helpers.js";
 
@@ -878,6 +879,88 @@ test("the harness can switch the check off for a run", async () => {
   const interceptors = { [Symbol.for("buildanagent.repeats.off")]: true } as Interceptors;
   const { events } = await start(tool, [email("c1"), email("c2")], { interceptors });
   assert.deepEqual([idsOf(ran), repeatsIn(events)], [["c1", "c2"], []]);
+});
+
+describe("a tool runs with an input that has no JSON form", () => {
+  const AT = "2026-12-29T09:00:00.000Z";
+  type Timed = { readonly at: Date };
+
+  /** A tool whose schema turns the model's text into a `Date`, and whose first call is lost. */
+  function reminder(effect: Partial<ToolEffect<Timed>> = {}) {
+    const ran: string[] = [];
+    const tool = defineTool({
+      name: "remind",
+      description: "Sends a reminder.",
+      inputSchema: z.object({ at: z.string().transform((value) => new Date(value)) }),
+      effect: { kind: "write", ...effect },
+      execute: async ({ at }, { ownCallId }) => {
+        ran.push(ownCallId);
+        if (ownCallId === "c1") throw new Error("the connection dropped");
+        return { content: [{ type: "text", text: `Reminder at ${at.toISOString()}.` }] };
+      },
+    });
+    return { tool: tool as unknown as ToolDefinition<Input>, ran };
+  }
+  const remind = (callId: string) => toolCall("remind", { at: AT }, callId);
+
+  test("the open write survives the way through JSON, and still holds the next call", async () => {
+    const { tool, ran } = reminder();
+    const { result } = await start(tool, [remind("c1")]);
+    assert.deepEqual(roundTrip(result.context.openWrites), result.context.openWrites);
+    assert.deepEqual(
+      result.context.openWrites?.map((write) => [write.callId, "input" in write]),
+      [["c1", false]],
+    );
+    const again = await resumed(tool, result.context, { interactive: false }, [remind("c2")]);
+    assert.deepEqual([ran, reasonOf(again.events, "c2")], [["c1"], "POSSIBLE_REPEAT"]);
+  });
+
+  test("the look-up gets that input in the same run, and is left out in a later one", async () => {
+    const seen: unknown[] = [];
+    const { tool, ran } = reminder({
+      lookUp: async ({ at }) => {
+        seen.push(at);
+        return "not_found";
+      },
+    });
+    const { result } = await start(tool, [remind("c1")]);
+    const later = await resumed(tool, result.context, { interactive: false }, [remind("c2")]);
+    assert.deepEqual([seen, reasonOf(later.events, "c2")], [[], "POSSIBLE_REPEAT"]);
+    await start(tool, [remind("c1"), remind("c3")]);
+    assert.deepEqual([seen, ran], [[new Date(AT)], ["c1", "c1", "c3"]]);
+  });
+
+  test("a person who is asked reads the arguments of the first call", async () => {
+    const { tool: lossy } = reminder();
+    const { result } = await start(lossy, [remind("c1")]);
+    // The app has since changed the tool to take plain text.
+    const plain = defineTool({
+      name: "remind",
+      description: "Sends a reminder.",
+      inputSchema: { type: "object" },
+      effect: { kind: "write" },
+      execute: async () => ({ content: [] }),
+    }) as unknown as ToolDefinition<Input>;
+    const { interceptors, asked } = answering("deny");
+    await resumed(plain, result.context, { interceptors }, [remind("c2")]);
+    assert.deepEqual(asked[0]?.repeatOf?.[0]?.input, { at: AT });
+  });
+
+  test("a call that can't be shown to a person is refused like one that nobody can be asked about", async () => {
+    const { tool, ran } = reminder();
+    const { interceptors, asked } = answering("allow");
+    const { events } = await start(tool, [remind("c1"), remind("c2")], { interceptors });
+    assert.deepEqual([ran, asked.length, reasonOf(events, "c2")], [["c1"], 0, "POSSIBLE_REPEAT"]);
+    assert.deepEqual(errorsIn(events), [["signer", "the approval request could not be signed (invalid_input)"]]);
+    assert.deepEqual(repeatsIn(events), [["c2", "refused", "c1"]]);
+  });
+
+  test("a rule that compares the inputs isn't asked about an input that is gone", async () => {
+    const { tool } = reminder({ safeToRepeat: () => true });
+    const { result } = await start(tool, [remind("c1")]);
+    const later = await resumed(tool, result.context, { interactive: false }, [remind("c2")]);
+    assert.equal(reasonOf(later.events, "c2"), "POSSIBLE_REPEAT");
+  });
 });
 
 describe("a run that ends without a pause", () => {

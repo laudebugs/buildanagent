@@ -23,7 +23,10 @@ export interface RepeatedCall {
   readonly callId: string;
   /** The tool's name. */
   readonly tool: string;
-  /** The input that the earlier call ran with. Show it beside the waiting call's input. */
+  /**
+   * The input that the earlier call ran with. Show it beside the waiting call's input. For an input with no JSON form,
+   * the SDK gives the arguments that the model sent instead.
+   */
   readonly input: unknown;
   readonly outcome: "unknown" | "partial";
   /** When the earlier call started, as an ISO 8601 timestamp. */

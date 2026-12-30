@@ -98,6 +98,18 @@ describe("a call leaves an open write", () => {
   });
 });
 
+test("an open write survives JSON whatever its input was, and the run keeps the input itself", () => {
+  for (const input of [{ to: 1n }, undefined, { at: new Date(0) }, { count: Number.NaN }, { tags: new Set(["a"]) }]) {
+    const open = openAfter({ input });
+    const [write] = open.list();
+    assert.ok(write);
+    assert.equal("input" in write, false);
+    assert.deepEqual(JSON.parse(JSON.stringify(write)), write);
+    assert.deepEqual(open.inputOf(write), { value: input });
+    assert.equal(new OpenWrites([write]).inputOf(write), undefined);
+  }
+});
+
 describe("a later call may repeat an open write", () => {
   test("when it calls the same tool, whatever its input", () => {
     assert.deepEqual(idsOf(openAfter({}, { callId: "c2" })), ["c1", "c2"]);
@@ -157,7 +169,7 @@ describe("a retry with the first call's key", () => {
     assert.equal(retriedBy(openAfter({}), { to: "ada" }), undefined);
   });
 
-  test("never fits an input with no canonical JSON form", () => {
+  test("never fits an input with no JSON form", () => {
     const open = openAfter({ ...safe, input: { to: 1n } });
     assert.equal(retriedBy(open, { to: 1n }), undefined);
   });
