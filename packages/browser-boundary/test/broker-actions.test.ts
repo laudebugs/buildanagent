@@ -103,7 +103,7 @@ const assertUntouched = (shell: FakeShell) =>
   assert.deepEqual([shell.clicked, shell.typed, shell.enterPressedIn], [[], [], []]);
 
 /** A page that asks for something. */
-const asking = (kind: ObstacleKind) => mugs({ obstacle: { kind }, heightInWindows: 3 });
+const asking = (kind: ObstacleKind) => mugs({ obstacles: [{ kind }], heightInWindows: 3 });
 
 /** A `clickElement()` that waits until `finish` is called. */
 function slowClick() {
@@ -581,10 +581,8 @@ describe("what goes to a person", () => {
     const { click, shell } = await setUp({
       page: asking("payment"),
       changeShell: (fake) => ({
-        snapshotAccessibility: async (options) => {
-          const { obstacle: _notYetSeen, ...snapshot } = await fake.snapshotAccessibility(options);
-          return snapshot;
-        },
+        // The page doesn't ask for it yet.
+        snapshotAccessibility: async (options) => ({ ...(await fake.snapshotAccessibility(options)), obstacles: [] }),
       }),
     });
     await rejects(click(), "person_required");
@@ -818,7 +816,7 @@ describe("a handoff", () => {
   });
 
   test("after a cancel, a click on an older readable page opens nothing for reading", async () => {
-    const login: FakePage = { url: `${SHOP}/sign-in`, obstacle: { kind: "login" } };
+    const login: FakePage = { url: `${SHOP}/sign-in`, obstacles: [{ kind: "login" }] };
     const page = mugs({ onClick: { "Add to cart": { opens: CART.url } } });
     const { broker, look, shell } = await setUp({ page, others: [login] });
     await broker.navigate({ partition: "auth", url: login.url });
@@ -1021,6 +1019,7 @@ test("the broker remembers at most 10,000 elements of a page for each session, a
           name: "Add to cart",
         })),
         isTruncated: false,
+        obstacles: [],
       }),
       clickElement: async () => assert.fail("the shell got the click"),
     }),

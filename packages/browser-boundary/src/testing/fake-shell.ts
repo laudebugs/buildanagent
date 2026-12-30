@@ -11,6 +11,7 @@ import type {
   BrowserShellAdapter,
   ClickDone,
   DrawerState,
+  ElementClick,
   ElementTarget,
   HandoffState,
   NavigateResult,
@@ -53,7 +54,7 @@ export interface FakeEffect {
  */
 export interface FakePageChange {
   /** What an element becomes, by the accessible name that it had before. */
-  readonly elements?: Readonly<Record<string, Partial<Pick<SnapshotNode, "role" | "name" | "isPassword">>>>;
+  readonly elements?: Readonly<Record<string, Partial<Pick<SnapshotNode, "role" | "name" | "value" | "isPassword">>>>;
   /** Why a person can't use an element from now on, by the accessible name that it now has. */
   readonly unusable?: FakePage["unusable"];
   /** What gets in the way. Any other obstacle stays. */
@@ -109,6 +110,14 @@ export interface FakePage {
    */
   readonly unusable?: Readonly<Record<string, "disabled" | "covered" | "read_only">>;
   /**
+   * The tick boxes and radio buttons that the page hides behind a drawn one, by their accessible names. Each still stands
+   * in a snapshot, but can't be clicked itself. The value says what label it has: its own, which can be seen
+   * (`label_visible`) or not (`label_hidden`), or none. Then `labelOf` names the other box of the page to which a visible
+   * label belongs that stands beside this one and has this one's name as its text. An entry in `unusable` for such a box
+   * means its label too.
+   */
+  readonly hiddenBoxes?: Readonly<Record<string, "label_visible" | "label_hidden" | { readonly labelOf: string }>>;
+  /**
    * How many times the height of the window the page has. The default is 1. The page's last element is in its last
    * window, and all others are in the first.
    */
@@ -120,12 +129,10 @@ export interface FakePage {
   readonly isSandboxed?: boolean;
   /** The frames on the page, in order. The fake lists their elements after the page's own. */
   readonly frames?: readonly FakeFrame[];
-  /** What is in the way as soon as the page has loaded. */
-  readonly obstacle?: Obstacle;
-  /** What gets in the way once the page is open, so only a snapshot reports it. */
+  /** Everything that is in the way as soon as the page has loaded. */
+  readonly obstacles?: readonly Obstacle[];
+  /** What else gets in the way once the page is open, so only a snapshot reports it. */
   readonly obstacleAfterLoad?: Obstacle;
-  /** Other obstacles that the page has from the start. A snapshot names only one, but each can stop an action. */
-  readonly furtherObstacles?: readonly Obstacle[];
   /** The address of another scripted page that this one redirects to. */
   readonly redirectsTo?: string;
   /** The cookies the page sets for its own host, by name, each with `HttpOnly`. */
@@ -187,7 +194,7 @@ export interface FakeShell extends BrowserShellAdapter {
   readonly typed: readonly { readonly field: string; readonly text: string }[];
   /** Each file that was uploaded, with the accessible name of its field. */
   readonly uploaded: readonly { readonly field: string; readonly artifactPath: string }[];
-  /** The accessible name of each element that was clicked. */
+  /** The accessible name of each element that was clicked. A click on a box's own label counts as one on the box. */
   readonly clicked: readonly string[];
   /** The accessible name of each field in which Enter was pressed. */
   readonly enterPressedIn: readonly string[];
@@ -252,9 +259,9 @@ const TEXT_ROLES: readonly string[] = ["textbox", "searchbox", "combobox", "spin
 
 const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
 
-/** Every obstacle that a page has now. A snapshot names the first. */
-const obstaclesOn = ({ obstacleAfterLoad, obstacle, furtherObstacles = [] }: FakePage): readonly Obstacle[] =>
-  [obstacleAfterLoad, obstacle, ...furtherObstacles].filter((found) => found !== undefined);
+/** Every obstacle that a page has now. */
+const obstaclesOn = ({ obstacles = [], obstacleAfterLoad }: FakePage): readonly Obstacle[] =>
+  obstacleAfterLoad === undefined ? obstacles : [...obstacles, obstacleAfterLoad];
 
 /** The list that a choice belongs to, or `undefined` for any other element. */
 function listOf({ elements }: OpenDocument, element: OpenElement): OpenElement | undefined {
@@ -327,7 +334,7 @@ class ScriptedShell implements FakeShell {
     open.page = {
       ...open.page,
       unusable: { ...open.page.unusable, ...unusable },
-      furtherObstacles: [...(open.page.furtherObstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
+      obstacles: [...(open.page.obstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
     };
   }
 
@@ -337,11 +344,7 @@ class ScriptedShell implements FakeShell {
     if (scripted.neverLoads) return abortOf(signal);
     if (scripted.failsToLoad) throw new Error(`${url} failed to load`);
     const { page } = this.openWithMoves(partition, scripted);
-    return {
-      finalUrl: page.url,
-      status: page.status ?? 200,
-      ...(page.obstacle === undefined ? {} : { obstacle: page.obstacle }),
-    };
+    return { finalUrl: page.url, status: page.status ?? 200, obstacles: page.obstacles ?? [] };
   }
 
   async setDrawerState({ signal, ...state }: DrawerState): Promise<void> {
@@ -378,13 +381,12 @@ class ScriptedShell implements FakeShell {
     }
     const { page, document } = this.currentPage(partition);
     const nodes = elementsOf(document).map(({ node }) => node);
-    const [obstacle] = obstaclesOn(page);
     return {
       url: page.url,
       ...(document.site === "null" ? { isWithoutSite: true } : {}),
       nodes: nodes.slice(0, maxNodes),
       isTruncated: maxNodes !== undefined && nodes.length > maxNodes,
-      ...(obstacle === undefined ? {} : { obstacle }),
+      obstacles: obstaclesOn(page),
     };
   }
 
@@ -407,7 +409,7 @@ class ScriptedShell implements FakeShell {
     this.uploaded.push({ field: field.node.name, artifactPath });
   }
 
-  async clickElement(target: ElementTarget): Promise<ClickDone | ActionRefused> {
+  async clickElement(target: ElementClick): Promise<ClickDone | ActionRefused> {
     target.signal?.throwIfAborted();
     this.startCallOn(target.partition);
     const element = this.usableElement(target);
@@ -610,7 +612,7 @@ class ScriptedShell implements FakeShell {
   }
 
   /** Why an action may not use its element, or `undefined` when it may. */
-  private refusalOfTarget(target: ElementTarget): ActionRefused | undefined {
+  private refusalOfTarget(target: ElementClick): ActionRefused | undefined {
     const { page } = this.currentPage(target.partition);
     const node = this.elementWith(target)?.node;
     if (node === undefined) return refusedFor("element_gone");
@@ -618,6 +620,8 @@ class ScriptedShell implements FakeShell {
     if (siteRefusal !== undefined) return siteRefusal;
     const { role, name } = target.expected;
     if (node.role !== role || node.name !== name) return refusedFor("element_changed");
+    const { expectedValue } = target;
+    if (expectedValue !== undefined && node.value !== expectedValue) return refusedFor("element_changed");
     const isStopped = obstaclesOn(page).some(({ kind }) => target.refuseAt.includes(kind));
     return isStopped ? refusedFor("obstacle") : undefined;
   }
@@ -627,7 +631,7 @@ class ScriptedShell implements FakeShell {
   }
 
   /** The element of an action that a person could click too, or why the action may not use it. */
-  private usableElement(target: ElementTarget): OpenElement | ActionRefused {
+  private usableElement(target: ElementClick): OpenElement | ActionRefused {
     const refusal = this.refusalOfTarget(target);
     if (refusal !== undefined) return refusal;
     const element = this.elementWith(target);
@@ -637,6 +641,8 @@ class ScriptedShell implements FakeShell {
       const problem = used === undefined ? undefined : page.unusable?.[used.node.name];
       return problem === "disabled" || problem === "covered";
     };
+    const label = page.hiddenBoxes?.[element.node.name];
+    if (label !== undefined && label !== "label_visible") return refusedFor("not_usable");
     return isInTheWay(element) || isInTheWay(listOf(document, element)) ? refusedFor("not_usable") : element;
   }
 

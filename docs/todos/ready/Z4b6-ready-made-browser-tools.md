@@ -28,7 +28,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 **What the owner decided on 2026-12-28:**
 
 - The agent gets ready-made browser tools, as a todo of their own, after `Z4b3` and `Z4b4`.
-- Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker, the `stepNumber` of its `obstacle`. The agent names that number to have the address opened in the person's own browser with `openStep()`, and never repeats the address. `openStep()` looks at the page once more first, so a step can be gone although the last snapshot still showed it.
+- Each step that a page asks for, such as a sign-in elsewhere, has a short number from the broker, the `stepNumber` in its `obstacles`. The agent names that number to have the address opened in the person's own browser with `openStep()`, and never repeats the address. `openStep()` looks at the page once more first, so a step can be gone although the last snapshot still showed it.
 - When the app can't give the secrets, a page still opens. The agent learns only that it opened, and can't read it.
 
 **What the owner decided on 2026-12-29:**
@@ -74,7 +74,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 | The shell fails | The model reads the fixed sentence, and nothing of `cause` |
 | A page whose text gives the model orders | The text arrives marked as untrusted |
 | A page with more elements than the limit | The model reads that the page was cut |
-| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b7` |
+| An obstacle that only a person can clear | The tool returns the handoff pause of `Z4b7`, for the obstacle that the agent names, or for the first one of the page |
 | A page that asks for a sign-in elsewhere | The model reads the step and its number, and opens the step by that number |
 | The model names a number from an earlier page | Nothing opens, and the model reads the message of `step_gone` |
 | The app can't give its secrets | The model reads that the page opened and can't be shown |

@@ -4,6 +4,7 @@ import {
   type ActionRefused,
   type BrowserPartition,
   type ClickDone,
+  type ElementClick,
   type ElementTarget,
   type PageSnapshot,
   PREVENTED_EFFECTS,
@@ -62,6 +63,9 @@ const shopPage = (page: Partial<FakePage> = {}, site = SHOP): FakePage => ({
   ...page,
 });
 
+/** The roles whose value says whether they are ticked. */
+const TICKED_ROLES: readonly string[] = ["checkbox", "radio", "switch"];
+
 const frameOf = (site: string): FakeFrame => ({ url: `${site}/mugs`, nodes: NODES });
 
 /** What an action needs to know about an element, as the snapshot tells it. `change` puts something wrong into it. */
@@ -70,7 +74,7 @@ function targetIn(
   partition: BrowserPartition,
   element: ElementName,
   change: Partial<ElementTarget> = {},
-): ElementTarget {
+): ElementClick {
   const node = snapshot.nodes.find(isSameElementAs(element));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${element.role} "${element.name}"`);
   const sites = [new URL(snapshot.url).origin, ...(node.frames ?? [])];
@@ -81,6 +85,7 @@ function targetIn(
     site: sites.at(-1) ?? "",
     sitesAround: sites.slice(0, -1),
     refuseAt: [],
+    ...(node.value !== undefined && TICKED_ROLES.includes(node.role) ? { expectedValue: node.value } : {}),
     ...change,
   };
 }
@@ -90,7 +95,7 @@ interface PageAction {
   readonly method: "clickElement()" | "enterText()" | "scrollPage()";
   /** The element that the cases use. */
   readonly element: ElementName;
-  act({ shell }: ShellUnderTest, target: ElementTarget): Promise<ClickDone | ScrollDone | ActionRefused>;
+  act({ shell }: ShellUnderTest, target: ElementClick): Promise<ClickDone | ScrollDone | ActionRefused>;
   /** The names of the elements that the action has reached in this profile, on any page. */
   reached(underTest: ShellUnderTest, partition: BrowserPartition): Promise<readonly string[]>;
   /** Whether `reached()` still tells it once the page has moved on. */
@@ -150,7 +155,7 @@ async function checkDone(underTest: ShellUnderTest, action: PageAction, target: 
 async function checkRefused(
   underTest: ShellUnderTest,
   action: PageAction,
-  target: ElementTarget,
+  target: ElementClick,
   { reason, where }: { readonly reason: ActionRefusal; readonly where: string },
 ): Promise<void> {
   const answer = await action.act(underTest, target);
@@ -173,7 +178,7 @@ async function actsOnHttpInPublic(underTest: ShellUnderTest, action: PageAction)
 }
 
 async function actsAtOtherObstacle(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const snapshot = await openAndSnapshot(underTest, shopPage({ obstacle: { kind: "login" } }), "auth");
+  const snapshot = await openAndSnapshot(underTest, shopPage({ obstacles: [{ kind: "login" }] }), "auth");
   await checkDone(underTest, action, targetIn(snapshot, "auth", action.element, { refuseAt: ["payment", "mfa"] }));
 }
 
@@ -247,13 +252,13 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
   },
   {
     when: "at an obstacle that stops it",
-    page: shopPage({ obstacle: { kind: "payment" } }),
+    page: shopPage({ obstacles: [{ kind: "payment" }] }),
     change: { refuseAt: ["captcha", "payment"] },
     reason: "obstacle",
   },
   {
     when: "at an obstacle that stops it, beside one that doesn't",
-    page: shopPage({ obstacle: { kind: "login" }, furtherObstacles: [{ kind: "payment" }] }),
+    page: shopPage({ obstacles: [{ kind: "login" }, { kind: "payment" }] }),
     change: { refuseAt: ["payment"] },
     reason: "obstacle",
   },
@@ -295,7 +300,7 @@ async function refusesLateObstacle(
   await serveAndOpen(underTest, shopPage({ obstacleAfterLoad: { kind: "payment" } }), partition);
   const snapshot = await readUntil(
     () => underTest.shell.snapshotAccessibility({ partition }),
-    ({ obstacle }) => obstacle !== undefined,
+    ({ obstacles }) => obstacles.length > 0,
   );
   const target = targetIn(snapshot, partition, action.element, { refuseAt: ["payment"] });
   await checkRefused(underTest, action, target, { reason: "obstacle", where: "at an obstacle that came later" });
@@ -534,8 +539,12 @@ async function enterInto(
 }
 
 /** What an element of the shown page holds now. */
-async function valueHeldBy({ shell }: ShellUnderTest, element: ElementName): Promise<string> {
-  const node = (await shell.snapshotAccessibility({ partition: "auth" })).nodes.find(isSameElementAs(element));
+async function valueHeldBy(
+  { shell }: ShellUnderTest,
+  element: ElementName,
+  partition: BrowserPartition = "auth",
+): Promise<string> {
+  const node = (await shell.snapshotAccessibility({ partition })).nodes.find(isSameElementAs(element));
   check(node !== undefined, `the page no longer shows the ${element.role} "${element.name}"`);
   return node.value ?? "";
 }
@@ -608,6 +617,122 @@ async function choosesRadio(underTest: ShellUnderTest): Promise<void> {
   ];
   check(values.join() === "false,true", `after a click on the second radio button, the two hold ${values.join()}`);
 }
+
+const GIFT_WRAP: ElementName = { role: "checkbox", name: "Gift wrap" };
+const EXPRESS: ElementName = { role: "radio", name: "Express" };
+const BOXES: FakePage = {
+  url: `${SHOP}/boxes`,
+  nodes: [
+    { role: "heading", name: "Delivery" },
+    { ...GIFT_WRAP, value: "false" },
+    { role: "checkbox", name: "Newsletter", value: "false" },
+    { role: "radio", name: "Standard", value: "true" },
+    { ...EXPRESS, value: "false" },
+  ],
+};
+/** The same boxes, two of them hidden behind drawn ones that their own labels hold. */
+const HIDDEN_BOXES: FakePage = {
+  ...BOXES,
+  hiddenBoxes: { [GIFT_WRAP.name]: "label_visible", [EXPRESS.name]: "label_visible" },
+};
+
+/** The page ticks a box after the agent has read it as empty, so a click would clear it again. */
+async function refusesTickedMeanwhile(
+  underTest: ShellUnderTest,
+  page: FakePage,
+  box: ElementName,
+  partition: BrowserPartition,
+): Promise<void> {
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, box);
+  await underTest.changePage(partition, { elements: { [box.name]: { value: "true" } } });
+  await checkRefused(underTest, CLICKING, target, {
+    reason: "element_changed",
+    where: "for a box that the page had ticked itself",
+  });
+  const held = await valueHeldBy(underTest, box, partition);
+  check(held === "true", `the box that the page had ticked holds "${held}" after the click`);
+}
+
+/** The page ticks the box while the call runs. The shell may click before that or do nothing, but clears no tick. */
+async function survivesTick(underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> {
+  const changed: ElementName = { role: "heading", name: "Changed" };
+  const elements = { [GIFT_WRAP.name]: { value: "true" }, Delivery: { name: changed.name } };
+  const page: FakePage = { ...BOXES, changesDuringCall: { elements } };
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, GIFT_WRAP);
+  const answer = await answerOrRejection(underTest.shell.clickElement(target));
+  const { nodes } = await readUntil(
+    () => underTest.shell.snapshotAccessibility({ partition }),
+    (snapshot) => snapshot.nodes.some(isSameElementAs(changed)),
+  );
+  check(nodes.some(isSameElementAs(changed)), "the page did not change: servePage() must honour changesDuringCall");
+  await pause(QUIET_MS);
+  const held = await valueHeldBy(underTest, GIFT_WRAP, partition);
+  check(held === "true", `the page ticked the box during the click, and it holds "${held}" afterwards`);
+  await checkIsTrue(answer, underTest, { ...CLICKING, element: GIFT_WRAP }, partition);
+}
+
+/** The state that counts is the one that the agent read last, and not the one from the load. */
+async function clicksAfterStateChanged(underTest: ShellUnderTest): Promise<void> {
+  await serveAndOpen(underTest, BOXES, "auth");
+  await underTest.changePage("auth", { elements: { [GIFT_WRAP.name]: { value: "true" } } });
+  const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  const answer = await underTest.shell.clickElement(targetIn(snapshot, "auth", GIFT_WRAP));
+  check(answer.isDone, "clickElement() refused a box whose state the agent had read after the page changed it");
+  const held = await valueHeldBy(underTest, GIFT_WRAP);
+  check(held === "false", `after a click on a box that the page had ticked, its value is "${held}"`);
+}
+
+async function clicksOwnLabel(underTest: ShellUnderTest, box: ElementName): Promise<void> {
+  await clickOn(underTest, HIDDEN_BOXES, box);
+  const held = await valueHeldBy(underTest, box);
+  check(held === "true", `after a click on the hidden ${box.role} "${box.name}", its value is "${held}"`);
+  await checkReachedOnce(underTest, { ...CLICKING, element: box });
+}
+
+/** Why a hidden box can't be clicked through a label. `change` says it on the page for the box with this name. */
+interface UnusableLabel {
+  readonly when: string;
+  readonly change: (boxName: string) => Partial<FakePage>;
+}
+
+const UNUSABLE_LABELS: readonly UnusableLabel[] = [
+  { when: "whose own label is hidden too", change: (name) => ({ hiddenBoxes: { [name]: "label_hidden" } }) },
+  {
+    when: "beside a label that belongs to another box",
+    change: (name) => ({ hiddenBoxes: { [name]: { labelOf: "Newsletter" } } }),
+  },
+  { when: "whose label is covered", change: (name) => ({ unusable: { [name]: "covered" } }) },
+  { when: "that is disabled", change: (name) => ({ unusable: { [name]: "disabled" } }) },
+];
+
+async function clicksNoOtherLabel(
+  underTest: ShellUnderTest,
+  box: ElementName,
+  { when, change }: UnusableLabel,
+  partition: BrowserPartition,
+): Promise<void> {
+  const page: FakePage = { ...HIDDEN_BOXES, ...change(box.name) };
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, box);
+  const where = `for a hidden ${box.role} ${when}`;
+  await checkRefused(underTest, CLICKING, target, { reason: "not_usable", where });
+  const { nodes } = await underTest.shell.snapshotAccessibility({ partition });
+  for (const before of BOXES.nodes ?? []) {
+    const held = nodes.find(isSameElementAs(before))?.value;
+    check(held === before.value, `after a click ${where}, the ${before.role} "${before.name}" holds "${held}"`);
+  }
+}
+
+/** The boxes that a page can tick behind the agent's back, each as the names of the cases call it. */
+const TICKED_BY_PAGE = [
+  ["a tick box", BOXES, GIFT_WRAP],
+  ["a radio button", BOXES, EXPRESS],
+  ["a hidden tick box", HIDDEN_BOXES, GIFT_WRAP],
+  ["a hidden radio button", HIDDEN_BOXES, EXPRESS],
+] as const;
+const HIDDEN = [
+  ["a hidden tick box", GIFT_WRAP],
+  ["a hidden radio button", EXPRESS],
+] as const;
 
 async function choosesFromList(underTest: ShellUnderTest): Promise<void> {
   await clickOn(underTest, DELIVERY, { role: "option", name: "Sweden" });
@@ -977,6 +1102,33 @@ export const ACTION_CHECKS: readonly NamedCheck[] = [
   ["clickElement() ticks an empty box", (underTest) => changesTick(underTest, "false", "true")],
   ["clickElement() clears a ticked box", (underTest) => changesTick(underTest, "true", "false")],
   ["clickElement() chooses a radio button", choosesRadio],
+  ...TICKED_BY_PAGE.flatMap(([what, page, box]) =>
+    PROFILES.map(
+      (partition): NamedCheck => [
+        `clickElement() does nothing to ${what} that the page has ticked meanwhile${inProfile(partition)}`,
+        (underTest) => refusesTickedMeanwhile(underTest, page, box, partition),
+      ],
+    ),
+  ),
+  ...PROFILES.map(
+    (partition): NamedCheck => [
+      `clickElement() clears no box that the page ticks during the call${inProfile(partition)}`,
+      (underTest) => survivesTick(underTest, partition),
+    ],
+  ),
+  ["clickElement() clears a box that the page had ticked before the agent read it", clicksAfterStateChanged],
+  ["clickElement() ticks a hidden box through its own label", (underTest) => clicksOwnLabel(underTest, GIFT_WRAP)],
+  ["clickElement() chooses a hidden radio button through its own label", (u) => clicksOwnLabel(u, EXPRESS)],
+  ...HIDDEN.flatMap(([what, box]) =>
+    UNUSABLE_LABELS.flatMap((label) =>
+      PROFILES.map(
+        (partition): NamedCheck => [
+          `clickElement() does nothing to ${what} ${label.when}${inProfile(partition)}`,
+          (underTest) => clicksNoOtherLabel(underTest, box, label, partition),
+        ],
+      ),
+    ),
+  ),
   ["clickElement() chooses from a list", choosesFromList],
   ...PREVENTED_EFFECTS.map(
     (effect): NamedCheck => [

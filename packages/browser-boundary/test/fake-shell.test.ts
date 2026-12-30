@@ -15,6 +15,7 @@ test("a page needs only an address, and loads with status 200 and no obstacle", 
   assert.deepEqual(await shell.navigate({ partition: "public", url: "https://shop.example/" }), {
     finalUrl: "https://shop.example/",
     status: 200,
+    obstacles: [],
   });
 });
 
@@ -239,10 +240,10 @@ test("pages that move for ever reject", async () => {
 });
 
 test("a page that asks for a cookie loads with 401 and no elements without it", async () => {
-  const orders = { ...CART, url: `${SHOP}/orders`, needsCookie: "sid", obstacle: { kind: "payment" } as const };
+  const orders = { ...CART, url: `${SHOP}/orders`, needsCookie: "sid", obstacles: [{ kind: "payment" } as const] };
   const shell = fakeShell({ pages: [orders, { ...CART, cookies: { sid: "made-up" } }] });
   const open = (url: string) => shell.navigate({ partition: "auth", url });
-  assert.deepEqual(await open(orders.url), { finalUrl: orders.url, status: 401 });
+  assert.deepEqual(await open(orders.url), { finalUrl: orders.url, status: 401, obstacles: [] });
   assert.deepEqual((await shell.snapshotAccessibility({ partition: "auth" })).nodes, []);
   await open(CART.url);
   assert.equal((await open(orders.url)).status, 200);
@@ -294,8 +295,8 @@ test("the drawer's last state can be read back", async () => {
   assert.deepEqual(shell.drawer, { visible: true, showLocationBar: true });
 });
 
-test("the list of obstacles is login, mfa, payment, captcha and oauth", () => {
-  assert.deepEqual([...OBSTACLE_KINDS], ["login", "mfa", "payment", "captcha", "oauth"]);
+test("the list of obstacles starts with the steps of a sign-in and ends with a payment", () => {
+  assert.deepEqual([...OBSTACLE_KINDS], ["login", "oauth", "mfa", "captcha", "payment"]);
 });
 
 test("a page that changes its address keeps its elements, and only its load is reported as one", async () => {
@@ -393,7 +394,7 @@ test("changePage() changes elements, their use and the obstacles, and keeps ever
     { role: "button", name: "Save" },
     { role: "button", name: "Back" },
   ];
-  const { shell, target } = await openShop({ nodes, obstacle: { kind: "login" } });
+  const { shell, target } = await openShop({ nodes, obstacles: [{ kind: "login" }] });
   const [save, back] = [target("Save"), target("Back")];
   shell.changePage("auth", {
     elements: { Save: { name: "Delete" } },
@@ -402,7 +403,7 @@ test("changePage() changes elements, their use and the obstacles, and keeps ever
   });
   const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
   assert.equal(snapshot.nodes.find(({ ref }) => ref === save.targetRef)?.name, "Delete");
-  assert.deepEqual(snapshot.obstacle, { kind: "login" });
+  assert.deepEqual(snapshot.obstacles, [{ kind: "login" }, { kind: "payment" }]);
   assert.deepEqual(await shell.clickElement(back), { isDone: false, reason: "not_usable" });
   assert.deepEqual(await shell.clickElement({ ...back, refuseAt: ["payment"] }), {
     isDone: false,

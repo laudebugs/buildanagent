@@ -39,6 +39,13 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 - A download, a file picker, another app or a dialog box that a click sets off is stopped, and a box is answered with Cancel. The agent reads what happened, and can hand the page over.
 - Enter after typing, choices from lists, tick boxes and radio buttons are in, under the same yes as clicks.
 - Scrolling is looking: it needs no yes, and works on a payment page.
+- If the state of a tick box or a radio button has changed since the agent read it, nothing is clicked, and the agent looks again.
+- When a page hides a tick box or a radio button, the shell clicks the box's own label, if that label is visible and belongs to that box.
+
+**What the owner decided on 2026-12-30:**
+
+- A snapshot names every obstacle on the page, not only the strictest.
+- An empty new window that never gets an address is closed and reported to the agent. The shown page stays.
 
 ## Scope
 
@@ -46,6 +53,7 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 
 - `clickElement()`, `scrollPage()` and `enterText()` in the contract, each with its cases in the suite and its place in the fake shell.
 - What a snapshot says about tick boxes, radio buttons and the choices of a list.
+- Every obstacle of a page in `navigate()` and in a snapshot, with a number for each step, and a handoff that says which obstacle it is about.
 
 **Out of scope** (name the todo that covers it):
 
@@ -59,6 +67,7 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | File | Change |
 | --- | --- |
 | `packages/browser-boundary/src/adapter.ts` | The three methods, their types, and the additions to the snapshot |
+| `packages/browser-boundary/src/broker.ts`, `src/handoff.ts` | The list of obstacles, their numbers, and the choice for a handoff |
 | `packages/browser-boundary/src/testing/fake-shell.ts` | The three methods, and what a page does when it is clicked |
 | `packages/browser-boundary/src/testing/suite.ts` | (new) What the files with cases share |
 | `packages/browser-boundary/src/testing/action-cases.ts` | (new) The cases for the three methods |
@@ -86,6 +95,11 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | A click that sets off a download, a dialog box, a file picker or another app | It is stopped, and the answer names it |
 | An element, an obstacle or a cover that changed after the snapshot | Nothing is clicked or typed |
 | A page with two obstacles, of which one stops the action | Nothing is clicked or typed |
+| A page with several obstacles | `navigate()` and each snapshot name them all, and each step has its own number |
+| A handoff on a page with several obstacles | It is about one, which the request and the window name, and the check judges only that one |
+| A box that the page has ticked since the agent read it | Nothing is clicked |
+| A hidden box with a visible label of its own | The label is clicked, and the box is ticked |
+| A hidden box without such a label, or beside another box's label | Nothing is clicked |
 | A page that answers a text with a payment form | The text stays, Enter isn't pressed, and the answer says why |
 | A click whose page fails to load | The answer says that the click is done and that the load failed |
 | A signal that aborts | The call rejects, and nothing of it follows later |
@@ -128,17 +142,27 @@ pnpm test
 
 A shell can now click, scroll and type ordinary text through `clickElement()`, `scrollPage()` and `enterText()`. The fake shell does all three, and the suite tests them. No agent can use them before `Z4b8`.
 
-**How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the sites, and the obstacles that stop the action. The shell compares the element and its sites with the page in one step with the action, and the obstacles and covers as late as it can. `isDone: false` with a reason means that nothing was clicked, typed or pressed. A rejection means that nobody knows, and nothing of the call may follow after it.
+**How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the state of a tick box, the sites, and the obstacles that stop the action. The shell compares the element and its sites with the page in one step with the action, and the obstacles and covers as late as it can. `isDone: false` with a reason means that nothing was clicked, typed or pressed. A rejection means that nobody knows, and nothing of the call may follow after it.
+
+**Several obstacles on one page.** The owner decided that a snapshot names them all. How the agent and the person then go through them is the builder's proposal:
+
+- The broker lists them in one order, whatever order the shell gives: `login`, `oauth`, `mfa`, `captcha`, `payment`. The steps of a sign-in come first, because signing in often changes the rest of the page. A human check comes after them, because it is often a part of their form. A payment is last.
+- Two obstacles of one kind both count when they open different addresses, such as the sign-ins through two companies. Each step has its own number.
+- A handoff is about one obstacle. Without more, it is the first one that may be handed over in the profile, so in `public` it is the `captcha`. A tool can name another one in `obstacle`. The signed request and the window name only that one.
+- When the person says "finished", only the obstacle that was handed over is judged. A sign-in is confirmed although a payment remains, and a human check although a sign-in remains. A sign-in still needs that the page asks for no other sign-in step and no human check. The next snapshot names what is left, and the agent can hand it over then.
+- After a restart, the window gets the address of a step only if the page names a single address for that kind of step.
 
 **Proposals by the builder, which the owner was not asked about:**
 
 - The five reasons are `element_gone`, `element_changed`, `site_changed`, `obstacle` and `not_usable`. When several hold, a shell gives any of them.
 - `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker`, `other_app` or `new_window`. `dialog` covers everything that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey or its own payment sheet too.
 - A shell stops these at all times, also long after an action, unless a person sets them off.
-- An empty new window that gets its address later stays hidden, and the address opens in place of the shown page. A window that gets none is closed and named `new_window`.
+- An empty new window that gets its address later stays hidden, and the address opens in place of the shown page.
+- A shell clicks no link inside a hidden box's label.
+- The state of a switch is compared as that of a tick box is.
 - When a click is out and its page fails to load, the answer is `isDone: true` with `hasLoadFailed: true`.
 - Everything is checked again between a text and Enter. If something differs, the text stays, Enter isn't pressed, and `enterRefused` gives the reason.
-- `refuseAt` is compared with every obstacle on the page, also with one that the snapshot leaves out.
+- `refuseAt` is compared with every obstacle that the page has now, also with one that came after the snapshot.
 - An element that the page uses for another row by now, with the same role and name, passes.
 - The value of a tick box, a radio button or a switch is `true`, `false` or `mixed`. The choices of a list follow it as elements with the role `option`, for a list of the browser's own also while it is closed.
 - A password field stays marked after a button such as "Show password" has turned it into an ordinary field, because the next snapshot would otherwise show the password.
@@ -151,12 +175,13 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 | Where | Names |
 | --- | --- |
 | Methods of a shell | `clickElement()`, `enterText()`, `scrollPage()` |
-| What a call names | `expected`, `refuseAt`, `pressEnter`, `direction` with `up` and `down` |
+| What a call names | `expected`, `expectedValue`, `refuseAt`, `pressEnter`, `direction` with `up` and `down` |
+| Obstacles | `obstacles` in a result and in a snapshot, and `obstacle` with `kind` and `stepNumber` for `handOver()` |
 | What an answer holds | `isDone`, `reason`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused`, `hasMoved` |
 | Reasons | `element_gone`, `element_changed`, `site_changed`, `obstacle`, `not_usable` |
 | Stopped effects | `download`, `dialog`, `file_picker`, `other_app`, `new_window` |
-| Types and lists | `ElementTarget`, `TextEntry`, `WindowScroll`, `PageScroll`, `ActionRefused`, `ActionRefusal`, `ActionDone`, `ClickDone`, `TextEntryDone`, `ScrollDone`, `PreventedEffect`, `ACTION_REFUSALS`, `PREVENTED_EFFECTS` |
-| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `furtherObstacles`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
+| Types and lists | `ElementTarget`, `ElementClick`, `TextEntry`, `WindowScroll`, `PageScroll`, `ActionRefused`, `ActionRefusal`, `ActionDone`, `ClickDone`, `TextEntryDone`, `ScrollDone`, `PreventedEffect`, `ACTION_REFUSALS`, `PREVENTED_EFFECTS` |
+| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `obstacles`, `hiddenBoxes` with `label_visible`, `label_hidden` and `labelOf`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
 | `FakeEffect` | `opens`, `wantsNewWindow`, `setsOff`, `comesLater`, `showsPassword` |
 | `FakePageChange` | `elements`, `unusable`, `obstacle`, `movesFocusTo` |
 | `FakeShell` | `changePage()`, `clicked`, `enterPressedIn`, `scrollPosition()` |

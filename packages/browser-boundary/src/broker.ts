@@ -41,6 +41,7 @@ import type {
 } from "./adapter.js";
 import { BrowserBoundaryError, isBrowserBoundaryError } from "./errors.js";
 import {
+  chooseObstacle,
   describeHandoff,
   type EndedHandoff,
   type Handoff,
@@ -51,6 +52,7 @@ import {
   isSignIn,
   type LoginCookie,
   loginCookieNameOf,
+  type NumberedObstacle,
   parseLoginCookies,
   readWaitingHandoffs,
   type WaitingHandoff,
@@ -185,19 +187,21 @@ export interface AgentObstacle extends Obstacle {
   readonly stepNumber?: number;
 }
 
-/** The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step. */
+/** The result of `navigate()` as the agent reads it: without the known secrets, and with a number for each step. */
 export interface AgentNavigateResult extends NavigateResult {
-  readonly obstacle?: AgentObstacle;
+  /** Everything that a person must do there, in the order of `OBSTACLE_KINDS`. */
+  readonly obstacles: readonly AgentObstacle[];
 }
 
-/** A page as the agent reads it: without the known secrets, and with a number for its step. */
+/** A page as the agent reads it: without the known secrets, and with a number for each step. */
 export interface AgentPageSnapshot extends PageSnapshot {
-  readonly obstacle?: AgentObstacle;
+  /** Everything that a person must do on the page now, in the order of `OBSTACLE_KINDS`. */
+  readonly obstacles: readonly AgentObstacle[];
 }
 
 /**
  * What `navigate()` returns when the page opened and the app's secrets can't be read. It names no address, status or
- * obstacle, because the broker can't clean them.
+ * obstacles, because the broker can't clean them.
  */
 export interface WithheldPage {
   readonly isWithheld: true;
@@ -312,7 +316,7 @@ export interface BrowserBroker {
   readonly openExternal: (url: string, options?: CallOptions) => Promise<void>;
   /**
    * Opens a step that the page asks for, such as a sign-in at another company, in the person's own browser.
-   * `stepNumber` stands in the `obstacle` of a result or a snapshot. The real address opens, also when the agent read
+   * `stepNumber` stands in one of the `obstacles` of a result or a snapshot. The real address opens, also when the agent read
    * it without a secret. It rejects with `step_gone` once the page has moved on, loaded again or no longer asks for the
    * step, and for any number that never belonged to a step.
    *
@@ -325,7 +329,10 @@ export interface BrowserBroker {
    * the person, and the profile is locked: every other call that uses it fails with `profile_handed_over`, and so does
    * each one that still runs. The other profile stays free. Your tool returns the `details` as its pause.
    *
-   * It rejects with `handoff_not_possible` when the page names no obstacle, has no `https` or no site of its own, or
+   * A handoff is about one obstacle, which `details` names, and the window shows only that one. When the page has more,
+   * hand them over one after the other. Name one in `obstacle`, or leave the choice to the order of `OBSTACLE_KINDS`.
+   *
+   * It rejects with `handoff_not_possible` when the page has no obstacle or not the one you named, has no `https` or no site of its own, or
    * changes meanwhile. It does too when the name of the site holds a known secret, or the address that the page asks to
    * open has a `*` for a host. In `public`, only a `captcha` is handed over, and anything else fails with
    * `auth_partition_required`. After a rejection, nothing is locked. If the profile was locked before the rejection,
@@ -344,6 +351,9 @@ export interface BrowserBroker {
    * asks for one of them or for a `captcha`, and when it asks for neither and the cookie is missing. They are `unknown`
    * when the cookie was there before, or when nobody can tell. A `captcha` is `confirmed` once the page no longer asks
    * for one.
+   *
+   * The answer is only about the obstacle that was handed over. So a sign-in is `confirmed` also while the page asks for
+   * a payment, and a `captcha` also while it asks for a sign-in. The next snapshot names what is left.
    *
    * When the profile shows another listed site by then, a new cookie still confirms a sign-in, unless that page asks
    * for a sign-in step or a `captcha`. Everything else is `unknown` there. A payment is always `unknown`, because only
@@ -371,7 +381,7 @@ export interface BrowserBroker {
   /**
    * Locks the profiles again after a restart, and shows the handoffs in the window. Pass each handoff that still waits.
    * If the details hold no address, the broker looks at the page once. If the page still asks for the same step on the
-   * same site, the window gets the address that it names now. The broker opens no page, so bring the page back first.
+   * same site, the window gets the address that it names now, unless it names several. The broker opens no page, so bring the page back first.
    *
    * It rejects with `invalid_handoff`, and locks nothing, when an entry is broken or a profile would get two handoffs.
    * When the shell fails, it rejects with `shell_failed`, and the profiles stay locked.
@@ -397,7 +407,7 @@ interface ShownAddress {
   readonly blocked: BlockedAddress | undefined;
 }
 
-/** Something that the shown page asks for and that opens in the person's own browser. */
+/** Something that the shown page asks for and that opens in the person's own browser. Each has its own address. */
 interface Step {
   readonly number: number;
   /** The real address, which can hold a secret. */
@@ -414,10 +424,10 @@ interface Look {
   readonly view: AgentView;
   /** Set when the profile showed an address during the look that it may not show. */
   readonly blocked: BlockedAddress | undefined;
-  /** The number of the step that the page asks for. */
-  readonly stepNumber: number | undefined;
   /** Whether the shell reported another page or another address during the look. */
   readonly hasMoved: boolean;
+  /** What the page asks for, or nothing after a move, because nobody then knows which of the pages asks for it. */
+  readonly found: readonly NumberedObstacle[];
 }
 
 /** What the broker knows about one profile. */
@@ -429,9 +439,9 @@ interface Profile {
   showing: ShownAddress | undefined;
   /** The last address it showed that it may not show. */
   lastBlocked: ShownAddress | undefined;
-  /** The step that the shown page asks for. */
-  step: Step | undefined;
-  /** The number of the newest look that settled `step` for the shown page, so an older one can't. */
+  /** The steps that the shown page asks for. */
+  steps: readonly Step[];
+  /** The number of the newest look that settled `steps` for the shown page, so an older one can't. */
   newestLook: number;
   /** The handoff that a person works on. The agent is locked out of the profile meanwhile. */
   handoff: Handoff | undefined;
@@ -452,7 +462,7 @@ interface Profile {
 const newProfile = (options: PageViewsOptions): Profile => ({
   showing: undefined,
   lastBlocked: undefined,
-  step: undefined,
+  steps: [],
   newestLook: 0,
   handoff: undefined,
   takeover: new AbortController(),
@@ -549,9 +559,8 @@ const withoutCause = ({ code, message }: BrowserBoundaryError) => {
   return new BrowserBoundaryError(code, message, { cause });
 };
 
-/** Whether a page asks for a step that a sign-in can need. */
-const stillAsks = (kind: Obstacle["kind"] | undefined): boolean =>
-  kind === "captcha" || (kind !== undefined && isSignIn(kind));
+/** Whether a sign-in can need this step. */
+const isPartOfSignIn = ({ kind }: Obstacle): boolean => kind === "captcha" || isSignIn(kind);
 
 /** What `#run()` needs to know about one call. */
 interface RunOptions {
@@ -585,12 +594,19 @@ const sitesOf = ({ url, isWithoutSite }: PageSnapshot, { frames = [] }: Pick<Sna
   ...frames,
 ];
 
-/** The answer with the number of its step, when it has one. */
-function withStepNumber<Answer extends NavigateResult | PageSnapshot>(answer: Answer, stepNumber: number | undefined) {
-  const { obstacle } = answer;
-  return obstacle === undefined || stepNumber === undefined
-    ? answer
-    : { ...answer, obstacle: { ...obstacle, stepNumber } };
+/**
+ * The answer with the number of each step. `found` lists the same obstacles in the same order, before they were cleaned,
+ * or nothing when no step may open.
+ */
+function withStepNumbers<Answer extends NavigateResult | PageSnapshot>(
+  answer: Answer,
+  found: readonly NumberedObstacle[],
+) {
+  const obstacles = answer.obstacles.map((obstacle, index): AgentObstacle => {
+    const stepNumber = found[index]?.stepNumber;
+    return stepNumber === undefined ? obstacle : { ...obstacle, stepNumber };
+  });
+  return { ...answer, obstacles };
 }
 
 class ListedSitesBroker implements BrowserBroker {
@@ -666,7 +682,7 @@ class ListedSitesBroker implements BrowserBroker {
       if (profile.showing === showingBefore) this.#show(partition, result.finalUrl);
       const shown = profile.showing;
       const { blocked } = judgeAddress(result.finalUrl, partition, this.#sites);
-      if (blocked === undefined && result.status === 403 && result.obstacle === undefined) {
+      if (blocked === undefined && result.status === 403 && result.obstacles.length === 0) {
         const message = "The page answered with status 403, which refuses access. Opening it again won't help.";
         throw new BrowserBoundaryError("page_refused", message);
       }
@@ -677,7 +693,7 @@ class ListedSitesBroker implements BrowserBroker {
       const cleaned = redactNavigateResult(result, this.#withPasswords(secrets));
       const isStillShown = profile.showing === shown && shown?.url === result.finalUrl;
       if (!isStillShown) return cleaned;
-      return withStepNumber(cleaned, this.#settleStep(profile, look, result.obstacle));
+      return withStepNumbers(cleaned, this.#settleSteps(profile, look, result.obstacles));
     });
 
   readonly setDrawerState = async ({ visible, url, showLocationBar, signal }: DrawerState): Promise<void> =>
@@ -698,7 +714,7 @@ class ListedSitesBroker implements BrowserBroker {
         // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same,
         // and what any look so far saw can be the old page.
         const isUnreported = address !== undefined && auth.showing === showingBefore;
-        if (isUnreported) this.#clearStep(auth, this.#beginLook());
+        if (isUnreported) this.#settleSteps(auth, this.#beginLook(), []);
       },
     );
 
@@ -716,13 +732,13 @@ class ListedSitesBroker implements BrowserBroker {
       const secrets = await this.#readSecrets(stop);
       this.#requireReadable(profile.showing?.blocked, partition, secrets);
       const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }) };
-      const { snapshot, view, blocked, stepNumber, hasMoved } = await this.#look(request, stop);
+      const { snapshot, view, blocked, found, hasMoved } = await this.#look(request, stop);
       this.#requireReadable(blocked, partition, secrets);
       this.#requireNotLeft(view);
       // After a move, nobody knows which page the elements belong to.
       if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes);
       const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
-      return withStepNumber(redactSnapshot(readable, this.#withPasswords(secrets)), stepNumber);
+      return withStepNumbers(redactSnapshot(readable, this.#withPasswords(secrets)), found);
     });
   };
 
@@ -903,7 +919,7 @@ class ListedSitesBroker implements BrowserBroker {
     );
   };
 
-  readonly handOver = async ({ partition, handoffId, signal }: HandoffTarget): Promise<Handover> => {
+  readonly handOver = async ({ partition, obstacle: wanted, handoffId, signal }: HandoffTarget): Promise<Handover> => {
     let handoff: Handoff | undefined;
     try {
       // `#lock()` ends every call that names its profile, and this one must survive its own lock. So it names none, and
@@ -914,17 +930,16 @@ class ListedSitesBroker implements BrowserBroker {
         const secrets = await this.#readSecrets(stop);
         this.#requireReadable(profile.showing?.blocked, partition, secrets);
         const shown = profile.showing;
-        const { snapshot, blocked } = await this.#lookInTime(partition, stop);
+        const { snapshot, blocked, found } = await this.#lookInTime(partition, stop);
         this.#requireReadable(blocked, partition, secrets);
-        const { details, obstacle } = describeHandoff(snapshot, partition, this.#withPasswords(secrets));
+        this.#requireStillShown(profile, shown);
+        const chosen = chooseObstacle(found, partition, wanted);
+        const { details, obstacle } = describeHandoff(snapshot, chosen, partition, this.#withPasswords(secrets));
         const hadLoginCookie = isSignIn(obstacle.kind)
           ? await this.#hasLoginCookie(details.site, stop).catch(() => undefined)
           : undefined;
         stop.throwIfAborted();
-        if (profile.showing !== shown) {
-          const message = "The page changed before it was handed over. Take a snapshot to see whether it still asks.";
-          throw new BrowserBoundaryError("handoff_not_possible", message);
-        }
+        this.#requireStillShown(profile, shown);
         // Another call can have handed the profile over by now. Nothing may wait from here until the profile is locked.
         this.#requireFreeForHandoff(partition, handoffId);
         const handover: Handover = { details, ...(hadLoginCookie === undefined ? {} : { hadLoginCookie }) };
@@ -1174,8 +1189,8 @@ class ListedSitesBroker implements BrowserBroker {
     return this.#act(partition, signal, async (stop, begin) => {
       const profile = this.#profileOf(partition);
       const snapshot = await this.#lookBeforeAction(partition, stop);
-      const asked = snapshot.obstacle?.kind;
-      if (asked !== undefined && refuseAt.includes(asked)) throw personRequired(partition, asked);
+      const asked = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
+      if (asked !== undefined) throw personRequired(partition, asked.kind);
       const element = findReadElement(snapshot, { sessionId, targetRef }, profile.readElements);
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
@@ -1323,6 +1338,13 @@ class ListedSitesBroker implements BrowserBroker {
     throw invalidHandoff("each waiting handoff needs an id and a profile of its own");
   }
 
+  /** Throws `handoff_not_possible` once the profile shows another page than `shown`. */
+  #requireStillShown(profile: Profile, shown: ShownAddress | undefined): void {
+    if (profile.showing === shown) return;
+    const message = "The page changed before it was handed over. Take a snapshot to see whether it still asks.";
+    throw new BrowserBoundaryError("handoff_not_possible", message);
+  }
+
   /** Tells the person in the window that it is their turn. */
   async #showHandoff(
     { partition, site }: HandoffDetails,
@@ -1375,7 +1397,7 @@ class ListedSitesBroker implements BrowserBroker {
     hideTyped();
   }
 
-  /** Looks at a page for its address and its obstacle. */
+  /** Looks at a page for its address and its obstacles. */
   #lookInTime(partition: BrowserPartition, stop: AbortSignal): Promise<Look> {
     return this.#shellStep(stop, (signal) => this.#look({ partition, maxNodes: 0 }, signal));
   }
@@ -1396,12 +1418,15 @@ class ListedSitesBroker implements BrowserBroker {
     }
   }
 
-  /** The obstacle of a handoff, with the address that its page names now if the page still asks for the same step. */
+  /**
+   * The obstacle of a handoff, with the address that its page names now if the page still asks for the same step. With
+   * several addresses for that kind of step, nobody can tell which one was handed over.
+   */
   async #withAddressOfPage({ details, obstacle }: Handoff, stop: AbortSignal): Promise<Obstacle> {
     // The person can do without the address, so a page that can't be read only leaves it out.
     const page = await this.#pageNow(details.partition, stop).catch(() => undefined);
-    const asksForSame = page?.origin === details.site && page.obstacle?.kind === obstacle.kind;
-    const externalUrl = asksForSame ? page.obstacle?.externalUrl : undefined;
+    const sameKind = page?.origin === details.site ? page.obstacles.filter(({ kind }) => kind === obstacle.kind) : [];
+    const externalUrl = sameKind.length === 1 ? sameKind[0]?.externalUrl : undefined;
     if (externalUrl === undefined || !mayBeStep(externalUrl)) return obstacle;
     return { ...obstacle, externalUrl: new URL(externalUrl).href };
   }
@@ -1413,7 +1438,7 @@ class ListedSitesBroker implements BrowserBroker {
   async #pageNow(
     partition: BrowserPartition,
     stop: AbortSignal,
-  ): Promise<{ readonly origin: string; readonly obstacle: Obstacle | undefined }> {
+  ): Promise<{ readonly origin: string; readonly obstacles: readonly Obstacle[] }> {
     const profile = this.#profiles[partition];
     const shown = profile.showing;
     this.#requireReadable(shown?.blocked, partition, undefined);
@@ -1421,22 +1446,24 @@ class ListedSitesBroker implements BrowserBroker {
     this.#requireReadable(blocked, partition, undefined);
     if (profile.showing !== shown) throw new Error("the page moved while the broker looked at it");
     const origin = snapshot.isWithoutSite === true ? "null" : new URL(snapshot.url).origin;
-    return { origin, obstacle: snapshot.obstacle };
+    return { origin, obstacles: snapshot.obstacles };
   }
 
-  /** What came of a handoff that the person calls finished. */
+  /**
+   * What came of a handoff that the person calls finished. Only its own obstacle counts, so another one that is still
+   * there changes nothing, except that a human check can be a part of a sign-in.
+   */
   async #outcomeOf({ details, obstacle, hadLoginCookie }: Handoff, stop: AbortSignal): Promise<HandoffOutcome> {
     if (obstacle.kind === "payment") return "unknown";
     const page = await this.#pageNow(details.partition, stop);
     const isOnSite = page.origin === details.site;
-    const asked = page.obstacle?.kind;
     if (obstacle.kind === "captcha") {
       if (!isOnSite) return "unknown";
-      return asked === "captcha" ? "not_done" : "confirmed";
+      return page.obstacles.some(({ kind }) => kind === "captcha") ? "not_done" : "confirmed";
     }
     // Some sites set their cookie before the last step, so it proves nothing while a page still asks. What another site
     // asks for can also have nothing to do with this handoff.
-    if (stillAsks(asked)) return isOnSite ? "not_done" : "unknown";
+    if (page.obstacles.some(isPartOfSignIn)) return isOnSite ? "not_done" : "unknown";
     const isThere = await this.#hasLoginCookie(details.site, stop);
     if (isThere === undefined) return "unknown";
     // On another site, the person can be signed in with a cookie that this site doesn't get.
@@ -1501,7 +1528,10 @@ class ListedSitesBroker implements BrowserBroker {
    */
   #stepOf(stepNumber: unknown): { readonly partition: BrowserPartition; readonly url: string } {
     const partition = this.#partitionOfStep(stepNumber);
-    const step = partition === undefined ? undefined : this.#profiles[partition].step;
+    const step =
+      partition === undefined
+        ? undefined
+        : this.#profiles[partition].steps.find((shown) => shown.number === stepNumber);
     if (partition !== undefined && step !== undefined) return { partition, url: step.url };
     const wasGivenOut =
       Number.isInteger(stepNumber) && Number(stepNumber) >= 1 && Number(stepNumber) <= this.#stepCount;
@@ -1509,19 +1539,18 @@ class ListedSitesBroker implements BrowserBroker {
       "step_gone",
       wasGivenOut
         ? "This step is no longer on the page. Take a snapshot to see what the page asks for now."
-        : "No step has this number. Take a snapshot, and pass the stepNumber of its obstacle.",
+        : "No step has this number. Take a snapshot, and pass the stepNumber of one of its obstacles.",
     );
   }
 
   /** The profile whose page asks for the step with this number now. */
   #partitionOfStep(stepNumber: unknown): BrowserPartition | undefined {
-    return (["public", "auth"] as const).find((partition) => {
-      const { step } = this.#profiles[partition];
-      return step !== undefined && step.number === stepNumber;
-    });
+    return (["public", "auth"] as const).find((partition) =>
+      this.#profiles[partition].steps.some((step) => step.number === stepNumber),
+    );
   }
 
-  /** Reads the page that a profile shows, and settles its step. */
+  /** Reads the page that a profile shows, and settles its steps. */
   async #look(
     request: Omit<SnapshotOptions, "signal">,
     stop: AbortSignal,
@@ -1537,18 +1566,17 @@ class ListedSitesBroker implements BrowserBroker {
     );
     const snapshot = this.#readSnapshot(answer);
     const { blocked } = judgeAddress(snapshot.url, partition, this.#sites);
-    // After a move, nobody knows which of the pages the obstacle belongs to.
     const hasMoved = profile.showing !== showingBefore;
     if (hasMoved || stop.aborted) {
       const blockedMeanwhile = profile.lastBlocked === lastBlockedBefore ? undefined : profile.lastBlocked?.blocked;
       const view = stricterOf(strictest, profile.views.viewAt(snapshot.url));
-      return { snapshot, view, blocked: blockedMeanwhile ?? blocked, stepNumber: undefined, hasMoved };
+      return { snapshot, view, blocked: blockedMeanwhile ?? blocked, found: [], hasMoved };
     }
     profile.views.learnAddress(snapshot.url);
     const view = stricterOf(strictest, profile.views.viewAt(snapshot.url));
-    // The shell never reported a page that is blocked here, so the step of the page before it counted until now.
-    const obstacle = blocked === undefined ? snapshot.obstacle : undefined;
-    return { snapshot, view, blocked, stepNumber: this.#settleStep(profile, look, obstacle), hasMoved };
+    // The shell never reported a page that is blocked here, so the steps of the page before it counted until now.
+    const obstacles = blocked === undefined ? snapshot.obstacles : [];
+    return { snapshot, view, blocked, found: this.#settleSteps(profile, look, obstacles), hasMoved };
   }
 
   #beginLook(): number {
@@ -1557,33 +1585,29 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Takes the step that a look found on the shown page, unless a newer look has settled it. It returns the step's
-   * number, or `undefined` when the look found nothing that may open. A step that is still there keeps its number.
-   * An older look gets the number too when the newer one found the same address.
+   * Takes the steps that a look found on the shown page, unless a newer look has settled them. It returns the obstacles
+   * in their order, each with the number of its step, or without one when it names nothing that may open. A step that is
+   * still there keeps its number, and two obstacles with the same address share one. An older look gets a number too when
+   * the newer one found the same address.
    */
-  #settleStep(profile: Profile, look: number, obstacle: Obstacle | undefined): number | undefined {
-    const url = obstacle?.externalUrl;
-    if (url === undefined || !mayBeStep(url)) {
-      this.#clearStep(profile, look);
-      return undefined;
-    }
+  #settleSteps(profile: Profile, look: number, obstacles: readonly Obstacle[]): readonly NumberedObstacle[] {
     if (look >= profile.newestLook) {
       profile.newestLook = look;
-      profile.step = { number: this.#reuseOrIssueNumber(url, profile.step), url };
+      const urls = new Set(obstacles.map(({ externalUrl }) => externalUrl).filter((url) => url !== undefined));
+      profile.steps = [...urls].filter(mayBeStep).map((url) => this.#shownOrNewStep(url, profile.steps));
     }
-    return profile.step?.url === url ? profile.step.number : undefined;
+    const { steps } = profile;
+    return obstacles.map((obstacle) => {
+      const step = steps.find(({ url }) => url === obstacle.externalUrl);
+      return { obstacle, stepNumber: step?.number };
+    });
   }
 
-  #reuseOrIssueNumber(url: string, shown: Step | undefined): number {
-    if (shown?.url === url) return shown.number;
+  #shownOrNewStep(url: string, shown: readonly Step[]): Step {
+    const known = shown.find((step) => step.url === url);
+    if (known !== undefined) return known;
     this.#stepCount += 1;
-    return this.#stepCount;
-  }
-
-  #clearStep(profile: Profile, look: number): void {
-    if (look < profile.newestLook) return;
-    profile.newestLook = look;
-    profile.step = undefined;
+    return { number: this.#stepCount, url };
   }
 
   #show(partition: BrowserPartition, url: unknown): void {
@@ -1591,9 +1615,9 @@ class ListedSitesBroker implements BrowserBroker {
     const { blocked } = judgeAddress(url, partition, this.#sites);
     profile.showing = { url, blocked };
     if (blocked !== undefined) profile.lastBlocked = profile.showing;
-    // A new address ends the step, whichever look found it.
-    profile.step = undefined;
-    // A look at the page before this one says nothing about this one's step.
+    // A new address ends the steps, whichever look found them.
+    profile.steps = [];
+    // A look at the page before this one says nothing about this one's steps.
     profile.newestLook = 0;
   }
 

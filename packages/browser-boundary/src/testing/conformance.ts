@@ -77,9 +77,14 @@ export interface ShellConformanceReport {
 /** Long enough for a real window to open a few local pages on a slow machine. */
 const CASE_LIMIT_SECONDS = 10;
 const MAX_KIND_LENGTH = 64;
-function checkObstacle(reported: Obstacle | undefined, expected: Obstacle | undefined, where: string): void {
-  const shown = (obstacle: Obstacle | undefined) =>
-    obstacle === undefined ? "no obstacle" : `${obstacle.kind} with the address ${obstacle.externalUrl ?? "left out"}`;
+
+/** Checks that a shell names exactly these obstacles, in any order. `where` starts the message. */
+function checkObstacles(reported: readonly Obstacle[], expected: readonly Obstacle[], where: string): void {
+  const shown = (obstacles: readonly Obstacle[]) =>
+    obstacles
+      .map(({ kind, externalUrl }) => `${kind} with the address ${externalUrl ?? "left out"}`)
+      .toSorted()
+      .join(" and ") || "no obstacle";
   check(shown(reported) === shown(expected), `${where} reported ${shown(reported)}, not ${shown(expected)}`);
 }
 
@@ -139,16 +144,20 @@ async function followsRedirect(underTest: ShellUnderTest): Promise<void> {
 
 async function reportsPlainRefusal(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { url: `${SHOP}/refused`, status: 403 };
-  const { status, obstacle } = await serveAndOpen(underTest, page, "auth");
+  const { status, obstacles } = await serveAndOpen(underTest, page, "auth");
   check(status === 403, `a page with status 403 was reported as ${status}`);
-  checkObstacle(obstacle, undefined, "a plain 403");
+  checkObstacles(obstacles, [], "a plain 403");
   const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  checkObstacle(snapshot.obstacle, undefined, "a snapshot of a plain 403");
+  checkObstacles(snapshot.obstacles, [], "a snapshot of a plain 403");
 }
 
-async function namesObstacle(underTest: ShellUnderTest, obstacle: Obstacle, partition: BrowserPartition) {
-  const result = await serveAndOpen(underTest, { url: `${SHOP}/obstacle`, obstacle }, partition);
-  checkObstacle(result.obstacle, obstacle, `a page in the ${partition} profile`);
+async function namesObstacles(
+  underTest: ShellUnderTest,
+  obstacles: readonly Obstacle[],
+  partition: BrowserPartition,
+): Promise<void> {
+  const result = await serveAndOpen(underTest, { url: `${SHOP}/obstacle`, obstacles }, partition);
+  checkObstacles(result.obstacles, obstacles, `a page in the ${partition} profile`);
 }
 
 async function stopsLoading(underTest: ShellUnderTest): Promise<void> {
@@ -486,33 +495,34 @@ async function saysWhole(underTest: ShellUnderTest): Promise<void> {
   check(!limited.isTruncated, `a page of ${maxNodes} elements was reported as cut at ${maxNodes}`);
 }
 
-async function namesEarlyObstacle(underTest: ShellUnderTest): Promise<void> {
-  const obstacle: Obstacle = { kind: "captcha" };
+async function namesEarlyObstacles(underTest: ShellUnderTest, obstacles: readonly Obstacle[]): Promise<void> {
   for (const partition of ["public", "auth"] as const) {
-    const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/check`, obstacle }, partition);
-    checkObstacle(snapshot.obstacle, obstacle, `a snapshot of the ${partition} profile`);
+    const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/check`, obstacles }, partition);
+    checkObstacles(snapshot.obstacles, obstacles, `a snapshot of the ${partition} profile`);
   }
 }
 
-async function namesObstacleWithoutElements(underTest: ShellUnderTest): Promise<void> {
-  const page: FakePage = { ...SIGN_IN_PAGE, obstacle: { kind: "login" } };
+async function namesObstaclesWithoutElements(underTest: ShellUnderTest): Promise<void> {
+  const obstacles = [{ kind: "login" }, { kind: "payment" }] as const;
+  const page: FakePage = { ...SIGN_IN_PAGE, obstacles };
   await serveAndOpen(underTest, page, "auth");
   const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
   check(snapshot.nodes.length === 0, `a snapshot of no elements held ${snapshot.nodes.length}`);
   check(snapshot.url === page.url, `a snapshot of no elements named the address ${snapshot.url}`);
-  checkObstacle(snapshot.obstacle, page.obstacle, "a snapshot of no elements");
+  checkObstacles(snapshot.obstacles, obstacles, "a snapshot of no elements");
 }
 
-async function namesLateObstacle(underTest: ShellUnderTest): Promise<void> {
-  const obstacle: Obstacle = { kind: "login" };
-  const page: FakePage = { url: `${SHOP}/pop-up`, obstacleAfterLoad: obstacle };
+/** A login box opens on a page that may have obstacles already. */
+async function namesLateObstacle(underTest: ShellUnderTest, early: readonly Obstacle[]): Promise<void> {
+  const late: Obstacle = { kind: "login" };
+  const page: FakePage = { url: `${SHOP}/pop-up`, obstacles: early, obstacleAfterLoad: late };
   const result = await serveAndOpen(underTest, page, "auth");
-  checkObstacle(result.obstacle, undefined, "a page with nothing in the way yet");
+  checkObstacles(result.obstacles, early, "a page before its login box opened");
   const snapshot = await readUntil(
     () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
-    (reading) => reading.obstacle !== undefined,
+    ({ obstacles }) => obstacles.length > early.length,
   );
-  checkObstacle(snapshot.obstacle, obstacle, "a snapshot of a page with a late login box");
+  checkObstacles(snapshot.obstacles, [...early, late], "a snapshot of a page with a late login box");
 }
 
 async function refusesAbortedSnapshot(underTest: ShellUnderTest): Promise<void> {
@@ -952,6 +962,14 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
   await checkStopsMidway((signal) => shell.openExternal(OUTSIDE_URL, { signal }), "openExternal()");
 }
 
+/** A checkout that also offers sign-ins, two of them through other companies. */
+const SEVERAL_OBSTACLES: readonly Obstacle[] = [
+  { kind: "payment" },
+  OUTSIDE_SIGN_IN,
+  { kind: "oauth", externalUrl: "https://id.example/start" },
+  { kind: "login" },
+];
+
 const HANDOFF = { partition: "auth", site: SHOP, obstacle: OUTSIDE_SIGN_IN } as const satisfies HandoffState;
 const HUMAN_CHECK: HandoffState = { partition: "public", site: SHOP, obstacle: { kind: "captcha" } };
 
@@ -1115,10 +1133,10 @@ async function brokerReadsRefusedPage(underTest: ShellUnderTest): Promise<void> 
 async function brokerOpensStep(underTest: ShellUnderTest): Promise<void> {
   const broker = brokerFor(underTest);
   const { externalUrl: outsideUrl } = OUTSIDE_SIGN_IN;
-  await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
+  await underTest.servePage({ url: `${SHOP}/oauth`, obstacles: [OUTSIDE_SIGN_IN] });
   await underTest.servePage(SIGN_IN_PAGE);
   const page = await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
-  const stepNumber = "isWithheld" in page ? undefined : page.obstacle?.stepNumber;
+  const stepNumber = "isWithheld" in page ? undefined : page.obstacles[0]?.stepNumber;
   check(stepNumber !== undefined, "navigate() named no step to open outside");
   await broker.openStep(stepNumber);
   const opened = await readUntil(
@@ -1210,7 +1228,7 @@ async function brokerScrollsPayment(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = {
     url: `${SHOP}/pay`,
     nodes: [HEADING, { role: "button", name: "Pay now" }],
-    obstacle: { kind: "payment" },
+    obstacles: [{ kind: "payment" }],
     heightInWindows: 2,
   };
   await underTest.servePage(page);
@@ -1296,7 +1314,7 @@ const blindChecks = (action: BlindAction, successPhrase: string, refusalPhrase: 
 
 const obstacleCheck = (kind: ObstacleKind): NamedCheck => [
   `navigate() names the obstacle ${kind}`,
-  (underTest) => namesObstacle(underTest, { kind }, "auth"),
+  (underTest) => namesObstacles(underTest, [{ kind }], "auth"),
 ];
 
 const CHECKS: readonly NamedCheck[] = [
@@ -1304,8 +1322,9 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() returns the address and status it ended on", followsRedirect],
   ["navigate() returns a 403 with no obstacle as its status alone", reportsPlainRefusal],
   ...OBSTACLE_KINDS.map(obstacleCheck),
-  ["navigate() passes on the address to open outside", (u) => namesObstacle(u, OUTSIDE_SIGN_IN, "auth")],
-  ["navigate() names an obstacle in the public profile", (u) => namesObstacle(u, { kind: "captcha" }, "public")],
+  ["navigate() passes on the address to open outside", (u) => namesObstacles(u, [OUTSIDE_SIGN_IN], "auth")],
+  ["navigate() names every obstacle of a page", (u) => namesObstacles(u, SEVERAL_OBSTACLES, "auth")],
+  ["navigate() names an obstacle in the public profile", (u) => namesObstacles(u, [{ kind: "captcha" }], "public")],
   ["navigate() stops a page that never loads", stopsLoading],
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
   ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
@@ -1356,9 +1375,17 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
-  ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],
-  ["snapshotAccessibility() names the obstacle when asked for no elements", namesObstacleWithoutElements],
-  ["snapshotAccessibility() names an obstacle that appears on an open page", namesLateObstacle],
+  [
+    "snapshotAccessibility() names an obstacle that was there from the start",
+    (u) => namesEarlyObstacles(u, [{ kind: "captcha" }]),
+  ],
+  ["snapshotAccessibility() names every obstacle of a page", (u) => namesEarlyObstacles(u, SEVERAL_OBSTACLES)],
+  ["snapshotAccessibility() names every obstacle when asked for no elements", namesObstaclesWithoutElements],
+  ["snapshotAccessibility() names an obstacle that appears on an open page", (u) => namesLateObstacle(u, [])],
+  [
+    "snapshotAccessibility() names an obstacle that appears beside another",
+    (u) => namesLateObstacle(u, [{ kind: "payment" }]),
+  ],
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
   ...blindChecks(TYPING, "types the text into the field", "types nothing"),

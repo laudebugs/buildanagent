@@ -37,9 +37,9 @@ The sections of README.md and every public export, generated from this package's
 - `type ActionRefusal`: One of `ACTION_REFUSALS`.
 - `interface ActionRefused`: The answer of a shell that has clicked nothing, typed nothing and pressed no key.
 - `interface ActionWithdrawal`: What to take back, for `withdrawActions()`.
-- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for each step.
 - `interface AgentObstacle`: An obstacle as the agent reads it.
-- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for each step.
 - `interface AgentSnapshotOptions`: What an agent wants to read, for the broker's `snapshotAccessibility()`.
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
@@ -55,6 +55,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface ClickResult`: What came of a click.
 - `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
+- `interface ElementClick`: An element to click.
 - `interface ElementTarget`: An element to act on, with what must still be true of it at that moment.
 - `interface EndedHandoff`: How a handoff ended.
 - `type ExactAction`: One click or one text, exactly as a person saw it.

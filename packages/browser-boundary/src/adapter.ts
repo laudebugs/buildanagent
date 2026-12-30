@@ -7,8 +7,12 @@
 /** A browser profile: `public` holds no sign-ins, and `auth` holds the user's. */
 export type BrowserPartition = "public" | "auth";
 
-/** The obstacles a shell may name, each one a step that only a person can take. */
-export const OBSTACLE_KINDS = ["login", "mfa", "payment", "captcha", "oauth"] as const;
+/**
+ * The obstacles a shell may name, each one a step that only a person can take. They stand in the order in which the
+ * broker lists them and hands them over: a sign-in first, because it often changes the rest of the page, and a payment
+ * last. A sign-in stands before a human check, because the check is often a part of the form.
+ */
+export const OBSTACLE_KINDS = ["login", "oauth", "mfa", "captcha", "payment"] as const;
 
 /**
  * What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the
@@ -41,8 +45,8 @@ export interface NavigateResult {
   readonly finalUrl: string;
   /** The HTTP status of that page. */
   readonly status: number;
-  /** What a person must do there. Left out when nothing on the list is in the way. */
-  readonly obstacle?: Obstacle;
+  /** Everything that a person must do there, as in a `PageSnapshot`. */
+  readonly obstacles: readonly Obstacle[];
 }
 
 /** How to show the drawer, the pane where the user sees a site in the `auth` profile. */
@@ -87,7 +91,7 @@ export interface SnapshotOptions {
   readonly partition: BrowserPartition;
   /**
    * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it
-   * returns none. The snapshot names the page's address and its obstacle whatever the limit is.
+   * returns none. The snapshot names the page's address and its obstacles whatever the limit is.
    */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
@@ -151,10 +155,11 @@ export interface PageSnapshot {
   /** True when the page has more elements than `nodes` holds. */
   readonly isTruncated: boolean;
   /**
-   * What a person must do on the page as it is now, such as a login box that opened after the page loaded. When the page
-   * has several obstacles, it is one of them.
+   * Everything that a person must do on the page as it is now, such as a login box that opened after the page loaded.
+   * Empty when nothing is in the way. A shell may list them in any order, because the broker sorts them by kind. When
+   * two of a kind open different addresses, such as the sign-ins through two companies, both stand here.
    */
-  readonly obstacle?: Obstacle;
+  readonly obstacles: readonly Obstacle[];
 }
 
 /** Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`. */
@@ -231,12 +236,22 @@ export interface ElementTarget {
    */
   readonly sitesAround: readonly string[];
   /**
-   * The obstacles that stop the action. The shell compares them with every obstacle on the page, also with one that a
-   * snapshot leaves out because it names only one.
+   * The obstacles that stop the action. The shell compares them with every obstacle that the page has now, and not only
+   * with those of its last snapshot.
    */
   readonly refuseAt: readonly ObstacleKind[];
   /** Stops the call when it aborts. Nobody then knows whether the action was done. */
   readonly signal?: AbortSignal;
+}
+
+/** An element to click. */
+export interface ElementClick extends ElementTarget {
+  /**
+   * For a tick box, a radio button or a switch, the `value` that it had when the agent read it. The shell doesn't click
+   * when it has another one now, because the click would then do the opposite of what the agent wants. Left out, the
+   * shell doesn't compare the value.
+   */
+  readonly expectedValue?: string;
 }
 
 /** A text to put into a field. It is no secret, and the agent wrote it. */
@@ -264,7 +279,7 @@ export type PageScroll = WindowScroll | ElementTarget;
  * Why a shell neither clicked, typed nor scrolled as asked:
  *
  * - `element_gone`: the page holds no element with this `ref` now.
- * - `element_changed`: the element has another role or name than expected.
+ * - `element_changed`: the element has another role or name than expected, or a tick box has another state.
  * - `site_changed`: the page, or a frame around the element, has another site than expected, or none.
  * - `obstacle`: the page has an obstacle that stops the action.
  * - `not_usable`: a person could not do this with the element, for example because it is disabled, because another
@@ -449,7 +464,8 @@ export interface BrowserShellAdapter {
    * The shell doesn't click and answers with a reason unless all of these hold. It checks the first four in one step
    * with the click, so that the page can't change them in between:
    *
-   * - `targetRef` names an element that the page still holds, with the `expected` role and name;
+   * - `targetRef` names an element that the page still holds, with the `expected` role and name, and with the
+   *   `expectedValue` when there is one;
    * - the page and the frames that the element is in have exactly the sites that `sitesAround` and then `site` name, in
    *   that order, by the same rules as for `blindInsertText()`;
    * - in the `auth` profile, each of those sites has `https`;
@@ -460,6 +476,12 @@ export interface BrowserShellAdapter {
    *
    * - the page has no obstacle from `refuseAt`;
    * - no other element covers this one, so that a person could click there.
+   *
+   * Many pages hide a tick box or a radio button and draw another one with its label. Then the shell clicks the box's
+   * own label, as a person does: one that the browser itself ties to this box, that can be seen, and that nothing else
+   * covers. A label of another box doesn't count, whatever its text says. The shell clicks no link or other control
+   * inside the label, because that click wouldn't reach the box. Without such a label, it answers `not_usable`. The
+   * conditions above hold for the box all the same.
    *
    * A rejection means that nobody knows whether the click was done. A shell that knows it resolves.
    *
@@ -474,7 +496,7 @@ export interface BrowserShellAdapter {
    *
    * The answer names what the shell stopped while the click ran.
    */
-  readonly clickElement: (target: ElementTarget) => Promise<ClickDone | ActionRefused>;
+  readonly clickElement: (target: ElementClick) => Promise<ClickDone | ActionRefused>;
 
   /**
    * Puts a text into a field in place of what it holds, and tells the page with an `input` and a `change` event. Then it

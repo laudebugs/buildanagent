@@ -9,6 +9,7 @@ import {
   type BrowserShellAdapter,
   createBrowserBroker,
   type EndedHandoff,
+  type HandoffTarget,
   isBrowserBoundaryError,
   type Obstacle,
   type PageChange,
@@ -25,7 +26,7 @@ const CARD_NUMBER = "4111 1111 1111 1111";
 const SITES = { public: ["shop.example", "plain.example"], auth: ["shop.example"] };
 const PASSWORD_FIELD = { role: "textbox", name: "Password", isPassword: true };
 
-const LOGIN: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "login" }, nodes: [PASSWORD_FIELD] };
+const LOGIN: FakePage = { url: `${SHOP}/login`, obstacles: [{ kind: "login" }], nodes: [PASSWORD_FIELD] };
 const ORDERS: FakePage = {
   url: `${SHOP}/orders`,
   cookies: { sid: "s3cr3t" },
@@ -102,7 +103,7 @@ const end = (broker: BrowserBroker, ending: EndedHandoff["ending"], handoffId = 
 const personOpens = (shell: FakeShell, url: string, partition: BrowserPartition = "auth") =>
   shell.navigate({ partition, url });
 
-const pageWith = (obstacle: Obstacle): FakePage => ({ url: `${SHOP}/obstacle`, obstacle });
+const pageWith = (obstacle: Obstacle): FakePage => ({ url: `${SHOP}/obstacle`, obstacles: [obstacle] });
 
 describe("handing a page over", () => {
   test("returns the details to sign, and the window tells the person", async () => {
@@ -157,7 +158,7 @@ describe("handing a page over", () => {
 
   test.each([
     ["names no obstacle", CART, "auth", "handoff_not_possible", /nothing to hand over/],
-    ["has no https", { ...NEWS, obstacle: { kind: "captcha" } }, "public", "handoff_not_possible", /no https/],
+    ["has no https", { ...NEWS, obstacles: [{ kind: "captcha" }] }, "public", "handoff_not_possible", /no https/],
     ["has no site of its own", { ...LOGIN, isSandboxed: true }, "auth", "handoff_not_possible", /which site/],
     ["asks for a sign-in in public", LOGIN, "public", "auth_partition_required", /in the auth profile/],
     ...(["mfa", "oauth", "payment"] as const).map(
@@ -177,6 +178,79 @@ describe("handing a page over", () => {
     assert.deepEqual(shell.shownHandoffs, []);
   });
 
+  describe("of a page with several obstacles", () => {
+    const GOOGLE = { kind: "oauth", externalUrl: "https://accounts.example/" } as const;
+    const APPLE = { kind: "oauth", externalUrl: "https://id.example/" } as const;
+    const checkout = (...obstacles: Obstacle[]): FakePage => ({ url: `${SHOP}/checkout`, obstacles });
+    const open = async (page: FakePage, partition: BrowserPartition = "auth") => {
+      const { broker, shell } = setUp({ pages: [page] });
+      await broker.navigate({ partition, url: page.url });
+      const handOver = (obstacle?: HandoffTarget["obstacle"]) =>
+        broker.handOver({ partition, handoffId: "c1", ...(obstacle === undefined ? {} : { obstacle }) });
+      return { broker, shell, handOver };
+    };
+
+    test.each([
+      ["the sign-in first", "auth", ["payment", "captcha", "mfa", "login"], "login"],
+      ["the payment last", "auth", ["payment", "captcha"], "captcha"],
+      ["the human check in public, where nothing else may go", "public", ["payment", "login", "captcha"], "captcha"],
+    ] as const)("starts with %s", async (_what, partition, kinds, expected) => {
+      const { shell, handOver } = await open(checkout(...kinds.map((kind) => ({ kind }))), partition);
+      assert.equal((await handOver()).details.obstacle, expected);
+      assert.deepEqual(shell.shownHandoffs, [{ partition, site: SHOP, obstacle: { kind: expected } }]);
+    });
+
+    test("hands over the one that the tool names", async () => {
+      const { shell, handOver } = await open(checkout({ kind: "login" }, { kind: "payment" }));
+      assert.equal((await handOver({ kind: "payment" })).details.obstacle, "payment");
+      assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "payment" });
+    });
+
+    test("takes an obstacle as a snapshot names it, also the second of a kind", async () => {
+      const { broker, shell, handOver } = await open(checkout(GOOGLE, APPLE));
+      const [, second] = (await read(broker)).obstacles;
+      assert.deepEqual((await handOver(second)).details, {
+        site: SHOP,
+        obstacle: "oauth",
+        partition: "auth",
+        externalUrl: APPLE.externalUrl,
+      });
+      assert.deepEqual(shell.shownHandoffs[0]?.obstacle, APPLE);
+    });
+
+    test("takes the first of a kind without a step's number", async () => {
+      const { handOver } = await open(checkout({ kind: "login" }, GOOGLE, APPLE));
+      assert.equal((await handOver({ kind: "oauth" })).details.externalUrl, GOOGLE.externalUrl);
+    });
+
+    test.each([
+      ["a kind that the page doesn't have", "auth", { kind: "mfa" }, "handoff_not_possible"],
+      ["the number of another obstacle", "auth", { kind: "login", stepNumber: 1 }, "handoff_not_possible"],
+      ["a number that no step has", "auth", { kind: "oauth", stepNumber: 9 }, "handoff_not_possible"],
+      ["a sign-in in public, also beside a human check", "public", { kind: "login" }, "auth_partition_required"],
+    ] as const)("refuses %s, and locks nothing", async (_what, partition, wanted, code) => {
+      const { broker, shell, handOver } = await open(
+        checkout({ kind: "login" }, GOOGLE, { kind: "captcha" }),
+        partition,
+      );
+      await rejects(handOver(wanted), code);
+      await read(broker, partition);
+      assert.deepEqual(shell.shownHandoffs, []);
+    });
+
+    test("leaves the others to the next snapshot and the next handoff", async () => {
+      const page = checkout({ kind: "payment" }, { kind: "captcha" });
+      const { broker, shell, handOver } = await open(page);
+      await handOver();
+      shell.servePage({ ...page, obstacles: [{ kind: "payment" }] });
+      await personOpens(shell, page.url);
+      assert.equal(await broker.checkHandoff({ id: "c1" }), "confirmed");
+      await end(broker, "confirmed");
+      assert.deepEqual((await read(broker)).obstacles, [{ kind: "payment" }]);
+      assert.equal((await handOver()).details.obstacle, "payment");
+    });
+  });
+
   test("hands a human check over in public", async () => {
     const { broker } = setUp({ pages: [pageWith({ kind: "captcha" })] });
     const handover = await handOverPage(broker, `${SHOP}/obstacle`, "public");
@@ -184,7 +258,7 @@ describe("handing a page over", () => {
   });
 
   test("refuses a page off the list", async () => {
-    const { broker, shell } = setUp({ pages: [{ ...STRANGER, obstacle: { kind: "login" } }] });
+    const { broker, shell } = setUp({ pages: [{ ...STRANGER, obstacles: [{ kind: "login" }] }] });
     await personOpens(shell, STRANGER.url);
     await rejects(broker.handOver({ partition: "auth", handoffId: "c1" }), "egress_host_blocked");
   });
@@ -193,6 +267,24 @@ describe("handing a page over", () => {
     const secrets = () => Promise.reject(new Error("vault locked"));
     const { broker, shell } = setUp({ options: { secrets } });
     await rejects(handOverPage(broker), "snapshot_not_cleaned");
+    assert.deepEqual(shell.shownHandoffs, []);
+  });
+
+  test("says that the page changed when it moves during the look", async () => {
+    let isMoving = false;
+    const { broker, shell } = setUp({
+      change: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await fake.snapshotAccessibility(options);
+          if (isMoving) await personOpens(fake, CART.url);
+          return snapshot;
+        },
+      }),
+    });
+    await broker.navigate({ partition: "auth", url: LOGIN.url });
+    isMoving = true;
+    const handingOver = broker.handOver({ partition: "auth", handoffId: "c1" });
+    assert.match((await rejects(handingOver, "handoff_not_possible")).message, /page changed/);
     assert.deepEqual(shell.shownHandoffs, []);
   });
 
@@ -273,7 +365,7 @@ describe("handing a page over", () => {
 
 describe("handing over goes wrong", () => {
   test("a site whose name holds a known secret is refused, in capitals too", async () => {
-    const page: FakePage = { url: "https://token4711.shop.example/", obstacle: { kind: "login" } };
+    const page: FakePage = { url: "https://token4711.shop.example/", obstacles: [{ kind: "login" }] };
     const options = { sites: { public: [], auth: ["*.shop.example"] }, secrets: () => ["TOKEN4711"] };
     const { broker, shell } = setUp({ pages: [page], options });
     const { message } = await rejects(handOverPage(broker, page.url), "handoff_not_possible");
@@ -396,7 +488,7 @@ describe("a window that never answers", () => {
     await read(broker);
   });
 
-  const FILLED: FakePage = { ...ORDERS, obstacle: { kind: "payment" } };
+  const FILLED: FakePage = { ...ORDERS, obstacles: [{ kind: "payment" }] };
 
   test("hides what the person typed when it fails the call that hands over", async () => {
     const { broker } = setUp({ options, pages: [FILLED], change: () => ({ setHandoffState: never }) });
@@ -627,15 +719,31 @@ describe("checking what a person did", () => {
   });
 
   test.each(["login", "mfa", "oauth", "captcha"] as const)("a page that asks for %s is not done", async (kind) => {
-    const { broker, shell } = setUp({ pages: [{ ...ORDERS, obstacle: { kind } }] });
+    const { broker, shell } = setUp({ pages: [{ ...ORDERS, obstacles: [{ kind }] }] });
     await handOverPage(broker);
     await personOpens(shell, ORDERS.url);
     assert.equal(await check(broker), "not_done");
   });
 
+  test.each([
+    ["a sign-in", "login", ["payment"], "confirmed"],
+    ["a sign-in", "login", ["payment", "mfa"], "not_done"],
+    ["a sign-in", "login", ["payment", "captcha"], "not_done"],
+    ["a sign-in through another company", "oauth", ["login", "payment"], "not_done"],
+    ["a human check", "captcha", ["login", "payment"], "confirmed"],
+    ["a human check", "captcha", ["login", "captcha"], "not_done"],
+    ["a payment", "payment", ["login"], "unknown"],
+  ] as const)("%s (%s) on a page that still asks for %j is %s", async (_what, handedOver, left, expected) => {
+    const page = pageWith({ kind: handedOver });
+    const { broker, shell } = setUp({ pages: [page, { ...ORDERS, obstacles: left.map((kind) => ({ kind })) }] });
+    await handOverPage(broker, page.url);
+    await personOpens(shell, ORDERS.url);
+    assert.equal(await check(broker), expected);
+  });
+
   test("a second code is proven as a sign-in is, and a payment asked for afterwards doesn't count", async () => {
     const { broker, shell } = setUp({
-      pages: [pageWith({ kind: "mfa" }), { ...ORDERS, obstacle: { kind: "payment" } }],
+      pages: [pageWith({ kind: "mfa" }), { ...ORDERS, obstacles: [{ kind: "payment" }] }],
     });
     await handOverPage(broker, `${SHOP}/obstacle`);
     await personOpens(shell, ORDERS.url);
@@ -694,7 +802,7 @@ describe("checking what a person did", () => {
     ["is gone", { kind: "login" }, "confirmed"],
     ["is still there", { kind: "captcha" }, "not_done"],
   ] as const)("a human check that %s", async (_what, obstacle, expected) => {
-    const { broker, shell } = setUp({ pages: [pageWith({ kind: "captcha" }), { ...CART, obstacle }] });
+    const { broker, shell } = setUp({ pages: [pageWith({ kind: "captcha" }), { ...CART, obstacles: [obstacle] }] });
     await handOverPage(broker, `${SHOP}/obstacle`);
     await personOpens(shell, CART.url);
     assert.equal(await check(broker), expected);
@@ -710,7 +818,7 @@ describe("checking what a person did", () => {
   describe("on another listed site", () => {
     const OTHER = "https://other.example";
     const options = { sites: { ...SITES, auth: ["shop.example", "other.example"] } };
-    const asks = (kind: Obstacle["kind"]): FakePage => ({ url: `${OTHER}/`, obstacle: { kind } });
+    const asks = (kind: Obstacle["kind"]): FakePage => ({ url: `${OTHER}/`, obstacles: [{ kind }] });
 
     test.each([
       ["that asks for nothing", { url: `${OTHER}/` }],
@@ -762,9 +870,8 @@ describe("checking what a person did", () => {
         snapshotAccessibility: async (options) => {
           const snapshot = await fake.snapshotAccessibility(options);
           if (!isMoving) return snapshot;
-          const { obstacle: _gone, ...withoutObstacle } = snapshot;
           await personOpens(fake, CART.url);
-          return withoutObstacle;
+          return { ...snapshot, obstacles: [] };
         },
       }),
     });
@@ -933,7 +1040,7 @@ describe("the end of a handoff", () => {
 
     type Call = (broker: BrowserBroker, url: string) => Promise<unknown>;
     const inDrawer: Call = (broker, url) => broker.setDrawerState({ visible: true, url });
-    const PAY: FakePage = { ...ORDERS, obstacle: { kind: "payment" } };
+    const PAY: FakePage = { ...ORDERS, obstacles: [{ kind: "payment" }] };
 
     /** The person has typed on the payment page, and the agent's call opens a page while `meanwhile` happens. */
     async function openWhile(
@@ -1012,7 +1119,7 @@ describe("the end of a handoff", () => {
 
     test("stays closed under another address that it had, also when it had come back before the cancel", async () => {
       const second = `${SHOP}/orders/2`;
-      const page: FakePage = { ...ORDERS, changesAddressTo: second, obstacle: { kind: "payment" } };
+      const page: FakePage = { ...ORDERS, changesAddressTo: second, obstacles: [{ kind: "payment" }] };
       const { broker, shell, report } = setUpWithReports({ pages: [page] });
       await open(broker, page.url);
       await open(broker, CART.url);
@@ -1081,7 +1188,7 @@ describe("the end of a handoff", () => {
     test("stays closed when the person goes back to it while another handoff fails", async () => {
       let fails = false;
       const { broker } = setUp({
-        pages: [{ ...CART, obstacle: { kind: "login" } }],
+        pages: [{ ...CART, obstacles: [{ kind: "login" }] }],
         change: (fake) => ({
           setHandoffState: async (state) => {
             if (!fails || state.obstacle === undefined) return fake.setHandoffState(state);
@@ -1099,7 +1206,7 @@ describe("the end of a handoff", () => {
     });
 
     test("stays closed when the person finishes a later handoff that never showed it", async () => {
-      const { broker, shell } = setUp({ pages: [{ ...CART, obstacle: { kind: "mfa" } }] });
+      const { broker, shell } = setUp({ pages: [{ ...CART, obstacles: [{ kind: "mfa" }] }] });
       await handOverPage(broker);
       await personOpens(shell, CART.url);
       await end(broker, "cancelled");
@@ -1154,7 +1261,7 @@ describe("the end of a handoff", () => {
             return snapshot;
           },
         }),
-        pages: [{ ...ORDERS, obstacle: { kind: "payment" } }],
+        pages: [{ ...ORDERS, obstacles: [{ kind: "payment" }] }],
       });
       await handOverPage(broker, ORDERS.url);
       await end(broker, ending);
@@ -1166,30 +1273,30 @@ describe("the end of a handoff", () => {
   });
 
   describe("a page that comes back before the shell reports it", () => {
-    const PAY: FakePage = { ...ORDERS, obstacle: { kind: "payment", externalUrl: "https://pay.example/" } };
+    const PAY: FakePage = { ...ORDERS, obstacles: [{ kind: "payment", externalUrl: "https://pay.example/" }] };
 
     /** The agent is on the cart, after a handoff of the payment page. The window shows that page again, unreported. */
     async function backUnreported(ending: EndedHandoff["ending"]) {
       let isBack = false;
       const nodes = [...(PAY.nodes ?? []), PASSWORD_FIELD].map((node, index) => ({ ref: `p${index}`, ...node }));
       const made = setUp({
-        pages: [PAY, { ...CART, obstacle: { kind: "payment", externalUrl: "https://pay.example/" } }],
+        pages: [PAY, { ...CART, obstacles: [{ kind: "payment", externalUrl: "https://pay.example/" }] }],
         change: (fake) => ({
           snapshotAccessibility: async (options) =>
             isBack
-              ? { url: PAY.url, nodes, isTruncated: false, ...(PAY.obstacle ? { obstacle: PAY.obstacle } : {}) }
+              ? { url: PAY.url, nodes, isTruncated: false, obstacles: PAY.obstacles ?? [] }
               : fake.snapshotAccessibility(options),
         }),
       });
       await handOverPage(made.broker, PAY.url);
       await end(made.broker, ending);
-      const { obstacle } = await made.broker.navigate({ partition: "auth", url: CART.url }).then((result) => {
+      const { obstacles } = await made.broker.navigate({ partition: "auth", url: CART.url }).then((result) => {
         assert.ok(!("isWithheld" in result));
         return result;
       });
       isBack = true;
       made.calls.length = 0;
-      return { ...made, stepNumber: obstacle?.stepNumber ?? 0 };
+      return { ...made, stepNumber: obstacles[0]?.stepNumber ?? 0 };
     }
 
     test("still hides what its fields hold", async () => {
@@ -1218,12 +1325,12 @@ describe("the end of a handoff", () => {
         return shell.snapshotAccessibility({ partition: "auth" });
       };
       const { broker, report } = setUpWithReports({
-        pages: [{ ...ORDERS, obstacle: { kind: "payment" } }],
+        pages: [{ ...ORDERS, obstacles: [{ kind: "payment" }] }],
         change: (fake) => ({
           navigate: async (target) => {
             if (target.url !== url) return fake.navigate(target);
             await jump(fake);
-            return { finalUrl: url, status: 200 };
+            return { finalUrl: url, status: 200, obstacles: [] };
           },
           setDrawerState: async () => void (await jump(fake)),
         }),
@@ -1463,7 +1570,7 @@ describe("after a restart", () => {
 
   test.each([
     ["asks for something else", { ...pageWith({ kind: "login", externalUrl: "https://accounts.example/" }) }],
-    ["is off the list", { ...STRANGER, obstacle: { kind: "oauth", externalUrl: "https://evil.test/login" } }],
+    ["is off the list", { ...STRANGER, obstacles: [{ kind: "oauth", externalUrl: "https://evil.test/login" }] }],
     ["names an address that may not open", pageWith({ kind: "oauth", externalUrl: "http://accounts.example/" })],
   ] as const)("a page that %s gives the window no address", async (_what, page) => {
     const { broker, shell } = setUp({ pages: [page] });
@@ -1472,10 +1579,29 @@ describe("after a restart", () => {
     assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "oauth" });
   });
 
+  test.each([
+    ["beside other obstacles gives the window its address", ["https://a.example/"], "https://a.example/"],
+    [
+      "with two of the kind gives none, because nobody knows which",
+      ["https://a.example/", "https://b.example/"],
+      undefined,
+    ],
+  ] as const)("a page %s", async (_what, addresses, expected) => {
+    const obstacles: Obstacle[] = [
+      { kind: "login" },
+      ...addresses.map((externalUrl) => ({ kind: "oauth", externalUrl }) as const),
+      { kind: "payment", externalUrl: "https://pay.example/" },
+    ];
+    const { broker, shell } = setUp({ pages: [{ ...CART, obstacles }] });
+    await personOpens(shell, CART.url);
+    await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
+    assert.equal(shell.shownHandoffs[0]?.obstacle?.externalUrl, expected);
+  });
+
   test("a page of another site gives the window no address", async () => {
     const page: FakePage = {
       url: "https://b.example/",
-      obstacle: { kind: "oauth", externalUrl: "https://b-idp.example/" },
+      obstacles: [{ kind: "oauth", externalUrl: "https://b-idp.example/" }],
     };
     const { broker, shell } = setUp({
       pages: [page],
@@ -1550,10 +1676,10 @@ describe("after a restart", () => {
     ["stays closed when the broker never saw its address", "https://accounts.example/", "handoff_cancelled"],
     ["leaves the pages before it readable when the broker saw its address", undefined, undefined],
   ] as const)("a page that a person cancelled %s", async (_what, externalUrl, code) => {
-    const { broker, shell } = setUp({ pages: [{ ...LOGIN, obstacle: { kind: "oauth" } }] });
+    const { broker, shell } = setUp({ pages: [{ ...LOGIN, obstacles: [{ kind: "oauth" }] }] });
     await personOpens(shell, ORDERS.url);
     await personOpens(shell, LOGIN.url);
-    const after = setUp({ shell, pages: [{ ...LOGIN, obstacle: { kind: "oauth" } }] });
+    const after = setUp({ shell, pages: [{ ...LOGIN, obstacles: [{ kind: "oauth" }] }] });
     broker.close();
     const details = { ...LOGIN_DETAILS, obstacle: "oauth", ...(externalUrl === undefined ? {} : { externalUrl }) };
     await after.broker.restoreHandoffs([{ handoffId: "c1", details }]);

@@ -20,6 +20,15 @@ const enterCases = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_
   (change) => `enterText() doesn't press Enter ${change}`,
 );
 
+/** A page ticks one of these boxes after the agent has read it. */
+const tickedMeanwhile = (...boxes: readonly string[]) =>
+  boxes.map((box) => `clickElement() does nothing to ${box} that the page has ticked meanwhile`);
+const HIDDEN = ["a hidden tick box", "a hidden radio button"];
+const hiddenBoxCases = (reason: string) =>
+  HIDDEN.flatMap((box) => inEachProfile(`clickElement() does nothing to ${box} ${reason}`));
+const ALL_BOXES = ["a tick box", "a radio button", ...HIDDEN];
+const TICKED_DURING_CALL = inEachProfile("clickElement() clears no box that the page ticks during the call");
+
 /** Each mistake of the second shell, with the cases that must catch it. */
 export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   comparesHostOnly: ["blindInsertText() types nothing on the same host over http"],
@@ -48,6 +57,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "scrollPage() does nothing on another site when the page moves during the call",
     ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
     ...inPublic(casesOf("does nothing on another site when the page moves during the call")),
+    ...TICKED_DURING_CALL,
   ],
   typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
   namesNoFrames: [
@@ -138,7 +148,22 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
   emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
-  namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
+  namesOnlyLateObstacle: [
+    "snapshotAccessibility() names an obstacle that was there from the start",
+    "snapshotAccessibility() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle when asked for no elements",
+    "snapshotAccessibility() names an obstacle that appears beside another",
+  ],
+  namesOneObstacle: [
+    "navigate() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle when asked for no elements",
+    "snapshotAccessibility() names an obstacle that appears beside another",
+  ],
+  namesOneObstacleOfKind: [
+    "navigate() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle of a page",
+  ],
   hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
   repeatsValueInName: ["snapshotAccessibility() puts what a field holds only into its value"],
   sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
@@ -189,7 +214,24 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() puts nothing into an element that takes no text",
     ...inPublic(casesOf("does nothing to a disabled element", USING_METHODS)),
     ...inPublic(casesOf("does nothing to a covered element", USING_METHODS)),
+    ...hiddenBoxCases("whose label is covered"),
+    ...hiddenBoxCases("that is disabled"),
   ],
+  ignoresTick: tickedMeanwhile(...ALL_BOXES).flatMap(inEachProfile),
+  comparesTickOfLoad: [
+    ...tickedMeanwhile(...ALL_BOXES).flatMap(inEachProfile),
+    "clickElement() clears a box that the page had ticked before the agent read it",
+  ],
+  ignoresTickOfHiddenBox: tickedMeanwhile(...HIDDEN).flatMap(inEachProfile),
+  refusesHiddenBoxes: [
+    "clickElement() ticks a hidden box through its own label",
+    "clickElement() chooses a hidden radio button through its own label",
+  ],
+  clicksHiddenBoxes: [
+    ...hiddenBoxCases("whose own label is hidden too"),
+    ...hiddenBoxCases("beside a label that belongs to another box"),
+  ],
+  findsLabelsByText: hiddenBoxCases("beside a label that belongs to another box"),
   clicksOnlyInView: ["clickElement() reaches an element that is out of view"],
   scrollsOnlyToUsable: ["scrollPage() goes to a disabled element too", "scrollPage() goes to a covered element too"],
   opensWindowOutside: ["clickElement() opens a new window's page in the same window"],
@@ -201,11 +243,15 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() stops the effect dialog and says so",
     "enterText() stops what Enter sets off and says so",
   ],
-  comparesWithSnapshot: [...lateChangeCases.flatMap(inEachProfile), ...enterCases],
-  comparesOnlyNamedObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
+  comparesWithSnapshot: [
+    ...[...lateChangeCases, ...tickedMeanwhile(...ALL_BOXES)].flatMap(inEachProfile),
+    ...enterCases,
+  ],
+  comparesOnlyFirstObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
     inEachProfile,
   ),
   deniesItsAction: [
+    "clickElement() clears no box that the page ticks during the call",
     ...casesOf("does nothing on another site when the page moves during the call", USING_METHODS),
     ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS),
     ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
@@ -222,6 +268,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...casesOf("does nothing on a page without a site"),
     ...casesOf("does nothing at an obstacle that stops it"),
     ...casesOf("does nothing at an obstacle that came after the load"),
+    ...tickedMeanwhile(...ALL_BOXES),
   ]),
   pressesEnterUnchecked: enterCases,
   pressesEnterAtFocus: ["enterText() presses Enter only in its own field"],
