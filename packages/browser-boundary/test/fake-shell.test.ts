@@ -379,6 +379,37 @@ test("a click whose page isn't scripted rejects, after the click was recorded", 
   assert.deepEqual(shell.clicked, ["About"]);
 });
 
+test("a page whose load fails rejects when a call opens it, and is named in the answer to a click", async () => {
+  const lost = `${SHOP}/lost`;
+  const nodes = [{ role: "link", name: "Lost" }];
+  const { shell, target } = await openShop({ nodes, onClick: { Lost: { opens: lost } } });
+  shell.servePage({ url: lost, failsToLoad: true });
+  await assert.rejects(shell.navigate({ partition: "auth", url: lost }), { message: `${lost} failed to load` });
+  assert.deepEqual(await shell.clickElement(target("Lost")), { isDone: true, hasLoadFailed: true });
+});
+
+test("changePage() changes elements, their use and the obstacles, and keeps every ref", async () => {
+  const nodes = [
+    { role: "button", name: "Save" },
+    { role: "button", name: "Back" },
+  ];
+  const { shell, target } = await openShop({ nodes, obstacle: { kind: "login" } });
+  const [save, back] = [target("Save"), target("Back")];
+  shell.changePage("auth", {
+    elements: { Save: { name: "Delete" } },
+    unusable: { Back: "disabled" },
+    obstacle: { kind: "payment" },
+  });
+  const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(snapshot.nodes.find(({ ref }) => ref === save.targetRef)?.name, "Delete");
+  assert.deepEqual(snapshot.obstacle, { kind: "login" });
+  assert.deepEqual(await shell.clickElement(back), { isDone: false, reason: "not_usable" });
+  assert.deepEqual(await shell.clickElement({ ...back, refuseAt: ["payment"] }), {
+    isDone: false,
+    reason: "obstacle",
+  });
+});
+
 test("a click on a switch turns it, and a ticked radio button stays ticked", async () => {
   const nodes = [
     { role: "switch", name: "Dark", value: "false" },

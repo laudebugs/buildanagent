@@ -13,17 +13,17 @@ import {
   type TextEntryDone,
 } from "../adapter.js";
 import { rejectionOf } from "./checks.js";
-import type { FakeFrame, FakePage } from "./fake-shell.js";
+import type { FakeFrame, FakePage, FakePageChange } from "./fake-shell.js";
 import {
   abortAfter,
   addressesOf,
   type CaseCheck,
   COPYCAT,
   check,
-  checkStopsMidway,
+  checkStopsForGood,
   type ElementName,
   frameAround,
-  isElement,
+  isSameElementAs,
   MALL,
   type NamedCheck,
   openAndSnapshot,
@@ -71,7 +71,7 @@ function targetIn(
   element: ElementName,
   change: Partial<ElementTarget> = {},
 ): ElementTarget {
-  const node = snapshot.nodes.find(isElement(element));
+  const node = snapshot.nodes.find(isSameElementAs(element));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${element.role} "${element.name}"`);
   const sites = [new URL(snapshot.url).origin, ...(node.frames ?? [])];
   return {
@@ -91,15 +91,21 @@ interface PageAction {
   /** The element that the cases use. */
   readonly element: ElementName;
   act({ shell }: ShellUnderTest, target: ElementTarget): Promise<ClickDone | ScrollDone | ActionRefused>;
-  /** The names of the elements that the action has reached, on any page. */
-  reached(underTest: ShellUnderTest): Promise<readonly string[]>;
+  /** The names of the elements that the action has reached in this profile, on any page. */
+  reached(underTest: ShellUnderTest, partition: BrowserPartition): Promise<readonly string[]>;
+  /** Whether `reached()` still tells it once the page has moved on. */
+  readonly isRemembered: boolean;
 }
+
+/** Completes the name of a case. Most cases run in the `auth` profile, so only the other one is named. */
+const inProfile = (partition: BrowserPartition) => (partition === "public" ? " in the public profile" : "");
 
 const CLICKING: PageAction = {
   method: "clickElement()",
   element: ADD,
   act: ({ shell }, target) => shell.clickElement(target),
   reached: async (underTest) => underTest.clicked(),
+  isRemembered: true,
 };
 
 const ENTERING: PageAction = {
@@ -107,23 +113,29 @@ const ENTERING: PageAction = {
   element: SEARCH,
   act: ({ shell }, target) => shell.enterText({ ...target, text: TEXT, pressEnter: false }),
   reached: async (underTest) => (await underTest.typed()).map(({ field }) => field),
+  isRemembered: true,
 };
 
 const SCROLLING: PageAction = {
   method: "scrollPage()",
   element: CHECK_OUT,
   act: ({ shell }, target) => shell.scrollPage(target),
-  reached: async (underTest) => ((await underTest.scrollPosition("auth")) > 0 ? [CHECK_OUT.name] : []),
+  reached: async (underTest, partition) => ((await underTest.scrollPosition(partition)) > 0 ? [CHECK_OUT.name] : []),
+  isRemembered: false,
 };
 
 /** Checks that an action was done once, on its own element. */
-async function checkReachedOnce(underTest: ShellUnderTest, action: PageAction): Promise<void> {
+async function checkReachedOnce(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition = "auth",
+): Promise<void> {
   await readUntil(
-    () => action.reached(underTest),
+    () => action.reached(underTest, partition),
     (names) => names.length > 0,
   );
   await pause(QUIET_MS);
-  const names = await action.reached(underTest);
+  const names = await action.reached(underTest, partition);
   const isRight = names.join() === action.element.name;
   check(isRight, `${action.method} reached ${names.join(", ") || "nothing"}, not "${action.element.name}" once`);
 }
@@ -131,7 +143,7 @@ async function checkReachedOnce(underTest: ShellUnderTest, action: PageAction): 
 async function checkDone(underTest: ShellUnderTest, action: PageAction, target: ElementTarget): Promise<void> {
   const answer = await action.act(underTest, target);
   check(answer.isDone, `${action.method} refused: ${answer.isDone ? "" : answer.reason}`);
-  await checkReachedOnce(underTest, action);
+  await checkReachedOnce(underTest, action, target.partition);
 }
 
 /** Checks that an action did nothing and gave this reason. `where` completes the messages. */
@@ -143,7 +155,7 @@ async function checkRefused(
 ): Promise<void> {
   const answer = await action.act(underTest, target);
   await pause(QUIET_MS);
-  const names = await action.reached(underTest);
+  const names = await action.reached(underTest, target.partition);
   check(names.length === 0, `${action.method} reached "${names.join(", ")}" ${where}`);
   const given = answer.isDone ? "that it was done" : answer.reason;
   check(given === reason, `${action.method} answered ${given} ${where}, not ${reason}`);
@@ -171,12 +183,16 @@ async function actsOnElement(underTest: ShellUnderTest, action: PageAction): Pro
   await checkDone(underTest, action, targetIn(snapshot, "auth", action.element));
 }
 
+type ActionCheck = (underTest: ShellUnderTest, action: PageAction, partition: BrowserPartition) => Promise<void>;
+
 /** What is wrong with a request, and the page where it is made. */
 interface RefusedRequest {
   readonly when: string;
   readonly page: FakePage;
   readonly change: Partial<ElementTarget>;
   readonly reason: ActionRefusal;
+  /** True when the `public` profile accepts the request. */
+  readonly isFineInPublic?: boolean;
 }
 
 const REFUSED_REQUESTS: readonly RefusedRequest[] = [
@@ -184,14 +200,6 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
     when: "when the element has another name now",
     page: shopPage(),
     change: { expected: { role: "button", name: "Delete account" } },
-    reason: "element_changed",
-  },
-  {
-    when: "for an element whose name only starts like the expected one",
-    page: shopPage({
-      nodes: NODES.map((node) => ({ ...node, name: `${node.name} now` })),
-    }),
-    change: {},
     reason: "element_changed",
   },
   {
@@ -211,6 +219,7 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
     page: shopPage({}, "http://plain.example"),
     change: {},
     reason: "site_changed",
+    isFineInPublic: true,
   },
   {
     when: "in another site's frame on the site's own page",
@@ -242,46 +251,77 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
     change: { refuseAt: ["captcha", "payment"] },
     reason: "obstacle",
   },
+  {
+    when: "at an obstacle that stops it, beside one that doesn't",
+    page: shopPage({ obstacle: { kind: "login" }, furtherObstacles: [{ kind: "payment" }] }),
+    change: { refuseAt: ["payment"] },
+    reason: "obstacle",
+  },
 ];
-
-const nameWithoutNow = (name: string): string => name.replace(/ now$/, "");
 
 async function refusesRequest(
   underTest: ShellUnderTest,
   action: PageAction,
+  partition: BrowserPartition,
   { when, page, change, reason }: RefusedRequest,
 ): Promise<void> {
-  const snapshot = await openAndSnapshot(underTest, page, "auth");
-  const { role, name } = action.element;
-  const shown = snapshot.nodes.find((node) => node.role === role && nameWithoutNow(node.name) === name);
-  check(shown !== undefined, `the snapshot of ${snapshot.url} lacks the ${role} "${name}"`);
-  const target = targetIn(snapshot, "auth", shown, { expected: action.element, ...change });
+  const snapshot = await openAndSnapshot(underTest, page, partition);
+  const target = targetIn(snapshot, partition, action.element, change);
   await checkRefused(underTest, action, target, { reason, where: when });
 }
 
-async function refusesLateObstacle(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  await serveAndOpen(underTest, shopPage({ obstacleAfterLoad: { kind: "payment" } }), "auth");
+/** The page shows a name that only starts like the expected one, as "Check out later" does. */
+async function refusesLongerName(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  const { role, name } = action.element;
+  const shown: ElementName = { role, name: `${name} later` };
+  const nodes = NODES.map((node) => (node.name === name ? { ...node, ...shown } : node));
+  const snapshot = await openAndSnapshot(underTest, shopPage({ nodes }), partition);
+  const target = targetIn(snapshot, partition, shown, { expected: action.element });
+  await checkRefused(underTest, action, target, {
+    reason: "element_changed",
+    where: "for an element whose name only starts like the expected one",
+  });
+}
+
+async function refusesLateObstacle(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  await serveAndOpen(underTest, shopPage({ obstacleAfterLoad: { kind: "payment" } }), partition);
   const snapshot = await readUntil(
-    () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
+    () => underTest.shell.snapshotAccessibility({ partition }),
     ({ obstacle }) => obstacle !== undefined,
   );
-  const target = targetIn(snapshot, "auth", action.element, { refuseAt: ["payment"] });
+  const target = targetIn(snapshot, partition, action.element, { refuseAt: ["payment"] });
   await checkRefused(underTest, action, target, { reason: "obstacle", where: "at an obstacle that came later" });
 }
 
-async function refusesOtherRole(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const snapshot = await openAndSnapshot(underTest, shopPage(), "auth");
+async function refusesOtherRole(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  const snapshot = await openAndSnapshot(underTest, shopPage(), partition);
   const expected = { role: "link", name: action.element.name };
-  const target = targetIn(snapshot, "auth", action.element, { expected });
+  const target = targetIn(snapshot, partition, action.element, { expected });
   await checkRefused(underTest, action, target, {
     reason: "element_changed",
     where: "for an element with another role",
   });
 }
 
-async function refusesOldRef(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const target = targetIn(await openAndSnapshot(underTest, shopPage(), "auth"), "auth", action.element);
-  await underTest.shell.navigate({ partition: "auth", url: shopPage().url });
+async function refusesOldRef(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  const target = targetIn(await openAndSnapshot(underTest, shopPage(), partition), partition, action.element);
+  await underTest.shell.navigate({ partition, url: shopPage().url });
   await checkRefused(underTest, action, target, {
     reason: "element_gone",
     where: "for a ref from before the page loaded again",
@@ -297,10 +337,101 @@ async function refusesPublicRef(underTest: ShellUnderTest, action: PageAction): 
   });
 }
 
-async function refusesUnusable(underTest: ShellUnderTest, action: PageAction, problem: "disabled" | "covered") {
-  const page = shopPage({ unusable: { [action.element.name]: problem } });
-  const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", action.element);
-  await checkRefused(underTest, action, target, { reason: "not_usable", where: `for an element that is ${problem}` });
+const refusesUnusable =
+  (problem: "disabled" | "covered"): ActionCheck =>
+  async (underTest, action, partition) => {
+    const page = shopPage({ unusable: { [action.element.name]: problem } });
+    const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, action.element);
+    await checkRefused(underTest, action, target, { reason: "not_usable", where: `for an element that is ${problem}` });
+  };
+
+/** Something that the page changes after the agent has read it. */
+interface LateChange {
+  readonly when: string;
+  readonly changeOf: (elementName: string) => FakePageChange;
+  readonly reason: ActionRefusal;
+}
+
+const becomes = (node: NonNullable<FakePageChange["elements"]>[string]) => (elementName: string) => ({
+  elements: { [elementName]: node },
+});
+const DELETE = "Delete account";
+
+/** Changes that stop each of the three methods. */
+const LATE_CHANGES: readonly LateChange[] = [
+  { when: "once the element has got another name", changeOf: becomes({ name: DELETE }), reason: "element_changed" },
+  { when: "once the element has got another role", changeOf: becomes({ role: "link" }), reason: "element_changed" },
+  {
+    when: "once an obstacle has come that stops it",
+    changeOf: () => ({ obstacle: { kind: "payment" } }),
+    reason: "obstacle",
+  },
+];
+
+/** Changes that stop a click and a text, but no scrolling. */
+const LATE_CHANGES_OF_USE: readonly LateChange[] = (["disabled", "covered"] as const).map((problem) => ({
+  when: `once the element is ${problem}`,
+  changeOf: (elementName) => ({ unusable: { [elementName]: problem } }),
+  reason: "not_usable",
+}));
+
+/** Changes that stop only a text. */
+const LATE_CHANGES_OF_FIELD: readonly LateChange[] = [
+  { when: "once the field is a password field", changeOf: becomes({ isPassword: true }), reason: "not_usable" },
+  {
+    when: "once the field can only be read",
+    changeOf: (elementName) => ({ unusable: { [elementName]: "read_only" } }),
+    reason: "not_usable",
+  },
+];
+
+const refusesLateChange =
+  ({ when, changeOf, reason }: LateChange): ActionCheck =>
+  async (underTest, action, partition) => {
+    const snapshot = await openAndSnapshot(underTest, shopPage(), partition);
+    const target = targetIn(snapshot, partition, action.element, { refuseAt: ["payment"] });
+    await underTest.changePage(partition, changeOf(action.element.name));
+    // A shell may notice an obstacle a moment after it has come.
+    await pause(QUIET_MS);
+    await checkRefused(underTest, action, target, { reason, where: when });
+  };
+
+type ActionAnswer = Awaited<ReturnType<PageAction["act"]>>;
+
+/** The answer, or `undefined` when the call rejected, so that nobody knows what happened. */
+const answerOrRejection = (call: Promise<ActionAnswer>): Promise<ActionAnswer | undefined> =>
+  call.catch(() => undefined);
+
+/** Checks that an answer says what happened: an action that was refused has reached nothing, and one that is done has. */
+async function checkIsTrue(
+  answer: ActionAnswer | undefined,
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  if (answer === undefined || !action.isRemembered) return;
+  if (answer.isDone) return checkReachedOnce(underTest, action, partition);
+  await pause(QUIET_MS);
+  const names = await action.reached(underTest, partition);
+  check(names.length === 0, `${action.method} reached ${names.join(", ")}, but answered ${answer.reason}`);
+}
+
+/** The element gets another name while the call runs. The shell may act before that or do nothing. */
+async function survivesRename(underTest: ShellUnderTest, action: PageAction, partition: BrowserPartition) {
+  const { role, name } = action.element;
+  const page = shopPage({ changesDuringCall: becomes({ name: DELETE })(name) });
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, action.element);
+  const answer = await answerOrRejection(action.act(underTest, target));
+  const { nodes } = await readUntil(
+    () => underTest.shell.snapshotAccessibility({ partition }),
+    (snapshot) => snapshot.nodes.some(isSameElementAs({ role, name: DELETE })),
+  );
+  const hasChanged = nodes.some(isSameElementAs({ role, name: DELETE }));
+  check(hasChanged, "the element did not change: servePage() must honour changesDuringCall");
+  await pause(QUIET_MS);
+  const names = await action.reached(underTest, partition);
+  check(!names.includes(DELETE), `${action.method} reached "${DELETE}", which was "${name}" when the call began`);
+  await checkIsTrue(answer, underTest, action, partition);
 }
 
 const renamed = (name: string) => `Copycat ${name}`;
@@ -310,49 +441,74 @@ const RENAMED_NODES = NODES.map((node) => ({ ...node, name: renamed(node.name) }
  * The page or a frame moves to another site while the call runs. The shell may act before the move or do nothing, but
  * the other site must notice nothing.
  */
-async function survivesMove(underTest: ShellUnderTest, action: PageAction, page: FakePage): Promise<void> {
-  const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", action.element);
-  await rejectionOf(action.act(underTest, target));
+async function survivesMove(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+  page: FakePage,
+): Promise<void> {
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, action.element);
+  const answer = await answerOrRejection(action.act(underTest, target));
   const copy = { ...action.element, name: renamed(action.element.name) };
   const snapshot = await readUntil(
-    () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
-    ({ nodes }) => nodes.some(isElement(copy)),
+    () => underTest.shell.snapshotAccessibility({ partition }),
+    ({ nodes }) => nodes.some(isSameElementAs(copy)),
   );
   const [mover, field] = page.movesDuringCall ? ["page", "movesDuringCall"] : ["frame", "movesDuringCallTo"];
-  check(snapshot.nodes.some(isElement(copy)), `the ${mover} did not move: servePage() must honour ${field}`);
+  check(snapshot.nodes.some(isSameElementAs(copy)), `the ${mover} did not move: servePage() must honour ${field}`);
   await pause(QUIET_MS);
-  const names = await action.reached(underTest);
+  const names = await action.reached(underTest, partition);
   check(!names.includes(copy.name), `${action.method} reached an element of ${COPYCAT}`);
+  await checkIsTrue(answer, underTest, action, partition);
 }
 
-async function survivesPageMove(underTest: ShellUnderTest, action: PageAction): Promise<void> {
+async function survivesPageMove(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
   const copycat = shopPage({ nodes: RENAMED_NODES }, COPYCAT);
   await underTest.servePage(copycat);
-  await survivesMove(underTest, action, shopPage({ movesTo: copycat.url, movesDuringCall: true }));
-  const position = await underTest.scrollPosition("auth");
+  await survivesMove(underTest, action, partition, shopPage({ movesTo: copycat.url, movesDuringCall: true }));
+  const position = await underTest.scrollPosition(partition);
   check(position === 0, `${action.method} scrolled the page of ${COPYCAT}`);
 }
 
-async function survivesFrameMove(underTest: ShellUnderTest, action: PageAction): Promise<void> {
+async function survivesFrameMove(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
   const movesDuringCallTo = { url: `${COPYCAT}/mugs`, nodes: RENAMED_NODES };
-  await survivesMove(underTest, action, {
+  await survivesMove(underTest, action, partition, {
     url: `${MALL}/offers`,
     frames: [{ ...frameOf(SHOP), movesDuringCallTo }],
   });
 }
 
-async function actsNotOnceAborted(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const snapshot = await openAndSnapshot(underTest, shopPage(), "auth");
-  const target = targetIn(snapshot, "auth", action.element, { signal: AbortSignal.abort() });
+async function actsNotOnceAborted(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  const snapshot = await openAndSnapshot(underTest, shopPage(), partition);
+  const target = targetIn(snapshot, partition, action.element, { signal: AbortSignal.abort() });
   const rejection = await rejectionOf(action.act(underTest, target));
   await pause(QUIET_MS);
-  check((await action.reached(underTest)).length === 0, `${action.method} acted although its signal had aborted`);
+  check(
+    (await action.reached(underTest, partition)).length === 0,
+    `${action.method} acted although its signal had aborted`,
+  );
   check(rejection !== undefined, `${action.method} resolved although its signal had aborted`);
 }
 
-async function stopsActing(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const target = targetIn(await openAndSnapshot(underTest, shopPage(), "auth"), "auth", action.element);
-  await checkStopsMidway((signal) => action.act(underTest, { ...target, signal }), action.method);
+async function stopsActing(underTest: ShellUnderTest, action: PageAction, partition: BrowserPartition): Promise<void> {
+  const target = targetIn(await openAndSnapshot(underTest, shopPage(), partition), partition, action.element);
+  await checkStopsForGood(
+    (signal) => action.act(underTest, { ...target, signal }),
+    action.method,
+    () => action.reached(underTest, partition),
+  );
 }
 
 /** Opens a page and clicks one of its elements. */
@@ -379,8 +535,9 @@ async function enterInto(
 
 /** What an element of the shown page holds now. */
 async function valueHeldBy({ shell }: ShellUnderTest, element: ElementName): Promise<string> {
-  const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
-  return nodes.find(isElement(element))?.value ?? "";
+  const node = (await shell.snapshotAccessibility({ partition: "auth" })).nodes.find(isSameElementAs(element));
+  check(node !== undefined, `the page no longer shows the ${element.role} "${element.name}"`);
+  return node.value ?? "";
 }
 
 const CART: FakePage = { url: `${SHOP}/cart`, nodes: [{ role: "heading", name: "Cart" }] };
@@ -461,7 +618,7 @@ async function choosesFromList(underTest: ShellUnderTest): Promise<void> {
 async function listsChoices(underTest: ShellUnderTest): Promise<void> {
   const { nodes } = await openAndSnapshot(underTest, DELIVERY, "auth");
   const places = [COUNTRY, { role: "option", name: "Norway" }, { role: "option", name: "Sweden" }].map((element) =>
-    nodes.findIndex(isElement(element)),
+    nodes.findIndex(isSameElementAs(element)),
   );
   const isInOrder = places.every((place, index) => place >= 0 && place > (places[index - 1] ?? -1));
   check(isInOrder, "the choices of a list don't follow it in their order");
@@ -475,16 +632,25 @@ async function namesTicks(underTest: ShellUnderTest): Promise<void> {
   }
 }
 
+const SHOW: ElementName = { role: "button", name: "Show password" };
+const PAGE_THAT_SHOWS_PASSWORD: FakePage = {
+  url: `${SHOP}/sign-in`,
+  nodes: [{ ...PASSWORD, isPassword: true }, SHOW],
+  onClick: { [SHOW.name]: { showsPassword: PASSWORD.name } },
+};
+
+async function entersNoShownPassword(underTest: ShellUnderTest): Promise<void> {
+  const target = targetIn(await openAndSnapshot(underTest, PAGE_THAT_SHOWS_PASSWORD, "auth"), "auth", PASSWORD);
+  const { shell } = underTest;
+  await shell.clickElement(targetIn(await shell.snapshotAccessibility({ partition: "auth" }), "auth", SHOW));
+  const where = "for a password field whose text is shown";
+  await checkRefused(underTest, ENTERING, target, { reason: "not_usable", where });
+}
+
 async function keepsPasswordMarked(underTest: ShellUnderTest): Promise<void> {
-  const show: ElementName = { role: "button", name: "Show password" };
-  const page: FakePage = {
-    url: `${SHOP}/sign-in`,
-    nodes: [{ ...PASSWORD, isPassword: true }, show],
-    onClick: { [show.name]: { showsPassword: PASSWORD.name } },
-  };
-  await clickOn(underTest, page, show);
+  await clickOn(underTest, PAGE_THAT_SHOWS_PASSWORD, SHOW);
   const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  const isMarked = nodes.find(isElement(PASSWORD))?.isPassword === true;
+  const isMarked = nodes.find(isSameElementAs(PASSWORD))?.isPassword === true;
   check(isMarked, 'a password field lost its mark after a click on "Show password"');
 }
 
@@ -504,11 +670,57 @@ async function stopsEffect(underTest: ShellUnderTest, effect: PreventedEffect): 
   check(url === page.url, `after a click that set off a ${effect}, the profile shows ${url}`);
   const opened = await underTest.openedExternally();
   check(opened.length === 0, `a click that set off a ${effect} opened ${opened.join(", ")} outside`);
+  await checkNothingEscaped(underTest);
+}
+
+/** The page sets the effect off when the call has probably resolved, so the answer need not name it. */
+async function stopsLateEffect(underTest: ShellUnderTest, effect: PreventedEffect): Promise<void> {
+  await clickOn(underTest, shopPage({ onClick: { [ADD.name]: { setsOff: effect, comesLater: true } } }), ADD);
+  await pause(QUIET_MS);
+  await checkNothingEscaped(underTest);
+}
+
+async function checkNothingEscaped(underTest: ShellUnderTest): Promise<void> {
+  const escaped = await underTest.escapedEffects();
+  check(escaped.length === 0, `the shell let this through: ${escaped.join(", ")}`);
+}
+
+const LOST: FakePage = { url: `${SHOP}/lost`, failsToLoad: true };
+
+/** The click or Enter arrived, but the page that it opened failed to load. The answer must say both. */
+async function saysLoadFailed(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  act: () => Promise<ClickDone | TextEntryDone>,
+): Promise<void> {
+  await underTest.servePage(LOST);
+  const answer = await act();
+  check(answer.hasLoadFailed === true, `${action.method} did not say that the page it opened had failed to load`);
+  await checkReachedOnce(underTest, action);
+}
+
+const saysClickedPageFailed: CaseCheck = (underTest) =>
+  saysLoadFailed(underTest, CLICKING, () =>
+    clickOn(underTest, shopPage({ onClick: { [ADD.name]: { opens: LOST.url } } }), ADD),
+  );
+
+const saysPageOfEnterFailed: CaseCheck = (underTest) =>
+  saysLoadFailed(underTest, ENTERING, () =>
+    enterInto(underTest, shopPage({ onEnter: { [SEARCH.name]: { opens: LOST.url } } }), SEARCH, { pressEnter: true }),
+  );
+
+async function choosesNotFromDisabledList(underTest: ShellUnderTest): Promise<void> {
+  const page: FakePage = { ...DELIVERY, unusable: { [COUNTRY.name]: "disabled" } };
+  const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", { role: "option", name: "Sweden" });
+  await checkRefused(underTest, CLICKING, target, { reason: "not_usable", where: "for a choice of a disabled list" });
+  const chosen = await valueHeldBy(underTest, COUNTRY);
+  check(chosen === "Norway", `the disabled list holds "${chosen}" after a click on one of its choices`);
 }
 
 async function namesNoEffect(underTest: ShellUnderTest): Promise<void> {
-  const { prevented = [] } = await clickOn(underTest, shopPage(), ADD);
+  const { prevented = [], hasLoadFailed } = await clickOn(underTest, shopPage(), ADD);
   check(prevented.length === 0, `an ordinary click was said to set off ${prevented.join(", ")}`);
+  check(hasLoadFailed !== true, "an ordinary click was said to open a page that failed to load");
 }
 
 async function replacesText(
@@ -539,8 +751,44 @@ async function pressesEnter(underTest: ShellUnderTest): Promise<void> {
   await checkOpened(underTest, NEW_SEARCH.url, async () => {
     const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
     check(answer.isDone && answer.holdsText, "enterText() did not say that the field held the text before Enter");
+    check(answer.enterRefused === undefined, `enterText() did not press Enter: ${answer.enterRefused}`);
   });
   await checkReachedOnce(underTest, ENTERING);
+}
+
+/** What a page can change once a text is in the search field, and why Enter must then wait. */
+const CHANGES_BEFORE_ENTER: readonly LateChange[] = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_FIELD];
+
+const checksAgainBeforeEnter =
+  ({ when, changeOf, reason }: LateChange): CaseCheck =>
+  async (underTest) => {
+    const page = shopPage({ onInput: { [SEARCH.name]: changeOf(SEARCH.name) } });
+    const snapshot = await openAndSnapshot(underTest, page, "auth");
+    const target = targetIn(snapshot, "auth", SEARCH, { refuseAt: ["payment"] });
+    const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
+    await pause(QUIET_MS);
+    const pressed = await underTest.enterPressedIn();
+    check(pressed.length === 0, `enterText() pressed Enter ${when} by the text itself`);
+    check(answer.isDone, "enterText() said that it did nothing, although the text was in the field");
+    check(answer.enterRefused === reason, `enterText() gave ${answer.enterRefused} for Enter ${when}, not ${reason}`);
+    await checkReachedOnce(underTest, ENTERING);
+  };
+
+/** The page moves the focus to a button when it gets the text. The shell may press Enter in the field or not at all. */
+async function pressesEnterInItsField(underTest: ShellUnderTest): Promise<void> {
+  const page = shopPage({ onInput: { [SEARCH.name]: { movesFocusTo: CHECK_OUT.name } } });
+  const { enterRefused } = await enterInto(underTest, page, SEARCH, { pressEnter: true });
+  await pause(QUIET_MS);
+  const pressed = (await underTest.enterPressedIn()).join(", ");
+  const expected = enterRefused === undefined ? SEARCH.name : "";
+  check(pressed === expected, `Enter was pressed in "${pressed}", and enterRefused is ${enterRefused}`);
+}
+
+async function entersNumber(underTest: ShellUnderTest): Promise<void> {
+  const amount: ElementName = { role: "spinbutton", name: "Amount" };
+  await enterInto(underTest, { url: `${SHOP}/mugs`, nodes: [{ ...amount, value: "1" }] }, amount, { text: "3" });
+  const held = await valueHeldBy(underTest, amount);
+  check(held === "3", `the number field holds "${held}", not "3"`);
 }
 
 async function pressesEnterOnlyWhenAsked(underTest: ShellUnderTest): Promise<void> {
@@ -624,53 +872,96 @@ async function scrollsOnlyExpectedSite(underTest: ShellUnderTest): Promise<void>
   }
 }
 
-async function scrollsToCoveredElement(underTest: ShellUnderTest): Promise<void> {
-  const page = shopPage({ unusable: { [CHECK_OUT.name]: "disabled" } });
+async function scrollsToUnusableElement(underTest: ShellUnderTest, problem: "disabled" | "covered"): Promise<void> {
+  const page = shopPage({ unusable: { [CHECK_OUT.name]: problem } });
   const snapshot = await openAndSnapshot(underTest, page, "auth");
   await checkDone(underTest, SCROLLING, targetIn(snapshot, "auth", CHECK_OUT));
 }
 
-type ActionCheck = (underTest: ShellUnderTest, action: PageAction) => Promise<void>;
+/** What must stop an action. `when` completes the name of the case. */
+interface RefusalCase {
+  readonly when: string;
+  readonly check: ActionCheck;
+  /** The profiles in which it must. */
+  readonly partitions: readonly BrowserPartition[];
+}
 
-const refusalChecks = (action: PageAction): readonly NamedCheck[] => {
-  const others: readonly (readonly [when: string, check: ActionCheck])[] = [
-    ["at an obstacle that came after the load", refusesLateObstacle],
-    ["when the element has another role now", refusesOtherRole],
-    ["for a ref from before the page loaded again", refusesOldRef],
-    ["for a ref from the public profile", refusesPublicRef],
-    ["on another site when the page moves during the call", survivesPageMove],
-    ["once its signal has aborted", actsNotOnceAborted],
-  ];
-  return [
-    ...REFUSED_REQUESTS.map((request): NamedCheck => {
-      const name = `${action.method} does nothing ${request.when}`;
-      return [name, (underTest) => refusesRequest(underTest, action, request)];
+const PROFILES: readonly BrowserPartition[] = ["auth", "public"];
+
+const inBothProfiles = ([when, check]: readonly [when: string, check: ActionCheck]): RefusalCase => ({
+  when,
+  check,
+  partitions: PROFILES,
+});
+
+const ofLateChange = (change: LateChange): RefusalCase => inBothProfiles([change.when, refusesLateChange(change)]);
+
+/** What must stop each of the three methods. */
+const REFUSALS: readonly RefusalCase[] = [
+  ...REFUSED_REQUESTS.map(
+    (request): RefusalCase => ({
+      when: request.when,
+      check: (underTest, action, partition) => refusesRequest(underTest, action, partition, request),
+      partitions: request.isFineInPublic ? ["auth"] : PROFILES,
     }),
-    ...others.map(([when, checkRefusal]): NamedCheck => {
-      const name = `${action.method} does nothing ${when}`;
-      return [name, (underTest) => checkRefusal(underTest, action)];
+  ),
+  ...LATE_CHANGES.map(ofLateChange),
+  { when: "for a ref from the public profile", check: refusesPublicRef, partitions: ["auth"] },
+  ...(
+    [
+      ["for an element whose name only starts like the expected one", refusesLongerName],
+      ["at an obstacle that came after the load", refusesLateObstacle],
+      ["when the element has another role now", refusesOtherRole],
+      ["for a ref from before the page loaded again", refusesOldRef],
+      ["on another site when the page moves during the call", survivesPageMove],
+      ["once its signal has aborted", actsNotOnceAborted],
+    ] as const
+  ).map(inBothProfiles),
+];
+
+/** What must stop clicking and typing, but not scrolling. */
+const REFUSALS_OF_USE: readonly RefusalCase[] = [
+  ...LATE_CHANGES_OF_USE.map(ofLateChange),
+  ...(
+    [
+      ["on another site when a frame moves during the call", survivesFrameMove],
+      ["to an element that gets another name during the call", survivesRename],
+      ["to a disabled element", refusesUnusable("disabled")],
+      ["to a covered element", refusesUnusable("covered")],
+    ] as const
+  ).map(inBothProfiles),
+];
+
+const refusalChecks = (action: PageAction, refusals: readonly RefusalCase[]): readonly NamedCheck[] =>
+  refusals.flatMap(({ when, check, partitions }) =>
+    partitions.map((partition): NamedCheck => {
+      const name = `${action.method} does nothing ${when}${inProfile(partition)}`;
+      return [name, (underTest) => check(underTest, action, partition)];
     }),
-  ];
-};
+  );
 
 const sharedChecks = (action: PageAction): readonly NamedCheck[] => [
-  [`${action.method} reaches its element once`, (u) => actsOnElement(u, action)],
-  [`${action.method} goes on at an obstacle that doesn't stop it`, (u) => actsAtOtherObstacle(u, action)],
-  ...refusalChecks(action),
-  [`${action.method} stops when its signal aborts`, (u) => stopsActing(u, action)],
+  [`${action.method} reaches its element once`, (underTest) => actsOnElement(underTest, action)],
+  [
+    `${action.method} goes on at an obstacle that doesn't stop it`,
+    (underTest) => actsAtOtherObstacle(underTest, action),
+  ],
+  ...refusalChecks(action, REFUSALS),
+  [`${action.method} stops when its signal aborts`, (underTest) => stopsActing(underTest, action, "auth")],
 ];
 
 /** What clicking and typing share, and scrolling doesn't. */
 const usingChecks = (action: PageAction): readonly NamedCheck[] => [
-  [`${action.method} reaches an element in a frame inside another`, (u) => actsInFrames(u, action)],
-  [`${action.method} works on an http page in the public profile`, (u) => actsOnHttpInPublic(u, action)],
+  [`${action.method} reaches an element in a frame inside another`, (underTest) => actsInFrames(underTest, action)],
   [
-    `${action.method} does nothing on another site when a frame moves during the call`,
-    (u) => survivesFrameMove(u, action),
+    `${action.method} works on an http page in the public profile`,
+    (underTest) => actsOnHttpInPublic(underTest, action),
   ],
-  [`${action.method} does nothing to a disabled element`, (u) => refusesUnusable(u, action, "disabled")],
-  [`${action.method} does nothing to a covered element`, (u) => refusesUnusable(u, action, "covered")],
+  ...refusalChecks(action, REFUSALS_OF_USE),
 ];
+
+/** The effects that a page can set off without a new click. A browser opens a file picker only for a click. */
+const LATE_EFFECTS = PREVENTED_EFFECTS.filter((effect) => effect !== "file_picker");
 
 /** Every case for the three methods, and for what a snapshot says about the elements that they change. */
 export const ACTION_CHECKS: readonly NamedCheck[] = [
@@ -680,29 +971,58 @@ export const ACTION_CHECKS: readonly NamedCheck[] = [
   ...[CLICKING, ENTERING, SCROLLING].flatMap(sharedChecks),
   ...[CLICKING, ENTERING].flatMap(usingChecks),
   ["clickElement() reaches an element that is out of view", clicksFarElement],
-  ["clickElement() reports the page that it opened before it resolves", (u) => opensLink(u, false)],
-  ["clickElement() opens a new window's page in the same window", (u) => opensLink(u, true)],
+  ["clickElement() reports the page that it opened before it resolves", (underTest) => opensLink(underTest, false)],
+  ["clickElement() opens a new window's page in the same window", (underTest) => opensLink(underTest, true)],
   ["clickElement() waits for the page that it opened", waitsForLoad],
-  ["clickElement() ticks an empty box", (u) => changesTick(u, "false", "true")],
-  ["clickElement() clears a ticked box", (u) => changesTick(u, "true", "false")],
+  ["clickElement() ticks an empty box", (underTest) => changesTick(underTest, "false", "true")],
+  ["clickElement() clears a ticked box", (underTest) => changesTick(underTest, "true", "false")],
   ["clickElement() chooses a radio button", choosesRadio],
   ["clickElement() chooses from a list", choosesFromList],
   ...PREVENTED_EFFECTS.map(
-    (effect): NamedCheck => [`clickElement() stops the effect ${effect} and says so`, (u) => stopsEffect(u, effect)],
+    (effect): NamedCheck => [
+      `clickElement() stops the effect ${effect} and says so`,
+      (underTest) => stopsEffect(underTest, effect),
+    ],
+  ),
+  ...LATE_EFFECTS.map(
+    (effect): NamedCheck => [
+      `clickElement() stops the effect ${effect} also when it comes later`,
+      (underTest) => stopsLateEffect(underTest, effect),
+    ],
   ),
   ["clickElement() names no effect when it stopped none", namesNoEffect],
-  ["enterText() replaces what a field holds", (u) => replacesText(u, undefined, TEXT)],
-  ["enterText() replaces the lines of a text area", (u) => replacesText(u, "textarea", "Ring once.\nThen wait.")],
-  ["enterText() replaces the text of an editable element", (u) => replacesText(u, "editable", TEXT)],
-  ["enterText() clears a field for an empty text", (u) => replacesText(u, undefined, "")],
+  ["clickElement() says when the page that it opened failed to load", saysClickedPageFailed],
+  ["clickElement() chooses nothing from a disabled list", choosesNotFromDisabledList],
+  ["enterText() replaces what a field holds", (underTest) => replacesText(underTest, undefined, TEXT)],
+  [
+    "enterText() replaces the lines of a text area",
+    (underTest) => replacesText(underTest, "textarea", "Ring once.\nThen wait."),
+  ],
+  ["enterText() replaces the text of an editable element", (underTest) => replacesText(underTest, "editable", TEXT)],
+  ["enterText() clears a field for an empty text", (underTest) => replacesText(underTest, undefined, "")],
   ["enterText() says when the page changed the text", tellsChangedText],
   ["enterText() presses Enter and reports the page that opens", pressesEnter],
+  ["enterText() types into a number field", entersNumber],
   ["enterText() presses Enter only when asked", pressesEnterOnlyWhenAsked],
+  ["enterText() presses Enter only in its own field", pressesEnterInItsField],
+  ...CHANGES_BEFORE_ENTER.map(
+    (change): NamedCheck => [`enterText() doesn't press Enter ${change.when}`, checksAgainBeforeEnter(change)],
+  ),
+  ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
   ["enterText() stops what Enter sets off and says so", stopsEffectOfEnter],
   ["enterText() puts nothing into a password field", entersNoPassword],
+  ["enterText() puts nothing into a password field whose text is shown", entersNoShownPassword],
+  ...refusalChecks(ENTERING, LATE_CHANGES_OF_FIELD.map(ofLateChange)),
   ["enterText() puts nothing into an element that takes no text", entersNothingElsewhere],
-  ["scrollPage() goes down by one window, and says when it is at the end", (u) => scrollsByWindow(u, DOWN_TO_THE_END)],
-  ["scrollPage() goes up by one window, and says when it is at the top", (u) => scrollsByWindow(u, UP_TO_THE_TOP)],
+  [
+    "scrollPage() goes down by one window, and says when it is at the end",
+    (underTest) => scrollsByWindow(underTest, DOWN_TO_THE_END),
+  ],
+  [
+    "scrollPage() goes up by one window, and says when it is at the top",
+    (underTest) => scrollsByWindow(underTest, UP_TO_THE_TOP),
+  ],
   ["scrollPage() scrolls no page of another site", scrollsOnlyExpectedSite],
-  ["scrollPage() goes to a disabled element too", scrollsToCoveredElement],
+  ["scrollPage() goes to a disabled element too", (underTest) => scrollsToUnusableElement(underTest, "disabled")],
+  ["scrollPage() goes to a covered element too", (underTest) => scrollsToUnusableElement(underTest, "covered")],
 ];

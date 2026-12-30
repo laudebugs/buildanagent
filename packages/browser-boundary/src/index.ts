@@ -4,6 +4,7 @@
 export type { ActionApproval, ActionWithdrawal, ExactAction } from "./action-allowances.js";
 export {
   ACTION_REFUSALS,
+  type ActionDone,
   type ActionRefusal,
   type ActionRefused,
   type ApprovedUpload,

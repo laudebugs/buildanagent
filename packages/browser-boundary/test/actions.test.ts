@@ -11,7 +11,7 @@ import type {
 } from "@buildanagent/browser-boundary";
 import { type FakeShell, shellConformanceCases } from "@buildanagent/browser-boundary/testing";
 import { describe, test, vi } from "vitest";
-import { factoryOf, runOnFakeClock } from "./broken-shells.js";
+import { ACTION_METHODS, casesOf, factoryOf, runOnFakeClock, USING_METHODS } from "./broken-shells.js";
 import { MISTAKES } from "./mistakes.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -21,11 +21,6 @@ interface BrokenActions {
   readonly breakShell: (shell: FakeShell) => Partial<BrowserShellAdapter>;
   readonly failsCases: readonly string[];
 }
-
-const METHODS = ["clickElement()", "enterText()", "scrollPage()"] as const;
-/** The cases with this ending for some methods, or for all three. */
-const casesOf = (ending: string, methods: readonly string[] = METHODS) =>
-  methods.map((method) => `${method} ${ending}`);
 
 type ChangeOfTarget = <Target extends ElementTarget>(target: Target, shell: FakeShell) => Target | Promise<Target>;
 
@@ -83,7 +78,22 @@ const withNodes =
     },
   });
 
-const USING = METHODS.slice(0, 2);
+/** The three methods, which take 5 ms. When the signal aborts in that time, they reject and act all the same. */
+const actsAfterStop = (shell: FakeShell): Partial<BrowserShellAdapter> => {
+  const actLater = <Answer>(signal: AbortSignal | undefined, act: () => Promise<Answer>): Promise<Answer> =>
+    new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      setTimeout(() => resolve(act()), 5);
+      signal?.addEventListener("abort", () => reject(signal.reason));
+    });
+  const { signal: neverAborts } = new AbortController();
+  return {
+    clickElement: (target) => actLater(target.signal, () => shell.clickElement({ ...target, signal: neverAborts })),
+    enterText: (entry) => actLater(entry.signal, () => shell.enterText({ ...entry, signal: neverAborts })),
+    scrollPage: (scroll) => actLater(scroll.signal, () => shell.scrollPage({ ...scroll, signal: neverAborts })),
+  };
+};
+
 const TICKED = ["checkbox", "radio"];
 
 const BROKEN_ACTIONS: readonly BrokenActions[] = [
@@ -160,17 +170,27 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
         return shell.enterText(entry);
       },
     }),
-    failsCases: casesOf("reaches its element once", USING),
+    failsCases: casesOf("reaches its element once", USING_METHODS),
   },
   {
     mistake: "uses no element in a frame",
     breakShell: refuses(({ sitesAround }) => sitesAround.length > 0),
-    failsCases: casesOf("reaches an element in a frame inside another", USING),
+    failsCases: casesOf("reaches an element in a frame inside another", USING_METHODS),
   },
   {
     mistake: "acts only on https pages",
     breakShell: refuses(({ site }) => site.startsWith("http:")),
-    failsCases: casesOf("works on an http page in the public profile", USING),
+    failsCases: casesOf("works on an http page in the public profile", USING_METHODS),
+  },
+  {
+    mistake: "goes on after it has rejected",
+    breakShell: actsAfterStop,
+    failsCases: casesOf("stops when its signal aborts"),
+  },
+  {
+    mistake: "says that every page failed to load",
+    breakShell: withAnswer((answer) => ({ ...answer, hasLoadFailed: true })),
+    failsCases: ["clickElement() names no effect when it stopped none"],
   },
   {
     mistake: "doesn't say what it stopped",
@@ -180,6 +200,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
       "clickElement() stops the effect dialog and says so",
       "clickElement() stops the effect file_picker and says so",
       "clickElement() stops the effect other_app and says so",
+      "clickElement() stops the effect new_window and says so",
       "enterText() stops what Enter sets off and says so",
     ],
   },
@@ -279,7 +300,7 @@ test("every case for the three methods has a broken shell that fails it", () => 
   // `conformance.test.ts` checks the cases behind the broker.
   const uncaught = names.filter(
     (name) =>
-      METHODS.some((method) => name.startsWith(`${method} `)) &&
+      ACTION_METHODS.some((method) => name.startsWith(`${method} `)) &&
       !name.includes("behind the broker") &&
       !caught.has(name),
   );

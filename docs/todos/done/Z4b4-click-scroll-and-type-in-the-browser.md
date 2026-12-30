@@ -84,7 +84,11 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | Ordinary text for a password field | Nothing is typed |
 | A page that cuts the text or writes it another way | The text stays, and the answer says that the field holds something else |
 | A click that sets off a download, a dialog box, a file picker or another app | It is stopped, and the answer names it |
-| A signal that aborts | The call rejects |
+| An element, an obstacle or a cover that changed after the snapshot | Nothing is clicked or typed |
+| A page with two obstacles, of which one stops the action | Nothing is clicked or typed |
+| A page that answers a text with a payment form | The text stays, Enter isn't pressed, and the answer says why |
+| A click whose page fails to load | The answer says that the click is done and that the load failed |
+| A signal that aborts | The call rejects, and nothing of it follows later |
 
 ## Acceptance criteria
 
@@ -124,17 +128,39 @@ pnpm test
 
 A shell can now click, scroll and type ordinary text through `clickElement()`, `scrollPage()` and `enterText()`. The fake shell does all three, and the suite tests them. No agent can use them before `Z4b8`.
 
-**How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the sites, and the obstacles that stop the action. The shell compares all of them with the page in one step with the action. `isDone: false` with a reason means that nothing happened, and a rejection means that nobody knows.
+**How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the sites, and the obstacles that stop the action. The shell compares the element and its sites with the page in one step with the action, and the obstacles and covers as late as it can. `isDone: false` with a reason means that nothing was clicked, typed or pressed. A rejection means that nobody knows, and nothing of the call may follow after it.
 
 **Proposals by the builder, which the owner was not asked about:**
 
 - The five reasons are `element_gone`, `element_changed`, `site_changed`, `obstacle` and `not_usable`. When several hold, a shell gives any of them.
-- `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker` or `other_app`.
-- The value of a tick box, a radio button or a switch is `true`, `false` or `mixed`. The choices of a list follow it as elements with the role `option`, also while it is closed.
+- `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker`, `other_app` or `new_window`. `dialog` covers everything that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey or its own payment sheet too.
+- A shell stops these at all times, also long after an action, unless a person sets them off.
+- An empty new window that gets its address later stays hidden, and the address opens in place of the shown page. A window that gets none is closed and named `new_window`.
+- When a click is out and its page fails to load, the answer is `isDone: true` with `hasLoadFailed: true`.
+- Everything is checked again between a text and Enter. If something differs, the text stays, Enter isn't pressed, and `enterRefused` gives the reason.
+- `refuseAt` is compared with every obstacle on the page, also with one that the snapshot leaves out.
+- An element that the page uses for another row by now, with the same role and name, passes.
+- The value of a tick box, a radio button or a switch is `true`, `false` or `mixed`. The choices of a list follow it as elements with the role `option`, for a list of the browser's own also while it is closed.
 - A password field stays marked after a button such as "Show password" has turned it into an ordinary field, because the next snapshot would otherwise show the password.
 - When a page cuts an ordinary text or writes it another way, the text stays, and `holdsText` is false. A password is different: the shell empties its field.
 - Scrolling to a disabled or covered element works.
-- `FakePage` gets `choices`, `onClick`, `onEnter`, `unusable` and `heightInWindows`, and `ShellUnderTest` gets `clicked()`, `enterPressedIn()` and `scrollPosition()`. `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
+- `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
+
+**Names that nobody has approved yet.** The owner approved the broker's names in the ninety-eighth round, but none of these:
+
+| Where | Names |
+| --- | --- |
+| Methods of a shell | `clickElement()`, `enterText()`, `scrollPage()` |
+| What a call names | `expected`, `refuseAt`, `pressEnter`, `direction` with `up` and `down` |
+| What an answer holds | `isDone`, `reason`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused`, `hasMoved` |
+| Reasons | `element_gone`, `element_changed`, `site_changed`, `obstacle`, `not_usable` |
+| Stopped effects | `download`, `dialog`, `file_picker`, `other_app`, `new_window` |
+| Types and lists | `ElementTarget`, `TextEntry`, `WindowScroll`, `PageScroll`, `ActionRefused`, `ActionRefusal`, `ActionDone`, `ClickDone`, `TextEntryDone`, `ScrollDone`, `PreventedEffect`, `ACTION_REFUSALS`, `PREVENTED_EFFECTS` |
+| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `furtherObstacles`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
+| `FakeEffect` | `opens`, `wantsNewWindow`, `setsOff`, `comesLater`, `showsPassword` |
+| `FakePageChange` | `elements`, `unusable`, `obstacle`, `movesFocusTo` |
+| `FakeShell` | `changePage()`, `clicked`, `enterPressedIn`, `scrollPosition()` |
+| `ShellUnderTest` | `changePage()`, `escapedEffects()`, `clicked()`, `enterPressedIn()`, `scrollPosition()` |
 
 **Checks.** Every case for the three methods has a broken shell that must fail it, and a test fails when a case has none. The checks in the fake shell were also removed one at a time by hand, and the suite noticed each time.
 
