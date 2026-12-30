@@ -102,7 +102,7 @@ check(
   const ev = await turn(r, s.id, "look up both");
   check(responses(ev).length === 2, "both calls from one model turn get a functionResponse");
   check(spans.length === 2, "both tools ran");
-  const lastStart = Math.max(...spans.map((s) => s.startedAt));
-  const firstEnd = Math.min(...spans.map((s) => s.endedAt));
+  const lastStart = Math.max(...spans.map((span) => span.startedAt));
+  const firstEnd = Math.min(...spans.map((span) => span.endedAt));
   check(lastStart < firstEnd, "both calls are running at the same time (concurrent, not one after the other)");
 }

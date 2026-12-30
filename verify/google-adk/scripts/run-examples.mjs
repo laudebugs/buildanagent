@@ -23,7 +23,7 @@ const CONCURRENCY = Number(process.env.EXAMPLE_CONCURRENCY ?? 4);
 const root = resolve(".");
 const repoRoot = resolve(root, "../..");
 // Results are committed, so they name files from the repo root and never by this machine's checkout path.
-const fromRepoRoot = (text) => text.replaceAll(`${repoRoot}/`, "");
+const stripRepoRoot = (text) => text.replaceAll(`${repoRoot}/`, "");
 // Resolve tsx from the workspace (pnpm keeps shared dev tools at the repo root).
 const TSX = import.meta.resolve("tsx");
 
@@ -175,7 +175,7 @@ async function runOne(t, state = {}) {
     toolCalls: stats.toolCalls?.length ? stats.toolCalls : undefined,
     blockedHost: blocked,
     probeState: Object.keys(state).length ? Object.keys(state) : undefined,
-    tail: fromRepoRoot(result.out).trim().split("\n").slice(-8).join("\n").slice(-1200),
+    tail: stripRepoRoot(result.out).trim().split("\n").slice(-8).join("\n").slice(-1200),
   };
 }
 
