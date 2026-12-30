@@ -986,6 +986,38 @@ describe("a run that ends without a pause", () => {
     }
   });
 
+  test("hands them to a new `run()` through its `openWrites` option", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { result } = await start(tool, [email("c1")]);
+    const { messages: history, openWrites } = roundTrip(result.context);
+    const again = await start(tool, [email("c2")], { history, openWrites });
+    assert.deepEqual([idsOf(ran), reasonOf(again.events, "c2")], [["c1"], "POSSIBLE_REPEAT"]);
+    assert.deepEqual(openIdsOf(again.result), ["c1"]);
+
+    const settled = await start(mailer([]).tool, [email("c3")], { history, openWrites: undefined });
+    assert.equal(settled.result.context.openWrites, undefined);
+  });
+
+  test("gives no new call the id of one of them", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { result } = await start(tool, [email("c1")]);
+    const { openWrites } = result.context;
+    const { interceptors } = answering("allow");
+    await start(tool, [email("c1")], { openWrites, interceptors });
+    assert.equal(ran.length, 2);
+    assert.notEqual(ran[1]?.callId, "c1");
+  });
+
+  test("and `run()` refuses a list of another shape at once", () => {
+    const { model } = scripted([text("Done.")]);
+    for (const openWrites of [null, "c1", [{ callId: "c1" }]]) {
+      assert.throws(
+        () => run({ model, system: "", input: "Go.", openWrites } as never),
+        /run\(\) needs openWrites to be the list that an earlier run saved/,
+      );
+    }
+  });
+
   test("keeps them when it was aborted", async () => {
     const abort = new AbortController();
     const { tool } = mailer([

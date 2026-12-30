@@ -22,10 +22,11 @@ import type { HandoffCheck, HandoffEndListener } from "./handoffs.js";
 import type { CallOptions, Interceptors, Observer } from "./hooks.js";
 import { type LoopSetup, runLoop } from "./loop.js";
 import { ObserverBus } from "./observers.js";
+import type { OpenWrite } from "./open-writes.js";
 import { blockingHandlerOf, isSigner } from "./pauses.js";
 import { type ProgressCheck, type ProgressPolicy, progressCheck, resolveProgress } from "./progress.js";
 import type { Context, DoneResult, RunResult } from "./result.js";
-import { resumeSetupOf } from "./resume.js";
+import { checkOpenWrites, resumeSetupOf } from "./resume.js";
 import { type DeliveryReceipt, type SteeringOptions, SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
@@ -282,6 +283,11 @@ export interface RunInput {
   readonly input: string | readonly ContentBlock[];
   /** Earlier messages to send before `input`, such as a previous conversation. */
   readonly history?: readonly Message[];
+  /**
+   * The `context.openWrites` of the run that `history` comes from. This run then holds a call that may repeat one of
+   * those writes, as `continueRun()` does. Without it, the run doesn't know of them.
+   */
+  readonly openWrites?: readonly OpenWrite[] | undefined;
 }
 
 /**
@@ -693,7 +699,7 @@ function signerOf(options: Pick<RunOptions<unknown>, "signer">): ApprovalSigner 
 
 function setupOf(
   options: RunOptions<unknown>,
-  context: Context,
+  context: Pick<Context, "system" | "messages" | "openWrites">,
   input: readonly Message[],
 ): Omit<LoopSetup, "signal" | "steering"> {
   if (!isModel(options.model)) {
@@ -720,11 +726,13 @@ function setupOf(
     );
   }
   const nextId = options.idGenerator ?? randomIds;
+  const { openWrites = [] } = context;
   return {
     runId: nextId(),
     nextId,
-    usedCallIds: usedCallIdsOf(options),
-    openWrites: [],
+    // A new call with the id of an open write would get its effect key.
+    usedCallIds: [...usedCallIdsOf(options), ...openWrites.map(({ callId }) => callId)],
+    openWrites,
     interactive: interactiveOf(options),
     signer,
     model: options.model,
@@ -781,7 +789,9 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
 ): Run<S> {
   const content = typeof options.input === "string" ? [{ type: "text" as const, text: options.input }] : options.input;
   const input: Message = { role: "user", content: [...content] };
-  const setup = setupOf(options, { system: options.system, messages: options.history ?? [] }, [input]);
+  const { system, openWrites = [] } = options;
+  checkOpenWrites("run()", openWrites);
+  const setup = setupOf(options, { system, messages: options.history ?? [], openWrites }, [input]);
   return new RunHandle<S>(setup, options.signal, observersOf(options));
 }
 
@@ -822,14 +832,7 @@ export function continueRun<S = unknown, const T extends AnyTools = AnyTools>(
 ): Run<S> {
   const resume = resumeSetupOf(context, options?.resolutions, options?.recheck);
   const setup = setupOf(options, context, []);
-  const { openWrites = [] } = context;
-  const continued = {
-    ...setup,
-    openWrites,
-    // A new call with the id of an open write would get its effect key.
-    usedCallIds: [...setup.usedCallIds, ...openWrites.map(({ callId }) => callId)],
-    ...(resume === undefined ? {} : { resume }),
-  };
+  const continued = resume === undefined ? setup : { ...setup, resume };
   return new RunHandle<S>(continued, options.signal, observersOf(options));
 }
 

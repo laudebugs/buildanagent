@@ -116,9 +116,16 @@ function checkContext(context: unknown): asserts context is Context {
   if (context.pendingCards !== undefined && !isObject(context.pendingCards)) {
     invalid("needs pendingCards to be an object of cards by request id");
   }
-  if (context.openWrites !== undefined && !isOpenWriteList(context.openWrites)) {
-    invalid("needs openWrites to be the list that the earlier run saved");
-  }
+  checkOpenWrites("continueRun()", context.openWrites);
+}
+
+/** Checks the open writes that `run()` or `continueRun()` starts with. */
+export function checkOpenWrites(
+  starter: "run()" | "continueRun()",
+  openWrites: unknown,
+): asserts openWrites is readonly OpenWrite[] | undefined {
+  if (openWrites === undefined || isOpenWriteList(openWrites)) return;
+  throw new SdkError("invalid_run_options", `${starter} needs openWrites to be the list that an earlier run saved`);
 }
 
 /** Whether `value` has the shape of `Context.openWrites`. */
