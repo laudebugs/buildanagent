@@ -78,7 +78,7 @@ export function withBeforeExecute(
 
 /** The error that a call's `execute` throws when its tool didn't start. The SDK then gives the call a not-run result. */
 export function keptBackError(): Error {
-  return Object.assign(new Error("the tool didn't start, because the turn had stopped"), { [KEPT_BACK]: true });
+  return Object.assign(new Error("the tool didn't start, because the call was cancelled first"), { [KEPT_BACK]: true });
 }
 
 /** Whether a run with these hooks waits for a person's answer, because `blockingApprovals()` is among them. */

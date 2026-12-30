@@ -11,9 +11,16 @@ interface StartProgress {
   readonly callId: string;
   /** Aborted once the tool may no longer start: by a stop, or because the log couldn't be written. */
   readonly signal: AbortSignal;
-  wasTried: boolean;
+  wrapCalledTool: boolean;
   hasStarted: boolean;
 }
+
+const progressOf = ({ callId, signal }: ToolContext<unknown>): StartProgress => ({
+  callId,
+  signal,
+  wrapCalledTool: false,
+  hasStarted: false,
+});
 
 /** Links a tool's context to its call. `wrap` may give the tool another call id, and a copied context keeps the link. */
 const PROGRESS = Symbol("buildanagent.harness.startProgress");
@@ -29,7 +36,7 @@ export class ToolStarts {
    * call's tool can't start any more.
    */
   watch(ctx: ToolContext<unknown>): ToolContext<unknown> {
-    const progress = { callId: ctx.callId, signal: ctx.signal, wasTried: false, hasStarted: false };
+    const progress = progressOf(ctx);
     this.#byCallId.set(ctx.callId, progress);
     const linked: LinkedContext = { ...ctx, [PROGRESS]: progress };
     return linked;
@@ -38,7 +45,7 @@ export class ToolStarts {
   /** Whether `wrap` called the call's tool, and the abort came before the tool started. It never starts then. */
   wasKeptBack(callId: string): boolean {
     const progress = this.#byCallId.get(callId);
-    return progress?.wasTried === true && !progress.hasStarted && progress.signal.aborted;
+    return progress?.wrapCalledTool === true && !progress.hasStarted && progress.signal.aborted;
   }
 
   /**
@@ -51,9 +58,8 @@ export class ToolStarts {
     run: () => Promise<T>,
   ): Promise<T> {
     // A `wrap` that builds a context of its own, with an id of its own, leaves nothing that names the call.
-    const unknownCall = { callId: ctx.callId, signal: ctx.signal, wasTried: false, hasStarted: false };
-    const progress = (ctx as LinkedContext)[PROGRESS] ?? this.#byCallId.get(ctx.callId) ?? unknownCall;
-    progress.wasTried = true;
+    const progress = (ctx as LinkedContext)[PROGRESS] ?? this.#byCallId.get(ctx.callId) ?? progressOf(ctx);
+    progress.wrapCalledTool = true;
     await prepare(progress.callId, progress.signal);
     progress.signal.throwIfAborted();
     progress.hasStarted = true;

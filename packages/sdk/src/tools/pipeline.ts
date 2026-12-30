@@ -504,14 +504,20 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
   }
 }
 
+/** The checked calls of one step on their way through `start()` and `deliver()`. */
+interface Batch {
+  readonly prepared: readonly Prepared[];
+  readonly ctx: PipelineContext;
+  /** Cancels every call of the step. */
+  readonly controller: AbortController;
+  /** The entry at an index resolves once every result before that index has been passed on. */
+  readonly resultsBeforePassedOn: readonly PromiseWithResolvers<void>[];
+}
+
 // Starts every ready call by the scheduling rules and returns, in model order, the promise of each call's result.
-// `resultsBeforePassedOn[index]` resolves once every result before that index has been passed on.
 function start(
-  prepared: readonly Prepared[],
+  { prepared, ctx, controller, resultsBeforePassedOn }: Batch,
   sequential: boolean,
-  ctx: PipelineContext,
-  batch: AbortController,
-  resultsBeforePassedOn: readonly PromiseWithResolvers<void>[],
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
@@ -527,8 +533,8 @@ function start(
     if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
     try {
       // The model planned this call without the person's answer, so it decides about the call again once it has that.
-      if (waitsBehindAsking(item) && !batch.signal.aborted) return notRun(item.call, item.tool, "person_asked");
-      const result = await runReady(item, ctx, batch);
+      if (waitsBehindAsking(item) && !controller.signal.aborted) return notRun(item.call, item.tool, "person_asked");
+      const result = await runReady(item, ctx, controller);
       if (result !== undefined && needsPerson(result)) askedPerson.push(item);
       return result;
     } finally {
@@ -576,9 +582,8 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
  * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
  * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. A call whose result asks
  * for a person keeps the calls that wait behind it from running: every later one in a step that runs one call at a time,
- * and otherwise the later ones with its `resourceKey`. A call the gate paused
- * gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated. A call its
- * last check held is left out too.
+ * and otherwise the later ones with its `resourceKey`. A call the gate paused gets no result and is left out; each one
+ * reaches `ctx.onPause`, in model order, once every call is gated. A call its last check held is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -610,16 +615,11 @@ async function runCalls(
   const sequential =
     calls.some((call) => byName.get(call.name)?.executionMode === "sequential") ||
     prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
-  const { batch, release } = batchController(ctx.signal);
+  const { batch: controller, release } = batchController(ctx.signal);
   try {
     const resultsBeforePassedOn = prepared.map(() => Promise.withResolvers<void>());
-    return await deliver(
-      prepared,
-      start(prepared, sequential, ctx, batch, resultsBeforePassedOn),
-      ctx,
-      batch,
-      resultsBeforePassedOn,
-    );
+    const batch: Batch = { prepared, ctx, controller, resultsBeforePassedOn };
+    return await deliver(batch, start(batch, sequential));
   } finally {
     release();
   }
@@ -630,11 +630,8 @@ async function runCalls(
 // that happened is recorded, and then the first error is thrown. A receiver that throws is a failed call too: it
 // cancels the siblings, and the results after it are still passed on.
 async function deliver(
-  prepared: readonly Prepared[],
+  { prepared, ctx, controller, resultsBeforePassedOn }: Batch,
   running: readonly (Promise<Settled<ToolResult | undefined>> | undefined)[],
-  ctx: PipelineContext,
-  batch: AbortController,
-  resultsBeforePassedOn: readonly PromiseWithResolvers<void>[],
 ): Promise<ToolCallResult[]> {
   const results: ToolCallResult[] = [];
   let failure: { readonly error: unknown } | undefined;
@@ -656,7 +653,7 @@ async function deliver(
       await ctx.onResult?.(entry);
     } catch (error) {
       failure ??= { error };
-      batch.abort(error);
+      controller.abort(error);
     }
   }
   if (failure !== undefined) throw failure.error;
