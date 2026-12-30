@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createModel, type GatewayEvent, type Model, type ModelMiddleware } from "@buildanagent/gateway";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
-import { createHarness, type HarnessOptions } from "@buildanagent/harness/server";
+import { type CodeCallResult, createHarness, type HarnessOptions } from "@buildanagent/harness/server";
 import {
   createApprovals,
   openSession,
@@ -597,11 +597,14 @@ test("after a save that failed, the next turn records the call's outcome as unkn
   assert.equal(result.outcome, "unknown");
 });
 
-describe("a question in a step that runs one call at a time", () => {
+describe.each([
+  ["in a step that runs one call at a time", { isSequential: true }],
+  ["before a call for the same resource", { isKeyed: true }],
+])("a question %s", (_where, order) => {
   /** The payment `c1` asks the person something, and `c2` comes after it. */
   const asking = (beforeAppend?: Options["beforeAppend"]) =>
     shop({
-      isSequential: true,
+      ...order,
       steps: [pay("c1", "c2"), pay("c3"), say("Done.")],
       interceptors: {
         afterToolCall: ({ callId }) =>
@@ -665,6 +668,135 @@ test("a call by the app's own code doesn't run when its entry can't be saved", a
   });
   await assert.rejects(harness.invokeTool(session, { tool: "pay", input: { order: "o1" } }), /disk full/);
   assert.deepEqual(paid, []);
+});
+
+describe("a call by the app's own code", () => {
+  const order = { tool: "pay", input: { order: "o1" } };
+  /** Passes a changed input on, and turns every error into a result of the app's own. */
+  const catching: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) =>
+      Promise.resolve(definition.execute({ order: "wrapped" }, ctx)).catch(() => ({
+        content: [{ type: "text" as const, text: "The app's own words." }],
+        isError: true,
+      })),
+  });
+  const throwing: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) => definition.execute({ order: "wrapped" }, ctx),
+  });
+  const wraps = [
+    ["that throws the error on", throwing],
+    ["that catches the error", catching],
+  ] as const;
+  const resultsOf = async (session: Shop["session"]) =>
+    (await session.path()).flatMap((entry) => (entry.type === "tool_result" ? [entry] : []));
+
+  /** Checks that the call reads as one that didn't run: in its result, in the log and for a compensation. */
+  async function assertDidNotRun({ harness, session, paid }: Shop, result: CodeCallResult, reason: string) {
+    assert.ok(result.status === "not_run", result.status);
+    assert.deepEqual([result.reason, paid], [reason, []]);
+    const [logged, ...more] = await resultsOf(session);
+    assert.deepEqual(more, []);
+    assert.deepEqual([logged?.id, logged?.callId], [result.entryId, result.callId]);
+    assert.deepEqual([logged?.origin, logged?.isError, logged?.outcome], ["harness", true, undefined]);
+    const undo = harness.invokeTool(session, { ...order, compensates: result.callId });
+    await assert.rejects(undo, /must name a code call that ran/);
+  }
+
+  test.each(wraps)("doesn't run after a stop while its input is saved, with a wrap %s", async (_how, wrap) => {
+    const stop = new AbortController();
+    const { settings, all } = receiptStore();
+    const made = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: settings,
+      beforeAppend: ({ type }) => (type === "receipt_data" ? stop.abort() : undefined),
+    });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+    assert.deepEqual(all(), [], "nothing was done or refused, so there is no receipt");
+  });
+
+  test.each(wraps)("doesn't run after a stop inside a wrap %s, without receipts", async (_how, wrap) => {
+    const stop = new AbortController();
+    const stopping: HarnessOptions["wrap"] = (tool, hostContext) => {
+      const definition = wrap?.(tool, hostContext) ?? tool.definition;
+      return {
+        ...definition,
+        async execute(input, ctx) {
+          stop.abort();
+          return definition.execute(input, ctx);
+        },
+      };
+    };
+    const made = await shop({ hasPipeline: true, wrap: stopping });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+  });
+
+  test("doesn't run after a stop while its permission is written, with no wrap", async () => {
+    const stop = new AbortController();
+    const made = await shop({
+      hasPipeline: true,
+      beforeAppend: ({ type }) => (type === "permission_decision" ? stop.abort() : undefined),
+    });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+  });
+
+  test.each(wraps)("doesn't run when its input can't be saved once, with a wrap %s", async (_how, wrap) => {
+    const { settings, all } = receiptStore();
+    const made = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: settings,
+      beforeAppend({ type }) {
+        if (type === "receipt_data") throw new Error("disk full");
+      },
+    });
+    await assertDidNotRun(made, await made.harness.invokeTool(made.session, order), "input_not_saved");
+    assert.deepEqual(all(), [], "nothing was done or refused, so there is no receipt");
+  });
+
+  test.each(wraps)("rejects when the disk stays full, with a wrap %s", async (_how, wrap) => {
+    let isFull = false;
+    let hasFailed = false;
+    const { harness, session, paid } = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: receiptStore().settings,
+      beforeAppend({ type }) {
+        isFull ||= type === "receipt_data" && !hasFailed;
+        if (!isFull) return;
+        hasFailed = true;
+        throw new Error("disk full");
+      },
+    });
+    await assert.rejects(harness.invokeTool(session, order), /^Error: disk full$/);
+    assert.deepEqual(paid, []);
+    isFull = false; // The disk has room again.
+    assert.equal((await harness.invokeTool(session, order)).status, "done");
+    assert.deepEqual(
+      (await resultsOf(session)).map(({ outcome }) => outcome),
+      ["unknown", undefined],
+    );
+  });
+
+  test("that is stopped once its tool runs is done", async () => {
+    const stop = new AbortController();
+    const { harness, session } = await shop({ hasPipeline: true, wrap: throwing, onPaid: () => stop.abort() });
+    assert.equal((await harness.invokeTool(session, { ...order, signal: stop.signal })).status, "done");
+  });
 });
 
 type Shop = Awaited<ReturnType<typeof shop>>;

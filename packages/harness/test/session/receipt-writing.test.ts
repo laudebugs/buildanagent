@@ -8,6 +8,7 @@ import { createChecks, createPermissionPipeline } from "@buildanagent/harness/pe
 import type { CheckResult } from "@buildanagent/harness/permissions/node";
 import { createHarness, type Harness, type ReceiptSettings } from "@buildanagent/harness/server";
 import {
+  createApprovals,
   memoryLock,
   openSession,
   purgeSession,
@@ -361,6 +362,58 @@ describe("a pause that is answered on two branches", () => {
     );
     await assertSeries(all());
   });
+
+  test("a code call that is stopped after a person's yes gets no receipt, because its tool never ran", async () => {
+    const stop = new AbortController();
+    const { session, harness, runs, all } = await setUp([]);
+    const stopping: Harness["wrap"] = ({ definition }) => ({
+      ...definition,
+      async execute(given, ctx) {
+        stop.abort();
+        return definition.execute(given, ctx);
+      },
+    });
+    const stopped = createHarness({ ...harness, wrap: stopping });
+    await stopped.invokeTool(session, { tool: "refund", input });
+    const approvals = createApprovals(stopped);
+    const [pending] = await approvals.pending(session);
+    const yes = { requestId: pending?.request.id ?? "", decision: "allow" as const, by: "ada" };
+    const result = await approvals.resolve(session, [yes], { signal: stop.signal });
+    assert.equal("status" in result ? result.status : undefined, "not_run");
+    assert.deepEqual([runs, all()], [[], []]);
+  });
+
+  test.each([false, true])(
+    "a call held back by a question isn't in the turn's receipt (another process answers: %s)",
+    async (isAnsweredElsewhere) => {
+      const { session, harness, backend, runs, all } = await setUp([
+        calls(["c1", "export"], ["c2", "export"]),
+        say("Done."),
+      ]);
+      const asking: Harness = {
+        ...harness,
+        interceptors: {
+          // A step with a confirm runs its calls one at a time.
+          beforeToolCall: () => ({ decision: "allow", confirm: async () => undefined }),
+          afterToolCall: ({ callId }) =>
+            callId === "c1" ? { pause: { kind: "clarification", question: "Which format?" } } : undefined,
+        },
+      };
+      await go(session, asking);
+      assert.equal(runs.length, 1);
+      const next = await setUp([say("Done.")]);
+      const [answering, on, receipts] = isAnsweredElsewhere
+        ? [next.harness, await openSession({ ...(await movedTo(backend)), key: KEY }), next.all]
+        : [asking, session, all];
+      const approvals = createApprovals(answering);
+      const [pending] = await approvals.pending(on);
+      await approvals.resolve(on, [{ requestId: pending?.request.id ?? "", answer: "CSV", by: "ada" }]);
+      assert.deepEqual(
+        receipts().map((receipt) => itemsOf(receipt, "effect").map(({ callId }) => callId)),
+        [["c1"]],
+      );
+    },
+  );
 
   test("a turn that goes on from the middle of an ended one doesn't record its calls again", async () => {
     const { session, harness, all } = await setUp([...exporting(), say("Hello.")]);

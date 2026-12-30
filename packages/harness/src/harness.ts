@@ -211,7 +211,8 @@ export interface CodeCall<H = unknown> {
    * an effect key of its own. The `code_call` entry records the link.
    */
   readonly compensates?: string;
-  /** Aborts the call. An aborted signal before the call starts writes nothing; the tool receives it as `ctx.signal`. */
+  /** Aborts the call. Aborted before the call, it writes nothing; before the tool starts, the call ends `not_run`; and
+   * after that the tool hears of it through `ctx.signal`. */
   readonly signal?: AbortSignal;
   /** The clock of the entries, the signed request and the tool's `ctx.clock`. Default the system clock. */
   readonly clock?: Clock;
@@ -228,6 +229,8 @@ export interface CodeCall<H = unknown> {
  * - `done`: the tool ran. `result` is the whole of what it returned, with a write outcome's sentence in front of its
  *   content, even when the call's `tool_result` entry holds it capped.
  * - `denied`: the permission pipeline or a person refused the call. The tool never ran.
+ * - `not_run`: the call was let run, but its tool never started. `reason` is `stopped` when the call's `signal` came
+ *   first, and `input_not_saved` when the harness writes receipts and couldn't save the input that your `wrap` changed.
  * - `awaiting_approval`: a person must answer `pending` through `Approvals.resolve()`. It has no `entryId`.
  *
  * `entryId` is the id of the call's `tool_result` entry. `effectKey` is the call's effect identity: from the tool's
@@ -242,6 +245,12 @@ export type CodeCallResult =
       readonly effectKey: string;
     }
   | { readonly status: "denied"; readonly callId: string; readonly reason: string; readonly entryId: string }
+  | {
+      readonly status: "not_run";
+      readonly callId: string;
+      readonly reason: "stopped" | "input_not_saved";
+      readonly entryId: string;
+    }
   | {
       readonly status: "awaiting_approval";
       readonly callId: string;
@@ -263,11 +272,14 @@ export interface Harness<H = unknown> extends HarnessOptions<H> {
    * writes what the session lacks: a new session's header and environment stamp, and a result for each earlier code
    * call a crash left open.
    *
-   * The call ends one of three ways:
+   * The call ends one of four ways:
    *
    * - An allow runs the tool through the harness's `wrap` with `call.hostContext`, writes its `tool_result` and returns
    *   `done`. The harness's `context` policy caps the stored result, and the store's entry bound cuts it to fit, with
    *   its outcome kept.
+   * - A stop, or a changed input that can't be saved, before the tool starts keeps it from starting, whatever `wrap`
+   *   returns. The call writes an error `tool_result` and returns `not_run`. When that entry can't be written either, it
+   *   rejects with the store's error, and the session's next code call records the outcome as unknown.
    * - A deny writes an error `tool_result` and returns `denied`.
    * - An ask that no sticky allowance covers writes an `approval_requested` entry, signed as `createPendingRequest()`
    *   signs it, and returns `awaiting_approval`. `Approvals.resolve()` answers it.

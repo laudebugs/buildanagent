@@ -1,6 +1,6 @@
 /**
- * Which calls of a turn have started their tools. The app's `wrap` runs between the harness and the tool and can take a
- * while, so the turn can be stopped before the tool starts. The tool must not start then, and the call counts as not run.
+ * Which calls of a turn, or of the app's own code, have started their tools. The app's `wrap` runs between the harness and the tool and can take a
+ * while, so the call can be stopped before the tool starts. The tool must not start then, and the call counts as not run.
  */
 
 /** How far a call has come on its way to its tool. */
@@ -11,7 +11,7 @@ interface StartProgress {
   hasStarted: boolean;
 }
 
-/** The tool starts of one turn, by call id. */
+/** The tool starts of one turn or one code call, by call id. */
 export class ToolStarts {
   readonly #progress = new Map<string, StartProgress>();
 

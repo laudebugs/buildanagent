@@ -160,27 +160,23 @@ export function receiptSaverFor<H>(
 }
 
 /**
- * `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. With `starts`, a
- * stop until then keeps the tool from starting. A code call has none, because it has no result yet that says that its
- * tool didn't run.
+ * `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. A stop until then
+ * keeps the tool from starting.
  */
 export function savingInputs<H>(
   wrap: ToolWrapper<H> | undefined,
   saver: ReceiptSaver | undefined,
-  starts?: ToolStarts,
+  starts: ToolStarts,
 ): ToolWrapper<H> | undefined {
-  // Without a `wrap`, the SDK's own check right before the call is enough.
-  if (saver === undefined && (wrap === undefined || starts === undefined)) return wrap;
+  // Without a `wrap`, the check right before the call is enough.
+  if (saver === undefined && wrap === undefined) return wrap;
   const savingFirst = (tool: RegisteredTool): RegisteredTool => ({
     ...tool,
     definition: {
       ...tool.definition,
       async execute(input, ctx) {
         const save = async (signal?: AbortSignal) => saver?.saveInput(ctx.callId, input, signal);
-        const run = async () => tool.definition.execute(input, ctx);
-        if (starts !== undefined) return starts.start(ctx.callId, save, run);
-        await save();
-        return run();
+        return starts.start(ctx.callId, save, async () => tool.definition.execute(input, ctx));
       },
     },
   });
