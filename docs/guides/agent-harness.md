@@ -61,21 +61,21 @@ The table condenses [harness research §1][har1] and the [sessions note §8][n-s
 
 Layers 2 to 4 run inside the SDK's `transformContext` interceptor ([harness decision 8][har6]; [SDK guide §6][g6]). Every compaction is an appended entry, originals are never deleted, and layers 3 to 5 are ablated against the baseline before they stay on for 128K+ models ([harness research §2][har2]).
 
-**Pi, Cloudflare Think and Codex compact at more than one trigger point, and only they keep a 20K tail.** The seven harnesses differ widely ([harness research §2][har2]):
+**Pi, Claude, Codex, Cloudflare Think and OpenHands compact at more than one trigger point, but only Pi, Think and Codex are known to keep a 20K tail.** The seven harnesses differ widely ([harness research §2][har2]; the Claude row follows Claude's docs as of December 2026):
 
 | Harness | Between turns | Mid-turn | On provider overflow | Originals kept |
 |---|---|---|---|---|
 | Pi 1.5.2 | window − 16,384 | same check before the next turn | one compact-and-retry | yes, in the tree |
-| Claude SDK 0.3.327 | CLI auto-compaction at a per-model window: near 400K by default on current 1M models since 0.3.334 ([docs][cc-compact]) | not exposed | not documented | yes, on disk |
+| Claude SDK 0.3.355 | CLI auto-compaction at a per-model window: near 400K by default on current 1M models since 0.3.334 ([docs][cc-compact]) | yes; no separate threshold documented ([docs][cc-midturn]) | compacts, and once more if the request is still too long ([docs][cc-overflow]; [changelog][cc-changelog] 2.1.284) | yes, on disk ([docs][cc-storage]) |
 | Codex `4389a52` | 90% of window; async at 65% | after a sampling step | no retry on the main path | yes, in the rollout |
 | Cloudflare Think 0.23.0 | `compactAfter(threshold)` | opt-in at 90% | opt-in, one retry | yes, as overlays |
 | OpenHands 1.62.0 | > 240 events or `max_tokens` | condenser on every step | `CondensationRequest` | yes, as a tombstone |
 | OpenAI 0.21.0 | ≥ 10 non-user items | no | no | **no**: session replaced |
 | LangChain 1.6.1 | only if a trigger is set | same hook | no | **no**: all messages removed |
 
-Pi, Think and Codex (for user text) keep about 20,000 recent tokens; OpenHands keeps the back half of its events and LangChain keeps 20 messages ([harness fact-check row 35][hfc]). The two harnesses that delete originals, OpenAI's compaction session and LangChain's summarization, are the ones we avoid ([context note, reversibility][n-ctx-rev]).
+Pi, Think and Codex (for user text) keep about 20,000 recent tokens; OpenHands keeps the back half of its events and LangChain keeps 20 messages ([harness fact-check row 35][hfc]). Claude keeps the most recent exchanges, but its docs give no size ([docs][cc-tail]). The two harnesses that delete originals, OpenAI's compaction session and LangChain's summarization, are the ones we avoid ([context note, reversibility][n-ctx-rev]).
 
-**The overflow retry is common but not universal, so it is the fifth layer and an optional one.** The main report's review asked for three trigger points, between turns, mid-turn and on overflow ([main fact-check, review item 3][fc-review]). Pi and Think implement all three, but Codex's main sampling path returns `ContextWindowExceeded` without a retry and relies on its 65% background threshold instead ([harness research §2][har2]; [harness fact-check rows 25–26][hfc]). We keep the retry because it is one bounded attempt, and we classify overflow errors per provider, as Think's classifier does ([context note, implication 5][n-ctx-impl]).
+**The overflow retry is common but not universal, so it is the fifth layer and an optional one.** The main report's review asked for three trigger points, between turns, mid-turn and on overflow ([main fact-check, review item 3][fc-review]). Pi, Claude, Think and OpenHands implement all three, but Codex's main sampling path returns `ContextWindowExceeded` without a retry and relies on its 65% background threshold instead ([harness research §2][har2]; [harness fact-check rows 25–26][hfc]). We keep the retry because it is one bounded attempt, and we classify overflow errors per provider, as Think's classifier does ([context note, implication 5][n-ctx-impl]).
 
 **The cheap layers carry most of the measured value on SWE-bench Verified.** Masking old observations "halves cost relative to the raw agent while matching, and sometimes slightly exceeding, the solve rate of LLM summarization" in SWE-agent on SWE-bench Verified ([arXiv 2508.21433](https://arxiv.org/abs/2508.21433); [harness fact-check, R1][hfc-r1]). The halving does not hold for every model: for Qwen3-32B with thinking, masking cut cost by only 9.8% (not significant, p = 0.16), and for Gemini 2.5 Flash with thinking it lowered the solve rate by 9.9% against the raw agent. The authors warn that the result "may not generalize to domains where agent-environment interactions are more succinct" (§ 6). The paper's Qwen3-Coder 480B figures are two strategies side by side, not a before and after: masking solved 54.8% at $0.61 per instance, LLM summarization 53.8% at $0.64 and the raw agent 53.4% at $1.29 ([harness fact-check, R1][hfc-r1]). In Anthropic's internal eval, context editing alone improved performance by 29% and cut tokens by 84% in a 100-turn search task, a vendor eval with no public task set ([context note, measured payoffs][n-ctx-pay]). Cloudflare truncates older tool output to 500 characters at read time and "does NOT mutate stored messages" ([harness research §2][har2]). Masking therefore runs before summarization, and summarization is the expensive fallback.
 
@@ -485,6 +485,11 @@ The boundary with the SDK is already settled: the harness owns the session log f
 [or-auto]: https://openrouter.ai/docs/guides/routing/routers/auto-router
 [cf-auto]: https://blog.cloudflare.com/auto-router/
 [cc-compact]: https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds
+[cc-midturn]: https://code.claude.com/docs/en/errors
+[cc-overflow]: https://code.claude.com/docs/en/errors#prompt-is-too-long
+[cc-changelog]: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+[cc-storage]: https://code.claude.com/docs/en/agent-sdk/session-storage
+[cc-tail]: https://code.claude.com/docs/en/agent-sdk/agent-loop#automatic-compaction
 [an-effort]: https://platform.claude.com/docs/en/build-with-claude/effort
 [an-pm-effort]: https://platform.claude.com/docs/en/build-with-claude/effort-per-message
 [oa-caching]: https://developers.openai.com/api/docs/guides/prompt-caching
