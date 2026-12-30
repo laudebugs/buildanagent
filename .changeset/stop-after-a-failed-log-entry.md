@@ -12,8 +12,8 @@ Breaking Changes: two public types have a new value, so code that switches over 
 
 **A question or a handoff now holds back the calls that wait behind it.** They don't run, and the model reads that it can make them again after the answer. Before, they ran without the answer, and before the question was in the log.
 
-- In a step that runs one call at a time, every later call is held back, including a second question. In any other step, only the later calls with the same `resourceKey` are.
-- Approvals hold nothing back. A call that was already approved and is then held back needs a new approval.
+- In a step that runs one call at a time, every later call is held back, including a second question, but not a call that waits for an approval. In any other step, only the later calls with the same `resourceKey` are.
+- Approvals hold nothing back. A call that was already approved and is then held back needs a new approval, also when the approval was "for this session".
 
 **A stop before your own `wrap` starts the tool now keeps the tool from running**, in a turn and in `invokeTool()`. Once `wrap` has called the tool, the call counts as not run, whatever `wrap` returns, and `afterToolCall` isn't called. The same holds when receipts are on and an input that `wrap` changed can't be saved. Before, a stop still let the tool run. A failed save was reported to `afterToolCall` as if the tool had run. Three limits:
 

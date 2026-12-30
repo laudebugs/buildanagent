@@ -679,9 +679,10 @@ Every tool gets a `ctx.signal` that fires when the run is aborted. It also fires
 
 Some calls wait for an earlier call of their step, and the model planned them without knowing that a person would be asked. So once a tool asks the user something or hands the browser to a person, the calls that wait behind it don't run. The model reads that they didn't run and that it can make them again once it has the answer. Their results carry `details.failure` with the kind `not_run` and the reason `person_asked`, and `afterToolCall` isn't called for them.
 
-- **In a step that runs one call at a time**, every later call is held back. That is a step with a sequential tool, a step in which a gate's allow has a `confirm`, and approved calls that a `recheck` or a card makes run one at a time.
-- **In any other step**, only the later calls with the asking call's `resourceKey` are held back. After a handoff of the browser, for example, a click with the same key doesn't run. Calls with another key or none run as usual.
+- **In a step that runs one call at a time**, every later call is held back, except one that waits for an approval. That is a step with a sequential tool, a step in which a gate's allow has a `confirm`, and approved calls that a `recheck` or a card makes run one at a time.
+- **In any other step**, only the later calls with the asking call's `resourceKey` are held back. Read-only calls with one key run side by side, so they aren't held back behind each other. After a handoff of the browser, for example, a click with the same key doesn't run. Calls with another key or none run as usual.
 - **An approval holds nothing back.** The run asks for it before the call runs, and the step's other calls run as usual, also when a `confirm` asks.
+- **A call that waits for an approval** isn't held back. If the approval comes before the answer, the call runs before the answer.
 - **A held-back call that a person had approved** uses up its approval. When the model makes the call again, your gate is asked again.
 - **When the question or handoff can't be signed**, nobody is asked, and the calls behind it still don't run. The model reads both results and goes on.
 
