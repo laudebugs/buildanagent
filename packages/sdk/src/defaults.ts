@@ -106,6 +106,8 @@ export const SDK_DEFAULTS = deepFreeze({
   repeats: {
     /** How long a tool's `lookUp` may take before a person is asked, unless the tool sets its own limit. */
     lookUpTimeoutMs: 30_000,
+    /** How many open writes of one tool a run keeps before it holds every further call of that tool. */
+    maxOpenWrites: 100,
     /** Why a person is asked, as shown beside the earlier write and the new one. */
     reasons: {
       unknown:
@@ -118,6 +120,10 @@ export const SDK_DEFAULTS = deepFreeze({
       several:
         '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Running this one could ' +
         "repeat them.",
+      /** For a tool that has as many open writes as a run keeps. */
+      full:
+        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. A run keeps no more than ' +
+        "{limit} open for one tool, so it asks before any further call. Allowing this one settles them all.",
     },
     /** The outcome of a call that was refused, because nobody can be asked. */
     refused: {
@@ -205,7 +211,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "988c5f8ef22add507338b075bba1a9881c992069fefc67dcf38a6423a604a7d2";
+export const DEFAULTS_HASH = "b9f1d4be9c57212ab016eedc3de69ea73af5d8a282b49223a7cdd92a6d47a7be";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

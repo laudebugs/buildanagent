@@ -137,10 +137,14 @@ export class OpenWrites {
     return this.#unstoredInputs.has(callId) ? { value: this.#unstoredInputs.get(callId) } : undefined;
   }
 
+  /** The open writes of `tool`, in the order in which they were made. None for a tool that may repeat its writes. */
+  ofTool(tool: AnyTool): readonly OpenWrite[] {
+    return isProtected(tool) ? this.list().filter((write) => write.tool === tool.name) : [];
+  }
+
   /** The open writes that a call of `tool` with `input` may repeat, in the order in which they were made. */
   repeatedBy(tool: AnyTool, input: unknown): PossibleRepeats {
-    if (!isProtected(tool)) return { writes: [] };
-    const sameTool = this.list().filter((write) => write.tool === tool.name);
+    const sameTool = this.ofTool(tool);
     const rule = tool.effect?.safeToRepeat;
     if (typeof rule !== "function") return { writes: sameTool };
     let failure: { readonly ruleError: unknown } | undefined;

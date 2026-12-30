@@ -141,6 +141,61 @@ describe("a person has allowed the call to repeat a write", () => {
   });
 });
 
+describe("a tool has as many open writes as a run keeps", () => {
+  const many = (count: number): OpenWrite[] =>
+    Array.from({ length: count }, (_, index) => ({ ...first, callId: `m${index}`, input: { to: `person ${index}` } }));
+  /** The tool's own rule says that a call to another person repeats nothing. */
+  const comparing = (effect: Partial<ToolEffect<Input>> = {}) =>
+    mailer({ safeToRepeat: (earlier, later) => earlier.to !== later.to, ...effect });
+
+  test("so a call that repeats none of them is held too, but not one write earlier", async () => {
+    const writes = many(100);
+    assert.deepEqual((await decide(comparing(), writes)).decision, { kind: "unresolved", writes });
+    assert.deepEqual((await decide(comparing(), many(99))).decision, { kind: "run" });
+  });
+
+  test("but a tool of another name isn't", async () => {
+    const others = many(100).map((write) => ({ ...write, tool: "send_sms" }));
+    assert.deepEqual((await decide(comparing(), others)).decision, { kind: "run" });
+  });
+
+  test("but an identical retry under its first key still runs, because it adds none", async () => {
+    const [retried, ...others] = many(100);
+    assert.ok(retried);
+    const write: OpenWrite = { ...retried, retry: "same_key" };
+    const { decision } = await decide(comparing(), [write, ...others], { to: "person 0" });
+    assert.deepEqual(decision, { kind: "same_key", write });
+  });
+
+  test("so all are looked up at once, and one settled write makes room", async () => {
+    let started = 0;
+    let allStarted = () => {};
+    const together = new Promise<void>((resolve) => {
+      allStarted = resolve;
+    });
+    const tool = comparing({
+      lookUp: async ({ to }) => {
+        started += 1;
+        if (started === 100) allStarted();
+        await together;
+        return to === "person 7" ? "not_found" : outcome("unknown");
+      },
+    });
+    const { decision, left, settled } = await decide(tool, many(100));
+    assert.deepEqual([decision, left.length, settled], [{ kind: "not_in_effect", writes: [] }, 99, ["m7"]]);
+  });
+
+  test("a write that is found makes room, and stops only a call that repeats it", async () => {
+    const lookUp: LookUp = async ({ to }) => outcome(to === "person 7" ? "applied" : "unknown");
+    const open = new OpenWrites(many(100));
+    const { run } = lookUpRun(new AbortController().signal);
+    const other = await settleOrDecide(open, { tool: comparing({ lookUp }), input: CAROL, allowed: NONE }, run);
+    assert.deepEqual(other, { kind: "not_in_effect", writes: [] });
+    const same = { tool: comparing({ lookUp }), input: { to: "person 7" }, allowed: NONE };
+    assert.equal((await settleOrDecide(open, same, run)).kind, "found");
+  });
+});
+
 describe("a person decides", () => {
   test("when the tool has no look-up", async () => {
     const { decision, left } = await decide(mailer(), [first, second]);
@@ -258,6 +313,15 @@ describe("the person reads", () => {
       `Part of an earlier "send_email" call took effect: 3 of 5 emails sent; list updated. ${second}`,
     );
     assert.equal(repeatReason([partial]), `Part of an earlier "send_email" call took effect. ${second}`);
+  });
+
+  test("that no more writes can stay open", () => {
+    const writes = Array.from({ length: 100 }, () => first);
+    assert.equal(
+      repeatReason(writes),
+      '100 earlier "send_email" calls may already have taken effect, in whole or in part. A run keeps no more than 100 ' +
+        "open for one tool, so it asks before any further call. Allowing this one settles them all.",
+    );
   });
 
   test("how many writes are open", () => {

@@ -22,7 +22,7 @@ export type RepeatDecision =
   | { readonly kind: "run" }
   /** The call runs under the effect key of `write`, which stays open until the call has ended. */
   | { readonly kind: "same_key"; readonly write: OpenWrite }
-  /** The look-up showed that none of the writes is in effect, so the call runs. */
+  /** No write holds the call any more. `writes` are those it may repeat that a look-up showed not to be in effect. */
   | { readonly kind: "not_in_effect"; readonly writes: readonly OpenWrite[] }
   /** A look-up found at least one of the writes in effect, so the call doesn't run. */
   | ({ readonly kind: "found" } & LookUpResults)
@@ -119,54 +119,79 @@ export interface DecidedCall {
   readonly allowed: ReadonlySet<string>;
 }
 
-/** Decides a call of `tool` with `input`. First looks up the writes that it may repeat, and settles those in `open`. */
-export async function settleOrDecide(
+/** What the look-ups of `writes` showed, after settling in `open` those that they settled. */
+async function lookUpAll(
   open: OpenWrites,
-  { tool, input, allowed }: DecidedCall,
+  tool: AnyTool,
+  writes: readonly OpenWrite[],
   run: LookUpRun,
-): Promise<RepeatDecision> {
-  const { writes, ruleError } = open.repeatedBy(tool, input);
-  if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
-  // A write that was found since the person's yes stops the call after all, because the person didn't know of that.
-  const isAllowed = (write: OpenWrite) => allowed.has(write.callId) && !open.isFound(write);
-  const undecided = writes.filter((write) => !isAllowed(write));
-  if (undecided.length === 0) return { kind: "run" };
-  const retried = open.sameKeyRetryOf(writes, input);
-  if (retried !== undefined) return { kind: "same_key", write: retried };
-  // Another call of the message looked these up. The model planned this one without knowing what that showed.
-  const foundBefore = writes.filter((write) => open.isFound(write));
-  if (foundBefore.length > 0) {
-    run.onSettled(foundBefore);
-    const unresolved = writes.filter((write) => !open.isFound(write));
-    return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
-  }
-
-  const findings = await Promise.all(
-    undecided.map((write) => lookUp(tool, { write, input: open.inputOf(write) }, run)),
-  );
-  if (run.signal.aborted) return { kind: "aborted" };
-  const withFinding = (kind: Finding["kind"]) => undecided.filter((_, index) => findings[index]?.kind === kind);
+): Promise<LookUpResults | undefined> {
+  // All at once, so that many writes hold the call no longer than one.
+  const findings = await Promise.all(writes.map((write) => lookUp(tool, { write, input: open.inputOf(write) }, run)));
+  if (run.signal.aborted) return undefined;
+  const withFinding = (kind: Finding["kind"]) => writes.filter((_, index) => findings[index]?.kind === kind);
   const inEffect = withFinding("in_effect");
   const notInEffect = withFinding("not_in_effect");
-  const settled = undecided.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
+  const settled = writes.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
   if (settled.length > 0) run.onSettled(settled);
   open.markFound(idsOf(inEffect));
   open.settle(idsOf(notInEffect));
   const unresolved = findings.flatMap((finding) => (finding.kind === "open" ? [finding.write] : []));
   open.update(unresolved);
+  return { inEffect, notInEffect, unresolved };
+}
 
-  if (inEffect.length > 0) return { kind: "found", inEffect, notInEffect, unresolved };
+/**
+ * Decides a call of `tool` with `input`. First looks up the writes that it may repeat, and settles those in `open`. When
+ * the tool has as many open writes as a run keeps, all of them hold the call, whatever the tool's own rule says, until a
+ * look-up or a person makes room.
+ */
+export async function settleOrDecide(
+  open: OpenWrites,
+  { tool, input, allowed }: DecidedCall,
+  run: LookUpRun,
+): Promise<RepeatDecision> {
+  const { writes: repeated, ruleError } = open.repeatedBy(tool, input);
+  if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
+  const repeatedIds = new Set(idsOf(repeated));
+  const mayRepeat = ({ callId }: OpenWrite) => repeatedIds.has(callId);
+  // A write that was found since the person's yes stops the call after all, because the person didn't know of that.
+  const isAllowed = (write: OpenWrite) => allowed.has(write.callId) && !open.isFound(write);
+  // Allowed writes and found ones are about to be settled, so they take no room.
+  const taking = () => open.ofTool(tool).filter((write) => !allowed.has(write.callId) && !open.isFound(write));
+  const isFull = () => taking().length >= REPEATS.maxOpenWrites;
+
+  const undecided = isFull() ? taking() : repeated.filter((write) => !isAllowed(write));
+  // Another call of the message looked these up. The model planned this one without knowing what that showed.
+  const foundBefore = repeated.filter((write) => open.isFound(write));
+  if (undecided.length === 0 && foundBefore.length === 0) return { kind: "run" };
+  const retried = open.sameKeyRetryOf(repeated, input);
+  if (retried !== undefined) return { kind: "same_key", write: retried };
+  if (foundBefore.length > 0) {
+    run.onSettled(foundBefore);
+    const unresolved = repeated.filter((write) => !open.isFound(write));
+    return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
+  }
+
+  const results = await lookUpAll(open, tool, undecided, run);
+  if (results === undefined) return { kind: "aborted" };
+  const inEffect = results.inEffect.filter(mayRepeat);
+  const notInEffect = results.notInEffect.filter(mayRepeat);
+  const unresolved = isFull() ? results.unresolved : results.unresolved.filter(mayRepeat);
+  if (inEffect.length > 0) return { kind: "found", inEffect, notInEffect, unresolved: unresolved.filter(mayRepeat) };
+  if (unresolved.length === 0) return { kind: "not_in_effect", writes: notInEffect };
   // A new question shows the allowed writes too, because its yes takes the place of the earlier one.
-  const shown = [...writes.filter((write) => isAllowed(write) && open.isOpen(write)), ...unresolved];
-  if (unresolved.length > 0) return { kind: "unresolved", writes: shown };
-  return { kind: "not_in_effect", writes: notInEffect };
+  return { kind: "unresolved", writes: [...open.ofTool(tool).filter(isAllowed), ...unresolved] };
 }
 
 /** Why a person is asked about a call that may repeat `writes`, which are open writes of one tool. */
 export function repeatReason(writes: readonly OpenWrite[]): string {
-  const { unknown, partial, partialWithEffects, several } = REPEATS.reasons;
+  const { unknown, partial, partialWithEffects, several, full } = REPEATS.reasons;
   const [write] = writes;
   const tool = write?.tool ?? "";
+  if (writes.length >= REPEATS.maxOpenWrites) {
+    return fillTemplate(full, { tool, count: String(writes.length), limit: String(REPEATS.maxOpenWrites) });
+  }
   if (write === undefined || writes.length > 1) return fillTemplate(several, { tool, count: String(writes.length) });
   if (write.outcome === "unknown") return fillTemplate(unknown, { tool });
   if (write.applied === undefined) return fillTemplate(partial, { tool });
@@ -281,7 +306,7 @@ export class RepeatGuard {
         onSettled: (writes) => this.report(call, writes, "looked_up"),
       },
     );
-    if (decision.kind === "not_in_effect") this.#ranAfterLookUp.add(call);
+    if (decision.kind === "not_in_effect" && decision.writes.length > 0) this.#ranAfterLookUp.add(call);
     return decision;
   }
 

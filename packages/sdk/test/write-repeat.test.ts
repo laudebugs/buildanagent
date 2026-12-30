@@ -353,6 +353,51 @@ describe("a person is asked", () => {
   });
 });
 
+describe("a tool has 100 open writes", () => {
+  const openWrites = Array.from(
+    { length: 100 },
+    (_, index): OpenWrite => ({
+      callId: `m${index}`,
+      tool: operation,
+      input: { to: `person ${index} ${"x".repeat(1000)}` },
+      outcome: "unknown",
+      retry: "reconcile_first",
+      at: "2026-12-29T00:00:00.000Z",
+    }),
+  );
+  const allDifferent = { safeToRepeat: (first: Input, second: Input) => first.to !== second.to };
+
+  test("the next call is refused when nobody can be asked, and none is dropped", async () => {
+    const { tool, ran } = mailer([], allDifferent);
+    const { events, result } = await start(tool, [email("c1")], { openWrites });
+    assert.deepEqual([ran.length, reasonOf(events, "c1")], [0, "POSSIBLE_REPEAT"]);
+    assert.deepEqual(result.context.openWrites, openWrites);
+  });
+
+  test("one signed question shows them all, and its yes clears them once the call starts", async () => {
+    const { tool, ran } = mailer([], allDifferent);
+    const { result } = await start(tool, [email("c1")], { openWrites, interactive: true });
+    const [request] = pendingOf(result);
+    assert.equal(request?.repeatOf?.length, 100);
+    const resolutions = [{ requestId: request?.id ?? "", decision: "allow" as const }];
+
+    const denied = await resumed(tool, result.context, { resolutions, recheck: async () => ({ deny: "Closed." }) });
+    assert.deepEqual([ran.length, denied.result.context.openWrites?.length], [0, 100]);
+
+    const allowed = await resumed(tool, result.context, { resolutions }, [email("c2", BOB)]);
+    assert.deepEqual([idsOf(ran), allowed.result.context.openWrites], [["c1", "c2"], undefined]);
+  });
+
+  test("a look-up that never answers holds the call for one time limit, not for a hundred", async () => {
+    const lookUpTimeoutMs = 200;
+    const { tool } = mailer([], { ...allDifferent, lookUpTimeoutMs, lookUp: () => new Promise(() => {}) });
+    const before = performance.now();
+    const { events } = await start(tool, [email("c1")], { openWrites });
+    assert.equal(reasonOf(events, "c1"), "POSSIBLE_REPEAT");
+    assert.ok(performance.now() - before < 20 * lookUpTimeoutMs);
+  });
+});
+
 describe("a yes to a call that never starts leaves the first write open", () => {
   const closed = "The office is closed.";
 

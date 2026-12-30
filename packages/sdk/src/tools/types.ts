@@ -78,7 +78,8 @@ export interface ToolEffect<I, A = unknown> {
   /**
    * Says that a repeated call does no harm, such as one that sets a status to "done". `true` holds for every call. A
    * function gets the input of the earlier call and of the new one, and returns `true` when the new call can't repeat the
-   * earlier one. If it throws, the call counts as a possible repeat.
+   * earlier one. If it throws, the call counts as a possible repeat. Once the tool has 100 open writes, its next
+   * call is held whatever the function returns.
    */
   // The function's type is a method's, so that a tool of any input type stays a `ToolDefinition<unknown>`.
   readonly safeToRepeat?: true | { rule(first: I, next: I): boolean }["rule"];
