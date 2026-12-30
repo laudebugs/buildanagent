@@ -17,6 +17,27 @@ test("reads every function from a function table", () => {
   assert.deepEqual(documentedFunctions(section), ["copyTranscriptForFork", "readUsageStats"]);
 });
 
+test("reads a function whose name in the table is a link", () => {
+  const section = `| Function | Description |
+| :- | :- |
+| [\`forkSession()\`](#forksession) | Copies a session |
+`;
+  assert.deepEqual(documentedFunctions(section), ["forkSession"]);
+});
+
+test("reads headings and tables with CRLF line endings", () => {
+  const section = [
+    "### `query()`",
+    "",
+    "| Function | Description |",
+    "| :- | :- |",
+    "| `readUsageStats()` | Counts sessions |",
+    "| `loadRemoteControlHost()` | Serves folders |",
+    "",
+  ].join("\r\n");
+  assert.deepEqual(documentedFunctions(section), ["query", "readUsageStats", "loadRemoteControlHost"]);
+});
+
 test("ignores tables of parameters and methods", () => {
   const section = `### \`query()\`
 
