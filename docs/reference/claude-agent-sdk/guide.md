@@ -89,6 +89,8 @@ The three tool options sound alike but do different jobs:
 - **`allowedTools`** *auto-approves*. Unlisted tools stay available and fall through to the permission flow.
 - **`disallowedTools`** *removes and denies*, even in `bypassPermissions` mode. **[verified: 03c]**
 
+If you pass inline `settings` or `sandbox`, set `settingsDelivery` too. Leaving it unset is deprecated: a later release changes the default from `'argv'` to `'initialize'`. `'initialize'` sends the settings over stdin, so other users of the machine can't read them on the command line, and it needs Claude Code 2.1.327 or later. A few launches still need `'argv'`, such as a cloud session or your own `--settings` in `extraArgs` (`sdk.d.ts`, [changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md) 0.3.345).
+
 ## 5. Custom tools are in-process MCP servers
 
 You define a tool with `tool()` and register it by wrapping it in `createSdkMcpServer()`:
@@ -235,8 +237,6 @@ To keep one session open across many user messages, pass an `AsyncIterable<SDKUs
 - **Undo:** `rewindFiles()`, which needs file checkpointing.
 
 > **Gotcha.** If the query has already finished, `interrupt()` rejects with `Query closed before response received`. Inside a timer callback, that rejection goes unhandled and crashes the process. The upstream interrupt example has this race (see the fact-check).
-
-If you pass inline `settings` or `sandbox`, set `settingsDelivery` too. Leaving it unset is deprecated, because a later release changes the default from `'argv'` to `'initialize'`. `'initialize'` sends the settings over stdin, so other users of the machine can't read them on the command line, and it needs Claude Code 2.1.327 or later. A few launches still need `'argv'`, such as a cloud session or your own `--settings` in `extraArgs` (`sdk.d.ts`, [changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md) 0.3.345).
 
 To cut first-message latency, `startup()` and `prewarm()` spawn the CLI early. You later bind a prewarmed CLI with `claim({ prompt, options: { cwd } })`, and the CLI refuses the claim when it can't use the folder.
 
