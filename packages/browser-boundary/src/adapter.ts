@@ -280,15 +280,18 @@ export interface ActionRefused {
   readonly reason: ActionRefusal;
 }
 
-/** The answer of a shell that has clicked. */
-export interface ClickDone {
+/** What the answers of a shell that has clicked or typed share. */
+export interface ActionDone {
   readonly isDone: true;
   /** What the shell stopped while the action ran. Left out when it stopped nothing. */
   readonly prevented?: readonly PreventedEffect[];
 }
 
+/** The answer of a shell that has clicked. */
+export interface ClickDone extends ActionDone {}
+
 /** The answer of a shell that has put a text into a field. */
-export interface TextEntryDone extends ClickDone {
+export interface TextEntryDone extends ActionDone {
   /**
    * Whether the field held exactly the text before Enter was pressed. It is false when the page cut the text or wrote
    * it another way, as many do with a phone number. The field then keeps what the page made of it.

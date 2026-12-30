@@ -31,6 +31,7 @@ The sections of README.md and every public export, generated from this package's
 ## Exports from `@buildanagent/browser-boundary`
 
 - `ACTION_REFUSALS`: Why a shell did nothing: - `element_gone`: the page holds no element with this `ref` now.
+- `interface ActionDone`: What the answers of a shell that has clicked or typed share.
 - `type ActionRefusal`: One of `ACTION_REFUSALS`.
 - `interface ActionRefused`: The answer of a shell that did nothing to the page.
 - `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.

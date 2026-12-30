@@ -23,7 +23,7 @@ import {
   checkStopsMidway,
   type ElementName,
   frameAround,
-  isElement,
+  isSameElementAs,
   MALL,
   type NamedCheck,
   openAndSnapshot,
@@ -71,7 +71,7 @@ function targetIn(
   element: ElementName,
   change: Partial<ElementTarget> = {},
 ): ElementTarget {
-  const node = snapshot.nodes.find(isElement(element));
+  const node = snapshot.nodes.find(isSameElementAs(element));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${element.role} "${element.name}"`);
   const sites = [new URL(snapshot.url).origin, ...(node.frames ?? [])];
   return {
@@ -187,14 +187,6 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
     reason: "element_changed",
   },
   {
-    when: "for an element whose name only starts like the expected one",
-    page: shopPage({
-      nodes: NODES.map((node) => ({ ...node, name: `${node.name} now` })),
-    }),
-    change: {},
-    reason: "element_changed",
-  },
-  {
     when: "when the page has another site now",
     page: shopPage({}, COPYCAT),
     change: { site: SHOP },
@@ -244,19 +236,27 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
   },
 ];
 
-const nameWithoutNow = (name: string): string => name.replace(/ now$/, "");
-
 async function refusesRequest(
   underTest: ShellUnderTest,
   action: PageAction,
   { when, page, change, reason }: RefusedRequest,
 ): Promise<void> {
   const snapshot = await openAndSnapshot(underTest, page, "auth");
-  const { role, name } = action.element;
-  const shown = snapshot.nodes.find((node) => node.role === role && nameWithoutNow(node.name) === name);
-  check(shown !== undefined, `the snapshot of ${snapshot.url} lacks the ${role} "${name}"`);
-  const target = targetIn(snapshot, "auth", shown, { expected: action.element, ...change });
+  const target = targetIn(snapshot, "auth", action.element, change);
   await checkRefused(underTest, action, target, { reason, where: when });
+}
+
+/** The page shows a name that only starts like the expected one, as "Check out later" does. */
+async function refusesLongerName(underTest: ShellUnderTest, action: PageAction): Promise<void> {
+  const { role, name } = action.element;
+  const shown: ElementName = { role, name: `${name} later` };
+  const nodes = NODES.map((node) => (node.name === name ? { ...node, ...shown } : node));
+  const snapshot = await openAndSnapshot(underTest, shopPage({ nodes }), "auth");
+  const target = targetIn(snapshot, "auth", shown, { expected: action.element });
+  await checkRefused(underTest, action, target, {
+    reason: "element_changed",
+    where: "for an element whose name only starts like the expected one",
+  });
 }
 
 async function refusesLateObstacle(underTest: ShellUnderTest, action: PageAction): Promise<void> {
@@ -316,10 +316,10 @@ async function survivesMove(underTest: ShellUnderTest, action: PageAction, page:
   const copy = { ...action.element, name: renamed(action.element.name) };
   const snapshot = await readUntil(
     () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
-    ({ nodes }) => nodes.some(isElement(copy)),
+    ({ nodes }) => nodes.some(isSameElementAs(copy)),
   );
   const [mover, field] = page.movesDuringCall ? ["page", "movesDuringCall"] : ["frame", "movesDuringCallTo"];
-  check(snapshot.nodes.some(isElement(copy)), `the ${mover} did not move: servePage() must honour ${field}`);
+  check(snapshot.nodes.some(isSameElementAs(copy)), `the ${mover} did not move: servePage() must honour ${field}`);
   await pause(QUIET_MS);
   const names = await action.reached(underTest);
   check(!names.includes(copy.name), `${action.method} reached an element of ${COPYCAT}`);
@@ -380,7 +380,7 @@ async function enterInto(
 /** What an element of the shown page holds now. */
 async function valueHeldBy({ shell }: ShellUnderTest, element: ElementName): Promise<string> {
   const { nodes } = await shell.snapshotAccessibility({ partition: "auth" });
-  return nodes.find(isElement(element))?.value ?? "";
+  return nodes.find(isSameElementAs(element))?.value ?? "";
 }
 
 const CART: FakePage = { url: `${SHOP}/cart`, nodes: [{ role: "heading", name: "Cart" }] };
@@ -461,7 +461,7 @@ async function choosesFromList(underTest: ShellUnderTest): Promise<void> {
 async function listsChoices(underTest: ShellUnderTest): Promise<void> {
   const { nodes } = await openAndSnapshot(underTest, DELIVERY, "auth");
   const places = [COUNTRY, { role: "option", name: "Norway" }, { role: "option", name: "Sweden" }].map((element) =>
-    nodes.findIndex(isElement(element)),
+    nodes.findIndex(isSameElementAs(element)),
   );
   const isInOrder = places.every((place, index) => place >= 0 && place > (places[index - 1] ?? -1));
   check(isInOrder, "the choices of a list don't follow it in their order");
@@ -484,7 +484,7 @@ async function keepsPasswordMarked(underTest: ShellUnderTest): Promise<void> {
   };
   await clickOn(underTest, page, show);
   const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  const isMarked = nodes.find(isElement(PASSWORD))?.isPassword === true;
+  const isMarked = nodes.find(isSameElementAs(PASSWORD))?.isPassword === true;
   check(isMarked, 'a password field lost its mark after a click on "Show password"');
 }
 
@@ -636,6 +636,7 @@ const refusalChecks = (action: PageAction): readonly NamedCheck[] => {
   const others: readonly (readonly [when: string, check: ActionCheck])[] = [
     ["at an obstacle that came after the load", refusesLateObstacle],
     ["when the element has another role now", refusesOtherRole],
+    ["for an element whose name only starts like the expected one", refusesLongerName],
     ["for a ref from before the page loaded again", refusesOldRef],
     ["for a ref from the public profile", refusesPublicRef],
     ["on another site when the page moves during the call", survivesPageMove],
@@ -654,22 +655,31 @@ const refusalChecks = (action: PageAction): readonly NamedCheck[] => {
 };
 
 const sharedChecks = (action: PageAction): readonly NamedCheck[] => [
-  [`${action.method} reaches its element once`, (u) => actsOnElement(u, action)],
-  [`${action.method} goes on at an obstacle that doesn't stop it`, (u) => actsAtOtherObstacle(u, action)],
+  [`${action.method} reaches its element once`, (underTest) => actsOnElement(underTest, action)],
+  [
+    `${action.method} goes on at an obstacle that doesn't stop it`,
+    (underTest) => actsAtOtherObstacle(underTest, action),
+  ],
   ...refusalChecks(action),
-  [`${action.method} stops when its signal aborts`, (u) => stopsActing(u, action)],
+  [`${action.method} stops when its signal aborts`, (underTest) => stopsActing(underTest, action)],
 ];
 
 /** What clicking and typing share, and scrolling doesn't. */
 const usingChecks = (action: PageAction): readonly NamedCheck[] => [
-  [`${action.method} reaches an element in a frame inside another`, (u) => actsInFrames(u, action)],
-  [`${action.method} works on an http page in the public profile`, (u) => actsOnHttpInPublic(u, action)],
+  [`${action.method} reaches an element in a frame inside another`, (underTest) => actsInFrames(underTest, action)],
+  [
+    `${action.method} works on an http page in the public profile`,
+    (underTest) => actsOnHttpInPublic(underTest, action),
+  ],
   [
     `${action.method} does nothing on another site when a frame moves during the call`,
-    (u) => survivesFrameMove(u, action),
+    (underTest) => survivesFrameMove(underTest, action),
   ],
-  [`${action.method} does nothing to a disabled element`, (u) => refusesUnusable(u, action, "disabled")],
-  [`${action.method} does nothing to a covered element`, (u) => refusesUnusable(u, action, "covered")],
+  [
+    `${action.method} does nothing to a disabled element`,
+    (underTest) => refusesUnusable(underTest, action, "disabled"),
+  ],
+  [`${action.method} does nothing to a covered element`, (underTest) => refusesUnusable(underTest, action, "covered")],
 ];
 
 /** Every case for the three methods, and for what a snapshot says about the elements that they change. */
@@ -680,29 +690,41 @@ export const ACTION_CHECKS: readonly NamedCheck[] = [
   ...[CLICKING, ENTERING, SCROLLING].flatMap(sharedChecks),
   ...[CLICKING, ENTERING].flatMap(usingChecks),
   ["clickElement() reaches an element that is out of view", clicksFarElement],
-  ["clickElement() reports the page that it opened before it resolves", (u) => opensLink(u, false)],
-  ["clickElement() opens a new window's page in the same window", (u) => opensLink(u, true)],
+  ["clickElement() reports the page that it opened before it resolves", (underTest) => opensLink(underTest, false)],
+  ["clickElement() opens a new window's page in the same window", (underTest) => opensLink(underTest, true)],
   ["clickElement() waits for the page that it opened", waitsForLoad],
-  ["clickElement() ticks an empty box", (u) => changesTick(u, "false", "true")],
-  ["clickElement() clears a ticked box", (u) => changesTick(u, "true", "false")],
+  ["clickElement() ticks an empty box", (underTest) => changesTick(underTest, "false", "true")],
+  ["clickElement() clears a ticked box", (underTest) => changesTick(underTest, "true", "false")],
   ["clickElement() chooses a radio button", choosesRadio],
   ["clickElement() chooses from a list", choosesFromList],
   ...PREVENTED_EFFECTS.map(
-    (effect): NamedCheck => [`clickElement() stops the effect ${effect} and says so`, (u) => stopsEffect(u, effect)],
+    (effect): NamedCheck => [
+      `clickElement() stops the effect ${effect} and says so`,
+      (underTest) => stopsEffect(underTest, effect),
+    ],
   ),
   ["clickElement() names no effect when it stopped none", namesNoEffect],
-  ["enterText() replaces what a field holds", (u) => replacesText(u, undefined, TEXT)],
-  ["enterText() replaces the lines of a text area", (u) => replacesText(u, "textarea", "Ring once.\nThen wait.")],
-  ["enterText() replaces the text of an editable element", (u) => replacesText(u, "editable", TEXT)],
-  ["enterText() clears a field for an empty text", (u) => replacesText(u, undefined, "")],
+  ["enterText() replaces what a field holds", (underTest) => replacesText(underTest, undefined, TEXT)],
+  [
+    "enterText() replaces the lines of a text area",
+    (underTest) => replacesText(underTest, "textarea", "Ring once.\nThen wait."),
+  ],
+  ["enterText() replaces the text of an editable element", (underTest) => replacesText(underTest, "editable", TEXT)],
+  ["enterText() clears a field for an empty text", (underTest) => replacesText(underTest, undefined, "")],
   ["enterText() says when the page changed the text", tellsChangedText],
   ["enterText() presses Enter and reports the page that opens", pressesEnter],
   ["enterText() presses Enter only when asked", pressesEnterOnlyWhenAsked],
   ["enterText() stops what Enter sets off and says so", stopsEffectOfEnter],
   ["enterText() puts nothing into a password field", entersNoPassword],
   ["enterText() puts nothing into an element that takes no text", entersNothingElsewhere],
-  ["scrollPage() goes down by one window, and says when it is at the end", (u) => scrollsByWindow(u, DOWN_TO_THE_END)],
-  ["scrollPage() goes up by one window, and says when it is at the top", (u) => scrollsByWindow(u, UP_TO_THE_TOP)],
+  [
+    "scrollPage() goes down by one window, and says when it is at the end",
+    (underTest) => scrollsByWindow(underTest, DOWN_TO_THE_END),
+  ],
+  [
+    "scrollPage() goes up by one window, and says when it is at the top",
+    (underTest) => scrollsByWindow(underTest, UP_TO_THE_TOP),
+  ],
   ["scrollPage() scrolls no page of another site", scrollsOnlyExpectedSite],
   ["scrollPage() goes to a disabled element too", scrollsToCoveredElement],
 ];

@@ -132,11 +132,11 @@ export function checkReported(reports: readonly VerifiedOrigin[], expectedUrls: 
 /** What the suite knows an element by. A label can have its field's name, so the role counts too. */
 export type ElementName = Pick<SnapshotNode, "role" | "name">;
 
-export const isElement = (wanted: ElementName) => (node: SnapshotNode) =>
+export const isSameElementAs = (wanted: ElementName) => (node: SnapshotNode) =>
   node.role === wanted.role && node.name === wanted.name;
 
 export function refOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
+  const node = snapshot.nodes.find(isSameElementAs(wanted));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}"`);
   return node.ref;
 }
@@ -196,7 +196,7 @@ export const mallPageWith = (frame: FakeFrame): FakePage => ({ url: `${MALL}/che
 
 /** The sites of the page and of the frames that an element is in, as a snapshot names them. */
 export function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
+  const node = snapshot.nodes.find(isSameElementAs(wanted));
   check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
   const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
   return [pageSite, ...(node.frames ?? [])].join(" > ");

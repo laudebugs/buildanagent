@@ -1,6 +1,7 @@
 /** The contract that every browser shell implements. */
 export {
   ACTION_REFUSALS,
+  type ActionDone,
   type ActionRefusal,
   type ActionRefused,
   type ApprovedUpload,

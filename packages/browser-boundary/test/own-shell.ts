@@ -52,7 +52,7 @@ export type Mistake =
   | "comparesLastProfile"
   | "acceptsHttp"
   | "acceptsAnySiteText"
-  | "typesAfterPause"
+  | "actsAfterPause"
   | "typesAfterRefusal"
   // How it treats frames
   | "namesNoFrames"
@@ -552,7 +552,7 @@ class OwnShell implements BrowserShellAdapter {
     const index = this.indexOf(request.targetRef);
     if (index < 0) throw this.leaking(new Error("no such element"), text);
     if (!this.areFramesRight(request, index)) throw new Error("wrong frame");
-    if (this.has("typesAfterPause")) await sleep(PAUSE_MS);
+    if (this.has("actsAfterPause")) await sleep(PAUSE_MS);
     return index;
   }
 
@@ -571,7 +571,7 @@ class OwnShell implements BrowserShellAdapter {
     if (node.role !== role || node.name !== name) return refusedFor("element_changed");
     const obstacle = this.obstacleOn(open);
     if (obstacle !== undefined && target.refuseAt.includes(obstacle.kind)) return refusedFor("obstacle");
-    if (this.has("typesAfterPause")) await sleep(PAUSE_MS);
+    if (this.has("actsAfterPause")) await sleep(PAUSE_MS);
     return index;
   }
 

@@ -19,7 +19,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "scrollPage() scrolls no page of another site",
   ],
   acceptsAnySiteText: ["blindInsertText() types nothing for a site that isn't an origin"],
-  typesAfterPause: [
+  actsAfterPause: [
     "blindInsertText() types nothing into another site when the page moves during the call",
     "blindInsertText() types nothing into another site when a frame moves during the call",
     "clickElement() does nothing on another site when the page moves during the call",

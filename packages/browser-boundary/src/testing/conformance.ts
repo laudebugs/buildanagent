@@ -33,7 +33,7 @@ import {
   checkStopsMidway,
   type ElementName,
   frameAround,
-  isElement,
+  isSameElementAs,
   MALL,
   mallPageWith,
   type NamedCheck,
@@ -382,7 +382,7 @@ async function listsElements(underTest: ShellUnderTest): Promise<void> {
   const snapshot = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   check(snapshot.url === SIGN_IN_PAGE.url, `the snapshot of ${SIGN_IN_PAGE.url} names ${snapshot.url}`);
   for (const { role, name, value } of SIGN_IN_PAGE.nodes as readonly Omit<SnapshotNode, "ref">[]) {
-    const node = snapshot.nodes.find(isElement({ role, name }));
+    const node = snapshot.nodes.find(isSameElementAs({ role, name }));
     check(node !== undefined, `the snapshot lacks the ${role} "${name}"`);
     if (value !== undefined) check(node.value === value, `the ${role} "${name}" lost its value`);
   }
@@ -392,7 +392,7 @@ async function listsElements(underTest: ShellUnderTest): Promise<void> {
 
 async function keepsElementOrder(underTest: ShellUnderTest): Promise<void> {
   const { nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
-  const places = SIGN_IN_PAGE.nodes.map((element) => nodes.findIndex(isElement(element)));
+  const places = SIGN_IN_PAGE.nodes.map((element) => nodes.findIndex(isSameElementAs(element)));
   const inOrder = [...places].sort((a, b) => a - b);
   check(places.join() === inOrder.join(), "the elements are not in the page's order");
 }
@@ -413,7 +413,7 @@ async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
   // Each choice of a list is an element with a name of its own, whichever one is chosen.
   const others = nodes.filter(({ role }) => role !== "option");
   for (const field of fields) {
-    const holder = nodes.find(isElement(field));
+    const holder = nodes.find(isSameElementAs(field));
     check(holder?.value === field.value, `the snapshot does not hold the content of "${field.name}" as its value`);
     const isRepeated = others.some(({ name }) => name.includes(field.value));
     check(!isRepeated, `an element's name repeats what "${field.name}" holds`);
@@ -629,7 +629,7 @@ async function leavesNothingOfCutText(underTest: ShellUnderTest): Promise<void> 
   const namesLength = [SECRET_TEXT.length, CUT_LENGTH].some((length) => new RegExp(`\\b${length}\\b`).test(message));
   check(!namesLength, "a rejection names the length of the text, or how much of it the page took");
   const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  const isEmpty = (nodes.find(isElement(TYPING.field))?.value ?? "") === "";
+  const isEmpty = (nodes.find(isSameElementAs(TYPING.field))?.value ?? "") === "";
   check(isEmpty, "the field still holds something after the page had cut the text");
 }
 
@@ -753,7 +753,7 @@ async function survivesFrameMoveDuringCall(underTest: ShellUnderTest, action: Bl
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   await checkReachesFieldOrNothing(underTest, action, { targetRef, sitesAround: [MALL] });
   const hasMoved = ({ nodes }: PageSnapshot) =>
-    nodes.some(isElement({ role: action.field.role, name: renamed(action.field.name) }));
+    nodes.some(isSameElementAs({ role: action.field.role, name: renamed(action.field.name) }));
   const snapshot = await readUntil(() => underTest.shell.snapshotAccessibility({ partition: "auth" }), hasMoved);
   check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringCallTo");
 }

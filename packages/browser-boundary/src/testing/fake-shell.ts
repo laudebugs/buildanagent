@@ -195,7 +195,7 @@ interface OpenElement {
   readonly isFileField: boolean;
   /** How many characters the field takes, or `undefined` when it takes any number. */
   readonly maxLength: number | undefined;
-  /** A fill replaces it with a copy that holds the text. */
+  /** A fill, a text or a click replaces it with a copy that holds the new value. */
   node: SnapshotNode;
 }
 
