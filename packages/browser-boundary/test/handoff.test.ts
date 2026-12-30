@@ -270,6 +270,24 @@ describe("handing a page over", () => {
     assert.deepEqual(shell.shownHandoffs, []);
   });
 
+  test("says that the page changed when it moves during the look", async () => {
+    let isMoving = false;
+    const { broker, shell } = setUp({
+      change: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          const snapshot = await fake.snapshotAccessibility(options);
+          if (isMoving) await personOpens(fake, CART.url);
+          return snapshot;
+        },
+      }),
+    });
+    await broker.navigate({ partition: "auth", url: LOGIN.url });
+    isMoving = true;
+    const handingOver = broker.handOver({ partition: "auth", handoffId: "c1" });
+    assert.match((await rejects(handingOver, "handoff_not_possible")).message, /page changed/);
+    assert.deepEqual(shell.shownHandoffs, []);
+  });
+
   test("refuses a page that changes while its cookies are read", async () => {
     const { broker, shell } = setUp({
       change: (fake) => ({
