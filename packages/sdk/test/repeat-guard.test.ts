@@ -57,10 +57,11 @@ function lookUpRun(signal: AbortSignal) {
 async function decide(tool: ToolDefinition<unknown, unknown>, writes: readonly OpenWrite[], input: unknown = CAROL) {
   const open = new OpenWrites(writes);
   const { run, errors, settled } = lookUpRun(new AbortController().signal);
-  const decision = await settleOrDecide(open, { tool, input }, run);
+  const decision = await settleOrDecide(open, { tool, input, allowed: NONE }, run);
   return { decision, left: open.list(), errors, settled };
 }
 const CAROL = { to: "carol" };
+const NONE: ReadonlySet<string> = new Set();
 
 const lookingUp = (lookUp: LookUp) => mailer({ lookUp });
 const answers = (...results: Awaited<ReturnType<LookUp>>[]) => {
@@ -97,9 +98,12 @@ describe("a call doesn't run", () => {
     const open = new OpenWrites([first]);
     const { run } = lookUpRun(new AbortController().signal);
     const found = { kind: "found", inEffect: [first], notInEffect: [], unresolved: [] };
-    assert.deepEqual(await settleOrDecide(open, { tool: answers(outcome("applied")), input: CAROL }, run), found);
+    assert.deepEqual(
+      await settleOrDecide(open, { tool: answers(outcome("applied")), input: CAROL, allowed: NONE }, run),
+      found,
+    );
     const again = lookingUp(() => assert.fail("looked up again"));
-    assert.deepEqual(await settleOrDecide(open, { tool: again, input: CAROL }, run), found);
+    assert.deepEqual(await settleOrDecide(open, { tool: again, input: CAROL, allowed: NONE }, run), found);
     assert.deepEqual(open.list(), [first]);
     open.settleFound();
     assert.deepEqual(open.list(), []);
@@ -109,10 +113,31 @@ describe("a call doesn't run", () => {
     const open = new OpenWrites([first, second]);
     const { run } = lookUpRun(new AbortController().signal);
     const tool = answers(outcome("unknown"), outcome("applied"));
-    const decision = await settleOrDecide(open, { tool, input: CAROL }, run);
+    const decision = await settleOrDecide(open, { tool, input: CAROL, allowed: NONE }, run);
     assert.deepEqual(decision, { kind: "found", inEffect: [second], notInEffect: [], unresolved: [first] });
     open.settleFound();
     assert.deepEqual(open.list(), [first]);
+  });
+});
+
+describe("a person has allowed the call to repeat a write", () => {
+  const decideAllowed = (open: OpenWrites, tool: ToolDefinition<unknown, unknown>) =>
+    settleOrDecide(open, { tool, input: CAROL, allowed: new Set(["c1"]) }, lookUpRun(new AbortController().signal).run);
+
+  test("so it runs without another look-up", async () => {
+    const tool = lookingUp(() => assert.fail("looked up"));
+    assert.deepEqual(await decideAllowed(new OpenWrites([first]), tool), { kind: "run" });
+  });
+
+  test("but a question about another write shows both, because its yes replaces the first", async () => {
+    const decision = await decideAllowed(new OpenWrites([first, second]), mailer());
+    assert.deepEqual(decision, { kind: "unresolved", writes: [first, second] });
+  });
+
+  test("but another call's look-up has found the write since, so the call doesn't run", async () => {
+    const open = new OpenWrites([first]);
+    open.markFound(["c1"]);
+    assert.equal((await decideAllowed(open, mailer())).kind, "found");
   });
 });
 
@@ -204,7 +229,7 @@ test("an abort ends the look-up, and the write stays open", async () => {
     return new Promise(() => {});
   });
   const open = new OpenWrites([first]);
-  const decision = await settleOrDecide(open, { tool, input: CAROL }, lookUpRun(abort.signal).run);
+  const decision = await settleOrDecide(open, { tool, input: CAROL, allowed: NONE }, lookUpRun(abort.signal).run);
   assert.deepEqual(decision, { kind: "aborted" });
   assert.deepEqual(open.list(), [first]);
 });
@@ -212,7 +237,7 @@ test("an abort ends the look-up, and the write stays open", async () => {
 test("a run that was aborted before starts no look-up", async () => {
   const tool = lookingUp(() => assert.fail("looked up"));
   const { run } = lookUpRun(AbortSignal.abort());
-  const decision = await settleOrDecide(new OpenWrites([first]), { tool, input: CAROL }, run);
+  const decision = await settleOrDecide(new OpenWrites([first]), { tool, input: CAROL, allowed: NONE }, run);
   assert.deepEqual(decision, { kind: "aborted" });
 });
 

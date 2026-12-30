@@ -111,15 +111,26 @@ async function lookUp(tool: AnyTool, { write, input }: KnownWrite, run: LookUpRu
   }
 }
 
+/** The call that `settleOrDecide()` decides. */
+export interface DecidedCall {
+  readonly tool: AnyTool;
+  readonly input: unknown;
+  /** The ids of the earlier calls that a person has allowed this call to repeat. */
+  readonly allowed: ReadonlySet<string>;
+}
+
 /** Decides a call of `tool` with `input`. First looks up the writes that it may repeat, and settles those in `open`. */
 export async function settleOrDecide(
   open: OpenWrites,
-  { tool, input }: { readonly tool: AnyTool; readonly input: unknown },
+  { tool, input, allowed }: DecidedCall,
   run: LookUpRun,
 ): Promise<RepeatDecision> {
   const { writes, ruleError } = open.repeatedBy(tool, input);
   if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
-  if (writes.length === 0) return { kind: "run" };
+  // A write that was found since the person's yes stops the call after all, because the person didn't know of that.
+  const isAllowed = (write: OpenWrite) => allowed.has(write.callId) && !open.isFound(write);
+  const undecided = writes.filter((write) => !isAllowed(write));
+  if (undecided.length === 0) return { kind: "run" };
   const retried = open.sameKeyRetryOf(writes, input);
   if (retried !== undefined) return { kind: "same_key", write: retried };
   // Another call of the message looked these up. The model planned this one without knowing what that showed.
@@ -130,12 +141,14 @@ export async function settleOrDecide(
     return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
   }
 
-  const findings = await Promise.all(writes.map((write) => lookUp(tool, { write, input: open.inputOf(write) }, run)));
+  const findings = await Promise.all(
+    undecided.map((write) => lookUp(tool, { write, input: open.inputOf(write) }, run)),
+  );
   if (run.signal.aborted) return { kind: "aborted" };
-  const withFinding = (kind: Finding["kind"]) => writes.filter((_, index) => findings[index]?.kind === kind);
+  const withFinding = (kind: Finding["kind"]) => undecided.filter((_, index) => findings[index]?.kind === kind);
   const inEffect = withFinding("in_effect");
   const notInEffect = withFinding("not_in_effect");
-  const settled = writes.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
+  const settled = undecided.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
   if (settled.length > 0) run.onSettled(settled);
   open.markFound(idsOf(inEffect));
   open.settle(idsOf(notInEffect));
@@ -143,7 +156,9 @@ export async function settleOrDecide(
   open.update(unresolved);
 
   if (inEffect.length > 0) return { kind: "found", inEffect, notInEffect, unresolved };
-  if (unresolved.length > 0) return { kind: "unresolved", writes: unresolved };
+  // A new question shows the allowed writes too, because its yes takes the place of the earlier one.
+  const shown = [...writes.filter((write) => isAllowed(write) && open.isOpen(write)), ...unresolved];
+  if (unresolved.length > 0) return { kind: "unresolved", writes: shown };
   return { kind: "not_in_effect", writes: notInEffect };
 }
 
@@ -240,8 +255,8 @@ export class RepeatGuard {
   readonly #setup: RepeatGuardSetup;
   readonly #open: OpenWrites;
   readonly #ranAfterLookUp = new WeakSet<ToolCall>();
-  /** The writes that each person's yes covers, by the id of its request. Two yeses can cover one write. */
-  readonly #coveredBy = new Map<string, readonly OpenWrite[]>();
+  /** The ids of the earlier calls that a person has allowed a call to repeat, by that call's id. */
+  readonly #allowedBy = new Map<string, ReadonlySet<string>>();
 
   constructor(setup: RepeatGuardSetup) {
     this.#setup = setup;
@@ -258,7 +273,7 @@ export class RepeatGuard {
     const { signal, send, contextOf } = this.#setup;
     const decision = await settleOrDecide(
       this.#open,
-      { tool, input },
+      { tool, input, allowed: this.#allowedBy.get(call.callId) ?? new Set() },
       {
         signal,
         contextOf: (callId, lookUpSignal) => contextOf(call, callId, lookUpSignal),
@@ -297,42 +312,36 @@ export class RepeatGuard {
     this.#setup.send({ type: "write_repeat", callId: call.callId, tool: call.name, firstCallIds, action });
   }
 
-  /** Settles the writes that a person saw in `request` and allowed the call to repeat. */
-  allowed({ id, repeatOf: repeated = [] }: SignedPendingRequest): void {
-    const callIds = repeated.map(({ callId }) => callId);
-    const known = new Map([...this.#covered(), ...this.list()].map((write) => [write.callId, write]));
-    this.#coveredBy.set(
-      id,
-      callIds.flatMap((callId) => known.get(callId) ?? []),
+  /**
+   * Notes a person's yes to `request`. It counts for that one call, and settles the writes that the request showed once
+   * the call starts.
+   */
+  allowed({ callId, repeatOf: repeated = [] }: SignedPendingRequest): void {
+    this.#allowedBy.set(callId, new Set(repeated.map((write) => write.callId)));
+  }
+
+  /** Forgets the yes to a call that asks again, because the run has refused that yes. */
+  refusedYes({ callId }: SignedPendingRequest): void {
+    this.#allowedBy.delete(callId);
+  }
+
+  /** The reason that the gate gave in `request`, without what it says of the writes it shows, which must still be open. */
+  gateReasonOf({ reason, repeatOf: repeated = [] }: SignedPendingRequest): string | undefined {
+    const ofRepeat = repeatReason(
+      this.list().filter((write) => repeated.some(({ callId }) => callId === write.callId)),
     );
-    this.#open.settle(callIds);
-  }
-
-  /** Opens the writes again that only the yes to `request` covers, because the run has refused that yes. */
-  refusedYes({ id }: SignedPendingRequest): void {
-    const writes = this.#coveredBy.get(id) ?? [];
-    this.#coveredBy.delete(id);
-    const covered = idsOf(this.#covered());
-    this.#open.reopen(writes.filter(({ callId }) => !covered.includes(callId)));
-  }
-
-  /** The reason that the gate gave in an allowed `request`, without what it says of the writes it covers. */
-  gateReasonOf({ id, reason }: SignedPendingRequest): string | undefined {
-    const ofRepeat = repeatReason(this.#coveredBy.get(id) ?? []);
     if (reason === ofRepeat) return undefined;
     return reason?.endsWith(`\n${ofRepeat}`) ? reason.slice(0, -ofRepeat.length - 1) : reason;
   }
 
-  #covered(): readonly OpenWrite[] {
-    return [...this.#coveredBy.values()].flat();
-  }
-
   /**
-   * Notes that `call` starts, with the effect key of the call `keyCallId`, and returns the function to tell how it ended:
-   * with its result, or with `undefined` when it threw. The input is copied now, because the tool may change it.
+   * Notes that `call` starts, with the effect key of the call `keyCallId`, which settles the writes that a person allowed
+   * it to repeat. Returns the function to tell how it ended: with its result, or with `undefined` when it threw. The input
+   * is copied now, because the tool may change it.
    */
   started({ call, tool, input }: GuardedCall, keyCallId: string): (result: ToolResult | undefined) => void {
     if (keyCallId !== call.callId) this.#send(call, [keyCallId], "first_key");
+    this.#open.settle([...(this.#allowedBy.get(call.callId) ?? [])]);
     if (tool.effect === undefined) return () => {};
     const run = { tool, callId: keyCallId, input: frozenCopy(input), startedAt: this.#setup.now() };
     return (result) => this.#open.note({ ...run, ended: runEndOf(result) });

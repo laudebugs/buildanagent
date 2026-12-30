@@ -1016,9 +1016,9 @@ interface ApprovedRun {
 const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
 
 /** What the gate said about an approved call, as its request keeps it, for a second question about the call. */
-function termsOfRequest(state: LoopState, request: SignedPendingRequest | undefined, recheck: Recheck | undefined) {
-  const reason = request === undefined ? undefined : state.repeats?.gateReasonOf(request);
-  const policyVersion = request?.policyVersion;
+function termsOfRequest(state: LoopState, request: SignedPendingRequest, recheck: Recheck | undefined) {
+  const reason = state.repeats?.gateReasonOf(request);
+  const { policyVersion } = request;
   return {
     ...(recheck === undefined ? {} : { recheck }),
     ...(reason === undefined ? {} : { reason }),
@@ -1039,8 +1039,11 @@ async function runApproved(
 ): Promise<ApprovedRun> {
   const held = new Set<string>();
   const { after } = state.hooks.pipelineHooks();
-  // Every yes counts before the first call runs, because each person saw the writes as they were at the pause.
   for (const { request } of approved) state.repeats?.allowed(request);
+  // Read before the first call runs, while the writes that the requests show are still open.
+  const termsOf = new Map(
+    approved.map(({ call, request }) => [call.callId, termsOfRequest(state, request, recheck)] as const),
+  );
   const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
   const ctx: PipelineContext = {
     ...pipelineOf(state, asks),
@@ -1062,10 +1065,7 @@ async function runApproved(
     },
     ...(after === undefined ? {} : { after }),
     // Somebody has just answered for the app, so a person can be asked again.
-    checkRepeat: (item) => {
-      const terms = termsOfRequest(state, verdictOf.get(item.call.callId)?.request, recheck);
-      return state.hooks.checkRepeat(item, { canAsk: true, terms });
-    },
+    checkRepeat: (item) => state.hooks.checkRepeat(item, { canAsk: true, terms: termsOf.get(item.call.callId) }),
   };
   // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
   const batch = batchOf(

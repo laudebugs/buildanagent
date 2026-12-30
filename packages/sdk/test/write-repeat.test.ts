@@ -242,13 +242,13 @@ describe("a person is asked", () => {
     assert.deepEqual(idsOf(ran), ["c1", "c2", "c3", "c4"]);
   });
 
-  test("one yes also covers a second call of the same message", async () => {
+  test("a yes counts for one call, so a second call of the same message needs its own", async () => {
     const { tool, ran } = mailer([lost]);
-    const { interceptors, asked } = answering("allow");
+    const { interceptors, asked } = answering("allow", "deny");
     const message = calls([operation, ADA, "c2"], [operation, BOB, "c3"]);
-    await start(tool, [email("c1"), message], { interceptors });
-    assert.equal(asked.length, 1);
-    assert.deepEqual(idsOf(ran), ["c1", "c2", "c3"]);
+    await start(tool, [email("c1"), message, email("c4")], { interceptors });
+    assert.deepEqual(asked.map(firstIdsIn), [["c1"], ["c1"]]);
+    assert.deepEqual(idsOf(ran), ["c1", "c2", "c4"]);
   });
 
   test("a gate that asks about the call anyway leads to one question with both reasons", async () => {
@@ -350,6 +350,79 @@ describe("a person is asked", () => {
     const { events } = await start(tool, [email("c1"), email("c2")], { interactive: true, signer: broken });
     assert.deepEqual(idsOf(ran), ["c1"]);
     assert.deepEqual(repeatsIn(events), [["c2", "refused", "c1"]]);
+  });
+});
+
+describe("a yes to a call that never starts leaves the first write open", () => {
+  const closed = "The office is closed.";
+
+  test("when the gate's `recheck` or `confirm` denies the call", async () => {
+    const gates: Interceptors[] = [
+      {
+        beforeToolCall: ({ callId }) => ({
+          decision: "allow",
+          recheck: async () => (callId === "c2" ? { deny: closed } : "allow"),
+        }),
+      },
+      {
+        beforeToolCall: ({ callId }) => ({
+          decision: "allow",
+          confirm: async () => (callId === "c2" ? { decision: "deny", reason: closed } : undefined),
+        }),
+      },
+    ];
+    for (const gate of gates) {
+      const { tool, ran } = mailer([lost]);
+      const { interceptors, asked } = answering("allow", "allow");
+      const { result } = await start(tool, [email("c1"), email("c2"), email("c3")], {
+        interceptors: composeInterceptors(gate, interceptors),
+      });
+      assert.match(textOf(result, "c2"), /The office is closed\./);
+      assert.deepEqual(asked.map(firstIdsIn), [["c1"], ["c1"]]);
+      assert.deepEqual(idsOf(ran), ["c1", "c3"]);
+      assert.equal(result.context.openWrites, undefined);
+    }
+  });
+
+  test("when the run is aborted before the call starts", async () => {
+    const { tool, ran } = mailer([lost]);
+    const abort = new AbortController();
+    const { interceptors } = answering("allow");
+    const gate: Interceptors = {
+      beforeToolCall: () => ({
+        decision: "allow",
+        recheck: async () => {
+          abort.abort();
+          return "allow";
+        },
+      }),
+    };
+    const { result } = await start(tool, [email("c1"), email("c2")], {
+      interceptors: composeInterceptors(gate, interceptors),
+      signal: abort.signal,
+    });
+    assert.deepEqual([result.stopReason, idsOf(ran)], ["aborted", ["c1"]]);
+    assert.deepEqual(
+      result.context.openWrites?.map(({ callId }) => callId),
+      ["c1"],
+    );
+  });
+
+  test("when current policy denies the call after a pause", async () => {
+    const { tool, ran } = mailer([lost]);
+    const { result } = await start(tool, [email("c1"), email("c2")], { interactive: true });
+    const again = await resumed(
+      tool,
+      result.context,
+      {
+        interactive: false,
+        resolutions: [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" }],
+        recheck: async () => ({ deny: closed }),
+      },
+      [email("c3")],
+    );
+    assert.match(textOf(again.result, "c2"), /The office is closed\./);
+    assert.deepEqual([idsOf(ran), reasonOf(again.events, "c3")], [["c1"], "POSSIBLE_REPEAT"]);
   });
 });
 

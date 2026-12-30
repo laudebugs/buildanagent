@@ -762,7 +762,6 @@ export class HookRunner {
         if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
         if (rejection === undefined) return undefined;
-        this.#setup.repeats?.refusedYes(request);
         const error = `the approval was refused (${rejection.cause})`;
         return rejection.cardChanged
           ? refuseWith(fillTemplate(APPROVALS.cardChanged, { tool }), error)

@@ -172,6 +172,10 @@ export class OpenWrites {
     for (const write of writes) if (this.#writes.has(write.callId)) this.#writes.set(write.callId, write);
   }
 
+  isOpen({ callId }: OpenWrite): boolean {
+    return this.#writes.has(callId);
+  }
+
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
   settle(callIds: readonly string[]): void {
     for (const callId of callIds) this.#writes.delete(callId);
@@ -193,11 +197,6 @@ export class OpenWrites {
   settleFound(): void {
     this.settle([...this.#found]);
     this.#found.clear();
-  }
-
-  /** Opens writes again that were settled too early. */
-  reopen(writes: readonly OpenWrite[]): void {
-    for (const write of writes) this.#writes.set(write.callId, write);
   }
 
   /** Every open write, in the order in which they were made. */
