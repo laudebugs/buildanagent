@@ -117,7 +117,7 @@ The handler receives arguments that Zod has already validated, and the model see
 - `image` and `resource` blocks return files.
 - `readOnlyHint` lets read-only calls run in parallel.
 
-For approval, a server config with `permission_policy: "always_ask"` forces a prompt even over `allowedTools` (`custom-tools.md`, `permissions.md`).
+To require approval for a tool, set its `permission_policy` to `"always_ask"` in the server config. No `allowedTools` entry can then approve its calls, though a few modes and plugins still can ([§7](#7-six-permission-steps-run-in-a-fixed-order-and-deny-rules-always-win), step 3; `custom-tools.md`, `permissions.md`).
 
 **Tool search defers MCP tools by default**, including behind an `ANTHROPIC_BASE_URL` gateway. The model first sees only the tool names, and it must call `ToolSearch` with `select:<name>` to load a schema before it can call the tool. The mock API had to implement this step before examples 02–04 would pass. **[verified]** The `ENABLE_TOOL_SEARCH` variable in `env` (`true`, `false`, `auto` or `auto:N`) controls deferral (`tool-search.md`). With `tools: []` in example 07, the CLI offered MCP tools upfront instead.
 
@@ -136,7 +136,7 @@ At runtime, four `Query` methods manage those servers: `mcpServerStatus()`, `rec
 Claude Code checks every tool call against six steps, in this order (`permissions.md`):
 1. **Hooks.** A `PreToolUse` hook can deny the call. Its `allow`, however, leaves steps 2 and 3 in force. **[verified: 03d, 03e]**
 2. **Deny rules** come from `disallowedTools` and settings. A match ends the check, even in `bypassPermissions`, and `canUseTool` never runs. **[verified: 03c]**
-3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`. Three modes can approve an `always_ask` call before your callback runs: `auto`, through its classifier; `plan`, for a tool marked `readOnlyHint: true` while auto mode is available and its plan-mode review is on; and `bypassPermissions`, only where `CLAUDE_CODE_REMOTE` is `true`, as in a cloud session. In `auto` and `plan`, set `destructiveHint: true` on the tool to keep the callback. In a cloud session, run in `default` or `acceptEdits` mode instead (`typescript.md`).
+3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`, with exceptions for `always_ask`. A mod in a plugin you load can approve such a call. Three modes can also approve it before your callback runs: `auto`, through its classifier; `plan`, for a tool marked `readOnlyHint: true` while auto mode is available and its plan-mode review is on; and `bypassPermissions`, only where `CLAUDE_CODE_REMOTE` is `true`, as in a cloud session. In `auto` and `plan`, set `destructiveHint: true` on the tool to keep the callback. To keep the callback in a cloud session that would use `bypassPermissions`, run it in `default` or `acceptEdits` mode (`typescript.md`).
 4. **The permission mode** applies next: `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` or `auto`. `sdk.d.ts` lists the same six.
 5. **Allow rules** come from `allowedTools` and settings. A match approves the call, so `canUseTool` never sees it. **[verified: 03b]**
 6. **`canUseTool`** decides whatever is left. **[verified: 03a]** In `dontAsk` mode, this step denies instead. **[verified: 03f]**

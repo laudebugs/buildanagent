@@ -80,7 +80,7 @@ Ten programs in `verify/claude-agent-sdk/examples/` assert documented behavior a
 | `tools: []` removes the built-in tools (custom-tools) | 07 | ✅ |
 | Tool search runs by default behind an `ANTHROPIC_BASE_URL` gateway and defers MCP tools behind `ToolSearch` (tool-search) | 08 | ✅ MCP tools stayed out of the initial list until `ToolSearch select:` loaded them |
 | A skill's name and description are in the first request, and its body arrives after the `Skill` tool runs (skills) | 09 | ✅ |
-| A call that no rule allows never runs, and `permission_denials` in the result records it (agent-loop, permissions) | 10 | ✅ The model reads the refusal as an error result |
+| With no `canUseTool` callback to ask, a call that no rule allows never runs, and `permission_denials` in the result records it (agent-loop, permissions) | 10 | ✅ The model reads the refusal as an error result |
 | `hosting.md` claims about resources, `SessionStore` and limitations | — | Checked by reading only; see `docs/research/fact-check-2026-11-18.md` |
 
 ## Five findings: one fixed SDK error, one racy example, two doc gaps and one isolation lesson
@@ -116,7 +116,7 @@ The weekly update job moved the harness's `@anthropic-ai/sdk` from `0.129.0` to 
 
 ## Update to 0.3.355 (2026-12-29)
 
-The move to 0.3.355 broke no example, but nine statements in our docs needed correcting (✏️ below), besides the counts in the tiers above. The weekly update job moved the harness from `@anthropic-ai/claude-agent-sdk` 0.3.330 to 0.3.355 and from `@anthropic-ai/sdk` 1.12.0 to 1.24.0 (PR #590). The type-check shows two new missing-name errors, both in fragments that use types defined elsewhere on `typescript.md`. The job's Linux run wrote the committed results. I fetched the docs again and repeated the run on macOS. The two runs differ in one doc block: the sandbox example runs on macOS, while the Linux host lacks bubblewrap.
+The move to 0.3.355 broke no example. Updating for it, we corrected nine statements (✏️ below) and the counts in the tiers above. The weekly update job moved the harness from `@anthropic-ai/claude-agent-sdk` 0.3.330 to 0.3.355 and from `@anthropic-ai/sdk` 1.12.0 to 1.24.0 (PR #590). The type-check shows two new missing-name errors, both in fragments that use types defined elsewhere on `typescript.md`. The job's Linux run wrote the committed results. I fetched the docs again and repeated the run on macOS. The two runs differ in one doc block: the sandbox example runs on macOS, while the Linux host lacks bubblewrap.
 
 | Claim | Verdict | Source |
 |---|---|---|
@@ -127,7 +127,7 @@ The move to 0.3.355 broke no example, but nine statements in our docs needed cor
 | `mcpServersDelivery` defaults to `'initialize'` | ✏️ | Changelog 0.3.333; `sdk.d.ts`, `@default 'initialize'` |
 | The error for a missing `cwd` names the directory (F1) | ✏️ | A probe with `cwd: "/does/not/exist"` on 0.3.355; the changelog doesn't mention the change |
 | Patch releases can include breaking changes, so read the changelog before each update (guide §2) | ✏️ | `hosting.md`; the guide said to take patch releases freely |
-| Three modes can approve an `always_ask` call before `canUseTool` runs, each on its own condition: `auto` through its classifier, `plan` for a `readOnlyHint: true` tool while its auto-mode review is on, and `bypassPermissions` only where `CLAUDE_CODE_REMOTE` is `true`. `destructiveHint: true` keeps the callback in `auto` and `plan` (guide §7) | ✏️ | `permissions.md`, step 3; `typescript.md`, "Permission modes that can approve an `always_ask` call" |
+| A plugin's mod, and `auto`, `plan` and `bypassPermissions` mode, can each approve an `always_ask` call before `canUseTool` runs, on the conditions in guide §7 | ✏️ | `permissions.md`, step 3; `typescript.md`, "`permission_policy` values" and "Permission modes that can approve an `always_ask` call" |
 | The SDK also reaches Claude through Microsoft Foundry (guide §1) | ✏️ | `quickstart.md` |
 | The TypeScript package ships a session-store conformance suite, `runSessionStoreConformance` in `@anthropic-ai/claude-agent-sdk/testing`, tagged `@alpha` | ✏️ | `testing.d.ts`; changelog 0.3.345; `session-storage.md` |
 | Only TypeScript has a `persistSession` option; Python reaches the same result with `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` in `env` (TypeScript parity) | ✏️ | `session-storage.md`, "The Python SDK has no equivalent option"; `sessions.md`. We used to say the docs mark the option TypeScript-only |
