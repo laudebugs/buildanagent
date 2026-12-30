@@ -9,12 +9,15 @@ const EVERY_FIELD_FILLED: PageSnapshot = {
   url: "https://shop.example/a",
   nodes: [{ ref: "e1", role: "textbox", name: "Note", value: "hello" }],
   isTruncated: false,
-  obstacle: { kind: "oauth", externalUrl: "https://accounts.example/a" },
+  obstacles: [
+    { kind: "oauth", externalUrl: "https://accounts.example/a" },
+    { kind: "payment", externalUrl: "https://pay.example/a" },
+  ],
 };
 
 /** The snapshot with `text` added to every field that holds a text. */
 function withText(text: string): PageSnapshot {
-  const { url, nodes, obstacle } = EVERY_FIELD_FILLED;
+  const { url, nodes, obstacles } = EVERY_FIELD_FILLED;
   return {
     url: url + text,
     nodes: nodes.map(({ ref, role, name, value }) => ({
@@ -24,7 +27,7 @@ function withText(text: string): PageSnapshot {
       value: `${value}${text}`,
     })),
     isTruncated: false,
-    obstacle: { kind: "oauth", externalUrl: `${obstacle?.externalUrl}${text}` },
+    obstacles: obstacles.map(({ kind, externalUrl }) => ({ kind, externalUrl: `${externalUrl}${text}` })),
   };
 }
 

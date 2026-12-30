@@ -120,12 +120,10 @@ export interface FakePage {
   readonly isSandboxed?: boolean;
   /** The frames on the page, in order. The fake lists their elements after the page's own. */
   readonly frames?: readonly FakeFrame[];
-  /** What is in the way as soon as the page has loaded. */
-  readonly obstacle?: Obstacle;
-  /** What gets in the way once the page is open, so only a snapshot reports it. */
+  /** Everything that is in the way as soon as the page has loaded. */
+  readonly obstacles?: readonly Obstacle[];
+  /** What else gets in the way once the page is open, so only a snapshot reports it. */
   readonly obstacleAfterLoad?: Obstacle;
-  /** Other obstacles that the page has from the start. A snapshot names only one, but each can stop an action. */
-  readonly furtherObstacles?: readonly Obstacle[];
   /** The address of another scripted page that this one redirects to. */
   readonly redirectsTo?: string;
   /** The cookies the page sets for its own host, by name, each with `HttpOnly`. */
@@ -252,9 +250,9 @@ const TEXT_ROLES: readonly string[] = ["textbox", "searchbox", "combobox", "spin
 
 const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
 
-/** Every obstacle that a page has now. A snapshot names the first. */
-const obstaclesOn = ({ obstacleAfterLoad, obstacle, furtherObstacles = [] }: FakePage): readonly Obstacle[] =>
-  [obstacleAfterLoad, obstacle, ...furtherObstacles].filter((found) => found !== undefined);
+/** Every obstacle that a page has now. */
+const obstaclesOn = ({ obstacles = [], obstacleAfterLoad }: FakePage): readonly Obstacle[] =>
+  obstacleAfterLoad === undefined ? obstacles : [...obstacles, obstacleAfterLoad];
 
 /** The list that a choice belongs to, or `undefined` for any other element. */
 function listOf({ elements }: OpenDocument, element: OpenElement): OpenElement | undefined {
@@ -327,7 +325,7 @@ class ScriptedShell implements FakeShell {
     open.page = {
       ...open.page,
       unusable: { ...open.page.unusable, ...unusable },
-      furtherObstacles: [...(open.page.furtherObstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
+      obstacles: [...(open.page.obstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
     };
   }
 
@@ -337,11 +335,7 @@ class ScriptedShell implements FakeShell {
     if (scripted.neverLoads) return abortOf(signal);
     if (scripted.failsToLoad) throw new Error(`${url} failed to load`);
     const { page } = this.openWithMoves(partition, scripted);
-    return {
-      finalUrl: page.url,
-      status: page.status ?? 200,
-      ...(page.obstacle === undefined ? {} : { obstacle: page.obstacle }),
-    };
+    return { finalUrl: page.url, status: page.status ?? 200, obstacles: page.obstacles ?? [] };
   }
 
   async setDrawerState({ signal, ...state }: DrawerState): Promise<void> {
@@ -378,13 +372,12 @@ class ScriptedShell implements FakeShell {
     }
     const { page, document } = this.currentPage(partition);
     const nodes = elementsOf(document).map(({ node }) => node);
-    const [obstacle] = obstaclesOn(page);
     return {
       url: page.url,
       ...(document.site === "null" ? { isWithoutSite: true } : {}),
       nodes: nodes.slice(0, maxNodes),
       isTruncated: maxNodes !== undefined && nodes.length > maxNodes,
-      ...(obstacle === undefined ? {} : { obstacle }),
+      obstacles: obstaclesOn(page),
     };
   }
 

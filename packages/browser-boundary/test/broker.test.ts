@@ -81,10 +81,11 @@ async function shownPage(opening: ReturnType<BrowserBroker["navigate"]>): Promis
   return page;
 }
 
-/** The number of the step that an answer names. */
-function stepNumberOf({ obstacle }: AgentNavigateResult | AgentPageSnapshot): number {
-  assert.ok(obstacle?.stepNumber !== undefined, "the answer names no step");
-  return obstacle.stepNumber;
+/** The number of the first step that an answer names. */
+function stepNumberOf({ obstacles }: AgentNavigateResult | AgentPageSnapshot): number {
+  const stepNumber = obstacles.find((obstacle) => obstacle.stepNumber !== undefined)?.stepNumber;
+  assert.ok(stepNumber !== undefined, "the answer names no step");
+  return stepNumber;
 }
 
 /** Checks that no number opens a step, whatever the broker has given out so far. */
@@ -95,7 +96,7 @@ async function opensNoStep(broker: BrowserBroker) {
 describe("navigate()", () => {
   test("opens a listed site and returns what the shell says", async () => {
     const { broker } = setUp();
-    assert.deepEqual(await openAuth(broker, CART.url), { finalUrl: CART.url, status: 200 });
+    assert.deepEqual(await openAuth(broker, CART.url), { finalUrl: CART.url, status: 200, obstacles: [] });
     assert.equal((await readAuth(broker)).nodes[0]?.name, "Your cart");
   });
 
@@ -186,11 +187,11 @@ describe("navigate()", () => {
     const obstacle = { kind: "captcha" } as const;
     const { broker } = setUp({
       pages: [
-        { ...CART, status: 403, obstacle },
+        { ...CART, status: 403, obstacles: [obstacle] },
         { url: `${SHOP}/gone`, status: 404 },
       ],
     });
-    assert.deepEqual(await openAuth(broker, CART.url), { finalUrl: CART.url, status: 403, obstacle });
+    assert.deepEqual(await openAuth(broker, CART.url), { finalUrl: CART.url, status: 403, obstacles: [obstacle] });
     assert.equal((await shownPage(openAuth(broker, `${SHOP}/gone`))).status, 404);
   });
 });
@@ -198,20 +199,20 @@ describe("navigate()", () => {
 test("navigate() removes the known secrets from its addresses", async () => {
   const page: FakePage = {
     url: `${SHOP}/in?key=${PASSWORD}`,
-    obstacle: { kind: "oauth", externalUrl: `https://accounts.example/${PASSWORD}` },
+    obstacles: [{ kind: "oauth", externalUrl: `https://accounts.example/${PASSWORD}` }],
   };
   const { broker } = setUp({ pages: [page], options: { secrets: () => [PASSWORD] } });
   assert.deepEqual(await openAuth(broker, page.url), {
     finalUrl: `${SHOP}/in?key=[REDACTED]`,
     status: 200,
-    obstacle: { kind: "oauth", externalUrl: "https://accounts.example/[REDACTED]", stepNumber: 1 },
+    obstacles: [{ kind: "oauth", externalUrl: "https://accounts.example/[REDACTED]", stepNumber: 1 }],
   });
 });
 
 describe("navigate() without the app's secrets", () => {
   const SECRET_LOGIN: FakePage = {
     url: `${SHOP}/in?key=${PASSWORD}`,
-    obstacle: { kind: "oauth", externalUrl: `https://accounts.example/${PASSWORD}` },
+    obstacles: [{ kind: "oauth", externalUrl: `https://accounts.example/${PASSWORD}` }],
   };
   const never = () => new Promise<readonly string[]>(() => {});
 
@@ -256,7 +257,7 @@ describe("navigate() without the app's secrets", () => {
     const answer = Promise.withResolvers<readonly string[]>();
     const externalUrl = "https://accounts.example/a";
     const { broker, shell } = setUp({
-      pages: [{ url: CART.url, obstacle: { kind: "oauth", externalUrl } }],
+      pages: [{ url: CART.url, obstacles: [{ kind: "oauth", externalUrl }] }],
       options: {
         secrets: () => {
           isAsked.resolve();
@@ -285,7 +286,7 @@ describe("navigate() without the app's secrets", () => {
 
   test("opens no step of the withheld page", async () => {
     let isLocked = true;
-    const page: FakePage = { url: CART.url, obstacle: { kind: "oauth", externalUrl: "https://accounts.example/a" } };
+    const page: FakePage = { url: CART.url, obstacles: [{ kind: "oauth", externalUrl: "https://accounts.example/a" }] };
     const secrets = () => (isLocked ? assert.fail("the vault is locked") : []);
     const { broker } = setUp({ pages: [page], options: { secrets } });
     await openAuth(broker, CART.url);
@@ -401,7 +402,7 @@ describe("an address the agent didn't ask for", () => {
           await shell.navigate({ partition: "auth", url: STRANGER_PAGE.url });
           const { nodes, isTruncated } = await shell.snapshotAccessibility(options);
           await shell.navigate({ partition: "auth", url });
-          return { url, nodes, isTruncated };
+          return { url, nodes, isTruncated, obstacles: [] };
         },
       }),
     });
@@ -611,18 +612,33 @@ describe("snapshotAccessibility()", () => {
 
   test.each<[string, unknown]>([
     ["nothing", undefined],
-    ["no address", { nodes: [], isTruncated: false }],
-    ["no elements", { url: CART.url, isTruncated: false }],
-    ["an element without a name", { url: CART.url, nodes: [{ ref: "e1", role: "text" }], isTruncated: false }],
+    ["no address", { nodes: [], isTruncated: false, obstacles: [] }],
+    ["no elements", { url: CART.url, isTruncated: false, obstacles: [] }],
+    [
+      "an element without a name",
+      { url: CART.url, nodes: [{ ref: "e1", role: "text" }], isTruncated: false, obstacles: [] },
+    ],
     [
       "a value that is an object",
-      { url: CART.url, nodes: [{ ref: "e1", role: "text", name: "", value: { text: PASSWORD } }], isTruncated: false },
+      {
+        url: CART.url,
+        nodes: [{ ref: "e1", role: "text", name: "", value: { text: PASSWORD } }],
+        isTruncated: false,
+        obstacles: [],
+      },
     ],
     [
       "a password mark that is a text",
-      { url: CART.url, nodes: [{ ref: "e1", role: "text", name: "", isPassword: "true" }], isTruncated: false },
+      {
+        url: CART.url,
+        nodes: [{ ref: "e1", role: "text", name: "", isPassword: "true" }],
+        isTruncated: false,
+        obstacles: [],
+      },
     ],
-    ["an unknown obstacle", { url: CART.url, nodes: [], isTruncated: false, obstacle: { kind: PASSWORD } }],
+    ["no list of obstacles", { url: CART.url, nodes: [], isTruncated: false }],
+    ["one obstacle in place of a list", { url: CART.url, nodes: [], isTruncated: false, obstacles: { kind: "login" } }],
+    ["an unknown obstacle", { url: CART.url, nodes: [], isTruncated: false, obstacles: [{ kind: PASSWORD }] }],
   ])("gives an error and nothing of the page when the shell returns %s", async (_what, answer) => {
     const { broker } = setUp({ change: () => ({ snapshotAccessibility: async () => answer as PageSnapshot }) });
     const error = await rejects(readAuth(broker), "snapshot_not_cleaned");
@@ -652,7 +668,7 @@ describe("snapshotAccessibility()", () => {
 });
 
 const LOGIN_URL = "https://accounts.example/authorize?for=shop";
-const LOGIN_PAGE: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "oauth", externalUrl: LOGIN_URL } };
+const LOGIN_PAGE: FakePage = { url: `${SHOP}/login`, obstacles: [{ kind: "oauth", externalUrl: LOGIN_URL }] };
 const LATE_LOGIN_PAGE: FakePage = {
   url: `${SHOP}/late`,
   obstacleAfterLoad: { kind: "oauth", externalUrl: LOGIN_URL },
@@ -662,7 +678,7 @@ const lookAt = (url: string, externalUrl?: string): PageSnapshot => ({
   url,
   nodes: [],
   isTruncated: false,
-  ...(externalUrl === undefined ? {} : { obstacle: { kind: "oauth", externalUrl } }),
+  obstacles: externalUrl === undefined ? [] : [{ kind: "oauth", externalUrl }],
 });
 
 describe("openExternal()", () => {
@@ -734,9 +750,9 @@ describe("an address with a user name or a password", () => {
 
   test.each(withUserInfo)("gets no step number, as in https://%saccounts.example", async (userInfo) => {
     const obstacle = { kind: "oauth", externalUrl: `https://${userInfo}accounts.example/` } as const;
-    const { broker, shell } = setUp({ pages: [{ url: CART.url, obstacle }] });
-    assert.deepEqual((await shownPage(openAuth(broker, CART.url))).obstacle, obstacle);
-    assert.deepEqual((await readAuth(broker)).obstacle, obstacle);
+    const { broker, shell } = setUp({ pages: [{ url: CART.url, obstacles: [obstacle] }] });
+    assert.deepEqual((await shownPage(openAuth(broker, CART.url))).obstacles, [obstacle]);
+    assert.deepEqual((await readAuth(broker)).obstacles, [obstacle]);
     await opensNoStep(broker);
     assert.deepEqual(shell.openedExternally, []);
   });
@@ -745,17 +761,82 @@ describe("an address with a user name or a password", () => {
 describe("openStep()", () => {
   test("numbers no http address, not even on the person's own computer", async () => {
     const externalUrl = "http://localhost:3000/sign-in";
-    const page: FakePage = { url: CART.url, obstacle: { kind: "oauth", externalUrl } };
+    const page: FakePage = { url: CART.url, obstacles: [{ kind: "oauth", externalUrl }] };
     const { broker } = setUp({ pages: [page] });
-    const { obstacle } = await shownPage(openAuth(broker, CART.url));
-    assert.deepEqual(obstacle, { kind: "oauth", externalUrl });
+    const { obstacles } = await shownPage(openAuth(broker, CART.url));
+    assert.deepEqual(obstacles, [{ kind: "oauth", externalUrl }]);
     await opensNoStep(broker);
+  });
+
+  const APPLE_URL = "https://id.example/start";
+  const SEVERAL: FakePage = {
+    url: `${SHOP}/checkout`,
+    obstacles: [
+      { kind: "payment", externalUrl: "https://pay.example/" },
+      { kind: "oauth", externalUrl: LOGIN_URL },
+      { kind: "captcha" },
+      { kind: "oauth", externalUrl: APPLE_URL },
+      { kind: "login" },
+    ],
+  };
+
+  test("names every obstacle in one order, each step with its own number", async () => {
+    const { broker } = setUp({ pages: [SEVERAL] });
+    const page = await shownPage(openAuth(broker, SEVERAL.url));
+    assert.deepEqual(page.obstacles, [
+      { kind: "login" },
+      { kind: "oauth", externalUrl: LOGIN_URL, stepNumber: 1 },
+      { kind: "oauth", externalUrl: APPLE_URL, stepNumber: 2 },
+      { kind: "captcha" },
+      { kind: "payment", externalUrl: "https://pay.example/", stepNumber: 3 },
+    ]);
+    assert.deepEqual((await readAuth(broker)).obstacles, page.obstacles);
+  });
+
+  test("names an obstacle once when the shell repeats it, and two with one address share a number", async () => {
+    const obstacles = [
+      { kind: "login" },
+      { kind: "payment", externalUrl: LOGIN_URL },
+      { kind: "login" },
+      { kind: "oauth", externalUrl: LOGIN_URL },
+      { kind: "oauth", externalUrl: LOGIN_URL },
+    ] as const;
+    const { broker } = setUp({ pages: [{ url: CART.url, obstacles }] });
+    assert.deepEqual((await shownPage(openAuth(broker, CART.url))).obstacles, [
+      { kind: "login" },
+      { kind: "oauth", externalUrl: LOGIN_URL, stepNumber: 1 },
+      { kind: "payment", externalUrl: LOGIN_URL, stepNumber: 1 },
+    ]);
+  });
+
+  test("opens each of several steps, and a step keeps its number while others come and go", async () => {
+    let addresses = [LOGIN_URL, APPLE_URL];
+    const { broker, shell } = setUp({
+      pages: [CART],
+      change: (fake) => ({
+        snapshotAccessibility: async (options) => ({
+          ...(await fake.snapshotAccessibility(options)),
+          obstacles: addresses.map((externalUrl) => ({ kind: "oauth", externalUrl })),
+        }),
+      }),
+    });
+    const numbers = async () => (await readAuth(broker)).obstacles.map(({ stepNumber }) => stepNumber);
+    await openAuth(broker, CART.url);
+    assert.deepEqual(await numbers(), [1, 2]);
+    await broker.openStep(2);
+    await broker.openStep(1);
+    assert.deepEqual(shell.openedExternally, [APPLE_URL, LOGIN_URL]);
+    addresses = ["https://new.example/", APPLE_URL];
+    assert.deepEqual(await numbers(), [3, 2]);
+    await rejects(broker.openStep(1), "step_gone");
+    await broker.openStep(2);
+    assert.equal(shell.openedExternally.at(-1), APPLE_URL);
   });
 
   test("opens the address of a step, which a result and a snapshot number alike", async () => {
     const { broker, shell } = setUp({ pages: [LOGIN_PAGE] });
     const page = await shownPage(openAuth(broker, LOGIN_PAGE.url));
-    assert.deepEqual(page.obstacle, { kind: "oauth", externalUrl: LOGIN_URL, stepNumber: 1 });
+    assert.deepEqual(page.obstacles, [{ kind: "oauth", externalUrl: LOGIN_URL, stepNumber: 1 }]);
     assert.equal(stepNumberOf(await readAuth(broker)), 1);
     await broker.openStep(1);
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
@@ -815,7 +896,10 @@ describe("openStep()", () => {
       await openAuth(broker, LOGIN_PAGE.url);
       calls.length = 0;
       const { message } = await rejects(broker.openStep(stepNumber as number), "step_gone");
-      assert.equal(message, "No step has this number. Take a snapshot, and pass the stepNumber of its obstacle.");
+      assert.equal(
+        message,
+        "No step has this number. Take a snapshot, and pass the stepNumber of one of its obstacles.",
+      );
       assert.deepEqual(calls, []);
     },
   );
@@ -831,13 +915,13 @@ describe("openStep()", () => {
 
   describe("whose address holds a secret", () => {
     const url = `https://accounts.example/in?key=${PASSWORD}`;
-    const page: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "oauth", externalUrl: url } };
+    const page: FakePage = { url: `${SHOP}/login`, obstacles: [{ kind: "oauth", externalUrl: url }] };
     const secrets = () => [PASSWORD];
 
     test("opens the real address, and shows the cleaned one", async () => {
       const { broker, shell } = setUp({ pages: [page], options: { secrets } });
       const opened = await shownPage(openAuth(broker, page.url));
-      assert.equal(opened.obstacle?.externalUrl, "https://accounts.example/in?key=[REDACTED]");
+      assert.equal(opened.obstacles[0]?.externalUrl, "https://accounts.example/in?key=[REDACTED]");
       await broker.openStep(stepNumberOf(opened));
       assert.deepEqual(shell.openedExternally, [url]);
     });
@@ -906,7 +990,7 @@ describe("openStep()", () => {
 
   test("numbers no address over http", async () => {
     const url = "http://accounts.example/authorize";
-    const { broker, calls } = setUp({ pages: [{ ...LOGIN_PAGE, obstacle: { kind: "oauth", externalUrl: url } }] });
+    const { broker, calls } = setUp({ pages: [{ ...LOGIN_PAGE, obstacles: [{ kind: "oauth", externalUrl: url }] }] });
     await openAuth(broker, LOGIN_PAGE.url);
     calls.length = 0;
     await opensNoStep(broker);
@@ -926,8 +1010,7 @@ describe("openStep()", () => {
       pages: [LOGIN_PAGE],
       change: (shell) => ({
         snapshotAccessibility: async (options) => {
-          const { obstacle: _gone, ...snapshot } = await shell.snapshotAccessibility(options);
-          return snapshot;
+          return { ...(await shell.snapshotAccessibility(options)), obstacles: [] };
         },
       }),
     });
@@ -990,7 +1073,7 @@ describe("openStep()", () => {
     newer.resolve(lookAt(LOGIN_PAGE.url));
     await newer.answer;
     older.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
-    assert.deepEqual((await older.answer).obstacle, { kind: "oauth", externalUrl: LOGIN_URL });
+    assert.deepEqual((await older.answer).obstacles, [{ kind: "oauth", externalUrl: LOGIN_URL }]);
     await opensNoStep(broker);
   });
 
@@ -1005,7 +1088,7 @@ describe("openStep()", () => {
     newer.resolve(lookAt(LOGIN_PAGE.url, LOGIN_URL));
     const stepNumber = stepNumberOf(await newer.answer);
     older.resolve(lookAt(LOGIN_PAGE.url, olderUrl));
-    assert.equal((await older.answer).obstacle?.stepNumber, undefined);
+    assert.equal((await older.answer).obstacles[0]?.stepNumber, undefined);
     await openStep(stepNumber, lookAt(LOGIN_PAGE.url, LOGIN_URL));
     assert.deepEqual(shell.openedExternally, [LOGIN_URL]);
   });
@@ -1359,14 +1442,14 @@ describe("openStep()", () => {
   });
 
   test("ignores the step of a page off the list", async () => {
-    const page: FakePage = { ...STRANGER_PAGE, obstacle: { kind: "oauth", externalUrl: LOGIN_URL } };
+    const page: FakePage = { ...STRANGER_PAGE, obstacles: [{ kind: "oauth", externalUrl: LOGIN_URL }] };
     const { broker } = setUp({ pages: [page, { url: `${SHOP}/go`, redirectsTo: page.url }] });
     await rejects(openAuth(broker, `${SHOP}/go`), "egress_host_blocked");
     await opensNoStep(broker);
   });
 
   test.each(["file:///etc/passwd", "javascript:alert(1)"])("never opens a step to %s", async (url) => {
-    const page: FakePage = { ...LOGIN_PAGE, obstacle: { kind: "oauth", externalUrl: url } };
+    const page: FakePage = { ...LOGIN_PAGE, obstacles: [{ kind: "oauth", externalUrl: url }] };
     const { broker } = setUp({ pages: [page] });
     await openAuth(broker, page.url);
     await opensNoStep(broker);
@@ -1466,7 +1549,7 @@ describe("a failing shell", () => {
   test.each<[string, unknown]>([
     ["nothing", undefined],
     ["no status", { finalUrl: CART.url }],
-    ["no address", { status: 200 }],
+    ["no address", { status: 200, obstacles: [] }],
   ])("includes a navigate() that returns %s", async (_what, answer) => {
     const { broker } = setUp({ change: () => ({ navigate: async () => answer as NavigateResult }) });
     await rejects(openAuth(broker, CART.url), "shell_failed");

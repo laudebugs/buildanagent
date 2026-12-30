@@ -9,11 +9,11 @@ This code gives a test a shell with one page, and opens that page in the user's 
 ```ts
 import { fakeShell } from "@buildanagent/browser-boundary/testing";
 
-const shell = fakeShell({ pages: [{ url: "https://shop.example/cart", obstacle: { kind: "login" } }] });
-const { obstacle } = await shell.navigate({ partition: "auth", url: "https://shop.example/cart" });
+const shell = fakeShell({ pages: [{ url: "https://shop.example/cart", obstacles: [{ kind: "login" }] }] });
+const { obstacles } = await shell.navigate({ partition: "auth", url: "https://shop.example/cart" });
 ```
 
-The result names the obstacle `login`, so your app knows that a person must sign in before the agent goes on.
+The result lists the obstacle `login`, so your app knows that a person must sign in before the agent goes on.
 
 ## The broker opens only the sites you list
 
@@ -46,11 +46,12 @@ For the first two, the broker checks only the address it hands over. It can't se
 
 ### The agent opens a page's step by its number
 
-Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. An address with a user name or a password in it gets none. The `obstacle` of a result or a snapshot holds it as `stepNumber`:
+Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. An address with a user name or a password in it gets none. A result and a snapshot list each obstacle in `obstacles`, with its number as `stepNumber`:
 
 ```ts
-const { obstacle } = await broker.snapshotAccessibility({ partition: "auth" });
-if (obstacle?.stepNumber !== undefined) await broker.openStep(obstacle.stepNumber);
+const { obstacles } = await broker.snapshotAccessibility({ partition: "auth" });
+const step = obstacles.find(({ kind }) => kind === "oauth");
+if (step?.stepNumber !== undefined) await broker.openStep(step.stepNumber);
 ```
 
 The agent never has to repeat a long address. If the address holds a known secret, the agent reads it cleaned, and the real one opens.
@@ -192,6 +193,20 @@ If nobody will ever answer, call `releaseHandoff(handoffId)`. You need it when a
 
 Make only one broker for each window. A second one doesn't know which pages the first one handed over, and it would read them while the person types.
 
+#### One handoff is about one obstacle
+
+A page can have several, such as a sign-in and a payment. A snapshot lists them all, always in this order: `login`, `oauth`, `mfa`, `captcha`, `payment`. The steps of a sign-in come first, because signing in often changes the rest of the page. The human check comes after them, because it is often a part of their form.
+
+Without more from you, `handOver` takes the first one that it may hand over in the profile. To choose another, pass it on from the snapshot:
+
+```ts
+const { obstacles } = await broker.snapshotAccessibility({ partition: "auth" });
+const obstacle = obstacles.find(({ kind }) => kind === "payment");
+if (obstacle !== undefined) await broker.handOver({ partition: "auth", handoffId, obstacle });
+```
+
+The `details` and the window name only that obstacle, and `checkHandoff` judges only that one. So a sign-in can be `confirmed` while the page still asks for a payment. The agent finds the payment in its next snapshot, and can hand it over then.
+
 What came of the step depends on the obstacle:
 
 | Obstacle | Handed over in `public` | `confirmed` when |
@@ -204,7 +219,7 @@ For a sign-in or a payment in `public`, `handOver` fails with `auth_partition_re
 
 Some pages can't be handed over in either profile. `handOver` then fails with `handoff_not_possible`, and nothing is locked. Such a page:
 
-- names no obstacle;
+- has no obstacle, or not the one that you named;
 - has no `https`, or no site of its own;
 - has a known secret in the name of its site;
 - asks to open an address with a `*` for a host;
@@ -347,7 +362,7 @@ The broker has no method yet to upload a file, and none to click, scroll or type
 
 | Method | What it does |
 | --- | --- |
-| `navigate` | Opens a page in one profile, and returns its final address, its status and any obstacle |
+| `navigate` | Opens a page in one profile, and returns its final address, its status and its obstacles |
 | `setDrawerState` | Shows or hides the drawer, the pane where the user sees a site in the `auth` profile |
 | `onVerifiedOriginChanged` | Reports each page that loads and each new address, with its host and its profile |
 | `setHandoffState` | Tells the person that it is their turn on a page, or that their turn is over |
@@ -382,15 +397,15 @@ When you can't tell whether a page was loaded anew or brought back, report `brou
 
 ### An obstacle is something that only a person can do
 
-A shell reports an obstacle when it opens a page, and again when it takes a snapshot, because a login box can open later. `OBSTACLE_KINDS` lists the five kinds:
+A shell lists every obstacle of a page when it opens the page, and again when it takes a snapshot, because a login box can open later. The list is empty when nothing is in the way, and its order doesn't matter. `OBSTACLE_KINDS` names the five kinds:
 
 - **`login`**: a sign-in.
+- **`oauth`**: a sign-in through another company. When a page offers two companies and names an address for each, list both.
 - **`mfa`**: a second code, such as one from a phone.
-- **`payment`**: a page that asks for payment details, or one where a single click places an order that costs money, also with a saved card.
 - **`captcha`**: a check that the visitor is human.
-- **`oauth`**: a sign-in through another company.
+- **`payment`**: a page that asks for payment details, or one where a single click places an order that costs money, also with a saved card.
 
-A page that refuses with a plain 403 names no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
+A page that refuses with a plain 403 has no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
 
 Look hardest for payments. Only a person may act on a payment page, and your shell alone can tell which page is one. If it misses a "Buy now" button, nothing after it notices.
 
@@ -442,7 +457,7 @@ An upload carries no hash. Your app must check that the file is the approved one
 | `element_gone` | The page holds no element with this `ref` now |
 | `element_changed` | The element has another role or name, such as "Delete" in place of "Save" |
 | `site_changed` | The page or a frame has another site or none, or it lacks `https` in the `auth` profile |
-| `obstacle` | The page has an obstacle from `refuseAt`, also one that the snapshot left out |
+| `obstacle` | The page has an obstacle from `refuseAt`, also one that came after the last snapshot |
 | `not_usable` | A person couldn't do it either: the element is disabled or covered, or takes no text |
 
 `enterText` also answers `not_usable` for a password field, because a password goes in only through `blindInsertText`. Scrolling to a disabled or covered element is fine.

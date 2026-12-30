@@ -138,7 +138,22 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
   emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
   alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
-  namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
+  namesOnlyLateObstacle: [
+    "snapshotAccessibility() names an obstacle that was there from the start",
+    "snapshotAccessibility() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle when asked for no elements",
+    "snapshotAccessibility() names an obstacle that appears beside another",
+  ],
+  namesOneObstacle: [
+    "navigate() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle when asked for no elements",
+    "snapshotAccessibility() names an obstacle that appears beside another",
+  ],
+  namesOneObstacleOfKind: [
+    "navigate() names every obstacle of a page",
+    "snapshotAccessibility() names every obstacle of a page",
+  ],
   hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
   repeatsValueInName: ["snapshotAccessibility() puts what a field holds only into its value"],
   sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
@@ -202,7 +217,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() stops what Enter sets off and says so",
   ],
   comparesWithSnapshot: [...lateChangeCases.flatMap(inEachProfile), ...enterCases],
-  comparesOnlyNamedObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
+  comparesOnlyFirstObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
     inEachProfile,
   ),
   deniesItsAction: [

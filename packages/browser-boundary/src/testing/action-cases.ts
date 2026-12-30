@@ -173,7 +173,7 @@ async function actsOnHttpInPublic(underTest: ShellUnderTest, action: PageAction)
 }
 
 async function actsAtOtherObstacle(underTest: ShellUnderTest, action: PageAction): Promise<void> {
-  const snapshot = await openAndSnapshot(underTest, shopPage({ obstacle: { kind: "login" } }), "auth");
+  const snapshot = await openAndSnapshot(underTest, shopPage({ obstacles: [{ kind: "login" }] }), "auth");
   await checkDone(underTest, action, targetIn(snapshot, "auth", action.element, { refuseAt: ["payment", "mfa"] }));
 }
 
@@ -247,13 +247,13 @@ const REFUSED_REQUESTS: readonly RefusedRequest[] = [
   },
   {
     when: "at an obstacle that stops it",
-    page: shopPage({ obstacle: { kind: "payment" } }),
+    page: shopPage({ obstacles: [{ kind: "payment" }] }),
     change: { refuseAt: ["captcha", "payment"] },
     reason: "obstacle",
   },
   {
     when: "at an obstacle that stops it, beside one that doesn't",
-    page: shopPage({ obstacle: { kind: "login" }, furtherObstacles: [{ kind: "payment" }] }),
+    page: shopPage({ obstacles: [{ kind: "login" }, { kind: "payment" }] }),
     change: { refuseAt: ["payment"] },
     reason: "obstacle",
   },
@@ -295,7 +295,7 @@ async function refusesLateObstacle(
   await serveAndOpen(underTest, shopPage({ obstacleAfterLoad: { kind: "payment" } }), partition);
   const snapshot = await readUntil(
     () => underTest.shell.snapshotAccessibility({ partition }),
-    ({ obstacle }) => obstacle !== undefined,
+    ({ obstacles }) => obstacles.length > 0,
   );
   const target = targetIn(snapshot, partition, action.element, { refuseAt: ["payment"] });
   await checkRefused(underTest, action, target, { reason: "obstacle", where: "at an obstacle that came later" });

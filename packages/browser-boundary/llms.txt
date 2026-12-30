@@ -34,9 +34,9 @@ The sections of README.md and every public export, generated from this package's
 - `interface ActionDone`: What the answers of a shell that has clicked or typed share.
 - `type ActionRefusal`: One of `ACTION_REFUSALS`.
 - `interface ActionRefused`: The answer of a shell that has clicked nothing, typed nothing and pressed no key.
-- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for each step.
 - `interface AgentObstacle`: An obstacle as the agent reads it.
-- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for each step.
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
 - `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell, the app's `secrets` function or its password store fails.

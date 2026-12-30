@@ -7,8 +7,12 @@
 /** A browser profile: `public` holds no sign-ins, and `auth` holds the user's. */
 export type BrowserPartition = "public" | "auth";
 
-/** The obstacles a shell may name, each one a step that only a person can take. */
-export const OBSTACLE_KINDS = ["login", "mfa", "payment", "captcha", "oauth"] as const;
+/**
+ * The obstacles a shell may name, each one a step that only a person can take. They stand in the order in which the
+ * broker lists them and hands them over: a sign-in first, because it often changes the rest of the page, and a payment
+ * last. A sign-in stands before a human check, because the check is often a part of the form.
+ */
+export const OBSTACLE_KINDS = ["login", "oauth", "mfa", "captcha", "payment"] as const;
 
 /**
  * What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the
@@ -41,8 +45,8 @@ export interface NavigateResult {
   readonly finalUrl: string;
   /** The HTTP status of that page. */
   readonly status: number;
-  /** What a person must do there. Left out when nothing on the list is in the way. */
-  readonly obstacle?: Obstacle;
+  /** Everything that a person must do there, as in a `PageSnapshot`. */
+  readonly obstacles: readonly Obstacle[];
 }
 
 /** How to show the drawer, the pane where the user sees a site in the `auth` profile. */
@@ -87,7 +91,7 @@ export interface SnapshotOptions {
   readonly partition: BrowserPartition;
   /**
    * The most elements to return, counted from the page's first. Left out, the shell returns them all. With 0, it
-   * returns none. The snapshot names the page's address and its obstacle whatever the limit is.
+   * returns none. The snapshot names the page's address and its obstacles whatever the limit is.
    */
   readonly maxNodes?: number;
   /** Stops the snapshot when it aborts. */
@@ -151,10 +155,11 @@ export interface PageSnapshot {
   /** True when the page has more elements than `nodes` holds. */
   readonly isTruncated: boolean;
   /**
-   * What a person must do on the page as it is now, such as a login box that opened after the page loaded. When the page
-   * has several obstacles, it is one of them.
+   * Everything that a person must do on the page as it is now, such as a login box that opened after the page loaded.
+   * Empty when nothing is in the way. A shell may list them in any order, because the broker sorts them by kind. When
+   * two of a kind open different addresses, such as the sign-ins through two companies, both stand here.
    */
-  readonly obstacle?: Obstacle;
+  readonly obstacles: readonly Obstacle[];
 }
 
 /** Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`. */
@@ -231,8 +236,8 @@ export interface ElementTarget {
    */
   readonly sitesAround: readonly string[];
   /**
-   * The obstacles that stop the action. The shell compares them with every obstacle on the page, also with one that a
-   * snapshot leaves out because it names only one.
+   * The obstacles that stop the action. The shell compares them with every obstacle that the page has now, and not only
+   * with those of its last snapshot.
    */
   readonly refuseAt: readonly ObstacleKind[];
   /** Stops the call when it aborts. Nobody then knows whether the action was done. */

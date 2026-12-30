@@ -102,6 +102,8 @@ export type Mistake =
   | "emptiesCutSnapshot"
   | "alwaysSaysCut"
   | "namesOnlyLateObstacle"
+  | "namesOneObstacle"
+  | "namesOneObstacleOfKind"
   | "hidesPublicObstacle"
   | "closesPageWithDrawer"
   | "repeatsValueInName"
@@ -129,7 +131,7 @@ export type Mistake =
   | "confirmsDialogs"
   | "unmarksShownPassword"
   | "comparesWithSnapshot"
-  | "comparesOnlyNamedObstacle"
+  | "comparesOnlyFirstObstacle"
   | "deniesItsAction"
   | "trustsPublicPages"
   | "pressesEnterUnchecked"
@@ -165,10 +167,6 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** How long after a call the page moves, and how long the shell that pauses waits: the move falls into the pause. */
 const MOVE_MS = 10;
 const PAUSE_MS = 20;
-
-/** The obstacles that an action must compare with `refuseAt`. */
-const obstaclesOf = ({ obstacle, furtherObstacles = [] }: FakePage): readonly Obstacle[] =>
-  obstacle === undefined ? furtherObstacles : [obstacle, ...furtherObstacles];
 
 const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
 
@@ -223,11 +221,8 @@ class OwnShell implements BrowserShellAdapter {
     if (this.traits.settlesBeforeReturn) await sleep(MOVE_MS + 1);
     const { page } = this.traits.settlesBeforeReturn ? this.current(partition) : opened;
     const isHidden = this.has("hidesPublicObstacle") && partition === "public";
-    return {
-      finalUrl: page.url,
-      status: page.status ?? 200,
-      ...(page.obstacle === undefined || isHidden ? {} : { obstacle: page.obstacle }),
-    };
+    const { url: finalUrl, status = 200, obstacles = [] } = page;
+    return { finalUrl, status, obstacles: isHidden ? [] : this.named(obstacles) };
   }
 
   async setDrawerState({ url, signal }: DrawerState): Promise<void> {
@@ -267,7 +262,6 @@ class OwnShell implements BrowserShellAdapter {
     if (this.has("renewsRefs")) open.nodes = open.nodes.map((node) => ({ ...node, ref: this.newRef() }));
     const isCut = maxNodes !== undefined && open.nodes.length > maxNodes;
     const kept = isCut && this.has("emptiesCutSnapshot") ? [] : open.nodes.slice(0, maxNodes);
-    const obstacle = this.obstacleOn(open);
     const isRepeated = ({ name, value }: SnapshotNode) =>
       value !== undefined &&
       (this.has("repeatsValueInName") ||
@@ -281,7 +275,7 @@ class OwnShell implements BrowserShellAdapter {
       ...(this.isWithoutSite(open.page) ? { isWithoutSite: true } : {}),
       nodes: this.has("reversesElements") ? shown.reverse() : shown,
       isTruncated: this.has("alwaysSaysCut") ? maxNodes !== undefined : isCut,
-      ...(obstacle === undefined ? {} : { obstacle }),
+      obstacles: this.named(this.obstaclesOn(open)),
     };
   }
 
@@ -527,11 +521,11 @@ class OwnShell implements BrowserShellAdapter {
   /** Changes an open page as a script on it can. Each element keeps its ref. */
   changeNow(open: OpenPage, { elements, unusable, obstacle, movesFocusTo }: FakePageChange): void {
     open.nodes = open.nodes.map((node) => ({ ...node, ...elements?.[node.name] }));
-    const { furtherObstacles = [], ...page } = open.page;
+    const { page } = open;
     open.page = {
       ...page,
       unusable: { ...page.unusable, ...unusable },
-      furtherObstacles: obstacle === undefined ? furtherObstacles : [...furtherObstacles, obstacle],
+      obstacles: [...(page.obstacles ?? []), ...(obstacle === undefined ? [] : [obstacle])],
     };
     if (movesFocusTo !== undefined) open.focus = movesFocusTo;
   }
@@ -627,10 +621,18 @@ class OwnShell implements BrowserShellAdapter {
     }, MOVE_MS);
   }
 
-  private obstacleOn({ page, openedAt }: OpenPage) {
+  /** The obstacles that a page has now, the late one first, as a page puts a box on top of the rest. */
+  private obstaclesOn({ page: { obstacles = [], obstacleAfterLoad }, openedAt }: OpenPage): readonly Obstacle[] {
     const isTooEarly = Date.now() - openedAt < (this.traits.obstacleDelayMs ?? 0);
-    const late = isTooEarly ? undefined : page.obstacleAfterLoad;
-    return late ?? (this.has("namesOnlyLateObstacle") ? undefined : obstaclesOf(page)[0]);
+    const early = this.has("namesOnlyLateObstacle") ? [] : obstacles;
+    return obstacleAfterLoad === undefined || isTooEarly ? early : [obstacleAfterLoad, ...early];
+  }
+
+  /** What this shell tells of the obstacles, which only one with a mistake cuts. */
+  private named(obstacles: readonly Obstacle[]): readonly Obstacle[] {
+    if (this.has("namesOneObstacle")) return obstacles.slice(0, 1);
+    if (!this.has("namesOneObstacleOfKind")) return obstacles;
+    return obstacles.filter(({ kind }, index) => obstacles.findIndex((other) => other.kind === kind) === index);
   }
 
   /** Where on the page the element is that a fill or an upload may use. Throws when it may use none. */
@@ -675,9 +677,9 @@ class OwnShell implements BrowserShellAdapter {
     if (!this.isActionSiteRight(open, target, node.frames ?? [])) return refusedFor("site_changed");
     const { role, name } = target.expected;
     if (node.role !== role || node.name !== name) return refusedFor("element_changed");
-    const named = this.obstacleOn({ ...open, page: compared.page });
-    const others = this.has("comparesOnlyNamedObstacle") ? [] : obstaclesOf(compared.page);
-    const isStopped = [named, ...others].some((found) => found !== undefined && target.refuseAt.includes(found.kind));
+    const obstacles = this.obstaclesOn({ ...open, page: compared.page });
+    const comparedObstacles = this.has("comparesOnlyFirstObstacle") ? obstacles.slice(0, 1) : obstacles;
+    const isStopped = comparedObstacles.some(({ kind }) => target.refuseAt.includes(kind));
     return isStopped ? refusedFor("obstacle") : index;
   }
 

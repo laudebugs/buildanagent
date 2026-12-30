@@ -26,7 +26,7 @@ import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 
 const SHOP = "https://shop.example";
-const LOGIN: FakePage = { url: `${SHOP}/login`, obstacle: { kind: "login" } };
+const LOGIN: FakePage = { url: `${SHOP}/login`, obstacles: [{ kind: "login" }] };
 const ORDERS: FakePage = {
   url: `${SHOP}/orders`,
   cookies: { sid: "s3cr3t" },

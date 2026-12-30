@@ -87,6 +87,12 @@ const changedSnapshot =
     snapshotAccessibility: async (options) => change(await shell.snapshotAccessibility(options), options),
   });
 
+/** An answer whose obstacles name no address to open outside. */
+const withoutObstacleUrls = <Answer extends NavigateResult | PageSnapshot>(answer: Answer): Answer => ({
+  ...answer,
+  obstacles: answer.obstacles.map(({ kind }) => ({ kind })),
+});
+
 /** An `onVerifiedOriginChanged()` whose reports went through `change`. */
 const changedReport =
   (change: (origin: VerifiedOrigin) => VerifiedOrigin) =>
@@ -206,22 +212,21 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   {
     mistake: "makes an obstacle of a plain 403",
     breakShell: changedResult((result) =>
-      result.status === 403 ? { ...result, obstacle: { kind: "captcha" } } : result,
+      result.status === 403 ? { ...result, obstacles: [{ kind: "captcha" }] } : result,
     ),
     failsCase: "navigate() returns a 403 with no obstacle as its status alone",
   },
   {
     mistake: "names an obstacle that isn't on the list",
-    breakShell: changedResult((result) =>
-      result.obstacle === undefined ? result : { ...result, obstacle: { kind: "edge_block" } as unknown as Obstacle },
-    ),
+    breakShell: changedResult(({ obstacles, ...result }) => ({
+      ...result,
+      obstacles: obstacles.map(() => ({ kind: "edge_block" }) as unknown as Obstacle),
+    })),
     failsCase: "navigate() names the obstacle login",
   },
   {
     mistake: "loses the address to open outside",
-    breakShell: changedResult(({ obstacle, ...result }) =>
-      obstacle === undefined ? result : { ...result, obstacle: { kind: obstacle.kind } },
-    ),
+    breakShell: changedResult((result) => withoutObstacleUrls(result)),
     failsCase: "navigate() passes on the address to open outside",
   },
   {
@@ -287,10 +292,10 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
   {
     mistake: "names no obstacle when it is asked for no elements",
-    breakShell: changedSnapshot(({ obstacle, ...snapshot }, { maxNodes }) =>
-      maxNodes === 0 || obstacle === undefined ? snapshot : { ...snapshot, obstacle },
+    breakShell: changedSnapshot((snapshot, { maxNodes }) =>
+      maxNodes === 0 ? { ...snapshot, obstacles: [] } : snapshot,
     ),
-    failsCase: "snapshotAccessibility() names the obstacle when asked for no elements",
+    failsCase: "snapshotAccessibility() names every obstacle when asked for no elements",
   },
   {
     mistake: "gives two elements one ref",
@@ -325,7 +330,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
   {
     mistake: "reports no obstacle with a snapshot",
-    breakShell: changedSnapshot(({ obstacle: _ignored, ...snapshot }) => snapshot),
+    breakShell: changedSnapshot((snapshot) => ({ ...snapshot, obstacles: [] })),
     failsCase: "snapshotAccessibility() names an obstacle that appears on an open page",
   },
   {
@@ -437,9 +442,6 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
 ];
 
-const withoutObstacleUrl = <T extends NavigateResult | PageSnapshot>(answer: T): T =>
-  answer.obstacle === undefined ? answer : { ...answer, obstacle: { kind: answer.obstacle.kind } };
-
 /** Reports no address, and names in each snapshot the address it was last asked to open. */
 const trustsRequests = (shell: FakeShell): Partial<BrowserShellAdapter> => {
   let requestedUrl = "";
@@ -519,8 +521,8 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
   {
     mistake: "names no address to open outside, neither with the page nor with a snapshot",
     breakShell: (shell) => ({
-      ...changedResult(withoutObstacleUrl)(shell),
-      ...changedSnapshot(withoutObstacleUrl)(shell),
+      ...changedResult(withoutObstacleUrls)(shell),
+      ...changedSnapshot(withoutObstacleUrls)(shell),
     }),
     failsCase: "openExternal() behind the broker opens a page's step while the page shows",
   },

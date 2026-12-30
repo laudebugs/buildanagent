@@ -43,14 +43,27 @@ function readObstacle(value: unknown): Obstacle {
     : { kind: knownKind, externalUrl: textOf(externalUrl, "an obstacle's address") };
 }
 
+/**
+ * The obstacles of a page in the order of `OBSTACLE_KINDS`, which a shell need not keep. Those of one kind stay in the
+ * shell's order. An obstacle that says the same as another one is dropped.
+ */
+function readObstacles(value: unknown): readonly Obstacle[] {
+  const obstacles = listOf(value, "the obstacles").map(readObstacle);
+  return OBSTACLE_KINDS.flatMap((kind) => {
+    const ofKind = obstacles.filter((obstacle) => obstacle.kind === kind);
+    const addresses = new Set(ofKind.map(({ externalUrl }) => externalUrl));
+    return [...addresses].map((externalUrl) => (externalUrl === undefined ? { kind } : { kind, externalUrl }));
+  });
+}
+
 /** The answer of `navigate()`. */
 export function readNavigateResult(value: unknown): NavigateResult {
-  const { finalUrl, status, obstacle } = fieldsOf(value, "the result of navigate()");
+  const { finalUrl, status, obstacles } = fieldsOf(value, "the result of navigate()");
   if (typeof status !== "number") throw new TypeError("the status is not a number");
   return {
     finalUrl: textOf(finalUrl, "the final address"),
     status,
-    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+    obstacles: readObstacles(obstacles),
   };
 }
 
@@ -76,13 +89,13 @@ function readNode(value: unknown): SnapshotNode {
 
 /** The answer of `snapshotAccessibility()`. */
 export function readSnapshot(value: unknown): PageSnapshot {
-  const { url, isWithoutSite, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
+  const { url, isWithoutSite, nodes, isTruncated, obstacles } = fieldsOf(value, "the snapshot");
   return {
     url: textOf(url, "the snapshot's address"),
     ...(isWithoutSite === undefined ? {} : { isWithoutSite: booleanOf(isWithoutSite, "isWithoutSite") }),
     nodes: listOf(nodes, "the snapshot's elements").map(readNode),
     isTruncated: booleanOf(isTruncated, "isTruncated"),
-    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+    obstacles: readObstacles(obstacles),
   };
 }
 
