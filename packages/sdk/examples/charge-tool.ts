@@ -53,7 +53,7 @@ export function chargeTool({ base, store, now = Date.now }: ChargeDeps) {
     name: "charge",
     description: "Charge the customer for an order.",
     inputSchema: z.object({ order: z.number().int().positive() }),
-    effect: { kind: "write" },
+    effect: { kind: "write", businessKey: ({ order }) => chargeKey(order) },
     async execute(input, { callId }) {
       const outcome = await guardedWrite({
         store,
