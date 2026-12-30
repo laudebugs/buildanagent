@@ -49,7 +49,7 @@ For the first two, the broker checks only the address it hands over. It can't se
 Some obstacles need the person's own browser. When a page names an `https` address for that, the broker gives the step a short number. An address with a user name or a password in it gets none. The `obstacle` of a result or a snapshot holds it as `stepNumber`:
 
 ```ts
-const { obstacle } = await broker.snapshotAccessibility({ partition: "auth" });
+const { obstacle } = await broker.snapshotAccessibility({ sessionId, partition: "auth" });
 if (obstacle?.stepNumber !== undefined) await broker.openStep(obstacle.stepNumber);
 ```
 
@@ -185,9 +185,9 @@ A yes covers clicks and texts, and this is how far it reaches:
 
 - **One session.** It doesn't count for another `sessionId`, although several sessions can share the window.
 - **The exact site.** A yes for `https://shop.example` doesn't cover `https://pay.shop.example`. If the element is in a frame, the page's site and each frame's site need a yes, and `sites` names every one that lacks it.
-- **The whole session, or one step.** With `only`, the yes covers one click or one text, and that step uses it up. If the browser says that nothing happened, it still counts. A page that loads ends it.
+- **The whole session, or one step.** With `only`, the yes covers one click or one text, and that step uses it up. If the browser says that nothing was clicked or typed, for example because something covers the button, it still counts for exactly that step. If the element gets another role or name, the person is asked again. A page that loads ends it.
 
-`withdrawActions({ sessionId })` takes back every yes of a session, so call it when the session is over. The broker stores nothing. After a restart, call `allowActions` again for each yes that the person gave for the whole session.
+`withdrawActions({ sessionId })` takes back every yes of a session and forgets what it has read, so call it when the session is over. The broker stores nothing. After a restart, call `allowActions` again for each yes that the person gave for the whole session. A yes for one step can't be given again then: the agent must first read the page, and the person must be asked anew.
 
 In `public`, nobody is signed in, so the agent acts there without a question.
 
@@ -201,7 +201,18 @@ A password field never takes an ordinary text. `typeText` then fails with `passw
 
 #### The agent acts only on what it has read
 
-The broker looks at the page right before each action. If the element has another role or name than in the last snapshot, nothing happens, and the agent must look again. The broker keeps one record for each profile. So when two sessions share a page, the last snapshot of either counts.
+Each snapshot names its session, and a session can act only on the elements that it has read itself. Suppose that a button changes from "Save" to "Delete", and only session A has looked again. A click by session B then fails with `element_changed`, although A knows the new name. An element that B has never read fails with `element_not_found`.
+
+The broker looks at the page right before each action and compares the element's role and name with what the session last read. If they differ, nothing happens, and the agent must look again.
+
+What the sessions have read is kept only in memory. It ends in these cases, and the agent then needs a new snapshot:
+
+- **A page loads in the profile**, whichever session or person caused it. A new address without a load changes nothing.
+- **A person takes the page over**, because they may have changed what a button stands for. That holds for every session, also when the page is the same afterwards.
+- **The program restarts**, or your app calls `withdrawActions({ sessionId })` without `sites`.
+- **There is too much of it.** The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. The session that read longest ago is forgotten first.
+
+A password fill needs no such reading. It checks the field and the site of its form by itself.
 
 A click or a text needs the page, the element's frame and every frame around it on the profile's list. Scrolling only looks, so it needs no yes, and it also reaches an element in a frame off the list.
 
@@ -212,8 +223,10 @@ The results tell the agent what else it must know:
 | Field | What it says |
 | --- | --- |
 | `hasNewPage` | Another page shows now, so the agent needs a new snapshot |
-| `prevented` | The browser stopped a download, a dialog box, a file picker or another app |
+| `hasLoadFailed` | A page began to open and failed to load. The site may have got the request, so an order can have been sent |
+| `prevented` | The browser stopped a download, a dialog box, a file picker, another app or an empty new window |
 | `holdsText` | The field holds exactly the text. If it's false, the page has changed it |
+| `enterRefused` | Why Enter wasn't pressed: the page changed after the text. With `obstacle`, only a person may go on |
 | `hasMoved` | The page has scrolled |
 
 ### A person takes over where only they may act

@@ -43,7 +43,7 @@ async function brokerOnSignInPage(site: string, passwords: SecretStore) {
   const sites = { public: [], auth: ["toys.example", "mall.example"] };
   const broker = createBrowserBroker({ shell, sites, secrets: () => [], passwords });
   await broker.navigate({ partition: "auth", url });
-  const { nodes } = await broker.snapshotAccessibility({ partition: "auth" });
+  const { nodes } = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
   return { shell, broker, targetRef: nodes[0]?.ref as string };
 }
 

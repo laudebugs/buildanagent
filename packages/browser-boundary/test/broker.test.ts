@@ -71,7 +71,7 @@ async function rejects(call: Promise<unknown>, code: BrowserBoundaryErrorCode) {
   return error;
 }
 
-const readAuth = (broker: BrowserBroker) => broker.snapshotAccessibility({ partition: "auth" });
+const readAuth = (broker: BrowserBroker) => broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
 const openAuth = (broker: BrowserBroker, url: string) => broker.navigate({ partition: "auth", url });
 
 /** The page that opened, for a test whose secrets can be read. */
@@ -123,7 +123,7 @@ describe("navigate()", () => {
     const { broker, calls } = setUp();
     const partition = "constructor" as BrowserPartition;
     await rejects(broker.navigate({ partition, url: CART.url }), "egress_host_blocked");
-    await rejects(broker.snapshotAccessibility({ partition }), "egress_host_blocked");
+    await rejects(broker.snapshotAccessibility({ sessionId: "session-1", partition }), "egress_host_blocked");
     assert.deepEqual(calls, []);
   });
 
@@ -382,7 +382,10 @@ describe("an address the agent didn't ask for", () => {
     assert.equal((await readAuth(broker)).url, CART.url);
     await shell.navigate({ partition: "auth", url: newsPage.url });
     await rejects(readAuth(broker), "egress_host_blocked");
-    assert.equal((await broker.snapshotAccessibility({ partition: "public" })).url, newsPage.url);
+    assert.equal(
+      (await broker.snapshotAccessibility({ sessionId: "session-1", partition: "public" })).url,
+      newsPage.url,
+    );
   });
 
   test("counts although the shell never reported it", async () => {
@@ -539,7 +542,7 @@ describe("a report that can't be read", () => {
     for (const partition of ["public", "auth"] as const) await broker.navigate({ partition, url: CART.url });
     tell(report as VerifiedOrigin);
     for (const partition of ["public", "auth"] as const) {
-      const reading = broker.snapshotAccessibility({ partition });
+      const reading = broker.snapshotAccessibility({ sessionId: "session-1", partition });
       if (hidden.includes(partition)) await rejects(reading, "egress_host_blocked");
       else await reading;
     }
@@ -646,7 +649,11 @@ describe("snapshotAccessibility()", () => {
   test("passes on how many elements to read", async () => {
     const { broker } = setUp();
     await openAuth(broker, CART.url);
-    const { nodes, isTruncated } = await broker.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
+    const { nodes, isTruncated } = await broker.snapshotAccessibility({
+      sessionId: "session-1",
+      partition: "auth",
+      maxNodes: 0,
+    });
     assert.deepEqual([nodes.length, isTruncated], [0, true]);
   });
 });
@@ -965,7 +972,11 @@ describe("openStep()", () => {
     /** Starts a look, and waits until the shell was asked. */
     const look = async (signal?: AbortSignal) => {
       const index = looks.length;
-      const answer = setup.broker.snapshotAccessibility({ partition: "auth", ...(signal && { signal }) });
+      const answer = setup.broker.snapshotAccessibility({
+        sessionId: "session-1",
+        partition: "auth",
+        ...(signal && { signal }),
+      });
       answer.catch(() => {});
       await vi.waitFor(() => assert.equal(looks.length, index + 1));
       return { answer, resolve: (snapshot: PageSnapshot) => looks[index]?.(snapshot) };
@@ -1477,7 +1488,10 @@ describe("a signal", () => {
   test.each<[string, (broker: BrowserBroker, signal: AbortSignal) => Promise<unknown>]>([
     ["navigate", (broker, signal) => broker.navigate({ partition: "auth", url: CART.url, signal })],
     ["setDrawerState", (broker, signal) => broker.setDrawerState({ visible: true, signal })],
-    ["snapshotAccessibility", (broker, signal) => broker.snapshotAccessibility({ partition: "auth", signal })],
+    [
+      "snapshotAccessibility",
+      (broker, signal) => broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth", signal }),
+    ],
     ["readSessionReadySignal", (broker, signal) => broker.readSessionReadySignal("shop.example", { signal })],
     ["openExternal", (broker, signal) => broker.openExternal(CART.url, { signal })],
   ])("that has aborted stops %s() before the shell is called", async (_method, call) => {
@@ -1519,7 +1533,11 @@ describe("a signal", () => {
     const { broker } = setUp({ options: { secrets: () => new Promise(() => {}) } });
     const controller = new AbortController();
     const reason = new Error("the user stopped the run");
-    const reading = broker.snapshotAccessibility({ partition: "auth", signal: controller.signal });
+    const reading = broker.snapshotAccessibility({
+      sessionId: "session-1",
+      partition: "auth",
+      signal: controller.signal,
+    });
     controller.abort(reason);
     await assert.rejects(reading, reason);
   });

@@ -87,7 +87,7 @@ async function rejects(call: Promise<unknown>, code: BrowserBoundaryErrorCode) {
 }
 
 const read = (broker: BrowserBroker, partition: BrowserPartition = "auth") =>
-  broker.snapshotAccessibility({ partition });
+  broker.snapshotAccessibility({ sessionId: "session-1", partition });
 
 /** Opens a page as the agent does, and hands it over. */
 async function handOverPage(broker: BrowserBroker, url = LOGIN.url, partition: BrowserPartition = "auth") {

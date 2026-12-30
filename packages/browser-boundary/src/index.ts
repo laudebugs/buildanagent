@@ -50,6 +50,7 @@ export { BrowserBoundaryError, type BrowserBoundaryErrorCode, isBrowserBoundaryE
 export type { EndedHandoff, HandoffOutcome, HandoffTarget, Handover, WaitingHandoff } from "./handoff.js";
 /** What the agent does on a page, and what came of it. */
 export type {
+  AgentSnapshotOptions,
   ClickAction,
   ClickResult,
   ScrollAction,

@@ -255,7 +255,7 @@ class Scene {
 
   async #read(): Promise<Read> {
     try {
-      const { nodes } = await this.#broker.snapshotAccessibility({ partition: "auth" });
+      const { nodes } = await this.#broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
       return nodes.some(({ value }) => value !== undefined) ? "all" : "text";
     } catch (error) {
       if (isBrowserBoundaryError(error) && error.code === "handoff_cancelled") return "nothing";

@@ -56,9 +56,11 @@ import {
   type WaitingHandoff,
 } from "./handoff.js";
 import {
+  type AgentSnapshotOptions,
   approvalRequired,
   type ClickAction,
   type ClickResult,
+  effectsOf,
   errorOfRefusal,
   findReadElement,
   PERSON_STEPS,
@@ -224,8 +226,13 @@ export interface BrowserBroker {
   /**
    * Reads the page that a profile shows, without the known secrets and without what password fields hold. It rejects
    * with `egress_host_blocked` while the profile shows a page off its list, and works again once a listed site is back.
+   *
+   * The broker remembers the role and the name of each element for this session, so that its agent can act on them. It
+   * forgets them once a page loads in the profile, a person takes the profile over, or `withdrawActions()` ends the
+   * session. It never stores them, so after a restart the agent must read the page again. It remembers up to 10,000
+   * elements for each session, and up to 20 sessions for each profile. The one that read longest ago is forgotten first.
    */
-  readonly snapshotAccessibility: (options: SnapshotOptions) => Promise<AgentPageSnapshot>;
+  readonly snapshotAccessibility: (options: AgentSnapshotOptions) => Promise<AgentPageSnapshot>;
   /**
    * Types a stored password into a password field, and returns nothing about it. The form must belong to the exact site
    * of the password, or the call rejects with `secret_host_mismatch` and the password is never read. For a form in a
@@ -241,15 +248,16 @@ export interface BrowserBroker {
   readonly fillPassword: (fill: PasswordFill) => Promise<void>;
   /**
    * Clicks an element that the agent has read, once. A click also ticks a box, and chooses an `option` of a list. The
-   * result says whether another page shows now, and what the click set off that the browser stopped.
+   * result says whether another page shows now, whether one failed to load, and what the browser stopped.
    *
    * Nothing is clicked, and the call rejects, in these cases:
    *
    * - `egress_host_blocked`: the page, the element's frame or a frame around it isn't on the profile's list.
    * - `person_required`: the page asks for a payment, a second code, a human check or a sign-in through another
    *   company. Only a person acts there, also when they have allowed the site.
-   * - `element_not_found` or `element_changed`: the element is gone, or it has another role or name than in the last
-   *   snapshot that an agent read of this page.
+   * - `element_not_found`: the element is gone, or this session hasn't read it since the page loaded or a person had it.
+   *   What another session has read doesn't count.
+   * - `element_changed`: it has another role or name than in the last snapshot that this session read.
    * - `approval_required`: in the `auth` profile, a person hasn't allowed this session to act on the page's site, or on
    *   the site of a frame that the element is in. The error names them in `sites`. In `public`, no yes is needed.
    * - `element_not_usable`: the element is disabled or covered.
@@ -261,7 +269,9 @@ export interface BrowserBroker {
   readonly click: (action: ClickAction) => Promise<ClickResult>;
   /**
    * Puts an ordinary text into a field in place of what it holds, and presses Enter if asked. It rejects as `click()`
-   * does, and a yes for a site covers both. For a password field, it always rejects with `password_field_refused`.
+   * does, and a yes for a site covers both. For a password field, it always rejects with `password_field_refused`. When
+   * the page answers the text with a change that forbids Enter, such as a payment form, the call resolves, the text
+   * stays, and `enterRefused` says why Enter wasn't pressed.
    */
   readonly typeText: (action: TextAction) => Promise<TextResult>;
   /**
@@ -271,20 +281,21 @@ export interface BrowserBroker {
   readonly scroll: (action: ScrollAction) => Promise<ScrollResult>;
   /**
    * Records that a person allowed a session to act on sites in the `auth` profile, with clicks and texts. Pass the
-   * `sites` of the `approval_required` error. With `only`, the yes holds for that one step, on the element as the agent
+   * `sites` of the `approval_required` error. With `only`, the yes holds for that one step, on the element as this session
    * last read it. The step uses it up, unless the browser says that nothing happened. A page that loads ends it too.
    *
    * Call it only when a person has said yes. The broker can't tell whether anybody was asked, so an app that calls it
    * by itself lets the agent act on every listed site.
    *
    * The broker stores nothing. After a restart, call it again for each yes that a person gave for the same session. It
-   * throws `invalid_approval` when an entry is broken, and `element_not_found` when the agent hasn't read the element of
-   * `only`, or its page has loaded anew since.
+   * throws `invalid_approval` when an entry is broken. It throws `element_not_found` when this session hasn't read the
+   * element of `only`, its page has loaded anew since, or the program has restarted. The agent must then read the page,
+   * and the person must be asked again.
    */
   readonly allowActions: (approval: ActionApproval) => void;
   /**
    * Takes back a session's yes for `sites`, or for all of them. A click or a text that a shell has already got goes on.
-   * Call it without `sites` when a session is over.
+   * Call it without `sites` when a session is over. The broker then also forgets what the session has read.
    */
   readonly withdrawActions: (withdrawal: ActionWithdrawal) => void;
   /**
@@ -430,7 +441,7 @@ interface Profile {
   readonly views: PageViews;
   /** The newest state that the window was given, or `undefined` before the first. */
   windowState: WindowState | undefined;
-  /** What the agent has read of the shown page, so that it acts on nothing else. */
+  /** What each session's agent has read of the shown page, so that it acts on nothing else. */
   readonly readElements: ReadElements;
   /** How many pages the shell has reported, without new addresses of the same page. */
   pageCount: number;
@@ -553,6 +564,7 @@ interface RunOptions {
 
 /** One action on an element, for `#useElement()`. */
 interface ElementUse<Done> {
+  readonly sessionId: string;
   readonly partition: BrowserPartition;
   readonly targetRef: string;
   readonly signal: AbortSignal | undefined;
@@ -692,11 +704,13 @@ class ListedSitesBroker implements BrowserBroker {
 
   // The agent gets a snapshot only if the profile may show every address it showed from before the read until after it.
   readonly snapshotAccessibility = async ({
+    sessionId,
     partition,
     maxNodes,
     signal,
-  }: SnapshotOptions): Promise<AgentPageSnapshot> =>
-    this.#run({ signal, partition }, async (stop) => {
+  }: AgentSnapshotOptions): Promise<AgentPageSnapshot> => {
+    requireSession({ sessionId });
+    return this.#run({ signal, partition }, async (stop) => {
       const profile = this.#profileOf(partition);
       this.#requireNotLeft(profile.views.current);
       const secrets = await this.#readSecrets(stop);
@@ -706,10 +720,11 @@ class ListedSitesBroker implements BrowserBroker {
       this.#requireReadable(blocked, partition, secrets);
       this.#requireNotLeft(view);
       // After a move, nobody knows which page the elements belong to.
-      if (!hasMoved && !stop.aborted) profile.readElements.remember(snapshot.nodes);
+      if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes);
       const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
       return withStepNumber(redactSnapshot(readable, this.#withPasswords(secrets)), stepNumber);
     });
+  };
 
   readonly fillPassword = async ({ partition, targetRef, handle, signal }: PasswordFill): Promise<void> => {
     let isTyping = false;
@@ -743,6 +758,7 @@ class ListedSitesBroker implements BrowserBroker {
     requireSession(action);
     const { sessionId, partition, targetRef, signal } = action;
     const { hasNewPage, done } = await this.#useElement({
+      sessionId,
       partition,
       targetRef,
       signal,
@@ -754,7 +770,7 @@ class ListedSitesBroker implements BrowserBroker {
       act: (target) => this.#shell.clickElement(target),
       readAnswer: readClickAnswer,
     });
-    return { hasNewPage, ...(done.prevented === undefined ? {} : { prevented: done.prevented }) };
+    return { hasNewPage, ...effectsOf(done) };
   };
 
   readonly typeText = async (action: TextAction): Promise<TextResult> => {
@@ -762,6 +778,7 @@ class ListedSitesBroker implements BrowserBroker {
     requireText(action);
     const { sessionId, partition, targetRef, text, pressEnter = false, signal } = action;
     const { hasNewPage, done } = await this.#useElement({
+      sessionId,
       partition,
       targetRef,
       signal,
@@ -775,12 +792,13 @@ class ListedSitesBroker implements BrowserBroker {
       act: (target) => this.#shell.enterText({ ...target, text, pressEnter }),
       readAnswer: readTextAnswer,
     });
-    const { holdsText, prevented } = done;
-    return { hasNewPage, holdsText, ...(prevented === undefined ? {} : { prevented }) };
+    const { holdsText, enterRefused } = done;
+    return { hasNewPage, holdsText, ...effectsOf(done), ...(enterRefused === undefined ? {} : { enterRefused }) };
   };
 
   readonly scroll = async (action: ScrollAction): Promise<ScrollResult> => {
-    const { partition, signal } = action;
+    requireSession(action);
+    const { sessionId, partition, signal } = action;
     const where = readScroll(action);
     const act = (scroll: PageScroll) => this.#shell.scrollPage(scroll);
     if ("direction" in where) {
@@ -798,6 +816,7 @@ class ListedSitesBroker implements BrowserBroker {
       });
     }
     const { done } = await this.#useElement<ScrollDone>({
+      sessionId,
       partition,
       targetRef: where.targetRef,
       signal,
@@ -818,7 +837,7 @@ class ListedSitesBroker implements BrowserBroker {
       return;
     }
     requireExactAction(only);
-    const element = requireReadElement(only.targetRef, this.#profiles.auth.readElements);
+    const element = requireReadElement({ sessionId, targetRef: only.targetRef }, this.#profiles.auth.readElements);
     this.#allowances.allowStep({ sessionId, sites, step: only, element });
   };
 
@@ -826,6 +845,8 @@ class ListedSitesBroker implements BrowserBroker {
     requireSessionId(sessionId);
     if (sites !== undefined) requireSites(sites);
     this.#allowances.withdraw(sessionId, sites);
+    if (sites !== undefined) return;
+    for (const { readElements } of Object.values(this.#profiles)) readElements.forgetSession(sessionId);
   };
 
   readonly readSessionReadySignal = async (host: string, { signal }: CallOptions = {}): Promise<SessionReadySignal> =>
@@ -1141,6 +1162,7 @@ class ListedSitesBroker implements BrowserBroker {
    * meanwhile.
    */
   #useElement<Done extends { readonly isDone: true }>({
+    sessionId,
     partition,
     targetRef,
     signal,
@@ -1154,7 +1176,7 @@ class ListedSitesBroker implements BrowserBroker {
       const snapshot = await this.#lookBeforeAction(partition, stop);
       const asked = snapshot.obstacle?.kind;
       if (asked !== undefined && refuseAt.includes(asked)) throw personRequired(partition, asked);
-      const element = findReadElement(snapshot, targetRef, profile.readElements);
+      const element = findReadElement(snapshot, { sessionId, targetRef }, profile.readElements);
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
       // Nothing may wait from here until the shell acts.
@@ -1256,6 +1278,8 @@ class ListedSitesBroker implements BrowserBroker {
   #lock(profile: Profile, handoff: Handoff): void {
     profile.handoff = handoff;
     profile.views.beginHandoff();
+    // The person can change what the elements stand for, so the agent must look again afterwards.
+    profile.readElements.clear();
     const { takeover } = profile;
     profile.takeover = new AbortController();
     takeover.abort();

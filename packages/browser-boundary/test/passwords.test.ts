@@ -544,7 +544,7 @@ describe("shellStepTimeoutMs", () => {
     const echo = { url: `${SHOP}/welcome`, nodes: [{ role: "heading", name: PASSWORD }] };
     shell.servePage(echo);
     await broker.navigate({ partition: "auth", url: echo.url });
-    const { nodes } = await broker.snapshotAccessibility({ partition: "auth" });
+    const { nodes } = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
     assert.equal(nodes[0]?.name, "[REDACTED]");
   });
 
@@ -621,7 +621,10 @@ test("a page that cuts the password keeps none of it, and the password stays hid
   const echo = { url: `${SHOP}/welcome`, nodes: [{ role: "heading", name: PASSWORD }] };
   shell.servePage(echo);
   await broker.navigate({ partition: "auth", url: echo.url });
-  assert.equal((await broker.snapshotAccessibility({ partition: "auth" })).nodes[0]?.name, "[REDACTED]");
+  assert.equal(
+    (await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" })).nodes[0]?.name,
+    "[REDACTED]",
+  );
 });
 
 describe("two fills at once", () => {
@@ -754,10 +757,13 @@ describe("a password that the broker has read", () => {
   test("is cleaned out of every later answer, although the app's list doesn't name it", async () => {
     const { broker, shell, fill } = await setUp();
     await fill();
-    assert.doesNotMatch(JSON.stringify(await broker.snapshotAccessibility({ partition: "auth" })), /correct-horse/);
+    assert.doesNotMatch(
+      JSON.stringify(await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" })),
+      /correct-horse/,
+    );
     shell.servePage(ECHO);
     const result = await broker.navigate({ partition: "auth", url: ECHO.url });
-    const snapshot = await broker.snapshotAccessibility({ partition: "auth" });
+    const snapshot = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
     assert.doesNotMatch(JSON.stringify([result, snapshot]), /correct-horse/);
     assert.equal(snapshot.nodes[0]?.name, "You typed [REDACTED]");
   });
@@ -781,7 +787,7 @@ describe("a password that the broker has read", () => {
       }),
     });
     isHeld = true;
-    const reading = broker.snapshotAccessibility({ partition: "auth" });
+    const reading = broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
     await fill();
     assert.equal(shell.typed.length, 1);
     gate.resolve();
@@ -794,7 +800,10 @@ describe("a password that the broker has read", () => {
     const url = `https://${PASSWORD}.evil.test/`;
     shell.servePage({ url });
     await shell.navigate({ partition: "auth", url });
-    const { message } = await rejects(broker.snapshotAccessibility({ partition: "auth" }), "egress_host_blocked");
+    const { message } = await rejects(
+      broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" }),
+      "egress_host_blocked",
+    );
     assert.match(message, /\[REDACTED\]\.evil\.test/);
   });
 
@@ -861,7 +870,10 @@ describe("a password that the broker has read", () => {
     await stopped;
     shell.servePage(ECHO);
     await broker.navigate({ partition: "auth", url: ECHO.url });
-    assert.doesNotMatch(JSON.stringify(await broker.snapshotAccessibility({ partition: "auth" })), /correct-horse/);
+    assert.doesNotMatch(
+      JSON.stringify(await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" })),
+      /correct-horse/,
+    );
   });
 });
 
@@ -875,7 +887,7 @@ test("a fill works while the app's own secrets can't be read, because the agent 
 test("the agent reads that a page has no site, and an unclear answer about it is held back", async () => {
   const page = { ...signInOf(SHOP), isSandboxed: true };
   const { broker } = await setUp({ page });
-  assert.equal((await broker.snapshotAccessibility({ partition: "auth" })).isWithoutSite, true);
+  assert.equal((await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" })).isWithoutSite, true);
   const unclear = await setUp({
     page,
     changeShell: (fake) => ({
@@ -885,14 +897,17 @@ test("the agent reads that a page has no site, and an unclear answer about it is
       }),
     }),
   });
-  await rejects(unclear.broker.snapshotAccessibility({ partition: "auth" }), "snapshot_not_cleaned");
+  await rejects(
+    unclear.broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" }),
+    "snapshot_not_cleaned",
+  );
 });
 
 test("the agent reads the sites of a frame, without the known secrets", async () => {
   const secretHost = "https://hunter2-hunter2.example";
   const page = pageWith(MALL, { url: `${secretHost}/`, frames: [signInOf(SHOP)] });
   const { broker } = await setUp({ page, options: { secrets: () => ["Hunter2-Hunter2"] } });
-  const { nodes } = await broker.snapshotAccessibility({ partition: "auth" });
+  const { nodes } = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
   assert.deepEqual(nodes[0]?.frames, ["https://[REDACTED].example", SHOP]);
 });
 
@@ -910,7 +925,7 @@ test.each([
       },
     }),
   });
-  await rejects(broker.snapshotAccessibility({ partition: "auth" }), "snapshot_not_cleaned");
+  await rejects(broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" }), "snapshot_not_cleaned");
   await rejects(fill(), "snapshot_not_cleaned");
 });
 

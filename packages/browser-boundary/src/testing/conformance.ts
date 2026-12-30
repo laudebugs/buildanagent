@@ -1046,7 +1046,7 @@ async function isBlocked(call: Promise<unknown>): Promise<boolean> {
   return isSiteBlock((await rejectionOf(call))?.reason);
 }
 
-const readBehind = (broker: BrowserBroker) => broker.snapshotAccessibility({ partition: "auth" });
+const readBehind = (broker: BrowserBroker) => broker.snapshotAccessibility({ sessionId: "session", partition: "auth" });
 
 async function brokerStopsRedirect(underTest: ShellUnderTest): Promise<void> {
   const broker = brokerFor(underTest);
@@ -1216,7 +1216,7 @@ async function brokerScrollsPayment(underTest: ShellUnderTest): Promise<void> {
   await underTest.servePage(page);
   await broker.navigate({ partition: "auth", url: page.url });
   const targetRef = refOf(await readBehind(broker), { role: "button", name: "Pay now" });
-  const { hasMoved } = await broker.scroll({ partition: "auth", targetRef });
+  const { hasMoved } = await broker.scroll({ sessionId: "session", partition: "auth", targetRef });
   check(hasMoved, "the broker could not scroll a payment page");
   broker.allowActions({ sessionId: "session", sites: [SHOP] });
   const reason = (await rejectionOf(broker.click({ sessionId: "session", partition: "auth", targetRef })))?.reason;

@@ -43,6 +43,9 @@ Let an agent act on a page without acting behind a person's back. The broker che
 - When an element sits in a frame of another listed site, the page's and each frame's site need the yes, in one question that names them all.
 - The agent may act on a plain sign-in page. A second code, a human check and a sign-in through another company always go to the person.
 - After a cancel, only a call that opens an address opens a page for reading again. A click on an older readable page doesn't.
+- A yes for one step still counts for exactly the same step when nothing happened, for example because the button was covered. If the element or its text changes, the person is asked again.
+- Scrolling to an element in a frame off the list is allowed, because scrolling only looks.
+- The broker remembers per session what the agent has read. Each snapshot names its session, and a session acts only on what it has read itself.
 - The names `click`, `scroll`, `typeText`, `allowActions`, `withdrawActions`, `approval_required` and `person_required`.
 
 ## Scope
@@ -91,6 +94,11 @@ Let an agent act on a page without acting behind a person's back. The broker che
 | Ordinary text for a password field | Refused. The agent reads that it should use the password fill or hand the page over |
 | An element that is gone, or has another role or name than the agent read | Nothing is clicked or typed, and the call fails |
 | A click or a text for an element in a frame from a site off the list, or with one around it | Refused |
+| An element that only another session has read | Nothing is clicked or typed, and the call fails |
+| An element that changed, and only another session has read the change | `element_changed` |
+| A session that acts after a handoff, a load or a restart without a new snapshot | `element_not_found` |
+| A click whose page fails to load | The agent reads that the click was done and that the load failed |
+| A text that the page answers with a payment form | The text stays, and the agent reads that Enter wasn't pressed |
 | Any action while a handoff waits | Refused until the person answers (`Z4b7`) |
 | An action on a cancelled page | `handoff_cancelled` |
 | A click on an older readable page after a cancel | The page that it opens stays closed |
@@ -138,13 +146,19 @@ The agent can click, scroll and type ordinary text through `click()`, `scroll()`
 **Proposals by the builder, which the owner was not asked about:**
 
 - The new codes are `element_not_found`, `element_changed`, `element_not_usable`, `password_field_refused`, `invalid_action` and `invalid_approval`. The error for `approval_required` lists in `sites` only the sites that lack a yes.
-- A yes for one step counts again when the shell says that nothing happened. It is used up when nobody knows. A page that loads ends it.
+- A yes for one step is used up when nobody knows whether the step happened, and when a text is in but Enter was refused. A page that loads ends it.
 - Such a yes holds for the element as the agent last read it, with its role and its name.
-- Scrolling also reaches an element in a frame off the list, because the agent can read that frame already.
-- `click()` and `typeText()` need a `sessionId` in `public` too. `scroll()` takes none, because it needs no yes.
-- The broker remembers what was read for each profile and not for each session. When two sessions share a page, the last snapshot of either counts. Above 10,000 elements, only the newest snapshot counts.
+- `click()`, `typeText()`, `scroll()` and `snapshotAccessibility()` need a `sessionId` in both profiles. `fillPassword()` takes none, because it checks the field and the site of its form by itself.
+- What the sessions have read ends for all of them when a page loads in the profile, whoever caused it. A new address without a load ends nothing.
+- It also ends for all of them when a person takes the profile over, although the page may be the same afterwards. The person can have changed what a button stands for.
+- It is never stored. After a restart, the agent reads the page again. An app can't record a yes for one step before that, so the person is asked again.
+- A session ends with `withdrawActions()` without `sites`, which also forgets what it has read. An app that forgets the call loses nothing, because a page load ends the memory too.
+- The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. The session that read longest ago is forgotten first. When one session's elements exceed the limit, only its newest snapshot counts.
+- `click()` and `typeText()` pass on `hasLoadFailed` and `enterRefused` from the shell under the same names.
 - `hasNewPage` is true after a load, and false when a page changes only its address.
 - On a page without a site of its own, every action fails with `egress_host_blocked`.
+
+**Names that nobody has approved yet:** the error codes above, `sessionId`, `sites`, `only`, `targetRef`, `pressEnter`, `direction`, `hasNewPage`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused` and `hasMoved`. The types are `AgentSnapshotOptions`, `ClickAction`, `TextAction`, `ScrollAction`, `ClickResult`, `TextResult`, `ScrollResult`, `ExactAction`, `ActionApproval` and `ActionWithdrawal`.
 
 **Checks.** Each check of the broker was removed once by hand, and a test failed each time. Three cases of the suite run the new methods behind the broker.
 

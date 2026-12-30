@@ -34,7 +34,8 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 **What the owner decided on 2026-12-29:**
 
 - In the `auth` profile, the agent asks before its first action on a site. The person allows only the shown step, or the site for the session. The broker refuses an action without that yes and names the sites (`Z4b8`).
-- So a tool of its own asks for the yes. Its input holds the sites and, for one step, the action itself. It always needs an approval, and then calls `allowActions()`. The harness covers a repeated call with the same input, so a yes for the session also counts after a restart.
+- Each snapshot names its session, and a session acts only on what it has read itself. So every tool passes its run's `sessionId` to the broker. After a load, a handoff or a restart, the agent takes a new snapshot first.
+- A tool of its own asks for the yes. Its input holds the sites and, for one step, the action itself. It always needs an approval, and then calls `allowActions()`. The harness covers a repeated call with the same input, so a yes for the session also counts after a restart.
 
 ## Scope
 

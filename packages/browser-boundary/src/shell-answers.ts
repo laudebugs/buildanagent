@@ -5,6 +5,8 @@
  */
 import {
   ACTION_REFUSALS,
+  type ActionDone,
+  type ActionRefusal,
   type ActionRefused,
   type ClickDone,
   type NavigateResult,
@@ -12,6 +14,7 @@ import {
   type Obstacle,
   type PageSnapshot,
   PREVENTED_EFFECTS,
+  type PreventedEffect,
   type ScrollDone,
   type SessionReadySignal,
   type SnapshotNode,
@@ -96,32 +99,47 @@ export function readSnapshot(value: unknown): PageSnapshot {
 function readActionAnswer(value: unknown): ActionRefused | { readonly isDone: true; readonly fields: Fields } {
   const fields = fieldsOf(value, "the answer to an action");
   if (booleanOf(fields.isDone, "isDone")) return { isDone: true, fields };
-  const reason = ACTION_REFUSALS.find((known) => known === fields.reason);
-  if (reason === undefined) throw new TypeError("an action was refused for a reason that is not on the list");
-  return { isDone: false, reason };
+  return { isDone: false, reason: refusalOf(fields.reason) };
 }
 
-function readClickDone({ prevented }: Fields): ClickDone {
-  if (prevented === undefined) return { isDone: true };
-  const effects = listOf(prevented, "prevented").map((effect) => {
-    const known = PREVENTED_EFFECTS.find((name) => name === effect);
-    if (known === undefined) throw new TypeError("prevented names an effect that is not on the list");
-    return known;
-  });
-  return effects.length === 0 ? { isDone: true } : { isDone: true, prevented: effects };
+function refusalOf(reason: unknown): ActionRefusal {
+  const known = ACTION_REFUSALS.find((name) => name === reason);
+  if (known === undefined) throw new TypeError("an action was refused for a reason that is not on the list");
+  return known;
+}
+
+function effectOf(effect: unknown): PreventedEffect {
+  const known = PREVENTED_EFFECTS.find((name) => name === effect);
+  if (known === undefined) throw new TypeError("prevented names an effect that is not on the list");
+  return known;
+}
+
+/** What a click and a text share in an answer that says that they are done. */
+function readActionDone({ prevented = [], hasLoadFailed = false }: Fields): ActionDone {
+  const effects = listOf(prevented, "prevented").map(effectOf);
+  return {
+    isDone: true,
+    ...(effects.length === 0 ? {} : { prevented: effects }),
+    ...(booleanOf(hasLoadFailed, "hasLoadFailed") ? { hasLoadFailed: true } : {}),
+  };
 }
 
 /** The answer of `clickElement()`. */
 export function readClickAnswer(value: unknown): ClickDone | ActionRefused {
   const answer = readActionAnswer(value);
-  return answer.isDone ? readClickDone(answer.fields) : answer;
+  return answer.isDone ? readActionDone(answer.fields) : answer;
 }
 
 /** The answer of `enterText()`. */
 export function readTextAnswer(value: unknown): TextEntryDone | ActionRefused {
   const answer = readActionAnswer(value);
   if (!answer.isDone) return answer;
-  return { ...readClickDone(answer.fields), holdsText: booleanOf(answer.fields.holdsText, "holdsText") };
+  const { holdsText, enterRefused } = answer.fields;
+  return {
+    ...readActionDone(answer.fields),
+    holdsText: booleanOf(holdsText, "holdsText"),
+    ...(enterRefused === undefined ? {} : { enterRefused: refusalOf(enterRefused) }),
+  };
 }
 
 /** The answer of `scrollPage()`. */

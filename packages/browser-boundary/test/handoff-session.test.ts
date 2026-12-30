@@ -75,7 +75,7 @@ function startProgram(steps: Steps, shell: FakeShell, hadLoginCookies: Map<strin
     description: "Reads the page.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      const { nodes } = await broker.snapshotAccessibility({ partition: "auth" });
+      const { nodes } = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" });
       return { content: [{ type: "text", text: nodes.map(({ name }) => name).join() }] };
     },
   });
@@ -107,7 +107,7 @@ const toolResults = async (session: Session) =>
   (await session.path()).filter(({ type }) => type === "tool_result").map((entry) => JSON.stringify(entry));
 
 async function isLocked(broker: BrowserBroker): Promise<boolean> {
-  const reason: unknown = await broker.snapshotAccessibility({ partition: "auth" }).then(
+  const reason: unknown = await broker.snapshotAccessibility({ sessionId: "session-1", partition: "auth" }).then(
     () => undefined,
     (error: unknown) => error,
   );

@@ -38,7 +38,10 @@ export interface ActionApproval {
 /** What to take back, for `withdrawActions()`. */
 export interface ActionWithdrawal {
   readonly sessionId: string;
-  /** The sites that need a new yes. Left out, all of the session's do. */
+  /**
+   * The sites that need a new yes. Left out, all of the session's do, and the session must also read a page again
+   * before it acts there.
+   */
   readonly sites?: readonly string[];
 }
 

@@ -1,18 +1,31 @@
 /** The agent's clicks, texts and scrolls: what it asks for, what the broker checks, and what it answers. */
+
+import type { NamedElement } from "./action-allowances.js";
 import type {
+  ActionDone,
   ActionRefusal,
   BrowserPartition,
   ObstacleKind,
   PageSnapshot,
   PreventedEffect,
   SnapshotNode,
+  SnapshotOptions,
 } from "./adapter.js";
 import { BrowserBoundaryError } from "./errors.js";
 import { isSignIn } from "./handoff.js";
 
+/** What an agent wants to read, for the broker's `snapshotAccessibility()`. */
+export interface AgentSnapshotOptions extends SnapshotOptions {
+  /** The session whose agent reads the page. It can then act on the elements that it gets, and no other session can. */
+  readonly sessionId: string;
+}
+
 /** The element to click, for `click()`. */
 export interface ClickAction {
-  /** The session whose agent clicks. In the `auth` profile, a person must have allowed it to act on the site. */
+  /**
+   * The session whose agent clicks. It must have read the element itself. In the `auth` profile, a person must have
+   * allowed it to act on the site.
+   */
   readonly sessionId: string;
   readonly partition: BrowserPartition;
   /** The element's `ref`, from a snapshot. */
@@ -31,6 +44,8 @@ export interface TextAction extends ClickAction {
 
 /** Where to scroll, for `scroll()`: by the height of the window, or until an element can be seen. */
 export type ScrollAction = {
+  /** The session whose agent scrolls. It must have read the element itself. */
+  readonly sessionId: string;
   readonly partition: BrowserPartition;
   /** Stops the call when it aborts. */
   readonly signal?: AbortSignal;
@@ -48,12 +63,23 @@ export interface ClickResult {
    * A person can do such a step. Left out when nothing was stopped.
    */
   readonly prevented?: readonly PreventedEffect[];
+  /**
+   * True when a page began to open and its load failed. The site may have got the request all the same, so an order can
+   * have been sent. The agent should find that out before it tries again. Left out when no load failed.
+   */
+  readonly hasLoadFailed?: boolean;
 }
 
 /** What came of typing a text. */
 export interface TextResult extends ClickResult {
   /** False when the page cut the text or wrote it another way. The field then keeps what the page made of it. */
   readonly holdsText: boolean;
+  /**
+   * Why Enter wasn't pressed although the agent asked for it. The text is in the field, but the page changed before
+   * Enter. With `obstacle`, it now asks for something that only a person may do. Left out when Enter was pressed, and
+   * when nobody asked for it.
+   */
+  readonly enterRefused?: ActionRefusal;
 }
 
 /** What came of scrolling. */
@@ -69,7 +95,7 @@ const invalidAction = (problem: string) =>
   new BrowserBoundaryError("invalid_action", `Nothing was done, because ${problem}.`);
 
 /** Throws `invalid_action` unless the call names a session. */
-export function requireSession({ sessionId }: ClickAction): void {
+export function requireSession({ sessionId }: { readonly sessionId: string }): void {
   if (typeof sessionId !== "string" || sessionId === "") throw invalidAction("the call names no session");
 }
 
@@ -141,42 +167,68 @@ export function errorOfRefusal(reason: ActionRefusal, partition: BrowserPartitio
   return elementChanged();
 }
 
-/** How many elements of a page are remembered. A page can add new ones without end. */
+/** How many elements of a page are remembered for each session. A page can add new ones without end. */
 export const MAX_READ_ELEMENTS = 10_000;
+/** How many sessions have what they read remembered. An app can start new ones without ending the old. */
+export const MAX_READING_SESSIONS = 20;
 
-/** The role and the name of each element of the shown page, as the agent last read them. */
+/**
+ * The role and the name of each element of the shown page, as each session's agent last read them. A session acts only
+ * on what it has read itself, because another one can have read a newer name that this one doesn't know.
+ */
 export class ReadElements {
-  #byRef = new Map<string, Pick<SnapshotNode, "role" | "name">>();
+  /** The elements by their `ref`, by session. The session that read last comes last. */
+  readonly #bySession = new Map<string, Map<string, NamedElement>>();
 
-  /** Takes the elements of a snapshot that the agent gets. */
-  remember(nodes: readonly SnapshotNode[]): void {
-    const isFull = this.#byRef.size + nodes.length > MAX_READ_ELEMENTS;
-    if (isFull) this.#byRef.clear();
-    for (const { ref, role, name } of nodes) this.#byRef.set(ref, { role, name });
+  /** Takes the elements of a snapshot that the session's agent gets. */
+  remember(sessionId: string, nodes: readonly SnapshotNode[]): void {
+    const elements = this.#bySession.get(sessionId) ?? new Map<string, NamedElement>();
+    this.#bySession.delete(sessionId);
+    this.#bySession.set(sessionId, elements);
+    if (elements.size + nodes.length > MAX_READ_ELEMENTS) elements.clear();
+    for (const { ref, role, name } of nodes) elements.set(ref, { role, name });
+    const [longestAgo] = this.#bySession.keys();
+    if (this.#bySession.size > MAX_READING_SESSIONS && longestAgo !== undefined) this.forgetSession(longestAgo);
   }
 
-  get(targetRef: string): Pick<SnapshotNode, "role" | "name"> | undefined {
-    return this.#byRef.get(targetRef);
+  get(sessionId: string, targetRef: string): NamedElement | undefined {
+    return this.#bySession.get(sessionId)?.get(targetRef);
   }
 
-  /** Forgets them all, because the page is another one now. */
+  forgetSession(sessionId: string): void {
+    this.#bySession.delete(sessionId);
+  }
+
+  /** Forgets what every session has read, because the page is another one now or was in a person's hands. */
   clear(): void {
-    this.#byRef.clear();
+    this.#bySession.clear();
   }
 }
 
-/** The element with this `ref`, if the page still shows it as the agent last read it. */
-export function findReadElement(snapshot: PageSnapshot, targetRef: string, read: ReadElements): SnapshotNode {
-  const known = read.get(targetRef);
-  const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
-  if (known === undefined || element === undefined || others.length > 0) throw elementNotFound();
+/** One element that a session's agent names. */
+interface WantedElement {
+  readonly sessionId: string;
+  readonly targetRef: string;
+}
+
+/** The element that a session names, if the page still shows it as the session's agent last read it. */
+export function findReadElement(snapshot: PageSnapshot, wanted: WantedElement, read: ReadElements): SnapshotNode {
+  const known = requireReadElement(wanted, read);
+  const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === wanted.targetRef);
+  if (element === undefined || others.length > 0) throw elementNotFound();
   if (element.role !== known.role || element.name !== known.name) throw elementChanged();
   return element;
 }
 
-/** The element that a person allowed a step on. Throws `element_not_found` when the agent hasn't read it. */
-export function requireReadElement(targetRef: string, read: ReadElements): Pick<SnapshotNode, "role" | "name"> {
-  const known = read.get(targetRef);
+/** The element as the session's agent last read it. Throws `element_not_found` when it hasn't. */
+export function requireReadElement({ sessionId, targetRef }: WantedElement, read: ReadElements): NamedElement {
+  const known = read.get(sessionId, targetRef);
   if (known === undefined) throw elementNotFound();
   return known;
 }
+
+/** What the agent learns of a click or an Enter, besides whether another page shows. */
+export const effectsOf = ({ prevented, hasLoadFailed }: ActionDone): Omit<ClickResult, "hasNewPage"> => ({
+  ...(prevented === undefined ? {} : { prevented }),
+  ...(hasLoadFailed === undefined ? {} : { hasLoadFailed }),
+});
