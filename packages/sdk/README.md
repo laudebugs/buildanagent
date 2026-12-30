@@ -676,7 +676,7 @@ A write is a call of a tool that declares `effect: { kind: "write" }`. It counts
 What happens to the held call depends on what the tool and your app offer, in this order:
 
 1. **The tool looks the first write up.** With `lookUp` on the tool's `effect`, the run asks it first. If the write is in effect, the new call doesn't run, and neither does any other call that the model planned in the same message. The model reads which writes are in effect, and may then call again. If none is, the new call runs, and its result says so.
-2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes runs the call and settles them all. After a no they stay open, and the next call asks again.
+2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes counts for that one call and settles them all once the call starts. After a no they stay open, and the next call asks again. They also stay open when the allowed call never starts, for example because the run is stopped or `recheck` denies it.
 3. **The call is refused.** When nobody can be asked, the call gets a `not_applied` outcome with the reason `POSSIBLE_REPEAT`. The model goes on and reports that the first write isn't settled.
 
 **Set `interactive: true` when your app can show a request to a person.** The run then ends `awaiting_approval`, or waits for `blockingApprovals()`. Without the option, the run asks only if you use `blockingApprovals()` or your gate asks about that call anyway. A gate that allows the call can't stand in for the person's yes, and one that denies it still wins.

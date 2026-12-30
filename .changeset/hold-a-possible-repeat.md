@@ -9,7 +9,7 @@ Breaking Changes: `ToolContext` has a new required field, `ownCallId`. If you bu
 A tool with `effect: { kind: "write" }` throws, returns `isError: true` without an `outcome`, or reports `unknown` or `partial`. Nobody then knows whether the write went out. Until now, the next call of that tool simply ran, and an email or a payment could go out twice. Within a run, and the runs that continue it, the SDK now holds that call:
 
 - It asks the tool's new `effect.lookUp`, with a limit of 30 seconds or your `lookUpTimeoutMs`. A write that it finds also stops the other calls of that message.
-- Without a clear answer, it asks a person. The approval request lists and signs the earlier calls in `repeatOf`.
+- Without a clear answer, it asks a person. The approval request lists and signs the earlier calls in `repeatOf`. A yes counts for that one call, so if the call never starts, the next one asks again.
 - When nobody can be asked, it refuses the call with the reason `POSSIBLE_REPEAT`, and the model goes on.
 
 **Return a `not_applied` outcome for a failure that changed nothing**, such as a rejected address. A plain error result counts as unknown, so the tool's next call is held.

@@ -36,6 +36,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - **Order:** look the first write up if the tool can. If it can't, or the answer stays unclear, ask a person.
 - **What counts:** the next call of the same tool, whatever its content. A tool's author can mark the tool as safe to repeat, or give a function that compares two inputs.
 - **What settles it:** a person's yes, or a look-up. After a no, the next call asks again.
+- **A yes counts for that one call.** If the allowed call never starts, the first write stays open, and the next try asks again.
 - **One question for all:** it shows every open write of the tool beside the new call, and one yes settles them all.
 - **Who may say yes:** only a person. Hooks and automatic checks may refuse the call, never allow it.
 - **Found:** the new call doesn't run. The agent hears that the first write took effect, and may call again without a question.
@@ -124,6 +125,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | `lookUp` throws, returns `unknown` or `partial`, or takes longer than its limit | Ask, else refuse |
 | `safeToRepeat` is a function that throws | The call counts as a possible repeat |
 | A blocking approval is aborted while it waits | The call doesn't run, and the write stays open |
+| A person allows the call, and it never starts: a stop, a denial by `recheck` or `confirm`, a changed card | The first write stays open, and the next call asks |
+| Two calls of one message may repeat one write | Each needs a yes of its own |
 | The run pauses for the question, and `continueRun()` resumes it | A yes runs the call once, and a no leaves the write open |
 | A stored `repeatOf` was changed | The request no longer verifies, and the call asks again |
 
@@ -181,7 +184,7 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 
 - **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, that returns `isError: true` without an outcome, or that reports `unknown` or `partial` leaves an open write. A tool declares a write with `effect: { kind: "write" }`, and one without `effect` counts as read-only.
 - **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
-- **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed. If the run refuses the yes, because the approval card changed, they are open again.
+- **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed, and only once the call starts. A second question about the same call shows those writes again.
 - **A found write** stays open until every call of its message has a result, also over a pause. The result that stops a call names each write that was looked up.
 - **An input without a JSON form** is left out of the open write. The person who is asked reads the arguments that the model sent.
 - **First key:** `ctx.callId` is the first call's id for an identical `same_key` retry, and `ctx.ownCallId` is always the call's own. `nestedRunDepth()` names a nested run after the call's own id.
