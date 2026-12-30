@@ -175,8 +175,8 @@ export function savingInputs<H>(
     definition: {
       ...tool.definition,
       async execute(input, ctx) {
-        const save = async (signal?: AbortSignal) => saver?.saveInput(ctx.callId, input, signal);
-        return starts.start(ctx.callId, save, async () => tool.definition.execute(input, ctx));
+        const save = async (callId: string, signal: AbortSignal) => saver?.saveInput(callId, input, signal);
+        return starts.start(ctx, save, async () => tool.definition.execute(input, ctx));
       },
     },
   });

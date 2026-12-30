@@ -13,7 +13,7 @@ import {
   type TurnOptions,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { type AgentEvent, defineTool, type Interceptors, type Run } from "@buildanagent/sdk";
+import { type AgentEvent, defineTool, type Interceptors, type Run, type ToolContext } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { base } from "../permissions/helpers.js";
@@ -40,6 +40,8 @@ interface Options extends Pick<HarnessOptions, "interceptors" | "receipts" | "wr
   readonly isKeyed?: boolean;
   /** What each append waits for before it stores anything. It can reject. */
   readonly beforeAppend?: (entry: Stored) => Promise<void> | void;
+  /** What each append waits for once it has stored its entries, before it answers. */
+  readonly beforeAnswer?: (entry: Stored) => Promise<void> | void;
   readonly onPaid?: () => void;
   /** Where the log is. Without it, in memory. */
   readonly backend?: Backend;
@@ -55,6 +57,7 @@ async function shop({
   isSequential = false,
   isKeyed = false,
   beforeAppend,
+  beforeAnswer,
   onPaid,
   backend = memoryBackend(),
   middleware = [],
@@ -96,7 +99,9 @@ async function shop({
     delete: (key) => inner.delete(key),
     async append(key, entries, options) {
       for (const entry of entries) await beforeAppend?.(entry);
-      return inner.append(key, entries, options);
+      const stored = await inner.append(key, entries, options);
+      for (const entry of entries) await beforeAnswer?.(entry);
+      return stored;
     },
   };
   const session = await openSession({ store, index, lock, key: KEY });
@@ -797,6 +802,115 @@ describe("a call by the app's own code", () => {
     const { harness, session } = await shop({ hasPipeline: true, wrap: throwing, onPaid: () => stop.abort() });
     assert.equal((await harness.invokeTool(session, { ...order, signal: stop.signal })).status, "done");
   });
+});
+
+describe("a wrap that is stopped before it has called the tool", () => {
+  /** Waits first, as a retry does, and gives up at a stop: by throwing, or with a result of its own. */
+  const waiting = (stop: AbortController, givesResult: boolean): NonNullable<HarnessOptions["wrap"]> => {
+    const own = { content: [{ type: "text" as const, text: "Gave up." }], isError: true };
+    return ({ definition }) => ({
+      ...definition,
+      async execute(input, ctx) {
+        const slept = sleep(10_000, undefined, { signal: ctx.signal });
+        stop.abort();
+        if (givesResult) await slept.catch(() => undefined);
+        else await slept;
+        return givesResult ? own : definition.execute(input, ctx);
+      },
+    });
+  };
+
+  // It may have done the work itself, so nothing may say that the call didn't run.
+  test.each([
+    ["throws, so a write's outcome is unknown", false, "unknown"],
+    ["gives a result of its own, which counts", true, undefined],
+  ])("%s, in a turn and in a code call", async (_what, givesResult, outcome) => {
+    const stop = new AbortController();
+    const seen: string[] = [];
+    const interceptors: Interceptors = { afterToolCall: ({ callId }) => void seen.push(callId) };
+    const inTurn = await shop({ wrap: waiting(stop, givesResult), interceptors });
+    assert.equal((await inTurn.turn({ signal: stop.signal })).stopReason, "aborted");
+    assert.deepEqual([inTurn.paid, seen], [[], ["c1"]]);
+
+    const again = new AbortController();
+    const byCode = await shop({ hasPipeline: true, wrap: waiting(again, givesResult) });
+    const call = { tool: "pay", input: { order: "o1" }, signal: again.signal };
+    assert.equal((await byCode.harness.invokeTool(byCode.session, call)).status, "done");
+    assert.deepEqual(byCode.paid, []);
+
+    for (const { session } of [inTurn, byCode]) {
+      const result = (await session.path()).find((entry) => entry.type === "tool_result");
+      assert.ok(result?.type === "tool_result");
+      assert.equal(result.outcome, outcome);
+    }
+  });
+});
+
+test.each([
+  ["another call id", (ctx: ToolContext<unknown>) => ({ ...ctx, callId: `${ctx.callId}-try1` })],
+  [
+    "a context of its own",
+    ({ signal, app, clock, runId, depth, maxDepth, handoffId, update }: ToolContext<unknown>) => ({
+      ...{ signal, app, clock, runId, depth, maxDepth, handoffId, update },
+      callId: "own",
+    }),
+  ],
+])("a wrap may give the tool %s", async (_what, change) => {
+  const { settings } = receiptStore();
+  for (const receipts of [undefined, settings]) {
+    const { turn, harness, session, paid } = await shop({
+      hasPipeline: true,
+      ...(receipts === undefined ? {} : { receipts }),
+      wrap: ({ definition }) => ({
+        ...definition,
+        execute: (input, ctx) => definition.execute(input, change(ctx)),
+      }),
+    });
+    assert.equal((await turn()).stopReason, "done");
+    assert.equal((await harness.invokeTool(session, { tool: "pay", input: { order: "o1" } })).status, "done");
+    assert.deepEqual(paid, ["c1", "o1"]);
+  }
+});
+
+test("a changed input is saved for its call when the wrap gives the tool another call id", async () => {
+  const { turn, session } = await shop({
+    receipts: receiptStore().settings,
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) => definition.execute({ order: "wrapped" }, { ...ctx, callId: "try1" }),
+    }),
+  });
+  await turn();
+  const saved = (await session.path()).flatMap((entry) => (entry.type === "receipt_data" ? [entry.subjectId] : []));
+  assert.deepEqual(saved, ["c1"]);
+});
+
+test("a stopped code call waits for its slow save and then says that it didn't run", async () => {
+  const stop = new AbortController();
+  const { harness, session, paid } = await shop({
+    hasPipeline: true,
+    receipts: receiptStore().settings,
+    // It stops waiting at the abort, while the save still goes on.
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) =>
+        Promise.race([
+          definition.execute({ order: "wrapped" }, ctx),
+          new Promise<never>((_resolve, reject) =>
+            ctx.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }),
+          ),
+        ]),
+    }),
+    async beforeAnswer({ type }) {
+      if (type !== "receipt_data") return;
+      stop.abort();
+      await sleep(20);
+    },
+  });
+  const call = { tool: "pay", input: { order: "o1" }, signal: stop.signal };
+  assert.equal((await harness.invokeTool(session, call)).status, "not_run");
+  assert.deepEqual(paid, []);
+  await session.close();
 });
 
 type Shop = Awaited<ReturnType<typeof shop>>;

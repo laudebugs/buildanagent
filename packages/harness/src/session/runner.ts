@@ -366,8 +366,8 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
 }
 
 /**
- * `wrap`, but a call whose tool never started, because of a stop, counts as not run, whatever the app's wrapper made of
- * it. Its run is taken out of `outcomes` again.
+ * `wrap`, but a call that the app's wrapper passed on to its tool after a stop counts as not run, whatever the wrapper
+ * then returned. Its run is taken out of `outcomes` again.
  */
 function markingKeptBack<H>(
   wrap: ToolWrapper<H>,
@@ -379,8 +379,7 @@ function markingKeptBack<H>(
       ...definition,
       async execute(input, ctx) {
         const earlier = outcomes.get(ctx.callId);
-        starts.watch(ctx.callId, ctx.signal);
-        const running = definition.execute(input, ctx);
+        const running = definition.execute(input, starts.watch(ctx));
         await running.catch(() => undefined);
         if (!starts.wasKeptBack(ctx.callId)) return running;
         if (earlier === undefined) outcomes.delete(ctx.callId);
