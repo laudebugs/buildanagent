@@ -5,6 +5,7 @@
  */
 export function documentedFunctions(sectionMarkdown) {
   const inHeadings = [...sectionMarkdown.matchAll(/^### `(\w+)\(\)`/gm)].map((match) => match[1]);
+  // A header row "| Function | … |" and every row directly below it.
   const functionTables = [...sectionMarkdown.matchAll(/^\| *Function *\|.*\n(?:\|.*(?:\n|$))*/gm)].map(
     (match) => match[0],
   );
