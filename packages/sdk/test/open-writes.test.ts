@@ -148,18 +148,18 @@ describe("a later call may repeat an open write", () => {
 
 describe("a retry with the first call's key", () => {
   const safe = { ended: { kind: "returned", isError: true, outcome: safeToRetry } } as const;
+  const retriedBy = (open: OpenWrites, input: unknown) => open.sameKeyRetryOf(open.list(), input)?.callId;
 
   test("fits when the tool calls it safe and the input is the same, whatever the order of its keys", () => {
     const open = openAfter({ ...safe, input: { to: "ada", cc: "bob" } });
-    assert.equal(open.sameKeyRetryOf("send_email", { cc: "bob", to: "ada" })?.callId, "c1");
-    assert.equal(open.sameKeyRetryOf("send_email", { cc: "bob", to: "Ada" }), undefined);
-    assert.equal(open.sameKeyRetryOf("send_sms", { cc: "bob", to: "ada" }), undefined);
-    assert.equal(openAfter({}).sameKeyRetryOf("send_email", { to: "ada" }), undefined);
+    assert.equal(retriedBy(open, { cc: "bob", to: "ada" }), "c1");
+    assert.equal(retriedBy(open, { cc: "bob", to: "Ada" }), undefined);
+    assert.equal(retriedBy(openAfter({}), { to: "ada" }), undefined);
   });
 
   test("never fits an input with no canonical JSON form", () => {
     const open = openAfter({ ...safe, input: { to: 1n } });
-    assert.equal(open.sameKeyRetryOf("send_email", { to: 1n }), undefined);
+    assert.equal(retriedBy(open, { to: 1n }), undefined);
   });
 
   test("settles the first write when it succeeds", () => {

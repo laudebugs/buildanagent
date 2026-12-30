@@ -131,11 +131,14 @@ export class OpenWrites {
     return { writes, ...failure };
   }
 
-  /** The open write that a call may retry under its key: the tool calls that safe, and the input is the same. */
-  sameKeyRetryOf(tool: string, input: unknown): OpenWrite | undefined {
-    return this.list().find(
-      (write) => write.tool === tool && write.retry === "same_key" && isSameInput(write.input, input),
-    );
+  /**
+   * The one of `writes` whose key a call with `input` may retry under. Every write with that same input must allow it,
+   * because the call may repeat any of them, and a key protects only its own write.
+   */
+  sameKeyRetryOf(writes: readonly OpenWrite[], input: unknown): OpenWrite | undefined {
+    const identical = writes.filter((write) => isSameInput(write.input, input));
+    const allAllowIt = identical.every((write) => write.retry === "same_key" && !this.isFound(write));
+    return allAllowIt ? identical[0] : undefined;
   }
 
   /** Replaces open writes with what a look-up learned of them. One that was settled meanwhile stays settled. */

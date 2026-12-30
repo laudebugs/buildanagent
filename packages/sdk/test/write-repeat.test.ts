@@ -624,6 +624,17 @@ describe("a tool whose service recognises a retry", () => {
     );
   });
 
+  test("an identical open call that doesn't allow it wins, in whichever order the two ended", async () => {
+    for (const behaviours of [
+      [lost, retried],
+      [retried, lost],
+    ]) {
+      const { tool, ran } = mailer(behaviours);
+      const { events } = await start(tool, [calls([operation, ADA, "c1"], [operation, ADA, "c2"]), email("c3")]);
+      assert.deepEqual([idsOf(ran), reasonOf(events, "c3")], [["c1", "c2"], "POSSIBLE_REPEAT"]);
+    }
+  });
+
   test("another input follows the other rules", async () => {
     const { tool, ran } = mailer([retried]);
     const { events } = await start(tool, [email("c1"), email("c2", BOB)]);

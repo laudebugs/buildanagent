@@ -111,8 +111,8 @@ export async function settleOrDecide(
   const { writes, ruleError } = open.repeatedBy(tool, input);
   if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
   if (writes.length === 0) return { kind: "run" };
-  const retried = open.sameKeyRetryOf(tool.name, input);
-  if (retried !== undefined && !open.isFound(retried)) return { kind: "same_key", write: retried };
+  const retried = open.sameKeyRetryOf(writes, input);
+  if (retried !== undefined) return { kind: "same_key", write: retried };
   // Another call of the message looked these up. The model planned this one without knowing what that showed.
   const foundBefore = writes.filter((write) => open.isFound(write));
   if (foundBefore.length > 0) {
