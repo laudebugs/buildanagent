@@ -701,6 +701,8 @@ const next = run({ model, tools, system, input, history: messages, openWrites })
 
 **An open write holds the input that the tool ran with**, including what a gate put in. The approval request shows it, and you store it with the context. Pass secrets, such as a token, in [`app`](#tools-read-the-signed-in-user-from-app-never-from-an-argument) instead of the input.
 
+**A run keeps at most 100 open writes for one tool.** In practice, only a tool whose `safeToRepeat` is a function gets there, because its other calls go on. At the limit, the run holds the tool's next call whatever that function says. It looks all the writes up at once, so the call waits no longer than one `lookUpTimeoutMs`. If the list is still full, one question shows them all, and a yes clears them once the call starts. When nobody can be asked, the call is refused. No open write is ever dropped, and calls that run at the same time can take the list a little past 100.
+
 The protection has six limits:
 
 - **It covers a run and the runs that get its open writes.** Any other run starts without them. Use a business key for a write that must never repeat.

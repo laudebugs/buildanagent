@@ -14,11 +14,11 @@ A tool with `effect: { kind: "write" }` throws, returns `isError: true` without 
 
 **Return a `not_applied` outcome for a failure that changed nothing**, such as a rejected address. A plain error result counts as unknown, so the tool's next call is held.
 
-**Set the new run option `interactive: true` if your app can ask a person.** Otherwise a run without `blockingApprovals()` refuses such a call, unless your gate asks about it anyway. A tool that does no harm twice can say so with `effect.safeToRepeat`, and a tool with an `effect.businessKey` runs as before.
+**Set the new run option `interactive: true` if your app can ask a person.** Otherwise a run without `blockingApprovals()` refuses such a call, unless your gate asks about it anyway. A tool that does no harm twice can say so with `effect.safeToRepeat`. If that is a function, a run still holds the tool's next call once 100 of its writes are open. A tool with an `effect.businessKey` runs as before.
 
 An identical retry of a call whose outcome allows `same_key` now runs under the first call's effect key: `ctx.callId` is the first call's id, and the new `ctx.ownCallId` is the call's own.
 
-**Store the whole `context` of a result.** Its new `openWrites` lists the writes that aren't settled, whatever the stop reason, and `continueRun()` keeps the protection with it. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
+**Store the whole `context` of a result.** Its new `openWrites` lists the writes that aren't settled, with the input that each tool ran with, whatever the stop reason, and `continueRun()` keeps the protection with it. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
 
 A run reports each held call with a `write_repeat` event, and `CAPABILITIES` lists `repeat_protection_v1`. `DEFAULTS_HASH` changes, because the model reads new texts.
 

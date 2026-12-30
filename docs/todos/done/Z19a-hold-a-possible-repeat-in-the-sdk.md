@@ -49,6 +49,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - **A plain error result** of a tool that declares a write counts as unknown, unless the tool says `not_applied`.
 - **Open writes stay in the context of every result,** not only when a run pauses.
 - **A new `run()`** takes the open writes in an optional `openWrites` beside `history`.
+- **At most 100 open writes for one tool.** At the limit, its next call is held whatever `safeToRepeat` says. One question shows them all, and one yes clears them. Nobody to ask: refused. Nothing is dropped.
+- **An open write keeps the input that the tool ran with,** and the README warns apps to pass secrets in `app`.
 - **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat`, the capability `repeat_protection_v1`, `Context.openWrites`, `RepeatedCall`, and the reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`. A request signs its `repeatOf`, and requests without it stay valid.
 
 ## Scope
@@ -126,6 +128,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | `safeToRepeat` is a function that throws | The call counts as a possible repeat |
 | A blocking approval is aborted while it waits | The call doesn't run, and the write stays open |
 | A person allows the call, and it never starts: a stop, a denial by `recheck` or `confirm`, a changed card | The first write stays open, and the next call asks |
+| A tool has 100 open writes, and its `safeToRepeat` clears the next call | Look them all up at once, else ask, else refuse |
 | Two calls of one message may repeat one write | Each needs a yes of its own |
 | The run pauses for the question, and `continueRun()` resumes it | A yes runs the call once, and a no leaves the write open |
 | A stored `repeatOf` was changed | The request no longer verifies, and the call asks again |
@@ -186,6 +189,7 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 - **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
 - **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed, and only once the call starts. A second question about the same call shows those writes again.
 - **A found write** stays open until every call of its message has a result, also over a pause. The result that stops a call names each write that was looked up.
+- **The limit:** the look-ups run at the same time, so they hold the call for one time limit at most. One that settles a write makes room, and the call then follows the tool's own rule again. A found write stops the call only if the rule says that the call may repeat it.
 - **An input without a JSON form** is left out of the open write. The person who is asked reads the arguments that the model sent.
 - **First key:** `ctx.callId` is the first call's id for an identical `same_key` retry, and `ctx.ownCallId` is always the call's own. `nestedRunDepth()` names a nested run after the call's own id.
 - **Context:** `context.openWrites` keeps the open writes of every result, and `continueRun()` checks their shape. A changed `repeatOf` no longer verifies, and the call asks again.
@@ -208,6 +212,6 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 - A run starts without open writes unless it gets them, through `continueRun()` or the `openWrites` option of `run()`. A run whose `result` rejects gives no context.
 - A run that a tool starts keeps its open writes in its own result.
 - A renamed tool's open writes hold nothing.
-- With `safeToRepeat` as a function, open writes that no call repeats stay in the context, so their number can grow.
+- Calls that run at the same time can take a tool a little past 100 open writes, because none of their outcomes is known when they start.
 - Two identical `same_key` retries that run at the same time both get the first key, so the write takes effect once.
 - The sentence for `same_key` is true within a run of the SDK. In the harness it becomes true with `Z19d`.
