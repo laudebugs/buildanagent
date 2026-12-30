@@ -1,0 +1,21 @@
+# Fact-check: corrections to our texts on the Claude Agent SDK
+
+This log checks the claims that the branch `docs/claude-sdk-corrections` changes in the build guides, the Claude Agent SDK reference and todo `X25`. The two book chapters that the branch corrects have their own logs, [row 162](../../../apps/manual/fact-checks/stopping-and-structured-output.md) and [row 163](../../../apps/manual/fact-checks/the-model-gateway.md). Pages and registries were read on 2026-12-29, and package claims are checked against `@anthropic-ai/claude-agent-sdk` 0.3.355.
+
+Legend: ✅ confirmed · ✏️ corrected · ⚠️ unverified or our own inference.
+
+**Totals:** 11 claims: 7 ✅, 3 ✏️, 1 ⚠️.
+
+| # | Claim | Verdict | Source and reason |
+| --- | --- | --- | --- |
+| docs/claude-sdk-corrections-1 | Claude has 35 hook events as of 0.3.355 ([SDK guide](../../guides/agent-sdk.md)) | ✏️ | `sdk.d.ts:1179`, `HOOK_EVENTS`. The guide said 33, the count of 0.3.327 |
+| docs/claude-sdk-corrections-2 | Claude Code compacts near 400K tokens by default on its current 1M models ([harness guide](../../guides/agent-harness.md), the table and the default budget) | ✏️ | [Model configuration](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds): "Current models with a native 1M window compact near 400K tokens by default or later in some cases". The guide gave 200K on 1M models as its example, which fits Sonnet 4.6 and Opus 4.6 without extended context, and sessions that turn the 1M window off |
+| docs/claude-sdk-corrections-3 | The default of near 400K arrived in 0.3.334 | ✅ | [Changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md) 0.3.334: "Changed auto-compact's per-model default to near 400K on most current 1M models (rolling out; on now with third-party providers)" |
+| docs/claude-sdk-corrections-4 | `maxBudgetUsd` overshoots by up to one response plus what running subagents spend before they stop ([agent guide](../../guides/agent.md), [agent plan](../build-agent.md), Claude reference §13 and skill) | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop#budget-headroom), "Budget headroom": "plus anything that subagents still running at that moment spend before they stop". These texts named only the one response |
+| docs/claude-sdk-corrections-5 | Leaving `settingsDelivery` unset is deprecated, and a later release changes the default from `'argv'` to `'initialize'` (Claude reference §4) | ✅ | Changelog 0.3.345, "Deprecated"; `sdk.d.ts:2672-2700`: "leaving it unset is deprecated", "A future release defaults to `'initialize'`" |
+| docs/claude-sdk-corrections-6 | `'initialize'` sends the settings over stdin, needs Claude Code 2.1.327 or later, and doesn't suit a cloud session or your own `--settings` in `extraArgs`; under `'argv'`, other users of the machine can read the settings | ✅ | The same JSDoc |
+| docs/claude-sdk-corrections-7 | A later 0.3.x release replaces the peer `@modelcontextprotocol/sdk` with `@modelcontextprotocol/server` `^2.3.0`, seven days or more after 0.3.340 (`X25`) | ✅ | Changelog 0.3.340, "Deprecated" |
+| docs/claude-sdk-corrections-8 | 0.3.340 came out on 2026-12-08, and the newest release, 0.3.358, still declares `@modelcontextprotocol/sdk` `^1.29.0` (`X25`) | ✅ | `registry.npmjs.org/@anthropic-ai/claude-agent-sdk`: `time`, `dist-tags.latest` and `peerDependencies` |
+| docs/claude-sdk-corrections-9 | The Claude harness doesn't declare the MCP package; its ten examples import only the SDK's root entry, and six build an in-process server (`X25`) | ✅ | `verify/claude-agent-sdk/package.json`; the `import` lines in `verify/claude-agent-sdk/examples/` |
+| docs/claude-sdk-corrections-10 | The root entry carries its own copy of the MCP package, and `/core` loads the installed one (`X25`) | ✅ | [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript), "Import the `/core` entry when you bundle the Agent SDK"; `core.mjs` imports `@modelcontextprotocol/sdk/server/mcp.js` and `sdk.mjs` doesn't |
+| docs/claude-sdk-corrections-11 | The examples should run unchanged with the v2 peer (`X25`) | ⚠️ | Our inference from rows docs/claude-sdk-corrections-9 and docs/claude-sdk-corrections-10. No release with the v2 peer exists to test |

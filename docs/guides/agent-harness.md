@@ -66,7 +66,7 @@ Layers 2 to 4 run inside the SDK's `transformContext` interceptor ([harness deci
 | Harness | Between turns | Mid-turn | On provider overflow | Originals kept |
 |---|---|---|---|---|
 | Pi 1.5.2 | window − 16,384 | same check before the next turn | one compact-and-retry | yes, in the tree |
-| Claude SDK 0.3.327 | CLI auto-compaction at a policy window (e.g. 200K on 1M models) | not exposed | not documented | yes, on disk |
+| Claude SDK 0.3.327 | CLI auto-compaction at a per-model window: near 400K by default on current 1M models since 0.3.334 ([docs][cc-compact]) | not exposed | not documented | yes, on disk |
 | Codex `4389a52` | 90% of window; async at 65% | after a sampling step | no retry on the main path | yes, in the rollout |
 | Cloudflare Think 0.23.0 | `compactAfter(threshold)` | opt-in at 90% | opt-in, one retry | yes, as overlays |
 | OpenHands 1.62.0 | > 240 events or `max_tokens` | condenser on every step | `CondensationRequest` | yes, as a tombstone |
@@ -87,7 +87,7 @@ Pi, Think and Codex (for user text) keep about 20,000 recent tokens; OpenHands k
 
 **Practitioners distrust compaction that they cannot see, which qualifies the vendor default.** About 45 HN authors across ~35 threads say compaction loses the plan or should be avoided, and only about 10 positive claims appear, clustered after May 2026 ([reliability, compaction][hnn-compact]). "/compact is a little black box that I just have to trust that is keeping the important bits", one wrote ([HN §4.2][hn42]). The Claude Agent SDK compacts automatically with no documented way to replace the algorithm, so the HN synthesis rates "automatic compaction is a safe default" as qualified: compaction must be inspectable and steerable ([HN §2.2, row 5][hn22]). Our compaction accepts a focus hint, writes its summary as a visible entry, keeps the discarded span retrievable, re-injects the rules file afterwards and shows context fill ([HN §4.2][hn42]). It also emits `before_compact` and `after_compact` hooks, as Claude's `PreCompact` and Pi's `session_before_compact` do, so a custom summarizer can replace ours ([context note, implication 6][n-ctx-impl]).
 
-**The default context budget should sit below the model's window, as a value to ablate.** About 45 practitioners report a quality threshold of 200–300K tokens on 1M-token models, and about ten later voices say the threshold is moving ([reliability, large windows][hnn-window]). The vendor side agrees in mechanism: Claude may compact at a policy window such as 200K on 1M models, and Chroma's "Context Rot" report found reliability falling with input length even on simple tasks ([harness fact-check row 12][hfc]; [harness fact-check, R1][hfc-r1]). The HN synthesis therefore adjusts harness question 3: start the default budget near the reported threshold, and treat it as a parameter, not a fact ([HN §4.2][hn42]).
+**The default context budget should sit below the model's window, as a value to ablate.** About 45 practitioners report a quality threshold of 200–300K tokens on 1M-token models, and about ten later voices say the threshold is moving ([reliability, large windows][hnn-window]). The vendor side agrees in mechanism: Claude Code compacts near 400K tokens by default on its current 1M models, as of December 2026 ([docs][cc-compact]), and Chroma's "Context Rot" report found reliability falling with input length even on simple tasks ([harness fact-check row 12][hfc]; [harness fact-check, R1][hfc-r1]). The HN synthesis therefore adjusts harness question 3: start the default budget near the reported threshold, and treat it as a parameter, not a fact ([HN §4.2][hn42]).
 
 ## 4. The tool registry should name, defer and gate every tool from one place, and the MCP client should be a removable extension
 
@@ -484,6 +484,7 @@ The boundary with the SDK is already settled: the harness owns the session log f
 [rr-effort]: ../research/model-routing/system-1-system-2-and-model-routing.md#the-repos-routing-rule-holds-for-model-changes-and-needs-one-qualifier-for-effort-changes
 [or-auto]: https://openrouter.ai/docs/guides/routing/routers/auto-router
 [cf-auto]: https://blog.cloudflare.com/auto-router/
+[cc-compact]: https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds
 [an-effort]: https://platform.claude.com/docs/en/build-with-claude/effort
 [an-pm-effort]: https://platform.claude.com/docs/en/build-with-claude/effort-per-message
 [oa-caching]: https://developers.openai.com/api/docs/guides/prompt-caching

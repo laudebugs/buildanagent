@@ -76,7 +76,7 @@ try {
 - **A single-shot `query()` throws after it yields an error result.** Wrap the loop in `try`.
 - **`canUseTool` is shadowed** for tools listed bare in `allowedTools` and in `bypassPermissions`; the only signal is the Node warning `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`. Use a `PreToolUse` hook to gate every call.
 - **The CLI inherits your environment.** Pass an allowlisted `env` (PATH, HOME, the API key) and audit the `init` message's `tools`.
-- **`maxTurns` counts the final answer**, and `maxBudgetUsd` acts only after the response that crosses it.
+- **`maxTurns` counts the final answer**, and `maxBudgetUsd` acts only after the response that crosses it, while running subagents can still spend more.
 - **A missing `cwd`** makes `query()` throw "native binary … failed to launch"; the end of the message names the missing directory. Check that `cwd` exists first.
 - **`interrupt()` on a finished query rejects**; inside a timer that crashes the process. Catch it.
 - **MCP tools can be deferred** behind tool search: the model then calls `ToolSearch` with `select:<name>` before the tool. Deferral depends on the setup; with `tools: []`, the CLI offered MCP tools upfront in our tests. A mock model must handle both (`ENABLE_TOOL_SEARCH` in `env` controls it).
