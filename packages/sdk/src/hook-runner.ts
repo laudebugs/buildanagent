@@ -461,11 +461,11 @@ export class HookRunner {
    */
   async #gate(input: GuardedCall, block = true): Promise<GateOutcome | undefined> {
     const { call, tool } = input;
-    const decided = await this.#askGate(input);
-    if (decided !== undefined && "blocked" in decided) return decided;
-    const held = await this.#holdRepeat(input, decided, block);
-    if (held !== undefined || decided === undefined) return held;
-    const decision = decided;
+    const decision = await this.#askGate(input);
+    if (decision !== undefined && "blocked" in decision) return decision;
+    this.#keepRecheck(call, decision);
+    const held = await this.#holdRepeat(input, decision, block);
+    if (held !== undefined || decision === undefined) return held;
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
     // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
     if (!block) await tellPersonAsked([decision]);
@@ -473,6 +473,13 @@ export class HookRunner {
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
     const { confirm } = decision;
     return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, allow: decision }) };
+  }
+
+  /** Keeps how the gate looks again at `call`, for `checkRepeat()`, which may ask a person right before the call runs. */
+  #keepRecheck(call: ToolCall, decision: GateDecision | undefined): void {
+    if (decision === undefined || decision.decision === "deny") return;
+    const recheck = recheckOf(decision);
+    if (recheck !== undefined) this.#rechecks.set(call, recheck);
   }
 
   /** What the gate decides about a call: `undefined` without a gate, or when one that failed is skipped. */
@@ -494,6 +501,9 @@ export class HookRunner {
   /**
    * Holds a call that may repeat an open write, once the gate has decided: `undefined` when it may go on as the gate
    * said. When the gate asks about the call too, one question covers both.
+   *
+   * It sees the writes that are open before any call of the step runs. `checkRepeat()` sees those that a call of the same
+   * step leaves, and is the only check of a call that a person approved before the run went on.
    */
   async #holdRepeat(
     guardedCall: GuardedCall,
@@ -503,8 +513,6 @@ export class HookRunner {
     const { repeats } = this.#setup;
     if (repeats === undefined || decision?.decision === "deny") return undefined;
     const { call, tool, input: seen } = guardedCall;
-    const recheck = decision === undefined ? undefined : recheckOf(decision);
-    if (recheck !== undefined) this.#rechecks.set(call, recheck);
     if (repeats.list().length === 0) return undefined;
     const input = await acceptedInput(tool, decision?.input, seen);
     // The gate's replacement doesn't fit the tool, which is reported where the call takes it.

@@ -6,12 +6,12 @@ import { describe, test } from "vitest";
 import { messageOf } from "../src/errors.js";
 import { type OpenWrite, OpenWrites } from "../src/open-writes.js";
 import {
-  decideRepeat,
   foundResult,
   type LookUpRun,
   notInEffectText,
   refusedResult,
   repeatReason,
+  settleOrDecide,
 } from "../src/repeat-guard.js";
 
 type Input = { readonly to: string };
@@ -57,7 +57,7 @@ function lookUpRun(signal: AbortSignal) {
 async function decide(tool: ToolDefinition<unknown, unknown>, writes: readonly OpenWrite[], input: unknown = CAROL) {
   const open = new OpenWrites(writes);
   const { run, errors, settled } = lookUpRun(new AbortController().signal);
-  const decision = await decideRepeat(open, { tool, input }, run);
+  const decision = await settleOrDecide(open, { tool, input }, run);
   return { decision, left: open.list(), errors, settled };
 }
 const CAROL = { to: "carol" };
@@ -194,7 +194,7 @@ test("an abort ends the look-up, and the write stays open", async () => {
     return new Promise(() => {});
   });
   const open = new OpenWrites([first]);
-  const decision = await decideRepeat(open, { tool, input: CAROL }, lookUpRun(abort.signal).run);
+  const decision = await settleOrDecide(open, { tool, input: CAROL }, lookUpRun(abort.signal).run);
   assert.deepEqual(decision, { kind: "aborted" });
   assert.deepEqual(open.list(), [first]);
 });
@@ -202,7 +202,7 @@ test("an abort ends the look-up, and the write stays open", async () => {
 test("a run that was aborted before starts no look-up", async () => {
   const tool = lookingUp(() => assert.fail("looked up"));
   const { run } = lookUpRun(AbortSignal.abort());
-  const decision = await decideRepeat(new OpenWrites([first]), { tool, input: CAROL }, run);
+  const decision = await settleOrDecide(new OpenWrites([first]), { tool, input: CAROL }, run);
   assert.deepEqual(decision, { kind: "aborted" });
 });
 

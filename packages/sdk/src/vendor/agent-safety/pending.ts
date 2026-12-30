@@ -33,8 +33,8 @@ export interface RepeatedCall {
 /**
  * A pause waiting for a person: an approval of one tool call, a question about it, or a step in the browser that only a
  * person can do. `signature` signs `id`, `kind`, `callId`, `tool`, `inputHash` and `policyVersion`, and `appHash`,
- * `cardHash`, `handoff`, `outcome` and `repeatOf` when set, under the key `keyId` names. `question`, `reason` and `createdAt` are
- * shown to people and aren't signed, so never let them decide anything.
+ * `cardHash`, `handoff`, `outcome` and `repeatOf` when set, under the key `keyId` names. `question`, `reason` and
+ * `createdAt` are shown to people and aren't signed, so never let them decide anything.
  */
 export interface SignedPendingRequest {
   /** The request's own id, which a `Resolution` names. */

@@ -93,8 +93,8 @@ async function lookUp(tool: AnyTool, write: OpenWrite, run: LookUpRun): Promise<
   }
 }
 
-/** Decides a call of `tool` with `input`, and settles in `open` each write that a look-up settled. */
-export async function decideRepeat(
+/** Decides a call of `tool` with `input`. First looks up the writes that it may repeat, and settles those in `open`. */
+export async function settleOrDecide(
   open: OpenWrites,
   { tool, input }: { readonly tool: AnyTool; readonly input: unknown },
   run: LookUpRun,
@@ -216,7 +216,7 @@ export class RepeatGuard {
     this.#open = new OpenWrites(setup.earlier);
   }
 
-  /** Every open write, as a paused run's context keeps them. */
+  /** Every open write, as the context of every result keeps them. */
   list(): readonly OpenWrite[] {
     return this.#open.list();
   }
@@ -224,7 +224,7 @@ export class RepeatGuard {
   /** Decides a call by the open writes there are now. */
   async decide({ call, tool, input }: GuardedCall): Promise<RepeatDecision> {
     const { signal, send, contextOf } = this.#setup;
-    const decision = await decideRepeat(
+    const decision = await settleOrDecide(
       this.#open,
       { tool, input },
       {
