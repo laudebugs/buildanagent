@@ -3,11 +3,11 @@ name: claude-agent-sdk
 description: Use when writing, reviewing or testing TypeScript that imports `@anthropic-ai/claude-agent-sdk` (query(), tool(), createSdkMcpServer, canUseTool, hooks, outputFormat, sessions). Gives the verified setup, the permission order, the gotchas from our fact-check, and how to test offline against a mock Messages API.
 ---
 
-# Claude Agent SDK (`@anthropic-ai/claude-agent-sdk@0.3.327`)
+# Claude Agent SDK (`@anthropic-ai/claude-agent-sdk@0.3.355`)
 
 The SDK runs Claude Code's CLI as a subprocess, and the CLI owns the loop, the tools and the transcripts. You build a safe agent by narrowing what the CLI may do: remove built-in tools, auto-approve only read-only tools, gate the rest, and cap every run. Full reference: [`docs/reference/claude-agent-sdk/guide.md`](../../../docs/reference/claude-agent-sdk/guide.md); verified examples: [`verify/claude-agent-sdk/examples/`](../../../verify/claude-agent-sdk/examples/).
 
-The package declares `@anthropic-ai/sdk >=0.93.0` as a peer and imports it only for types; our harness runs on 1.8.0 (0.129.0 before 2026-11-23), and no doc block or example changed its outcome.
+The package declares `@anthropic-ai/sdk >=0.93.0` as a peer and imports it only for types; our harness runs on 1.24.0.
 
 ## When to use it
 
@@ -77,7 +77,7 @@ try {
 - **`canUseTool` is shadowed** for tools listed bare in `allowedTools` and in `bypassPermissions`; the only signal is the Node warning `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`. Use a `PreToolUse` hook to gate every call.
 - **The CLI inherits your environment.** Pass an allowlisted `env` (PATH, HOME, the API key) and audit the `init` message's `tools`.
 - **`maxTurns` counts the final answer**, and `maxBudgetUsd` acts only after the response that crosses it.
-- **A missing `cwd`** fails with a misleading "native binary … failed to launch … libc" error. Check that `cwd` exists first.
+- **A missing `cwd`** makes `query()` throw "native binary … failed to launch"; the end of the message names the missing directory. Check that `cwd` exists first.
 - **`interrupt()` on a finished query rejects**; inside a timer that crashes the process. Catch it.
 - **MCP tools can be deferred** behind tool search: the model then calls `ToolSearch` with `select:<name>` before the tool. Deferral depends on the setup; with `tools: []`, the CLI offered MCP tools upfront in our tests. A mock model must handle both (`ENABLE_TOOL_SEARCH` in `env` controls it).
 - **Sessions live on local disk** under `~/.claude/projects/`; configure a `sessionStore` for anything a user may resume.
