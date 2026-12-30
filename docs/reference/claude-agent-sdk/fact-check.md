@@ -47,17 +47,17 @@ A script compares `typescript.md` with `sdk.d.ts` and `sdk-tools.d.ts` (`scripts
 | Hook events | 34 | 35 | The reference omits `PreSkillShellCommand`, which fires before a skill or command runs a shell command written in its text |
 | `SDKMessage` members | 40 | 40 | None |
 | `Options` fields | 68 | 72 | The reference omits 5 fields (below). The docs list `outputStyle` but correctly mark it "Not an `Options` field" |
-| Exported functions | 13 | 25 | The reference omits 12 functions (below) |
+| Exported functions | 17 | 25 | The reference omits 8 functions (below). `results/factcheck-api.json` counts only 13 as documented, because the script reads headings and the reference lists four alpha functions in a table |
 | Built-in tool input schemas | 40 | 42 | Names differ by convention: docs `Edit`, `Read` and `Write` map to `FileEdit*`, `FileRead*` and `FileWrite*` types. The docs keep entries for the removed `REPL` and `TaskOutput` tools, with removal notes that match the package. The reference omits 4 schemas: `OfferChromeSetup`, `ProposeGoal`, `ProposeSkills` and `ReadNotifications` |
 
 **The five omitted `Options` serve niche or multi-client setups.** The package documents each one in JSDoc:
 - `mcpServersDelivery` and `pluginDelivery` take `'argv' | 'initialize'`. For MCP servers the default is `'initialize'` since 0.3.333, a breaking change for apps that start their own Claude Code older than 2.1.326 ([changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md)).
 - `onUserDialog`, `supportedDialogKinds` and `perTaskStopAffordance` handle dialogs and background-task stopping when several clients share a session.
 
-**The twelve omitted functions cover sessions and alpha features:**
+**The eight omitted functions cover sessions and alpha features:**
 - `archiveSession`, `unarchiveSession` and `deleteSession` manage sessions; only `session-storage.md` mentions `deleteSession`.
 - `getSubagentMessages`, `listSubagents` and `foldSessionSummary` appear in `session-storage.md` but not in the reference.
-- `importSessionToStore`, `filterEscalatingDefaultMode`, `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats` carry `@alpha` tags.
+- `importSessionToStore` and `filterEscalatingDefaultMode` carry `@alpha` tags.
 
 ## Tier 4: every behavioral claim we tested held
 
@@ -91,7 +91,7 @@ Ten programs in `verify/claude-agent-sdk/examples/` assert documented behavior a
 
 **F3. The interrupt example crashes when the model answers quickly.** In `streaming-vs-single-mode.md:239`, a `setTimeout` calls `interrupt()` three seconds after `init`. When the conversation finishes first, `interrupt()` rejects with `Query closed before response received`. Because the async timer callback has no `try`, that rejection goes unhandled and crashes the process. Wrapping the call in `try`/`catch`, or skipping it once the result arrives, fixes the example.
 
-**F4. The reference omits 22 items the package exports.** Tier 3 lists them: 12 functions, 5 options, 4 tool schemas and 1 hook event. Most carry `@alpha` tags or serve niche setups.
+**F4. The reference omits 18 items the package exports.** Tier 3 lists them: 8 functions, 5 options, 4 tool schemas and 1 hook event. Many carry `@alpha` tags or serve niche setups.
 
 **F5. Inherited environment variables leak host configuration into the CLI.** The first harness passed `process.env` to each run. On this cloud host, the spawned CLI then offered the host's extra deferred tools, such as `ListPlugins` and `SuggestConnectors`, even with a private `CLAUDE_CONFIG_DIR` and `settingSources: []`, and it called the host's agent-proxy endpoint. After the runner switched to an allowlisted environment (`PATH`, a temp `HOME`, `TMPDIR`, `LANG` and the mock settings), those tools and that request disappeared, and the host has no managed-settings file. The inherited environment was therefore the cause. Production deployments should build the CLI's `env` from an allowlist and audit `init.tools`.
 
@@ -121,7 +121,7 @@ The move to 0.3.355 broke no example. Updating for it, we corrected nine stateme
 | Claim | Verdict | Source |
 |---|---|---|
 | 0.3.355 has three items that Claude's docs name and 0.3.330 lacks: the hook event `Interrupt` (since 0.3.335) and the options `askWhenAutoModeCannotCheck` (0.3.339) and `settingsDelivery` (0.3.345) | ✅ | `sdk.d.ts`: `Options` and `HOOK_EVENTS`; the changelog; `results/factcheck-api.json` |
-| The package adds the hook event `PreSkillShellCommand` and the functions `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats`; the reference documents none of them | ✅ | `results/factcheck-api.json`; changelog 0.3.332 for the hook |
+| The package adds the hook event `PreSkillShellCommand`, which the reference omits, and the alpha functions `copySubagentsForFork`, `copyTranscriptForFork`, `loadRemoteControlHost` and `readUsageStats`, which it documents in a table | ✅ | `results/factcheck-api.json`; changelog 0.3.332 for the hook; `typescript.md`, "Alpha functions for session forks, Remote Control, and usage stats" |
 | The tool schemas `ClaudeDesign` and `SendFeedback` left the package | ✅ | Changelog 0.3.339 and 0.3.347; `sdk-tools.d.ts` |
 | The reference now lists `SDKSessionWritesLostMessage`, which it omitted before | ✏️ | `typescript.md`, "SDKSessionWritesLostMessage" |
 | `mcpServersDelivery` defaults to `'initialize'` | ✏️ | Changelog 0.3.333; `sdk.d.ts`, `@default 'initialize'` |
