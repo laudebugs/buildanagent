@@ -11,14 +11,14 @@ Python is ADK's primary language, and the TypeScript package trails it in three 
 
 - **TypeScript integrations package:** the typings of `@google/adk-integrations@2.7.0`, read from its npm tarball, because this harness doesn't install it.
 
-**Method:** each docs section opens with a "Supported in ADK" tag that names the languages and the first version supporting the feature. `scripts/factcheck-api.mjs` reads all 288 tags (`results/factcheck-api.json`, `checks.supportTags`), and 167 of them list Python but not TypeScript. On 2026-12-29, a script listed the ADK names that each of the 167 sections imports and looked each one up in the typings of both packages. Where the names alone did not decide, because the section imports nothing, shares a name with another API or describes an option, the section and the typings were read by hand. Section 5 gives the result for every tag:
+**Method:** each docs section opens with a "Supported in ADK" tag that names the languages and the first version supporting the feature. `scripts/factcheck-api.mjs` reads all 288 tags (`results/factcheck-api.json`, `checks.supportTags`), and 167 of them list Python but not TypeScript. On 2026-12-29, a script listed the ADK names that each of the 167 sections imports and looked each one up in the typings of both packages. Where the names alone did not decide, because the section imports nothing, shares a name with another API or describes an option, the section and the typings were read by hand. A second pass listed the option names in the sections that seemed fully declared, and searched the class typings and the compiled code for them. It moved 13 sections to "in part" and one to "no declaration". A subsection with its own tag counts only there. Section 5 gives the result for every tag:
 
 | Result | Tagged sections | Meaning |
 |---|---|---|
-| In `@google/adk` | 60 | The core package declares the section's API |
-| In `@google/adk-integrations` | 15 | Only the separate package declares it |
-| In part | 8 | The typings declare some of the section's API and not the rest |
-| No declaration | 47 | Neither package declares it |
+| In `@google/adk` | 49 | The core package declares the section's API |
+| In `@google/adk-integrations` | 12 | Only the separate package declares it |
+| In part | 21 | The typings declare the main API, but not every class, option or tool that the section documents for Python |
+| No declaration | 48 | Neither package declares it |
 | Outside ADK | 32 | The section covers a third-party Python package or a vendor's service |
 | Not settled | 5 | Deployment guides and the deprecated Visual Builder, which typings can't settle |
 
@@ -86,8 +86,8 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | Docs section | Result | Evidence |
 |---|---|---|
 | `a2a/a2a-extension.md:4` | No declaration | no `useLegacy` option |
-| `a2a/quickstart-consuming.md:4` | In `@google/adk` | `RemoteA2AAgent` |
-| `a2a/quickstart-exposing.md:4` | In `@google/adk` | `toA2a` |
+| `a2a/quickstart-consuming.md:4` | In part | `RemoteA2AAgent`; no `useLegacy` |
+| `a2a/quickstart-exposing.md:4` | In part | `toA2a`; no `forceNewVersion` |
 | `agents/config.md:4` | No declaration | no `fromConfig` or YAML loader |
 | `agents/llm-agents.md:444` | No declaration | no `setDefaultModel` |
 | `agents/llm-agents.md:734` | In `@google/adk` | `BuiltInPlanner`, `PlanReActPlanner` |
@@ -98,7 +98,7 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `agents/models/agent-platform.md:139` | No declaration | no `LiteLlm` |
 | `agents/models/anthropic.md:343` | In part | `@google/adk-integrations` reads `thinkingBudget`; no `effort` setting |
 | `agents/models/anthropic.md:450` | In `@google/adk-integrations` | cache breakpoints from `ContextCacheConfig` (`dist/esm/models/anthropic_utils.js`) |
-| `agents/models/apigee.md:4` | In `@google/adk` | `ApigeeLlm` |
+| `agents/models/apigee.md:4` | In part | `ApigeeLlm`; no `CompletionsHTTPClient` |
 | `agents/models/classifiers/gemini-decisions.md:4` | In `@google/adk` | `GeminiDecisionsClassifier`, under `labs/classifiers` |
 | `agents/models/classifiers/index.md:4` | In `@google/adk` | `LlmClassifier`, `ClassifierNode`, under `labs/classifiers` |
 | `agents/models/classifiers/typesafe-jev.md:11` | No declaration | no `TypesafeClassifier` |
@@ -135,12 +135,12 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `integrations/antigravity-agent.md:11` | No declaration | no `AntigravityAgent` |
 | `integrations/api-registry.md:11` | No declaration | no `ApiRegistry` |
 | `integrations/apigee-api-hub.md:11` | In `@google/adk` | `APIHubToolset` |
-| `integrations/application-integration.md:11` | In `@google/adk` | `ApplicationIntegrationToolset` |
+| `integrations/application-integration.md:11` | In part | `ApplicationIntegrationToolset`; no `connectionTemplateOverride` |
 | `integrations/atr-guardrail.md:10` | Outside ADK | third-party Python package or vendor service |
 | `integrations/bashtool.md:11` | No declaration | no `ExecuteBashTool` |
 | `integrations/bigquery-agent-analytics.md:11` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
 | `integrations/bigquery-agent-analytics.md:997` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
-| `integrations/bigquery-agent-analytics.md:1057` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
+| `integrations/bigquery-agent-analytics.md:1057` | No declaration | no shared background writer |
 | `integrations/bigquery-agent-analytics.md:1096` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
 | `integrations/bigquery-agent-analytics.md:1151` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
 | `integrations/bigquery-agent-analytics.md:1188` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
@@ -150,8 +150,8 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `integrations/bigquery-agent-analytics.md:2413` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
 | `integrations/bigquery-agent-analytics.md:3155` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
 | `integrations/bigquery-agent-analytics.md:3866` | In `@google/adk-integrations` | `BigQueryAgentAnalyticsPlugin` |
-| `integrations/bigquery.md:11` | In `@google/adk-integrations` | `BigQueryToolset` |
-| `integrations/bigtable.md:11` | In `@google/adk-integrations` | `BigtableToolset` |
+| `integrations/bigquery.md:11` | In part | `BigQueryToolset` in `@google/adk-integrations`; no `search_catalog` tool |
+| `integrations/bigtable.md:11` | In part | `BigtableToolset` in `@google/adk-integrations`; no cluster tools |
 | `integrations/cisco-ai-defense.md:10` | Outside ADK | third-party Python package or vendor service |
 | `integrations/code-exec-agent-runtime.md:11` | In `@google/adk` | `AgentEngineSandboxCodeExecutor` |
 | `integrations/code-exec-cloud-run.md:11` | No declaration | no `CloudRunSandboxCodeExecutor` |
@@ -166,7 +166,7 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `integrations/daytona.md:11` | Outside ADK | third-party Python package or vendor service |
 | `integrations/dbos.md:11` | Outside ADK | third-party Python package or vendor service |
 | `integrations/discovery-engine-grounding.md:11` | No declaration | no `GroundingPlugin` |
-| `integrations/discovery-engine-search.md:11` | In `@google/adk` | `DiscoveryEngineSearchTool` |
+| `integrations/discovery-engine-search.md:11` | In part | `DiscoveryEngineSearchTool`; no `SearchResultMode` |
 | `integrations/e2b-sandbox.md:11` | No declaration | no `E2BEnvironment` |
 | `integrations/elevenlabs-speech.md:11` | No declaration | no `ElevenLabsSTT` or `ElevenLabsTTS` |
 | `integrations/environment-toolset.md:11` | No declaration | `LocalEnvironment`, but no `EnvironmentToolset` |
@@ -176,7 +176,7 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `integrations/freeplay.md:11` | Outside ADK | third-party Python package or vendor service |
 | `integrations/future-agi.md:11` | Outside ADK | third-party Python package or vendor service |
 | `integrations/gcs.md:11` | No declaration | no `GCSToolset` |
-| `integrations/gke-code-executor.md:11` | In `@google/adk` | `GkeCodeExecutor` |
+| `integrations/gke-code-executor.md:11` | In part | `GkeCodeExecutor` in job mode; no sandbox mode (`executorType`, `sandboxTemplate`) |
 | `integrations/goodmem.md:11` | Outside ADK | third-party Python package or vendor service |
 | `integrations/google-api-toolsets.md:521` | In `@google/adk` | `GoogleApiToolsetOptions.serviceAccount` |
 | `integrations/google-api-toolsets.md:563` | In `@google/adk` | `GoogleApiToolsetOptions.toolNamePrefix` |
@@ -219,15 +219,15 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `live/architectures/index.md:4` | In part | `Runner.runLive`; no `CascadeLive` |
 | `live/architectures/speech-to-speech.md:4` | In `@google/adk` | `Runner.runLive` |
 | `live/audio-video.md:4` | In `@google/adk` | `LiveRequestQueue` |
-| `live/configuration.md:4` | In `@google/adk` | `RunConfig` |
+| `live/configuration.md:4` | In part | most of `RunConfig`; no `historyConfig`, `explicitVadSignal`, `translationConfig` or `avatarConfig` |
 | `live/custom-server.md:4` | In `@google/adk` | `Runner.runLive`, `LiveRequestQueue` |
 | `live/evaluation.md:4` | No declaration | no `UserSimulator` |
 | `live/events.md:4` | In `@google/adk` | `Runner.runLive` |
 | `live/guardrails.md:4` | In `@google/adk` | `beforeModelCallback`, `afterModelCallback` |
 | `live/index.md:4` | In `@google/adk` | `Runner.runLive` |
-| `live/models.md:4` | In `@google/adk` | `Runner.runLive` |
+| `live/models.md:4` | In part | `Runner.runLive`; no `CascadeLive` or `responseScheduling` |
 | `live/sessions.md:4` | In `@google/adk` | `Runner.runLive`, `LiveRequestQueue` |
-| `live/tools.md:4` | In `@google/adk` | `ActiveStreamingTool` |
+| `live/tools.md:4` | In part | `ActiveStreamingTool`; no `responseScheduling` or `behavior` on a tool |
 | `live/tools.md:303` | In `@google/adk` | `InvocationContext` |
 | `live/workflows.md:4` | No declaration | `runLive` throws for a `Workflow` root (`dist/esm/runner/runner.js:1145`) |
 | `observability/index.md:4` | In `@google/adk` | the pages below it |
@@ -245,9 +245,9 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `sessions/session/rewind.md:4` | In `@google/adk` | `Runner.rewindAsync` |
 | `tools-custom/authentication.md:4` | In `@google/adk` | `OpenAPIToolset`, `AuthCredential` |
 | `tools-custom/authentication.md:474` | No declaration | no auth member on `BaseToolset` |
-| `tools-custom/mcp-tools/advanced.md:4` | In `@google/adk` | `MCPToolset` |
+| `tools-custom/mcp-tools/advanced.md:4` | In part | `McpToolset` with `headerProvider`; no progress, sampling or elicitation callback |
 | `tools-custom/mcp-tools/advanced.md:359` | In `@google/adk` | `McpInstructionProvider` |
-| `tools-custom/openapi-tools.md:4` | In `@google/adk` | `OpenAPIToolset` |
+| `tools-custom/openapi-tools.md:4` | In part | `OpenAPIToolset`; no `sslVerify` or HTTP client factory |
 | `tools-custom/performance.md:4` | In `@google/adk` | `Promise.allSettled` over a turn's calls (`examples/01-function-tool.ts`) |
 | `tools/limitations.md:222` | In `@google/adk` | `bypassMultiToolsLimit` |
 | `visual-builder/index.md:4` | Not settled | a deprecated feature of the web interface |
