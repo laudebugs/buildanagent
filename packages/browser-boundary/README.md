@@ -455,7 +455,7 @@ An upload carries no hash. Your app must check that the file is the approved one
 | Reason | What it means |
 | --- | --- |
 | `element_gone` | The page holds no element with this `ref` now |
-| `element_changed` | The element has another role or name, such as "Delete" in place of "Save" |
+| `element_changed` | The element has another role or name, such as "Delete" in place of "Save", or a tick box has another state |
 | `site_changed` | The page or a frame has another site or none, or it lacks `https` in the `auth` profile |
 | `obstacle` | The page has an obstacle from `refuseAt`, also one that came after the last snapshot |
 | `not_usable` | A person couldn't do it either: the element is disabled or covered, or takes no text |
@@ -464,7 +464,11 @@ An upload carries no hash. Your app must check that the file is the approved one
 
 These answers are certain: nothing was clicked, typed or pressed. The page may have scrolled, because you must bring an element into view to see whether something covers it. A rejection is different, because nobody then knows whether the action was done. Resolve whenever you do know.
 
-**What to check in one step.** Compare the element, its role and name, its sites and whether it is disabled in one step with the action, inside the element's own frame. A mouse click that you send through DevTools is a step of its own, so guard it: a listener in the page can cancel a click that no longer fits. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
+**A box that changed.** A click on a tick box turns it. If the page has ticked the box itself since the agent read it, a click would clear it again. So `expectedValue` names the state that the agent read, for a tick box, a radio button or a switch. If the element has another state now, don't click, and answer `element_changed`.
+
+**A hidden box.** Many pages hide the real tick box or radio button and draw another one with its label. Click the box's own label then, as a person does. A label counts only when the browser itself ties it to this box, as in `HTMLInputElement.labels`, when a person can see it, and when nothing else covers it. Never look for a label by its text, because it can belong to another box. Click where no link stands in the label, or the link opens and the box stays as it is. Without such a label, answer `not_usable`.
+
+**What to check in one step.** Compare the element, its role and name, the state of a box, its sites and whether it is disabled in one step with the action, inside the element's own frame. A mouse click that you send through DevTools is a step of its own, so guard it: a listener in the page can cancel a click that no longer fits. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
 
 **What nobody checks.** A page can use a "Delete" button for another row of its list. The `ref`, the role and the name then stay the same, so the action goes ahead.
 
@@ -504,7 +508,7 @@ for (const { name, error } of failed) console.error(`${name}: ${error}`);
 You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do eight things:
 
 1. Make a shell with nothing open.
-2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group.
+2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group. Hide each box named in `hiddenBoxes`, but keep it in the accessibility tree, for example with `opacity: 0`.
 3. Go back in a profile's history in `ShellUnderTest.goBack`, as a person does with the browser's button.
 4. Change the open page in `ShellUnderTest.changePage`, as a script on it can.
 5. Show what the pages received: texts, files, clicks and Enter. Show too how far a page is scrolled, and what opened in the person's own browser. `ShellUnderTest.escapedEffects` lists each download, box, window or program that got out, so look for them outside your shell. The functions for that may return promises.
@@ -530,7 +534,8 @@ A shell that passes can still break the contract in these ways:
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
-- **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types. They can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
+- **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types, and one ticks a box. They can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
+- **Labels of hidden boxes.** The cases have a visible label, a hidden one, a covered one and one of another box. None has a link inside a label, two labels for one box, or a label that goes away during the call.
 - **An element that another row uses.** No case gives an element a new meaning under the same role and name, because the contract compares nothing else.
 - **A field that leaves the page.** No case removes a field between the text and Enter, or swaps a password field for a new one.
 - **Your detection of a payment.** The cases serve a page that is a `payment`, and your setup decides what marks it. They can't see whether you recognise the payment pages of real shops.

@@ -631,9 +631,10 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
     {
       field: "changesDuringCall",
       forget: ({ changesDuringCall: _forgotten, ...page }) => page,
-      cases: casesOf("does nothing to an element that gets another name during the call", USING_METHODS).flatMap(
-        inEachProfile,
-      ),
+      cases: [
+        ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
+        "clickElement() clears no box that the page ticks during the call",
+      ].flatMap(inEachProfile),
       error: /did not change: servePage\(\) must honour changesDuringCall$/,
     },
     {

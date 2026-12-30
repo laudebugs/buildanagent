@@ -36,7 +36,7 @@ export interface ShellUnderTest {
   typed(): Received<{ readonly field: string; readonly text: string }>;
   /** Each file that a page received, with the accessible name of its field. */
   uploaded(): Received<{ readonly field: string; readonly artifactPath: string }>;
-  /** The accessible name of each element that a page saw clicked. */
+  /** The accessible name of each element that a page saw clicked. A click on a box's own label counts as one on the box. */
   clicked(): Received<string>;
   /** The accessible name of each field in which a page saw Enter pressed. */
   enterPressedIn(): Received<string>;

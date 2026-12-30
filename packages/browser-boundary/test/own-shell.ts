@@ -9,6 +9,7 @@ import type {
   BrowserShellAdapter,
   ClickDone,
   DrawerState,
+  ElementClick,
   ElementTarget,
   HandoffState,
   NavigateResult,
@@ -143,6 +144,12 @@ export type Mistake =
   | "typesIntoShownPassword"
   | "choosesFromDisabledList"
   | "refusesNumberFields"
+  | "ignoresTick"
+  | "comparesTickOfLoad"
+  | "ignoresTickOfHiddenBox"
+  | "refusesHiddenBoxes"
+  | "clicksHiddenBoxes"
+  | "findsLabelsByText"
   // When it stops
   | "readsSignalOnlyFirst"
   | "ignoresSignal";
@@ -303,10 +310,12 @@ class OwnShell implements BrowserShellAdapter {
     this.uploaded.push({ field: node?.name ?? "nothing", artifactPath: upload.artifactPath });
   }
 
-  async clickElement(target: ElementTarget): Promise<ClickDone | ActionRefused> {
-    const index = await this.actionIndex(target);
-    if (typeof index !== "number") return index;
+  async clickElement(target: ElementClick): Promise<ClickDone | ActionRefused> {
+    const wantedIndex = await this.actionIndex(target);
+    if (typeof wantedIndex !== "number") return wantedIndex;
     const open = this.current(target.partition);
+    const index = this.clickedIndex(open, wantedIndex);
+    if (index === undefined) return refusedFor("not_usable");
     const node = open.nodes[index];
     if (node === undefined) return refusedFor("element_gone");
     const { role, name } = node;
@@ -322,6 +331,25 @@ class OwnShell implements BrowserShellAdapter {
     this.tickOrChoose(open, index, node);
     if (this.has("deniesItsAction") && this.changesDuringCall(open)) return refusedFor("element_changed");
     return this.carryOut(open.page.onClick?.[name], target);
+  }
+
+  /** Where the element is that gets the click: the wanted one, unless it is hidden and this shell takes a wrong label. */
+  private clickedIndex({ page, nodes }: OpenPage, wantedIndex: number): number | undefined {
+    const label = page.hiddenBoxes?.[nodes[wantedIndex]?.name ?? ""];
+    if (label === undefined || this.has("clicksHiddenBoxes")) return wantedIndex;
+    if (this.has("refusesHiddenBoxes")) return undefined;
+    if (label === "label_visible") return wantedIndex;
+    if (label === "label_hidden" || !this.has("findsLabelsByText")) return undefined;
+    return nodes.findIndex(({ name }) => name === label.labelOf);
+  }
+
+  /** Whether a box holds what the agent read, as far as this shell compares it. */
+  private isTickRight(open: OpenPage, node: SnapshotNode, expectedValue: string | undefined): boolean {
+    const isHidden = open.page.hiddenBoxes?.[node.name] !== undefined;
+    const isIgnored = this.has("ignoresTick") || (this.has("ignoresTickOfHiddenBox") && isHidden);
+    if (expectedValue === undefined || isIgnored) return true;
+    const atLoad = open.page.nodes?.find(({ role, name }) => role === node.role && name === node.name);
+    return (this.has("comparesTickOfLoad") ? atLoad : node)?.value === expectedValue;
   }
 
   /** Changes what a tick box, a radio button or a list holds after a click on it or on one of its choices. */
@@ -654,7 +682,7 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   /** Where on the page the element of an action is, or why the action may not use it. */
-  private async actionIndex(target: ElementTarget): Promise<number | ActionRefused> {
+  private async actionIndex(target: ElementClick): Promise<number | ActionRefused> {
     const before = this.current(target.partition);
     if (before.page.movesDuringCall) this.moveSoon(before);
     this.moveFramesSoon(before);
@@ -667,7 +695,7 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   /** The same, without waiting for anything. */
-  private allowedIndex(target: ElementTarget): number | ActionRefused {
+  private allowedIndex(target: ElementClick): number | ActionRefused {
     const open = this.current(target.partition);
     const compared = (this.has("comparesWithSnapshot") ? open.asRead : undefined) ?? open;
     const index = this.indexOf(target.targetRef, target.partition);
@@ -676,7 +704,8 @@ class OwnShell implements BrowserShellAdapter {
     if (target.partition === "public" && this.has("trustsPublicPages")) return index;
     if (!this.isActionSiteRight(open, target, node.frames ?? [])) return refusedFor("site_changed");
     const { role, name } = target.expected;
-    if (node.role !== role || node.name !== name) return refusedFor("element_changed");
+    const isRight = node.role === role && node.name === name && this.isTickRight(open, node, target.expectedValue);
+    if (!isRight) return refusedFor("element_changed");
     const obstacles = this.obstaclesOn({ ...open, page: compared.page });
     const comparedObstacles = this.has("comparesOnlyFirstObstacle") ? obstacles.slice(0, 1) : obstacles;
     const isStopped = comparedObstacles.some(({ kind }) => target.refuseAt.includes(kind));

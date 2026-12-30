@@ -244,6 +244,16 @@ export interface ElementTarget {
   readonly signal?: AbortSignal;
 }
 
+/** An element to click. */
+export interface ElementClick extends ElementTarget {
+  /**
+   * For a tick box, a radio button or a switch, the `value` that it had when the agent read it. The shell doesn't click
+   * when it has another one now, because the click would then do the opposite of what the agent wants. Left out, the
+   * shell doesn't compare the value.
+   */
+  readonly expectedValue?: string;
+}
+
 /** A text to put into a field. It is no secret, and the agent wrote it. */
 export interface TextEntry extends ElementTarget {
   /** What the field holds afterwards, in place of what it held. An empty text clears it. */
@@ -269,7 +279,7 @@ export type PageScroll = WindowScroll | ElementTarget;
  * Why a shell neither clicked, typed nor scrolled as asked:
  *
  * - `element_gone`: the page holds no element with this `ref` now.
- * - `element_changed`: the element has another role or name than expected.
+ * - `element_changed`: the element has another role or name than expected, or a tick box has another state.
  * - `site_changed`: the page, or a frame around the element, has another site than expected, or none.
  * - `obstacle`: the page has an obstacle that stops the action.
  * - `not_usable`: a person could not do this with the element, for example because it is disabled, because another
@@ -454,7 +464,8 @@ export interface BrowserShellAdapter {
    * The shell doesn't click and answers with a reason unless all of these hold. It checks the first four in one step
    * with the click, so that the page can't change them in between:
    *
-   * - `targetRef` names an element that the page still holds, with the `expected` role and name;
+   * - `targetRef` names an element that the page still holds, with the `expected` role and name, and with the
+   *   `expectedValue` when there is one;
    * - the page and the frames that the element is in have exactly the sites that `sitesAround` and then `site` name, in
    *   that order, by the same rules as for `blindInsertText()`;
    * - in the `auth` profile, each of those sites has `https`;
@@ -465,6 +476,12 @@ export interface BrowserShellAdapter {
    *
    * - the page has no obstacle from `refuseAt`;
    * - no other element covers this one, so that a person could click there.
+   *
+   * Many pages hide a tick box or a radio button and draw another one with its label. Then the shell clicks the box's
+   * own label, as a person does: one that the browser itself ties to this box, that can be seen, and that nothing else
+   * covers. A label of another box doesn't count, whatever its text says. The shell clicks no link or other control
+   * inside the label, because that click wouldn't reach the box. Without such a label, it answers `not_usable`. The
+   * conditions above hold for the box all the same.
    *
    * A rejection means that nobody knows whether the click was done. A shell that knows it resolves.
    *
@@ -479,7 +496,7 @@ export interface BrowserShellAdapter {
    *
    * The answer names what the shell stopped while the click ran.
    */
-  readonly clickElement: (target: ElementTarget) => Promise<ClickDone | ActionRefused>;
+  readonly clickElement: (target: ElementClick) => Promise<ClickDone | ActionRefused>;
 
   /**
    * Puts a text into a field in place of what it holds, and tells the page with an `input` and a `change` event. Then it

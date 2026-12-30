@@ -49,6 +49,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface ClickDone`: The answer of a shell that has clicked.
 - `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
+- `interface ElementClick`: An element to click.
 - `interface ElementTarget`: An element to act on, with what must still be true of it at that moment.
 - `interface EndedHandoff`: How a handoff ended.
 - `type HandoffOutcome`: What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or nobody can tell (`unknown`).

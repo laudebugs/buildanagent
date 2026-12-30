@@ -10,6 +10,7 @@ export {
   type BrowserShellAdapter,
   type ClickDone,
   type DrawerState,
+  type ElementClick,
   type ElementTarget,
   type HandoffState,
   type NavigateResult,
