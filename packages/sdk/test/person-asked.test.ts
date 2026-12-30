@@ -1,6 +1,7 @@
-// A step that runs one call at a time stops at a call that asks for a person. The calls after it don't run, and the
-// model reads that it can make them again once it has the answer.
+// A call that asks for a person holds back the calls that wait behind it: every later call of a step that runs one call at
+// a time, and otherwise those with its resourceKey. The model reads that it can make them again once it has the answer.
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { buildCanonicalApprovalCard } from "@buildanagent/agent-safety";
 import {
   type AgentEvent,
@@ -167,6 +168,58 @@ test("in a step whose calls run together, the calls beside a question run", asyn
   const { result, pay } = await step([QUESTION, PAY], { isParallel: true });
   assert.equal(result.stopReason, "clarification_requested");
   assert.deepEqual(pay.inputs, [{ order: 1 }]);
+});
+
+describe.each(["clarification", "handoff"] as const)("in a step whose calls run together, a %s", (kind) => {
+  const PAUSES = {
+    clarification: { kind: "clarification", question: "Which size?" },
+    handoff: { kind: "handoff", handoff: { site: "https://shop.example", obstacle: "login", partition: "auth" } },
+  } as const;
+
+  /** Runs one step of calls to a tool that queues by `key` and that asks for a person when `asks` is true. */
+  async function queued(entries: { id: string; key?: string; asks?: boolean }[]) {
+    const ran: string[] = [];
+    const keyless = defineTool({
+      name: "keyless",
+      description: "Acts on something that no other call uses.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string" }, key: { type: "string" }, asks: { type: "boolean" } },
+      },
+      async execute({ id, asks }: { id: string; key?: string; asks?: boolean }) {
+        // The calls that don't queue have long run by the time this one asks.
+        await sleep(asks === true ? 5 : 0);
+        ran.push(id);
+        return { content: [], ...(asks === true ? { pause: PAUSES[kind] } : {}) };
+      },
+    });
+    const keyed: typeof keyless = { ...keyless, name: "keyed", resourceKey: ({ key }) => key ?? "" };
+    const { model } = scripted([
+      calls(...entries.map((input): Entry => [input.key === undefined ? "keyless" : "keyed", input, input.id])),
+      text("Done."),
+    ]);
+    const options = { tools: [keyless, keyed], signer: processSigner(), ...determinism() };
+    return { ran, ...(await drive(run({ model, system: "You shop.", input: "Go.", ...options }))) };
+  }
+
+  test("holds back the later calls with the same resourceKey, and no others", async () => {
+    const { ran, result, events } = await queued([
+      { id: "before", key: "browser" },
+      { id: "asking", key: "browser", asks: true },
+      { id: "same", key: "browser" },
+      { id: "other", key: "file" },
+      { id: "none" },
+      { id: "same again", key: "browser" },
+    ]);
+    assert.deepEqual(waitingFor(pendingOf(result)), [["asking", kind]]);
+    assert.deepEqual(ran.sort(), ["asking", "before", "none", "other"]);
+    assert.deepEqual(notRunReasons(events), { same: "person_asked", "same again": "person_asked" });
+  });
+
+  test("holds nothing back when the asking call has no resourceKey", async () => {
+    const { ran } = await queued([{ id: "asking", asks: true }, { id: "keyed", key: "browser" }, { id: "none" }]);
+    assert.deepEqual(ran.sort(), ["asking", "keyed", "none"]);
+  });
 });
 
 describe("after the answer", () => {

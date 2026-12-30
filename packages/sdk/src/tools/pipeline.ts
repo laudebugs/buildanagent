@@ -515,7 +515,10 @@ function start(
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
-  let hasAskedPerson = false;
+  const askedPerson: Ready[] = [];
+  // In a sequential step every call waits for the one before it, and otherwise only the calls with its resource key do.
+  const waitsBehindAsking = (item: Ready) =>
+    sequential ? askedPerson.length > 0 : askedPerson.some(({ key }) => key !== undefined && key === item.key);
   const run = async (item: Ready) => {
     // The run may fail to record a result, and then no further call may start. So this call first waits until every
     // result before the first unfinished call is passed on. Later results can't be passed on yet, and it doesn't wait
@@ -524,9 +527,9 @@ function start(
     if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
     try {
       // The model planned this call without the person's answer, so it decides about the call again once it has that.
-      if (sequential && hasAskedPerson && !batch.signal.aborted) return notRun(item.call, item.tool, "person_asked");
+      if (waitsBehindAsking(item) && !batch.signal.aborted) return notRun(item.call, item.tool, "person_asked");
       const result = await runReady(item, ctx, batch);
-      if (result !== undefined && needsPerson(result)) hasAskedPerson = true;
+      if (result !== undefined && needsPerson(result)) askedPerson.push(item);
       return result;
     } finally {
       unfinished.delete(item);
@@ -571,8 +574,9 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
  * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
  * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
- * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. In a step that runs one
- * call at a time, a call whose result asks for a person keeps the later ones from running. A call the gate paused
+ * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. A call whose result asks
+ * for a person keeps the calls that wait behind it from running: every later one in a step that runs one call at a time,
+ * and otherwise the later ones with its `resourceKey`. A call the gate paused
  * gets no result and is left out; each one reaches `ctx.onPause`, in model order, once every call is gated. A call its
  * last check held is left out too.
  *

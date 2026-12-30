@@ -43,7 +43,7 @@ interface FailureBase {
  * the response was cut off at the output limit, so the call was not run. `not_run`: the call was not run because the
  * response ended in an error (`response_error`) or was aborted (`response_aborted`), or the run was cancelled before
  * the call started (`run_aborted`), or a sibling call in the same step threw a programmer error (`sibling_failed`), or
- * an earlier call of a step that runs one call at a time asked for a person (`person_asked`).
+ * a call that it waited behind asked for a person (`person_asked`).
  */
 export type ToolFailure =
   | (FailureBase & { readonly kind: "unknown_tool"; readonly availableTools: readonly string[] })

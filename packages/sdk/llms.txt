@@ -48,7 +48,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [Report what a write did with an outcome](README.md#report-what-a-write-did-with-an-outcome)
 - [End the run with `outputTool()`, or ask with `clarificationTool()`](README.md#end-the-run-with-outputtool-or-ask-with-clarificationtool)
 - [A step's tool calls run in parallel](README.md#a-steps-tool-calls-run-in-parallel)
-  - [In a step that runs one call at a time, a question holds back the calls after it](README.md#in-a-step-that-runs-one-call-at-a-time-a-question-holds-back-the-calls-after-it)
+  - [A question or a handoff holds back the calls that wait behind it](README.md#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it)
 - [`SdkError` marks a mistake in your code](README.md#sdkerror-marks-a-mistake-in-your-code)
 - [Test against a strict scripted model](README.md#test-against-a-strict-scripted-model)
 - [`autoResponder()` drives an agent without a script, and never calls a host tool](README.md#autoresponder-drives-an-agent-without-a-script-and-never-calls-a-host-tool)
