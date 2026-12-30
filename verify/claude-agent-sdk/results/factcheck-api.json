@@ -1,25 +1,29 @@
 {
-  "package": "@anthropic-ai/claude-agent-sdk@0.3.330",
-  "checkedAt": "2026-11-29T18:00:58.734Z",
+  "package": "@anthropic-ai/claude-agent-sdk@0.3.355",
+  "checkedAt": "2026-12-29T12:36:07.738Z",
   "checks": {
     "functions": {
       "documented": 13,
-      "actual": 21,
+      "actual": 25,
       "undocumented": [
         "archiveSession",
+        "copySubagentsForFork",
+        "copyTranscriptForFork",
         "deleteSession",
         "filterEscalatingDefaultMode",
         "foldSessionSummary",
         "getSubagentMessages",
         "importSessionToStore",
         "listSubagents",
+        "loadRemoteControlHost",
+        "readUsageStats",
         "unarchiveSession"
       ],
       "notInPackage": []
     },
     "options": {
-      "documented": 66,
-      "actual": 70,
+      "documented": 68,
+      "actual": 72,
       "undocumented": [
         "mcpServersDelivery",
         "onUserDialog",
@@ -38,9 +42,11 @@
       "notInPackage": []
     },
     "hookEvent": {
-      "documented": 33,
-      "actual": 33,
-      "undocumented": [],
+      "documented": 34,
+      "actual": 35,
+      "undocumented": [
+        "PreSkillShellCommand"
+      ],
       "notInPackage": []
     },
     "sdkMessage": {
@@ -51,9 +57,8 @@
     },
     "toolInputs": {
       "documented": 40,
-      "actual": 44,
+      "actual": 42,
       "undocumented": [
-        "ClaudeDesign",
         "FileEdit",
         "FileRead",
         "FileWrite",
@@ -61,8 +66,7 @@
         "OfferChromeSetup",
         "ProposeGoal",
         "ProposeSkills",
-        "ReadNotifications",
-        "SendFeedback"
+        "ReadNotifications"
       ],
       "notInPackage": [
         "Edit",
