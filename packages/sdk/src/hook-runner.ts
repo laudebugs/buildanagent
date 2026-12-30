@@ -543,12 +543,14 @@ export class HookRunner {
         repeats.report(call, [verdict.write], "first_key");
         return { keyCallId: verdict.write.callId, beforeRun };
       }
-      if (verdict.kind !== "unresolved") break;
+      if (verdict.kind === "run") break;
+      // The look-up took a while, so another call may have left an open write meanwhile.
+      if (verdict.kind === "not_in_effect") continue;
       const outcome = asking.canAsk
         ? await this.#askAboutRepeat(guardedCall, verdict.writes, asking)
         : this.#refuseRepeat(repeats, call, verdict.writes);
       if ("blocked" in outcome || "paused" in outcome) return { stopped: outcome };
-      // The person took a while to say yes, so another call may have left an open write meanwhile.
+      // So did the person who said yes.
       beforeRun = outcome.beforeRun;
     }
     return { keyCallId: call.callId, beforeRun };

@@ -47,7 +47,7 @@ const reporting =
 function mailer(
   behaviours: Execute[],
   effect: Partial<ToolEffect<Input>> = {},
-  rest: Partial<Pick<ToolDefinition<Input>, "executionMode">> = {},
+  rest: Partial<Pick<ToolDefinition<Input>, "executionMode" | "resourceKey">> = {},
 ) {
   const ran: { input: Input; callId: string; ownCallId: string }[] = [];
   const left = [...behaviours];
@@ -386,6 +386,40 @@ describe("two calls of one message", () => {
     const { events } = await start(tool, [calls([operation, ADA, "c1"], [operation, BOB, "c2"])]);
     assert.deepEqual(idsOf(ran), ["c1", "c2"]);
     assert.deepEqual(repeatsIn(events), []);
+  });
+
+  test("a write that becomes open during a look-up holds the call as well", async () => {
+    let lookUpStarted = () => {};
+    const started = new Promise<void>((resolve) => {
+      lookUpStarted = resolve;
+    });
+    let secondLost = () => {};
+    const lostToo = new Promise<void>((resolve) => {
+      secondLost = resolve;
+    });
+    const lostDuringLookUp: Execute = async () => {
+      await started;
+      setTimeout(secondLost);
+      throw new Error("the connection dropped");
+    };
+    const { tool, ran } = mailer(
+      [lost, lostDuringLookUp],
+      {
+        lookUp: async ({ to }) => {
+          if (to === "bob") return writeOutcome({ kind: "unknown", operation, next });
+          lookUpStarted();
+          await lostToo;
+          return "not_found";
+        },
+      },
+      { resourceKey: ({ to }) => to },
+    );
+    const { interceptors, asked } = answering("deny");
+    // c1 and c2 share a resource, so c2 looks c1 up while c3 still runs.
+    const message = calls([operation, ADA, "c1"], [operation, ADA, "c2"], [operation, BOB, "c3"]);
+    await start(tool, [message], { interceptors });
+    assert.deepEqual(asked.map(firstIdsIn), [["c3"]]);
+    assert.deepEqual(idsOf(ran), ["c1", "c3"]);
   });
 
   test("a yes before the first one ran doesn't cover it", async () => {
