@@ -90,7 +90,7 @@ export interface PipelineContext {
   onExecuted?(call: ToolCall): void;
   /** Called right before a call executes. The function it returns gets the checked result, or nothing for a throw. */
   trackRun?(
-    e: { readonly tool: AnyTool; readonly input: unknown },
+    e: { readonly call: ToolCall; readonly tool: AnyTool; readonly input: unknown },
     keyCallId: string,
   ): (result: ToolResult | undefined) => void;
   /**
@@ -306,7 +306,7 @@ async function execute(
   ctx: PipelineContext,
 ): Promise<ToolResult> {
   const context = toolContextOf(call, keyCallId, ctx);
-  const ended = ctx.trackRun?.({ tool, input }, keyCallId);
+  const ended = ctx.trackRun?.({ call, tool, input }, keyCallId);
   let result: unknown;
   try {
     result = await tool.execute(input, context);

@@ -271,7 +271,10 @@ export class RepeatGuard {
 
   /** Tells the app what became of a call that may repeat `writes`. */
   report(call: ToolCall, writes: readonly OpenWrite[], action: WriteRepeatAction): void {
-    const firstCallIds = writes.map(({ callId }) => callId);
+    this.#send(call, idsOf(writes), action);
+  }
+
+  #send(call: ToolCall, firstCallIds: readonly string[], action: WriteRepeatAction): void {
     this.#setup.send({ type: "write_repeat", callId: call.callId, tool: call.name, firstCallIds, action });
   }
 
@@ -309,7 +312,8 @@ export class RepeatGuard {
    * Notes that `call` starts, with the effect key of the call `keyCallId`, and returns the function to tell how it ended:
    * with its result, or with `undefined` when it threw. The input is copied now, because the tool may change it.
    */
-  started({ tool, input }: Omit<GuardedCall, "call">, keyCallId: string): (result: ToolResult | undefined) => void {
+  started({ call, tool, input }: GuardedCall, keyCallId: string): (result: ToolResult | undefined) => void {
+    if (keyCallId !== call.callId) this.#send(call, [keyCallId], "first_key");
     if (tool.effect === undefined) return () => {};
     const run = { tool, callId: keyCallId, input: frozenCopy(input), startedAt: this.#setup.now() };
     return (result) => this.#open.note({ ...run, ended: runEndOf(result) });

@@ -603,6 +603,18 @@ describe("a tool whose service recognises a retry", () => {
     assert.deepEqual(repeatsIn(events), [["c2", "first_key", "c1"]]);
   });
 
+  test("a retry that the gate's `confirm` stops isn't reported as one that ran", async () => {
+    const { tool, ran } = mailer([retried]);
+    const interceptors: Interceptors = {
+      beforeToolCall: ({ callId }) => ({
+        decision: "allow",
+        confirm: async () => (callId === "c1" ? undefined : { decision: "deny", reason: "The office is closed." }),
+      }),
+    };
+    const { events } = await start(tool, [email("c1"), email("c2")], { interceptors });
+    assert.deepEqual([idsOf(ran), repeatsIn(events)], [["c1"], []]);
+  });
+
   test("a retry that stays unknown keeps the first key for the third try", async () => {
     const { tool, ran } = mailer([retried, retried]);
     await start(tool, [email("c1"), email("c2"), email("c3")]);

@@ -540,10 +540,7 @@ export class HookRunner {
     while (repeats !== undefined && repeats.list().length > 0) {
       const verdict = await this.#judgeRepeat(repeats, guardedCall);
       if (verdict.kind === "blocked") return { stopped: verdict };
-      if (verdict.kind === "same_key") {
-        repeats.report(call, [verdict.write], "first_key");
-        return { keyCallId: verdict.write.callId, beforeRun };
-      }
+      if (verdict.kind === "same_key") return { keyCallId: verdict.write.callId, beforeRun };
       if (verdict.kind === "run") break;
       // The look-up took a while, so another call may have left an open write meanwhile.
       if (verdict.kind === "not_in_effect") continue;
