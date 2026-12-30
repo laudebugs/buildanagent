@@ -263,17 +263,20 @@ describe("the agent reads", () => {
     );
   });
 
-  test("that the first write was found, and when to call again", () => {
-    const result = foundResult("send_email");
+  test("which earlier writes were found, that they did happen, and when to call again", () => {
+    const third = { ...first, callId: "c3" };
+    const result = foundResult("send_email", { inEffect: [first], notInEffect: [second], unresolved: [third] });
     assert.deepEqual(
       [result.isError, result.outcome?.kind, result.outcome?.reason],
       [true, "not_applied", "FIRST_WRITE_FOUND"],
     );
     assert.equal(
       textOf(result),
-      "The send_email call did not take effect, and nothing changed. Current state: This call did not run. An earlier " +
-        "send_email call was looked up, and it took effect. Next: Call send_email again only if a further one is " +
-        "wanted. Try again only as a new request, and only if the user still wants it. Do not say that it happened.",
+      "The send_email call did not take effect, and nothing changed. Current state: This new call did not run. Earlier " +
+        "send_email calls were looked up first. In effect: c1. Not in effect: c2. Still not settled: c3. Next: Decide " +
+        "anew. Call send_email again only for what has not happened yet, or if a further one is wanted. Try again only " +
+        "as a new request, and only if the user still wants it. Do not say that it happened. That is only about the " +
+        "new call. What the earlier call did has happened: c1.",
     );
   });
 

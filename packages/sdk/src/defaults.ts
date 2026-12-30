@@ -127,10 +127,14 @@ export const SDK_DEFAULTS = deepFreeze({
       next: "Go on with the rest of the work, and report that the outcome of the earlier call is not settled.",
       avoid: "Do not call {tool} again in this run.",
     },
-    /** The outcome of a call that did not run, because the look-up found the earlier one. */
+    /** The outcome of a call that did not run, because the look-up found an earlier one. `{calls}` lists call ids. */
     found: {
-      currentState: "This call did not run. An earlier {tool} call was looked up, and it took effect.",
-      next: "Call {tool} again only if a further one is wanted.",
+      currentState: "This new call did not run. Earlier {tool} calls were looked up first.",
+      inEffect: "In effect: {calls}.",
+      notInEffect: "Not in effect: {calls}.",
+      unresolved: "Still not settled: {calls}.",
+      next: "Decide anew. Call {tool} again only for what has not happened yet, or if a further one is wanted.",
+      avoid: "That is only about the new call. What the earlier call did has happened: {calls}.",
     },
     /** What stands before the result of a call that ran after a look-up. */
     notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
@@ -201,7 +205,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "8df217495510117ccf84b33191076244fa3bcc56d49d7e9686cebcca38b82b96";
+export const DEFAULTS_HASH = "988c5f8ef22add507338b075bba1a9881c992069fefc67dcf38a6423a604a7d2";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

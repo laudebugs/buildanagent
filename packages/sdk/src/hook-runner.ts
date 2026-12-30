@@ -568,7 +568,7 @@ export class HookRunner {
   async #judgeRepeat(repeats: RepeatGuard, guardedCall: GuardedCall): Promise<RepeatVerdict> {
     const { call, tool } = guardedCall;
     const decision = await repeats.decide(guardedCall);
-    if (decision.kind === "found") return { kind: "blocked", blocked: foundResult(tool.name) };
+    if (decision.kind === "found") return { kind: "blocked", blocked: foundResult(tool.name, decision) };
     if (decision.kind === "aborted") return { kind: "blocked", blocked: notRun(call, tool, "run_aborted") };
     return decision;
   }

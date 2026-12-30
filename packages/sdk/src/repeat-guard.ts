@@ -165,16 +165,25 @@ export function refusedResult(tool: string): ToolResult {
   return withOutcome(tool, { content: [], outcome });
 }
 
-/** The result of a call that did not run, because the look-up found the earlier write in effect. */
-export function foundResult(tool: string): ToolResult {
-  const { currentState, next } = REPEATS.found;
+/** The result of a call that did not run, because a look-up found an earlier write in effect. It names each write. */
+export function foundResult(tool: string, { inEffect, notInEffect, unresolved }: LookUpResults): ToolResult {
+  const { currentState, next, avoid, ...texts } = REPEATS.found;
+  const naming = (template: string, writes: readonly OpenWrite[]) =>
+    writes.length === 0 ? [] : [fillTemplate(template, { calls: idsOf(writes).join(", ") })];
+  const learned = [
+    fillTemplate(currentState, { tool }),
+    ...naming(texts.inEffect, inEffect),
+    ...naming(texts.notInEffect, notInEffect),
+    ...naming(texts.unresolved, unresolved),
+  ];
   const outcome = writeOutcome({
     kind: "not_applied",
     operation: tool,
     retry: "new_operation_only",
     reason: "FIRST_WRITE_FOUND",
-    currentState: fillTemplate(currentState, { tool }),
+    currentState: learned.join(" "),
     next: fillTemplate(next, { tool }),
+    avoid: fillTemplate(avoid, { calls: idsOf(inEffect).join(", ") }),
   });
   return withOutcome(tool, { content: [], outcome });
 }
