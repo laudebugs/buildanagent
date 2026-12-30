@@ -13,8 +13,8 @@
 //     ADK's quickstart shows the slash, but not the 404.
 //   - ADK's default client sends no credentials on either transport, so a server behind a token needs a
 //     client factory whose JSON-RPC and HTTP+JSON transports both use a fetch that adds the header. Such a
-//     factory also drops ADK's own fetch, which propagates traces, times out and refuses redirects. ADK's
-//     A2A guide documents the first two.
+//     factory also replaces ADK's own fetch for message requests, which propagates traces, times out and
+//     refuses redirects. ADK's A2A guide documents the first two.
 //
 // The two behaviours that rested on compiled code both held when run: the remote reply arrives as an ordinary
 // event of the parent's run, and a long-running tool ends the remote turn in the A2A state input-required.
