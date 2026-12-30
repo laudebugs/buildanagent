@@ -758,6 +758,24 @@ describe("the run pauses for the question", () => {
     assert.deepEqual(firstIdsIn(pendingOf(again.result)[0]), ["c1"]);
   });
 
+  test("a changed card of one call doesn't cancel the yes to another one", async () => {
+    const { tool, ran } = mailer([lost]);
+    let total = 0;
+    const approvalCard = ({ callId }: { callId: string }) =>
+      buildCanonicalApprovalCard({ action: "send", merchantOrTarget: callId === "c2" ? `list ${total}` : "list" });
+    const both = calls([operation, ADA, "c2"], [operation, BOB, "c3"]);
+    const { result } = await start(tool, [email("c1"), both], { interactive: true, approvalCard });
+    assert.deepEqual(pendingOf(result).map(firstIdsIn), [["c1"], ["c1"]]);
+    total = 1;
+    const resolutions = pendingOf(result).map(({ id }) => ({ requestId: id, decision: "allow" as const }));
+    const again = await resumed(tool, result.context, { resolutions, approvalCard });
+    assert.deepEqual(idsOf(ran), ["c1", "c3"]);
+    assert.deepEqual(
+      pendingOf(again.result).map(({ callId }) => callId),
+      ["c2"],
+    );
+  });
+
   test("a context whose open writes are malformed is refused at once", async () => {
     const { tool, context } = await paused();
     for (const openWrites of ["c1", [null], [{ callId: "c1" }], [{ ...context.openWrites?.[0], outcome: "applied" }]]) {

@@ -234,8 +234,8 @@ export class RepeatGuard {
   readonly #setup: RepeatGuardSetup;
   readonly #open: OpenWrites;
   readonly #ranAfterLookUp = new WeakSet<ToolCall>();
-  /** The writes that each person's yes settled, by the id of its request. */
-  readonly #settledBy = new Map<string, readonly OpenWrite[]>();
+  /** The writes that each person's yes covers, by the id of its request. Two yeses can cover one write. */
+  readonly #coveredBy = new Map<string, readonly OpenWrite[]>();
 
   constructor(setup: RepeatGuardSetup) {
     this.#setup = setup;
@@ -278,16 +278,24 @@ export class RepeatGuard {
   /** Settles the writes that a person saw in `request` and allowed the call to repeat. */
   allowed({ id, repeatOf: repeated = [] }: SignedPendingRequest): void {
     const callIds = repeated.map(({ callId }) => callId);
-    this.#settledBy.set(
+    const known = new Map([...this.#covered(), ...this.list()].map((write) => [write.callId, write]));
+    this.#coveredBy.set(
       id,
-      this.list().filter((write) => callIds.includes(write.callId)),
+      callIds.flatMap((callId) => known.get(callId) ?? []),
     );
     this.#open.settle(callIds);
   }
 
-  /** Opens the writes again that the yes to `request` settled, because the run has refused that yes. */
+  /** Opens the writes again that only the yes to `request` covers, because the run has refused that yes. */
   refusedYes({ id }: SignedPendingRequest): void {
-    this.#open.reopen(this.#settledBy.get(id) ?? []);
+    const writes = this.#coveredBy.get(id) ?? [];
+    this.#coveredBy.delete(id);
+    const covered = idsOf(this.#covered());
+    this.#open.reopen(writes.filter(({ callId }) => !covered.includes(callId)));
+  }
+
+  #covered(): readonly OpenWrite[] {
+    return [...this.#coveredBy.values()].flat();
   }
 
   /**
