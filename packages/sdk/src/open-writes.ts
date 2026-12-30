@@ -93,6 +93,8 @@ function isSameInput(first: unknown, second: unknown): boolean {
 /** The open writes of one run, by the id that each one's effect key is made from. */
 export class OpenWrites {
   readonly #writes = new Map<string, OpenWrite>();
+  /** The ids of the writes that a look-up found in effect, until the model has read of them. */
+  readonly #found = new Set<string>();
 
   /** `earlier` holds the open writes that the run starts with. */
   constructor(earlier: readonly OpenWrite[] = []) {
@@ -144,6 +146,24 @@ export class OpenWrites {
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
   settle(callIds: readonly string[]): void {
     for (const callId of callIds) this.#writes.delete(callId);
+  }
+
+  /**
+   * Marks writes that a look-up found in effect. They stay open until the model has read of them, because it planned the
+   * other calls of its message without knowing.
+   */
+  markFound(callIds: readonly string[]): void {
+    for (const callId of callIds) this.#found.add(callId);
+  }
+
+  isFound({ callId }: OpenWrite): boolean {
+    return this.#found.has(callId);
+  }
+
+  /** Settles the writes that were found, because every call that the model planned without knowing has its result. */
+  settleFound(): void {
+    this.settle([...this.#found]);
+    this.#found.clear();
   }
 
   /** Opens writes again that were settled too early. */

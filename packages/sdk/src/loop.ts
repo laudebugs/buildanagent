@@ -713,7 +713,10 @@ async function runTools(state: LoopState, message: AssistantMessage): Promise<re
       ...pipelineOf(state, asks),
       ...state.hooks.pipelineHooks(),
     });
-    return asks.length === 0 ? results : await askPerson(state, results, asks);
+    const answered = asks.length === 0 ? results : await askPerson(state, results, asks);
+    // The model reads what was found once no call of its message waits any more.
+    if (state.pending.length === 0) state.repeats?.settleFound();
+    return answered;
   } finally {
     await endUnaskedHandoffs(state);
   }
@@ -1106,6 +1109,7 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
+  state.repeats?.settleFound();
   const ends = results.some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;
 }

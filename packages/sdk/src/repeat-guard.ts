@@ -24,12 +24,19 @@ export type RepeatDecision =
   | { readonly kind: "same_key"; readonly write: OpenWrite }
   /** The look-up showed that none of the writes is in effect, so the call runs. */
   | { readonly kind: "not_in_effect"; readonly writes: readonly OpenWrite[] }
-  /** The look-up found these writes in effect, so the call doesn't run. */
-  | { readonly kind: "found"; readonly writes: readonly OpenWrite[] }
+  /** A look-up found at least one of the writes in effect, so the call doesn't run. */
+  | ({ readonly kind: "found" } & LookUpResults)
   /** A person has to decide about these writes. */
   | { readonly kind: "unresolved"; readonly writes: readonly OpenWrite[] }
   /** The run was aborted during the look-up, so the call doesn't run. */
   | { readonly kind: "aborted" };
+
+/** What the look-ups of several earlier calls showed. */
+export interface LookUpResults {
+  readonly inEffect: readonly OpenWrite[];
+  readonly notInEffect: readonly OpenWrite[];
+  readonly unresolved: readonly OpenWrite[];
+}
 
 /** What a look-up needs of the run around it. */
 export interface LookUpRun {
@@ -42,6 +49,8 @@ export interface LookUpRun {
   /** Hears which open writes a look-up has settled. */
   onSettled(writes: readonly OpenWrite[]): void;
 }
+
+const idsOf = (writes: readonly OpenWrite[]): string[] => writes.map(({ callId }) => callId);
 
 /** What a look-up showed. `open` holds the write as it is known now. */
 type Finding = { readonly kind: "in_effect" | "not_in_effect" } | { readonly kind: "open"; readonly write: OpenWrite };
@@ -103,22 +112,30 @@ export async function settleOrDecide(
   if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
   if (writes.length === 0) return { kind: "run" };
   const retried = open.sameKeyRetryOf(tool.name, input);
-  if (retried !== undefined) return { kind: "same_key", write: retried };
+  if (retried !== undefined && !open.isFound(retried)) return { kind: "same_key", write: retried };
+  // Another call of the message looked these up. The model planned this one without knowing what that showed.
+  const foundBefore = writes.filter((write) => open.isFound(write));
+  if (foundBefore.length > 0) {
+    run.onSettled(foundBefore);
+    const unresolved = writes.filter((write) => !open.isFound(write));
+    return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
+  }
 
   const findings = await Promise.all(writes.map((write) => lookUp(tool, write, run)));
   if (run.signal.aborted) return { kind: "aborted" };
   const withFinding = (kind: Finding["kind"]) => writes.filter((_, index) => findings[index]?.kind === kind);
-  const found = withFinding("in_effect");
-  const undone = withFinding("not_in_effect");
-  const settled = writes.filter((write) => found.includes(write) || undone.includes(write));
+  const inEffect = withFinding("in_effect");
+  const notInEffect = withFinding("not_in_effect");
+  const settled = writes.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
   if (settled.length > 0) run.onSettled(settled);
-  open.settle(settled.map(({ callId }) => callId));
+  open.markFound(idsOf(inEffect));
+  open.settle(idsOf(notInEffect));
   const unresolved = findings.flatMap((finding) => (finding.kind === "open" ? [finding.write] : []));
   open.update(unresolved);
 
-  if (found.length > 0) return { kind: "found", writes: found };
+  if (inEffect.length > 0) return { kind: "found", inEffect, notInEffect, unresolved };
   if (unresolved.length > 0) return { kind: "unresolved", writes: unresolved };
-  return { kind: "not_in_effect", writes: undone };
+  return { kind: "not_in_effect", writes: notInEffect };
 }
 
 /** Why a person is asked about a call that may repeat `writes`, which are open writes of one tool. */
@@ -236,6 +253,11 @@ export class RepeatGuard {
     );
     if (decision.kind === "not_in_effect") this.#ranAfterLookUp.add(call);
     return decision;
+  }
+
+  /** Settles the writes that a look-up found, once every call that the model planned without knowing has its result. */
+  settleFound(): void {
+    this.#open.settleFound();
   }
 
   /** Tells the app what became of a call that may repeat `writes`. */

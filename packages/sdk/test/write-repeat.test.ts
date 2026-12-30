@@ -11,6 +11,7 @@ import {
   continueRun,
   defineTool,
   type Interceptors,
+  type OpenWrite,
   type RunResult,
   run,
   type ToolContext,
@@ -475,6 +476,76 @@ function guarded(tool: ToolDefinition<Input>, outbox: string[], retry: "same_key
   });
   return { ...tool, execute: async (input: Input, ctx: ToolContext) => execute(input, ctx) };
 }
+
+describe("a found write also stops the other calls that the model planned before it heard of it", () => {
+  const lookUpAfter =
+    (...arrived: Input[]): NonNullable<ToolEffect<Input>["lookUp"]> =>
+    async ({ to }) =>
+      arrived.some((input) => input.to === to) ? writeOutcome({ kind: "applied", operation, next }) : "not_found";
+  const lostWrite = (callId: string, input: Input): OpenWrite => ({
+    callId,
+    tool: operation,
+    input,
+    outcome: "unknown",
+    retry: "reconcile_first",
+    at: "2026-12-29T00:00:00.000Z",
+  });
+  const context: Context = {
+    system: "Mail.",
+    messages: [{ role: "user", content: text("Go.").content }],
+    openWrites: [lostWrite("c1", ADA), lostWrite("c2", BOB)],
+  };
+
+  for (const executionMode of ["parallel", "sequential"] as const) {
+    test(`in whichever order they come, with ${executionMode} calls`, async () => {
+      for (const [first, second] of [[ADA, BOB] as const, [BOB, ADA] as const]) {
+        for (const arrived of [[ADA, BOB], [ADA]]) {
+          const { tool, ran } = mailer([], { lookUp: lookUpAfter(...arrived) }, { executionMode });
+          const planned = calls([operation, first, "c3"], [operation, second, "c4"]);
+          const { events, result } = await resumed(tool, context, { interactive: false }, [planned, email("c5")]);
+          assert.deepEqual(
+            ["c3", "c4"].map((id) => reasonOf(events, id)),
+            ["FIRST_WRITE_FOUND", "FIRST_WRITE_FOUND"],
+          );
+          assert.deepEqual(idsOf(ran), ["c5"]);
+          assert.equal(result.context.openWrites, undefined);
+        }
+      }
+    });
+  }
+
+  test("when the write was lost in the same message", async () => {
+    const { tool, ran } = mailer([lost], { lookUp: lookUpAfter(ADA) }, { executionMode: "sequential" });
+    const message = calls([operation, ADA, "c1"], [operation, BOB, "c2"], [operation, ADA, "c3"]);
+    await start(tool, [message, email("c4", BOB)]);
+    assert.deepEqual(idsOf(ran), ["c1", "c4"]);
+  });
+
+  test("when a person allows one of them after a pause", async () => {
+    const { tool, ran } = mailer([lost], { lookUp: lookUpAfter(ADA) }, { executionMode: "sequential" });
+    const gate: Interceptors = { beforeToolCall: ({ callId }) => ({ decision: callId === "c2" ? "ask" : "allow" }) };
+    const message = calls([operation, ADA, "c1"], [operation, ADA, "c2"], [operation, ADA, "c3"]);
+    const { events, result } = await start(tool, [message], { interceptors: gate });
+    assert.equal(reasonOf(events, "c3"), "FIRST_WRITE_FOUND");
+    const resolutions = [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" as const }];
+    const again = await resumed(tool, result.context, { resolutions }, [email("c4", BOB)]);
+    assert.equal(reasonOf(again.events, "c2"), "FIRST_WRITE_FOUND");
+    assert.deepEqual(idsOf(ran), ["c1", "c4"]);
+  });
+
+  test("but not an identical retry of another write under its own key", async () => {
+    const { tool, ran } = mailer([], {
+      lookUp: async ({ to }) => writeOutcome({ kind: to === "ada" ? "applied" : "unknown", operation, next }),
+    });
+    const openWrites = [lostWrite("c1", ADA), { ...lostWrite("c2", BOB), retry: "same_key" as const }];
+    const planned = calls([operation, ADA, "c3"], [operation, BOB, "c4"]);
+    await resumed(tool, { ...context, openWrites }, { interactive: false }, [planned]);
+    assert.deepEqual(
+      ran.map(({ callId, ownCallId }) => [callId, ownCallId]),
+      [["c2", "c4"]],
+    );
+  });
+});
 
 describe("a tool whose service recognises a retry", () => {
   const retried = reporting({ kind: "unknown", operation, next, retry: "same_key", effectKey: "k1" });

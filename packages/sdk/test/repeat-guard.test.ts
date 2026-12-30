@@ -93,16 +93,26 @@ describe("a call runs", () => {
 });
 
 describe("a call doesn't run", () => {
-  test("when the look-up finds the first write, which settles it", async () => {
-    const { decision, left } = await decide(answers(outcome("applied")), [first]);
-    assert.deepEqual(decision, { kind: "found", writes: [first] });
-    assert.deepEqual(left, []);
+  test("when the look-up finds the first write, which stays open until the step has ended", async () => {
+    const open = new OpenWrites([first]);
+    const { run } = lookUpRun(new AbortController().signal);
+    const found = { kind: "found", inEffect: [first], notInEffect: [], unresolved: [] };
+    assert.deepEqual(await settleOrDecide(open, { tool: answers(outcome("applied")), input: CAROL }, run), found);
+    const again = lookingUp(() => assert.fail("looked up again"));
+    assert.deepEqual(await settleOrDecide(open, { tool: again, input: CAROL }, run), found);
+    assert.deepEqual(open.list(), [first]);
+    open.settleFound();
+    assert.deepEqual(open.list(), []);
   });
 
   test("when only one of two writes is found, and the other stays open", async () => {
-    const { decision, left } = await decide(answers(outcome("unknown"), outcome("applied")), [first, second]);
-    assert.deepEqual(decision, { kind: "found", writes: [second] });
-    assert.deepEqual(left, [first]);
+    const open = new OpenWrites([first, second]);
+    const { run } = lookUpRun(new AbortController().signal);
+    const tool = answers(outcome("unknown"), outcome("applied"));
+    const decision = await settleOrDecide(open, { tool, input: CAROL }, run);
+    assert.deepEqual(decision, { kind: "found", inEffect: [second], notInEffect: [], unresolved: [first] });
+    open.settleFound();
+    assert.deepEqual(open.list(), [first]);
   });
 });
 
