@@ -11,13 +11,13 @@ Python is ADK's primary language, and the TypeScript package trails it in three 
 
 - **TypeScript integrations package:** the typings of `@google/adk-integrations@2.7.0`, read from its npm tarball, because this harness doesn't install it.
 
-**Method:** each docs section opens with a "Supported in ADK" tag that names the languages and the first version supporting the feature. `scripts/factcheck-api.mjs` reads all 288 tags (`results/factcheck-api.json`, `checks.supportTags`), and 167 of them list Python but not TypeScript. On 2026-12-29, a script listed the ADK names that each of the 167 sections imports and looked each one up in the typings of both packages. Where the names alone did not decide, because the section imports nothing, shares a name with another API or describes an option, the section and the typings were read by hand. A second pass listed the option names in the sections that seemed fully declared, and searched the class typings and the compiled code for them. It moved 13 sections to "in part" and one to "no declaration". A subsection with its own tag counts only there. Section 5 gives the result for every tag:
+**Method:** each docs section opens with a "Supported in ADK" tag that names the languages and the first version supporting the feature. `scripts/factcheck-api.mjs` reads all 288 tags (`results/factcheck-api.json`, `checks.supportTags`), and 167 of them list Python but not TypeScript. On 2026-12-29, a script listed the ADK names that each of the 167 sections imports and looked each one up in the typings of both packages. Where the names alone did not decide, because the section imports nothing, shares a name with another API or describes an option, the section and the typings were read by hand. A second pass listed the option names in the sections that seemed fully declared, and searched the class typings and the compiled code for them. Together with the reviews, it moved 14 sections to "in part" and one to "no declaration". A subsection with its own tag counts only there. Section 5 gives the result for every tag:
 
 | Result | Tagged sections | Meaning |
 |---|---|---|
-| In `@google/adk` | 49 | The core package declares the section's API |
+| In `@google/adk` | 48 | The core package declares the section's API |
 | In `@google/adk-integrations` | 12 | Only the separate package declares it |
-| In part | 21 | The typings declare the main API, but not every class, option or tool that the section documents for Python |
+| In part | 22 | The typings declare the main API, but not every class, option or tool that the section documents for Python |
 | No declaration | 48 | Neither package declares it |
 | Outside ADK | 32 | The section covers a third-party Python package or a vendor's service |
 | Not settled | 5 | Deployment guides and the deprecated Visual Builder, which typings can't settle |
@@ -45,13 +45,13 @@ The counts are of tagged sections, not of features, because several sections can
 
 ## 3. In TypeScript, but documented only for Python
 
-These are the main entries. The docs give these sections a Python tag and no TypeScript tag, or describe the TypeScript path wrongly. Each one exists in 2.7.0's `.d.ts`.
+These are the main entries. The docs give these sections a Python tag and no TypeScript tag, or describe the TypeScript path wrongly. Each one's main API is in 2.7.0's `.d.ts`, and section 5 names what some lack.
 
 | Feature | Docs | TypeScript evidence |
 |---|---|---|
 | Tool confirmation with `requireConfirmation` | `docs/tools-custom/confirmation.md:48-54` and the note at `:80` say TypeScript "requires manual implementation of confirmation logic within the tool's `execute` function" | `ToolOptions.requireConfirmation?: boolean \| (args, ctx) => boolean` (`d.ts: tools/function_tool.d.ts`); `examples/07-tool-confirmation.ts` verifies pause, approve, reject and the predicate |
 | Resuming stopped agents | `docs/runtime/resume.md:4` (Python v1.16.0 and Kotlin only) | `createResumabilityConfig`, `App.resumabilityConfig` and `RunnerConfig.resumabilityConfig` (`d.ts: apps/app.d.ts`, `runner/runner.d.ts`) |
-| Live (bidi) streaming | `docs/live/index.md:4` and every `docs/live/*` page (Python only) | `Runner.runLive` (`d.ts: runner/runner.d.ts:361`), `LiveRequestQueue` (`d.ts: common.d.ts`) |
+| Live (bidi) streaming | `docs/live/index.md:4` and the `docs/live/*` pages (Python only) | `Runner.runLive` (`d.ts: runner/runner.d.ts:361`), `LiveRequestQueue` (`d.ts: common.d.ts`) |
 | Planners | `docs/agents/llm-agents.md:734` (Python v0.1.0) | `BuiltInPlanner`, `PlanReActPlanner`, `LlmAgentConfig.planner` |
 | Code execution | `docs/agents/llm-agents.md:927`, `docs/integrations/code-execution.md:11` | `BuiltInCodeExecutor`, `LlmAgentConfig.codeExecutor` |
 | Database and Vertex AI session services | `docs/sessions/session/index.md:280`, `:398` | `DatabaseSessionService` and `VertexAiSessionService` (`d.ts: index.d.ts`) |
@@ -243,7 +243,7 @@ Pages are relative to `docs/reference/google-adk/source/adk-docs/docs/`, and the
 | `sessions/session/index.md:397` | In `@google/adk` | `DatabaseSessionService` |
 | `sessions/session/migrate.md:4` | No declaration | no session schema migration |
 | `sessions/session/rewind.md:4` | In `@google/adk` | `Runner.rewindAsync` |
-| `tools-custom/authentication.md:4` | In `@google/adk` | `OpenAPIToolset`, `AuthCredential` |
+| `tools-custom/authentication.md:4` | In part | `OpenAPIToolset`, `AuthCredential`; no `PubSubCredentialsConfig` or `GCSCredentialsConfig` |
 | `tools-custom/authentication.md:474` | No declaration | no auth member on `BaseToolset` |
 | `tools-custom/mcp-tools/advanced.md:4` | In part | `McpToolset` with `headerProvider`; no progress, sampling or elicitation callback |
 | `tools-custom/mcp-tools/advanced.md:359` | In `@google/adk` | `McpInstructionProvider` |

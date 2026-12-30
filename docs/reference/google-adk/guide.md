@@ -197,15 +197,15 @@ pnpm install && pnpm --filter @buildanagent/verify-google-adk test
 | `08-triage-agent.ts` | The capstone, combining state-scoped identity, approval and typed output |
 | `09-a2a-delegation.ts` | Delegation to a remote agent over A2A, with both ends on loopback |
 
-## 14. TypeScript parity: the docs tag 167 sections Python-only, and 2.7.0 has the whole API for 61
+## 14. TypeScript parity: the docs tag 167 sections Python-only, and 2.7.0 has the whole API for 60
 
 Python is ADK's primary language, so this reference compares the TypeScript package with Python `google-adk` 2.14.1. The Python source was read in November 2026. The method starts from the docs' "Supported in ADK" tags. Of the 288 tags, 107 include TypeScript and 167 list Python but not TypeScript (`verify/google-adk/results/factcheck-api.json`, `checks.supportTags`). On 2026-12-29 we looked up the API behind each of the 167 in the typings of `@google/adk` and `@google/adk-integrations` 2.7.0:
 
 | What the typings say | Tagged sections |
 |---|---|
-| `@google/adk` declares the API | 49 |
+| `@google/adk` declares the API | 48 |
 | Only `@google/adk-integrations` declares it | 12 |
-| They declare the main API, but not every documented option | 21 |
+| They declare the main API, but not every class, option or tool that the section documents for Python | 22 |
 | They declare none of it | 48 |
 | The section covers a third-party package or service | 32 |
 | The typings can't settle it: deployment guides and the deprecated Visual Builder | 5 |
@@ -220,7 +220,7 @@ These numbers count tagged sections, not features: six of the 48 cover LiteLLM, 
 
 **Present in TypeScript, but weaker:** `outputSchema`, which is only logged (section 8).
 
-**Present in TypeScript, but documented only for Python** (some lack single options, which the parity draft names):
+**Present in TypeScript, but documented only for Python** (some lack single classes, options or tools, which the parity draft names):
 - **Gates and runtime:** `requireConfirmation` (section 9), resumability, live streaming with `runLive`, task-mode delegation, session rewind with `Runner.rewindAsync`, and parallel tool execution (section 3).
 - **Agent features:** planners, code execution, the Gemini Interactions API, context caching with `contextCacheConfig`, classifiers, serving and calling agents over A2A, and app-level event compaction with `eventsCompactionConfig`. The compaction page's TypeScript tab shows only the per-agent `contextCompactors`.
 - **Services and tools:** the database and Vertex AI session services, the agent registry, the OpenAPI, API hub and Application Integration toolsets, Vertex AI search and RAG retrieval, computer use, files retrieval, `McpInstructionProvider`, `GkeCodeExecutor`, `AuthenticatedFunctionTool`, and the Spanner and Bigtable toolsets in `@google/adk-integrations`.
@@ -230,4 +230,4 @@ The comparison runs both ways. `ChromeBuiltInLlm`, `WebMCPToolset` and `RoutedLl
 
 ## Conclusion: build on `LlmAgent` and `requireConfirmation`, and check every output yourself
 
-ADK's TypeScript package suits teams that want Google's agent model, Gemini-first, inside a Node.js process. Its core held offline: `LlmAgent` and `Runner`, function tools, sessions with scoped state, both hook layers, tool confirmation and the graph `Workflow` all behaved as documented in our examples, apart from the gap below. The package is stronger than its Python-first docs suggest: it ships `requireConfirmation` and `App` plugins, and it declares the whole API behind 61 of the 167 sections that the docs tag Python-only. In one place, it enforces less than the docs promise: `outputSchema` is never enforced. The orchestration layer is also in transition, with the workflow agents deprecated and their replacement experimental. Before you deploy, re-validate structured output, make tools safe to run together, put `requireConfirmation` on state-changing tools, lower `maxLlmCalls` and choose a persistent session service. Then copy [`08-triage-agent.ts`](../../../verify/google-adk/examples/08-triage-agent.ts), swap in your tools and schema, and run `pnpm --filter @buildanagent/verify-google-adk test` to confirm the gate still holds.
+ADK's TypeScript package suits teams that want Google's agent model, Gemini-first, inside a Node.js process. Its core held offline: `LlmAgent` and `Runner`, function tools, sessions with scoped state, both hook layers, tool confirmation and the graph `Workflow` all behaved as documented in our examples, apart from the gap below. The package is stronger than its Python-first docs suggest: it ships `requireConfirmation` and `App` plugins, and it declares the whole API behind 60 of the 167 sections that the docs tag Python-only. In one place, it enforces less than the docs promise: `outputSchema` is never enforced. The orchestration layer is also in transition, with the workflow agents deprecated and their replacement experimental. Before you deploy, re-validate structured output, make tools safe to run together, put `requireConfirmation` on state-changing tools, lower `maxLlmCalls` and choose a persistent session service. Then copy [`08-triage-agent.ts`](../../../verify/google-adk/examples/08-triage-agent.ts), swap in your tools and schema, and run `pnpm --filter @buildanagent/verify-google-adk test` to confirm the gate still holds.
