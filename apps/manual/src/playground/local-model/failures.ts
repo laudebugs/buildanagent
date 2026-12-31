@@ -123,16 +123,16 @@ export interface LoopSummary {
 // - packages/sdk: DEFAULTS.toolErrors.invalidInput and unknownTool in packages/sdk/src/defaults.ts, after the "Error: "
 //   our gateway's openai-chat adapter puts before a failed result (TOOL_ERROR_PREFIX in its request.ts). A tool's own
 //   error reads 'Error: Tool "<name>" failed: …' (executionError).
-// - verify/vercel-ai-sdk (ai 7.0.179, @ai-sdk/openai 4.0.122): ai's InvalidToolInputError ("Invalid input for
+// - verify/vercel-ai-sdk (ai 7.1.17, @ai-sdk/openai 4.0.143): ai's InvalidToolInputError ("Invalid input for
 //   tool <name>: …") and NoSuchToolError ("Model tried to call unavailable tool '<name>'. …"), as @ai-sdk/openai
 //   encodes an error result: {"error":"<error name>: <message>"}. A tool's own error reads
 //   {"error":"Error: <its message>"}.
-// - verify/langchain (langchain 1.6.7): ToolNode wraps @langchain/core's ToolInputParsingException, and only that, in
+// - verify/langchain (langchain 1.6.13): ToolNode wraps @langchain/core's ToolInputParsingException, and only that, in
 //   a ToolInvocationError: "Error invoking tool '<name>' with kwargs <args> with error: …\n Please fix the error and
 //   try again." For an unknown tool it answers "Error: <name> is not a valid tool, try one of [<names>]." A tool's own
 //   error reads "Error: <its message>\n Please fix your mistakes.", so its ending sets it apart from both.
 // Two harnesses give no exact signal for both refusals, so the panel says nothing of validity for them:
-// - verify/openai-agents-sdk (@openai/agents-core 0.22.0): the default errorFunction answers "An error occurred while
+// - verify/openai-agents-sdk (@openai/agents-core 0.25.0): the default errorFunction answers "An error occurred while
 //   running the tool." for bad arguments and for a tool's own error alike. A call to an unknown tool sends no result:
 //   the run throws ModelBehaviorError ("Tool <name> not found in agent <agent>."), so the run fails instead.
 // - verify/google-adk (@google/adk 2.7.0): FunctionTool.runAsync wraps bad arguments and a tool's own error alike as

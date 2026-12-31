@@ -66,7 +66,7 @@ export class Editor extends DurableObject<Env> {
 				context,
 			);
 		},
-		defaults: { model: this.ai("@cf/zai-org/glm-5.3-flash") },
+		defaults: { model: this.ai("@cf/deepseek-ai/deepseek-v4.1-flash-1214") },
 	});
 
 	lifecycle = Lifecycle.install(this).use(this.harness);
@@ -87,6 +87,7 @@ A tool is a Pi Durable `ToolRegistration`:
 - **What a running call can use.** `execute(args, api, context)` gets Pi's operations for the call. `api.output()` streams running output, `api.details()` sends data for a UI, and `api.memo()` stores values that survive an eviction.
 - **Abort.** `context.abortSignal` is aborted when the call is. Honor it: `session.abort()` waits until every running tool returns.
 - **Parallel calls.** Pi runs the tool calls in one model round at the same time by default. Set `executionMode: "sequential"` on a tool whose calls must run one after another. One sequential call makes its whole round sequential.
+- **Waiting.** A tool that waits for a person, a webhook, or another session can park instead of returning a result, and the Durable Object can hibernate while it waits. Refer to [Tools that wait](/agents/harnesses/pi/#tools-that-wait).
 
 ```ts
 const FetchPage = obj({ url: str() });
@@ -154,13 +155,47 @@ harness = new PiHarness({
 });
 ```
 
-The tools match the ones [Think](/agents/harnesses/think/) offers, so a skill written for one works in the other. The sources are read once, when the factory builds the extension. The model can read a skill's instructions and resources. To run skill scripts, give the model a shell or Workspace tool. Refer to [Execution](/agents/skills/execution/).
+The tools match the ones [Think](/agents/harnesses/think/) offers, so a skill written for one works in the other. In code mode, a script's calls to them [record the skill and file they read](#read-what-a-code-mode-script-called). The sources are read once, when the factory builds the extension. The model can read a skill's instructions and resources. To run skill scripts, give the model a shell or Workspace tool. Refer to [Execution](/agents/skills/execution/).
+
+## Read what a code mode script called
+
+In [Pi's code mode](/agents/tools/browser/#use-it-in-pis-code-mode), the model calls the `codemode` tool with a script, and the script calls your tools. The result of the `codemode` tool lists those calls in `details.calls`. Each call has a `name`, a `status`, and its `args` as JSON, cut to 200 characters.
+
+From Agents SDK v0.38.0, calls to some of the SDK's tools also have a `subject`, which says what the call acted on and is not cut. A UI can use it to show which page each call of a script fetched.
+
+| Tool                                      | `subject`                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| [`web_fetch`](/agents/tools/web-fetch/)   | `{ url }`, plus `finalUrl` when a completed fetch was redirected |
+| [`web_search`](/agents/tools/web-search/) | `{ query }`                                                      |
+| `activate_skill`                          | `{ name }`                                                       |
+| `read_skill_resource`                     | `{ name?, path }`                                                |
+
+Read it from the tool result in the session's transcript:
+
+```ts
+import type { CodemodeToolDetails } from "@earendil-works/pi-durable/codemode";
+
+for (const entry of await this.harness.session().messages()) {
+	for (const message of entry.model ?? []) {
+		if (message.role !== "toolResult" || message.toolName !== "codemode") {
+			continue;
+		}
+		const details = message.details as CodemodeToolDetails | undefined;
+		for (const call of details?.calls ?? []) {
+			console.log(call.name, call.subject);
+		}
+	}
+}
+```
+
+Pi keeps a `subject` of up to 1,024 characters of JSON. A longer one is dropped, so a `web_fetch` call with a URL of more than about 1,000 characters has none. `finalUrl` is left out if it would exceed the limit. A cancelled call has no `subject`. The `browser` tool has none, because its only argument is the whole script.
 
 ## Use more of Pi Durable
 
 Because the registry is Pi's own, everything else Pi Durable extensions can do also works:
 
-- Hooks on model requests, tool calls, and compaction, such as `hook(ToolTask, { beforeTool })`.
+- Hooks on model requests, tool calls, and compaction, such as `hook(ToolTask, { beforeTool })`. A `beforeTool` hook can park a call until it is approved.
+- Grouping an extension's tools in Pi's code mode with `namespace: { name, description, instructions }`.
 - Durable custom tasks that resume after a restart.
 - Wrapping another extension's tools and sections.
 - Choosing extensions per conversation.

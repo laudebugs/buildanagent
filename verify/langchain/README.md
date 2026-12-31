@@ -1,6 +1,6 @@
 # verify/langchain
 
-Offline verification harness for the LangChain.js v1 agent docs and our examples, pinned to `langchain@1.6.6` with `@langchain/core@1.4.1`, `@langchain/langgraph@1.7.4`, `@langchain/anthropic@1.6.5` and `@langchain/openai@1.8.4`. No API key is needed.
+Offline verification harness for the LangChain.js v1 agent docs and our examples, pinned to `langchain@1.6.13` with `@langchain/core@1.5.6`, `@langchain/langgraph@1.8.1`, `@langchain/anthropic@1.6.10` and `@langchain/openai@1.9.0`. No API key is needed.
 
 ## How it works
 
@@ -8,7 +8,7 @@ Offline verification harness for the LangChain.js v1 agent docs and our examples
 - **The scripted model** (`scripts/scripted-model.mjs`) is a `BaseChatModel`. It calls one bound tool (preferring one the prompt names) with arguments built from its JSON Schema, calls createAgent's structured-output tool after a tool result, answers with schema-shaped JSON when `providerStrategy` binds a `response_format`, and denies tools whose names suggest host access.
 - **Each run** gets a temp working directory with `fixtures/`, an allowlisted environment and a timeout. A block that fails only because its bare model id (such as `"gpt-6.1-sol"`) can't be mapped to a provider is recorded as an error and rerun with an `openai:` prefix, so the rest of it is still exercised.
 - **Extraction** drops `:::python` blocks from the mixed-language pages and keeps every TypeScript block, including the code-sample snippets the pages import.
-- **Our examples** (`examples/`) use LangChain's own `fakeModel()` from `langchain`.
+- **Our examples** (`examples/`) use LangChain's own `fakeModel()` from `langchain`, except `13-claude-schema-request.ts`, which records what the real `ChatAnthropic` sends.
 
 ## Region markers feed the book's listings
 
@@ -31,6 +31,10 @@ Commit the transcripts with the change that alters them, unlike a regenerated `r
 ## The thread-owner example refuses another user's thread
 
 `examples/12-thread-owner.ts` shows three of Chapter 5's four ownership rules on LangChain. `MemorySaver` files a thread by `thread_id` alone, so the example's `chat()` function keeps a map from thread id to owner. A call without a thread id starts a thread with a random id and records its owner, and every later call checks the owner before `agent.invoke` runs. Its checks show that Bob's call with Ada's thread id and his call with an id nobody created get the same response, that neither call reaches the model, and that Ada's next call still sees her earlier messages. The map lives in process memory, as `MemorySaver` does; we would keep the owner in the server's database. The chapter lists the `server` region with notes and a replay.
+
+## The Claude request example records what LangChain sends for a schema
+
+`examples/13-claude-schema-request.ts` gives the real `ChatAnthropic` a stand-in for `fetch`, which records each request and answers it, so nothing reaches the network. For three Claude models it checks that a plain `responseFormat` forces a tool call and that `providerStrategy()` sends the schema as Anthropic's output format instead. Newer Claude models reject the forced call ([F10](../../docs/reference/langchain/fact-check.md)), so a failed check means that our advice on typed results needs a new look. The example calls no mock model, so it writes no transcript.
 
 ## A live run sends one example to a real provider
 

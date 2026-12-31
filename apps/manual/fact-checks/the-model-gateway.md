@@ -232,11 +232,25 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 163 | The Claude Agent SDK's spend can pass its cap by up to one response, plus what running subagents spend before they stop | § Cost | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter gave only the first half (row 92) |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 164 | Pi's `transformMessages` drops thinking from a different model, with the quoted comment, in `@earendil-works/pi-ai@1.11.0` | § Reasoning | ✅ | Row 71, checked again: `packages/ai/src/api/transform-messages.ts` is identical at `v1.5.2` and `v1.11.0` |
+
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 165 | The AI SDK still honors a retry hint between 0 and 60 seconds and otherwise uses its own backoff | § Retries | ✅ | Rows 34 and 110, checked again in `ai@7.1.17`: `getRetryDelayInMs` uses the hint only when it is at least 0 and either below 60,000 ms or below the backoff |
+| 166 | Some Claude models reject a forced tool; for most of them, the AI SDK lets the model choose but throws an error if the model answers without the tool | § Caching, [[lst:prepare-step]], note `first-step` | ✅ | [Define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools), read 2026-12-31, names the models, among them Sonnet 5.5 and 5.6. `@ai-sdk/anthropic@4.0.127` `dist/index.js`, `rejectsForcedToolUse`: it sends `auto` for six models. For Mythos 5.1 and 5.2 it still sends the forced choice, which the API refuses with a 400 error. `ai@7.1.17` `dist/core-C-nzgiIb.js:4843` throws `ToolChoiceViolationError`, and `verify/vercel-ai-sdk/examples/18-forced-tool-choice.ts` runs that on a mock model |
+| 167 | On Anthropic, changing the tool choice between requests invalidates the cached messages, while the tool definitions and the system prompt stay cached | § Caching | ✅ | The same page: "changing `tool_choice` between requests invalidates the cached messages. Tool definitions and the system prompt stay cached." |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
+| ✅ confirmed | 141 |
 | ✏️ corrected | 15 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 163 |
+| Total | 167 |

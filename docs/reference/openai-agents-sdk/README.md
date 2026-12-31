@@ -1,13 +1,13 @@
 # OpenAI Agents SDK reference
 
-TypeScript reference for the [OpenAI Agents SDK](https://github.com/openai/openai-agents-js), pinned to **`@openai/agents@0.22.0`**, the newest release at least one week old on 2026-11-22. Docs mirrored from git tag `v0.22.0`.
+TypeScript reference for the [OpenAI Agents SDK](https://github.com/openai/openai-agents-js), pinned to **`@openai/agents@0.25.0`**, published on 2026-12-21 and the latest release on 2026-12-31. Docs mirrored from git tag `v0.25.0`.
 
 | File | What it is |
 |---|---|
 | [guide.md](guide.md) | Our reference: the loop, tracing, agent options, tools, handoffs, guardrails, human approval, sessions, structured output, streaming, sandbox agents, offline testing, providers, a production checklist and a step-by-step "build an agent" walkthrough |
-| [fact-check.md](fact-check.md) | How accurate the docs are: type-checks of 182 sources, offline runs, an API-surface diff and behavioral tests |
-| [`source/`](source/) | Mirror of the 32 English docs pages, the `examples/docs` files they embed, and the MIT `LICENSE`, at tag `v0.22.0`. Committed, because the license allows redistribution |
-| [../../../verify/openai-agents-sdk/](../../../verify/openai-agents-sdk/) | Verification harness, scripted-model runner, and our 9 verified examples |
+| [fact-check.md](fact-check.md) | How accurate the docs are: type-checks of 184 sources, offline runs, an API-surface diff and behavioral tests |
+| [`source/`](source/) | Mirror of the 32 English docs pages, the `examples/docs` files they embed, and the MIT `LICENSE`, at tag `v0.25.0`. Committed, because the license allows redistribution |
+| [../../../verify/openai-agents-sdk/](../../../verify/openai-agents-sdk/) | Verification harness, scripted-model runner, and our 14 examples: nine back the reference (`01` to `09`), and the book's listings draw on 11 of the 14 |
 
 ## Regenerate the mirror and re-verify
 

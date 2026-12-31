@@ -3,8 +3,8 @@
   "example": "13-voice-pipeline",
   "file": "verify/cloudflare-agents/examples/13-voice-pipeline.ts",
   "harness": "verify/cloudflare-agents",
-  "pin": "agents@0.34.0",
-  "mock": "ai@7.0.180",
+  "pin": "agents@0.38.0",
+  "mock": "ai@7.1.17",
   "events": [
     {
       "kind": "check",

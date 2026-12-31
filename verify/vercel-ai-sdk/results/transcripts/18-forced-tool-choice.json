@@ -1,0 +1,143 @@
+{
+  "format": 2,
+  "example": "18-forced-tool-choice",
+  "file": "verify/vercel-ai-sdk/examples/18-forced-tool-choice.ts",
+  "harness": "verify/vercel-ai-sdk",
+  "pin": "ai@7.1.17",
+  "mock": "ai@7.1.17",
+  "events": [
+    {
+      "kind": "request",
+      "line": 15,
+      "model": "model-1",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "What is pi?"
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "search"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 15,
+      "model": "model-1",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Pi is about 3.14."
+          }
+        ]
+      },
+      "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "line": 19,
+      "message": "generateText: the request asks for a tool call",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 20,
+      "message": "generateText: a text answer throws ToolChoiceViolationError",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "model": "model-2",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "What is pi?"
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "search"
+      ]
+    },
+    {
+      "kind": "response",
+      "model": "model-2",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Pi is about 3.14."
+          }
+        ]
+      },
+      "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "line": 38,
+      "message": "streamText: onError receives the same error",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 43,
+      "message": "streamText: the finish reason is \"error\"",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 48,
+      "model": "model-3",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "What is pi?"
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "search"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 48,
+      "model": "model-3",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Pi is about 3.14."
+          }
+        ]
+      },
+      "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "line": 49,
+      "message": "toolChoice \"auto\": the same answer is accepted",
+      "pass": true
+    }
+  ]
+}

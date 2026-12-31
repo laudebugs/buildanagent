@@ -1,9 +1,9 @@
 ---
 name: cloudflare-agents
-description: Use when writing, reviewing or testing TypeScript that imports the Cloudflare `agents` package, `@cloudflare/think` or `@cloudflare/ai-chat` (Agent, AIChatAgent, Think, getAgentByName, routeAgentRequest, state/setState, this.sql, schedule, createMcpHandler, addMcpServer, needsApproval, runTurn, beforeTurn, hibernation). Gives the verified 0.33.0 setup, the approval flow, the gotchas from our fact-check, and how to test offline in workerd with a mock model.
+description: Use when writing, reviewing or testing TypeScript that imports the Cloudflare `agents` package, `@cloudflare/think` or `@cloudflare/ai-chat` (Agent, AIChatAgent, Think, getAgentByName, routeAgentRequest, state/setState, this.sql, schedule, createMcpHandler, addMcpServer, needsApproval, runTurn, beforeTurn, hibernation). Gives the verified 0.38.0 setup, the approval flow, the gotchas from our fact-check, and how to test offline in workerd with a mock model.
 ---
 
-# Cloudflare Agents (`agents@0.33.0`, `@cloudflare/think@0.23.0`, `@cloudflare/ai-chat@0.12.2`, on `ai@7.0.173`)
+# Cloudflare Agents (`agents@0.38.0`, `@cloudflare/think@0.26.1`, `@cloudflare/ai-chat@0.13.0`, on `ai@7.1.17`)
 
 Every agent is a Durable Object: a named, single-threaded instance with its own SQLite database, WebSockets and alarms, which Cloudflare wakes on demand and evicts when idle. The model loop is the Vercel AI SDK's. `AIChatAgent` hands you `streamText` to call yourself, while Think calls it for you. Full reference: [`docs/reference/cloudflare-agents/guide.md`](../../../docs/reference/cloudflare-agents/guide.md); verified examples: [`verify/cloudflare-agents/examples/`](../../../verify/cloudflare-agents/examples/).
 
@@ -74,6 +74,9 @@ export default {
 ## Gotchas (from the fact-check)
 
 - **F1. `runTurn({ input, body })` drops `body`,** so a `beforeTurn` gated on `ctx.body` never fires for a programmatic turn. Gate on an instance field, as above.
+- **Upgrade the packages together.** `@cloudflare/think` 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10. Think 0.23 and 0.24 accept the newer `agents` as a peer and then fail to bundle.
+- **Long-term memory: use Think's `configureContext()`** (`11-context-memory.ts`, experimental). Think records the rendered blocks on the first turn and keeps them, also after an eviction. A write by the model through `set_context` is saved at once and reaches the prompt at the next rebuild, for example after a compaction, after `clearMessages()` or on `this.context.refreshSystemPrompt()`. A write from your code (`setBlock()`) is also sent to the model once, after the next user message. An overridden `getSystemPrompt()` isn't recorded: Think reads it again on every turn, so return the same text each time.
+- **`ContextBlocks` without Think does not freeze the prompt.** `renderSystemPrompt()` renders the blocks as they stand. Declare `context = new ContextBlocks([{ label, description, provider: new AgentContextProvider(this) }])`; without the provider, the model can't write the block. Pass `tools: await this.context.tools()` to the model, and keep the first rendering yourself to protect the prompt cache: `this.keptPrompt ??= await this.context.renderSystemPrompt()`. A class field lasts until eviction.
 - **F2. The first read of `initialState` fires `onStateChanged` once,** with nothing changed. Make notifying hooks tolerate it.
 - **F3. `sendIdentityOnConnect` defaults to `true`,** sending the instance name (often a user id) to every WebSocket client. With it off, `addMcpServer` needs an explicit `callbackPath`.
 - **F4. Think offers seven workspace tools on every turn:** `read`, `ls`, `find` and `grep`, plus the mutating `write`, `edit` and `delete`, all on its virtual `/workspace`. An `activeTools` allowlist from `beforeTurn` removes the rest (verified by the K4 fresh-agent build), or block them in `beforeToolCall`.
