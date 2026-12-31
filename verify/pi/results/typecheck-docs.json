@@ -153,7 +153,7 @@
     "page": "agent-core-README.md",
     "line": 204,
     "kind": "doc-block",
-    "lines": 78,
+    "lines": 82,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
@@ -176,7 +176,7 @@
   {
     "id": "agent-core-README__08",
     "page": "agent-core-README.md",
-    "line": 287,
+    "line": 291,
     "kind": "doc-block",
     "lines": 10,
     "importsSdk": false,
@@ -219,7 +219,7 @@
   {
     "id": "agent-core-README__09",
     "page": "agent-core-README.md",
-    "line": 308,
+    "line": 312,
     "kind": "doc-block",
     "lines": 4,
     "importsSdk": false,
@@ -238,7 +238,7 @@
   {
     "id": "agent-core-README__10",
     "page": "agent-core-README.md",
-    "line": 323,
+    "line": 327,
     "kind": "doc-block",
     "lines": 13,
     "importsSdk": false,
@@ -281,7 +281,7 @@
   {
     "id": "agent-core-README__11",
     "page": "agent-core-README.md",
-    "line": 341,
+    "line": 345,
     "kind": "doc-block",
     "lines": 14,
     "importsSdk": false,
@@ -420,7 +420,7 @@
   {
     "id": "agent-core-README__12",
     "page": "agent-core-README.md",
-    "line": 360,
+    "line": 364,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -445,7 +445,7 @@
   {
     "id": "agent-core-README__13",
     "page": "agent-core-README.md",
-    "line": 373,
+    "line": 377,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -470,7 +470,7 @@
   {
     "id": "agent-core-README__14",
     "page": "agent-core-README.md",
-    "line": 380,
+    "line": 384,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -507,7 +507,7 @@
   {
     "id": "agent-core-README__15",
     "page": "agent-core-README.md",
-    "line": 394,
+    "line": 398,
     "kind": "doc-block",
     "lines": 23,
     "importsSdk": false,
@@ -574,7 +574,7 @@
   {
     "id": "agent-core-README__16",
     "page": "agent-core-README.md",
-    "line": 433,
+    "line": 437,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -593,7 +593,7 @@
   {
     "id": "agent-core-README__17",
     "page": "agent-core-README.md",
-    "line": 446,
+    "line": 450,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -636,7 +636,7 @@
   {
     "id": "agent-core-README__18",
     "page": "agent-core-README.md",
-    "line": 460,
+    "line": 464,
     "kind": "doc-block",
     "lines": 32,
     "importsSdk": true,
@@ -691,7 +691,7 @@
   {
     "id": "agent-core-README__19",
     "page": "agent-core-README.md",
-    "line": 499,
+    "line": 503,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -734,7 +734,7 @@
   {
     "id": "agent-core-README__20",
     "page": "agent-core-README.md",
-    "line": 521,
+    "line": 525,
     "kind": "doc-block",
     "lines": 10,
     "importsSdk": true,
@@ -746,7 +746,7 @@
   {
     "id": "agent-core-README__21",
     "page": "agent-core-README.md",
-    "line": 538,
+    "line": 542,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": true,
@@ -849,7 +849,7 @@
   {
     "id": "coding-agent_codemode__01",
     "page": "coding-agent/codemode.md",
-    "line": 64,
+    "line": 77,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": false,
@@ -878,6 +878,12 @@
         "line": 25,
         "code": 2304,
         "kind": "context",
+        "message": "Cannot find name 'ImagesOptions'."
+      },
+      {
+        "line": 25,
+        "code": 2304,
+        "kind": "context",
         "message": "Cannot find name 'ImagesResult'."
       }
     ],
@@ -886,9 +892,9 @@
   {
     "id": "coding-agent_codemode__02",
     "page": "coding-agent/codemode.md",
-    "line": 99,
+    "line": 112,
     "kind": "doc-block",
-    "lines": 36,
+    "lines": 38,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
@@ -898,15 +904,15 @@
   {
     "id": "coding-agent_codemode__03",
     "page": "coding-agent/codemode.md",
-    "line": 188,
+    "line": 203,
     "kind": "doc-block",
-    "lines": 18,
+    "lines": 25,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
     "errors": [
       {
-        "line": 11,
+        "line": 18,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'ModelUsage'."
@@ -3206,16 +3212,34 @@
     "page": "coding-agent/extensions.md",
     "line": 1705,
     "kind": "doc-block",
-    "lines": 1,
+    "lines": 8,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
     "errors": [
       {
-        "line": 1,
+        "line": 2,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'pi'."
+      },
+      {
+        "line": 4,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'message'."
+      },
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'message'."
+      },
+      {
+        "line": 6,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'message'."
       }
     ],
     "status": "fragment"
@@ -3223,9 +3247,9 @@
   {
     "id": "coding-agent_extensions__58",
     "page": "coding-agent/extensions.md",
-    "line": 1713,
+    "line": 1722,
     "kind": "doc-block",
-    "lines": 4,
+    "lines": 1,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
@@ -3242,7 +3266,26 @@
   {
     "id": "coding-agent_extensions__59",
     "page": "coding-agent/extensions.md",
-    "line": 1724,
+    "line": 1730,
+    "kind": "doc-block",
+    "lines": 4,
+    "importsSdk": false,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'pi'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "coding-agent_extensions__60",
+    "page": "coding-agent/extensions.md",
+    "line": 1741,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -3289,9 +3332,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__60",
+    "id": "coding-agent_extensions__61",
     "page": "coding-agent/extensions.md",
-    "line": 1743,
+    "line": 1760,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -3320,9 +3363,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__61",
+    "id": "coding-agent_extensions__62",
     "page": "coding-agent/extensions.md",
-    "line": 1755,
+    "line": 1772,
     "kind": "doc-block",
     "lines": 14,
     "importsSdk": true,
@@ -3351,9 +3394,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__62",
+    "id": "coding-agent_extensions__63",
     "page": "coding-agent/extensions.md",
-    "line": 1777,
+    "line": 1794,
     "kind": "doc-block",
     "lines": 3,
     "importsSdk": false,
@@ -3382,9 +3425,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__63",
+    "id": "coding-agent_extensions__64",
     "page": "coding-agent/extensions.md",
-    "line": 1785,
+    "line": 1802,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": false,
@@ -3407,9 +3450,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__64",
+    "id": "coding-agent_extensions__65",
     "page": "coding-agent/extensions.md",
-    "line": 1831,
+    "line": 1848,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": false,
@@ -3456,9 +3499,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__65",
+    "id": "coding-agent_extensions__66",
     "page": "coding-agent/extensions.md",
-    "line": 1849,
+    "line": 1866,
     "kind": "doc-block",
     "lines": 13,
     "importsSdk": true,
@@ -3499,9 +3542,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__66",
+    "id": "coding-agent_extensions__67",
     "page": "coding-agent/extensions.md",
-    "line": 1869,
+    "line": 1886,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -3524,9 +3567,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__67",
+    "id": "coding-agent_extensions__68",
     "page": "coding-agent/extensions.md",
-    "line": 1882,
+    "line": 1899,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": false,
@@ -3555,9 +3598,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__68",
+    "id": "coding-agent_extensions__69",
     "page": "coding-agent/extensions.md",
-    "line": 1901,
+    "line": 1918,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -3580,9 +3623,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__69",
+    "id": "coding-agent_extensions__70",
     "page": "coding-agent/extensions.md",
-    "line": 1912,
+    "line": 1929,
     "kind": "doc-block",
     "lines": 16,
     "importsSdk": false,
@@ -3629,9 +3672,46 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__70",
+    "id": "coding-agent_extensions__71",
     "page": "coding-agent/extensions.md",
-    "line": 1944,
+    "line": 1961,
+    "kind": "doc-block",
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "extensionProfile": true,
+    "errors": [
+      {
+        "line": 2,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'startServer'."
+      },
+      {
+        "line": 2,
+        "code": 7006,
+        "kind": "context",
+        "message": "Parameter 'tools' implicitly has an 'any' type."
+      },
+      {
+        "line": 3,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'pi'."
+      },
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'pi'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "coding-agent_extensions__72",
+    "page": "coding-agent/extensions.md",
+    "line": 1975,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -3660,9 +3740,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__71",
+    "id": "coding-agent_extensions__73",
     "page": "coding-agent/extensions.md",
-    "line": 1960,
+    "line": 1991,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -3685,9 +3765,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__72",
+    "id": "coding-agent_extensions__74",
     "page": "coding-agent/extensions.md",
-    "line": 1969,
+    "line": 2000,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -3716,9 +3796,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__73",
+    "id": "coding-agent_extensions__75",
     "page": "coding-agent/extensions.md",
-    "line": 1986,
+    "line": 2017,
     "kind": "doc-block",
     "lines": 95,
     "importsSdk": true,
@@ -3735,9 +3815,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__74",
+    "id": "coding-agent_extensions__76",
     "page": "coding-agent/extensions.md",
-    "line": 2106,
+    "line": 2137,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -3772,9 +3852,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__75",
+    "id": "coding-agent_extensions__77",
     "page": "coding-agent/extensions.md",
-    "line": 2127,
+    "line": 2158,
     "kind": "doc-block",
     "lines": 4,
     "importsSdk": false,
@@ -3821,9 +3901,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__76",
+    "id": "coding-agent_extensions__78",
     "page": "coding-agent/extensions.md",
-    "line": 2144,
+    "line": 2175,
     "kind": "doc-block",
     "lines": 29,
     "importsSdk": false,
@@ -3900,9 +3980,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__77",
+    "id": "coding-agent_extensions__79",
     "page": "coding-agent/extensions.md",
-    "line": 2200,
+    "line": 2229,
     "kind": "doc-block",
     "lines": 19,
     "importsSdk": true,
@@ -3925,9 +4005,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__78",
+    "id": "coding-agent_extensions__80",
     "page": "coding-agent/extensions.md",
-    "line": 2224,
+    "line": 2253,
     "kind": "doc-block",
     "lines": 56,
     "importsSdk": true,
@@ -3968,9 +4048,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__79",
+    "id": "coding-agent_extensions__81",
     "page": "coding-agent/extensions.md",
-    "line": 2291,
+    "line": 2320,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -3993,9 +4073,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__80",
+    "id": "coding-agent_extensions__82",
     "page": "coding-agent/extensions.md",
-    "line": 2322,
+    "line": 2351,
     "kind": "doc-block",
     "lines": 33,
     "importsSdk": false,
@@ -4090,9 +4170,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__81",
+    "id": "coding-agent_extensions__83",
     "page": "coding-agent/extensions.md",
-    "line": 2395,
+    "line": 2424,
     "kind": "doc-block",
     "lines": 19,
     "importsSdk": true,
@@ -4169,9 +4249,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__82",
+    "id": "coding-agent_extensions__84",
     "page": "coding-agent/extensions.md",
-    "line": 2429,
+    "line": 2460,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": true,
@@ -4188,9 +4268,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__83",
+    "id": "coding-agent_extensions__85",
     "page": "coding-agent/extensions.md",
-    "line": 2443,
+    "line": 2474,
     "kind": "doc-block",
     "lines": 3,
     "importsSdk": false,
@@ -4213,9 +4293,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__84",
+    "id": "coding-agent_extensions__86",
     "page": "coding-agent/extensions.md",
-    "line": 2460,
+    "line": 2491,
     "kind": "doc-block",
     "lines": 32,
     "importsSdk": true,
@@ -4238,9 +4318,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__85",
+    "id": "coding-agent_extensions__87",
     "page": "coding-agent/extensions.md",
-    "line": 2507,
+    "line": 2538,
     "kind": "doc-block",
     "lines": 11,
     "importsSdk": false,
@@ -4269,9 +4349,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__86",
+    "id": "coding-agent_extensions__88",
     "page": "coding-agent/extensions.md",
-    "line": 2531,
+    "line": 2562,
     "kind": "doc-block",
     "lines": 13,
     "importsSdk": false,
@@ -4318,9 +4398,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__87",
+    "id": "coding-agent_extensions__89",
     "page": "coding-agent/extensions.md",
-    "line": 2563,
+    "line": 2594,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": true,
@@ -4337,9 +4417,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__88",
+    "id": "coding-agent_extensions__90",
     "page": "coding-agent/extensions.md",
-    "line": 2582,
+    "line": 2613,
     "kind": "doc-block",
     "lines": 17,
     "importsSdk": false,
@@ -4356,9 +4436,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__89",
+    "id": "coding-agent_extensions__91",
     "page": "coding-agent/extensions.md",
-    "line": 2608,
+    "line": 2639,
     "kind": "doc-block",
     "lines": 7,
     "importsSdk": false,
@@ -4375,9 +4455,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__90",
+    "id": "coding-agent_extensions__92",
     "page": "coding-agent/extensions.md",
-    "line": 2667,
+    "line": 2698,
     "kind": "doc-block",
     "lines": 86,
     "importsSdk": true,
@@ -4387,9 +4467,9 @@
     "status": "pass"
   },
   {
-    "id": "coding-agent_extensions__91",
+    "id": "coding-agent_extensions__93",
     "page": "coding-agent/extensions.md",
-    "line": 2774,
+    "line": 2805,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": false,
@@ -4430,9 +4510,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__92",
+    "id": "coding-agent_extensions__94",
     "page": "coding-agent/extensions.md",
-    "line": 2804,
+    "line": 2835,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -4455,9 +4535,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__93",
+    "id": "coding-agent_extensions__95",
     "page": "coding-agent/extensions.md",
-    "line": 2823,
+    "line": 2854,
     "kind": "doc-block",
     "lines": 14,
     "importsSdk": false,
@@ -4498,9 +4578,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__94",
+    "id": "coding-agent_extensions__96",
     "page": "coding-agent/extensions.md",
-    "line": 2844,
+    "line": 2875,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": false,
@@ -4517,9 +4597,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__95",
+    "id": "coding-agent_extensions__97",
     "page": "coding-agent/extensions.md",
-    "line": 2868,
+    "line": 2899,
     "kind": "doc-block",
     "lines": 18,
     "importsSdk": false,
@@ -4536,9 +4616,28 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__96",
+    "id": "coding-agent_extensions__98",
     "page": "coding-agent/extensions.md",
-    "line": 2893,
+    "line": 2926,
+    "kind": "doc-block",
+    "lines": 3,
+    "importsSdk": false,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'ctx'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "coding-agent_extensions__99",
+    "page": "coding-agent/extensions.md",
+    "line": 2934,
     "kind": "doc-block",
     "lines": 105,
     "importsSdk": false,
@@ -5005,9 +5104,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__97",
+    "id": "coding-agent_extensions__100",
     "page": "coding-agent/extensions.md",
-    "line": 3014,
+    "line": 3057,
     "kind": "doc-block",
     "lines": 29,
     "importsSdk": false,
@@ -5114,9 +5213,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__98",
+    "id": "coding-agent_extensions__101",
     "page": "coding-agent/extensions.md",
-    "line": 3052,
+    "line": 3095,
     "kind": "doc-block",
     "lines": 16,
     "importsSdk": true,
@@ -5157,9 +5256,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__99",
+    "id": "coding-agent_extensions__102",
     "page": "coding-agent/extensions.md",
-    "line": 3083,
+    "line": 3126,
     "kind": "doc-block",
     "lines": 4,
     "importsSdk": false,
@@ -5206,9 +5305,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__100",
+    "id": "coding-agent_extensions__103",
     "page": "coding-agent/extensions.md",
-    "line": 3092,
+    "line": 3135,
     "kind": "doc-block",
     "lines": 13,
     "importsSdk": false,
@@ -5261,9 +5360,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__101",
+    "id": "coding-agent_extensions__104",
     "page": "coding-agent/extensions.md",
-    "line": 3118,
+    "line": 3161,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": true,
@@ -5273,9 +5372,9 @@
     "status": "pass"
   },
   {
-    "id": "coding-agent_extensions__102",
+    "id": "coding-agent_extensions__105",
     "page": "coding-agent/extensions.md",
-    "line": 3157,
+    "line": 3200,
     "kind": "doc-block",
     "lines": 4,
     "importsSdk": false,
@@ -5322,9 +5421,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__103",
+    "id": "coding-agent_extensions__106",
     "page": "coding-agent/extensions.md",
-    "line": 3170,
+    "line": 3213,
     "kind": "doc-block",
     "lines": 15,
     "importsSdk": true,
@@ -5359,9 +5458,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__104",
+    "id": "coding-agent_extensions__107",
     "page": "coding-agent/extensions.md",
-    "line": 3190,
+    "line": 3233,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -5378,9 +5477,9 @@
     "status": "syntax"
   },
   {
-    "id": "coding-agent_extensions__105",
+    "id": "coding-agent_extensions__108",
     "page": "coding-agent/extensions.md",
-    "line": 3201,
+    "line": 3244,
     "kind": "doc-block",
     "lines": 5,
     "importsSdk": false,
@@ -5427,9 +5526,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__106",
+    "id": "coding-agent_extensions__109",
     "page": "coding-agent/extensions.md",
-    "line": 3213,
+    "line": 3256,
     "kind": "doc-block",
     "lines": 17,
     "importsSdk": false,
@@ -5584,9 +5683,9 @@
     "status": "fragment"
   },
   {
-    "id": "coding-agent_extensions__107",
+    "id": "coding-agent_extensions__110",
     "page": "coding-agent/extensions.md",
-    "line": 3237,
+    "line": 3280,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": true,
@@ -5884,7 +5983,7 @@
     "page": "coding-agent/message-types.md",
     "line": 204,
     "kind": "doc-block",
-    "lines": 11,
+    "lines": 12,
     "importsSdk": false,
     "complete": false,
     "extensionProfile": false,
@@ -5894,7 +5993,7 @@
   {
     "id": "coding-agent_message-types__13",
     "page": "coding-agent/message-types.md",
-    "line": 224,
+    "line": 225,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -5919,7 +6018,7 @@
   {
     "id": "coding-agent_message-types__14",
     "page": "coding-agent/message-types.md",
-    "line": 239,
+    "line": 240,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -5931,7 +6030,7 @@
   {
     "id": "coding-agent_message-types__15",
     "page": "coding-agent/message-types.md",
-    "line": 252,
+    "line": 253,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -5943,7 +6042,7 @@
   {
     "id": "coding-agent_message-types__16",
     "page": "coding-agent/message-types.md",
-    "line": 267,
+    "line": 268,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": false,
@@ -6083,7 +6182,7 @@
   {
     "id": "coding-agent_tui__01",
     "page": "coding-agent/tui.md",
-    "line": 72,
+    "line": 74,
     "kind": "doc-block",
     "lines": 61,
     "importsSdk": true,
@@ -6095,7 +6194,7 @@
   {
     "id": "coding-agent_tui__02",
     "page": "coding-agent/tui.md",
-    "line": 156,
+    "line": 158,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": false,
@@ -6564,15 +6663,8 @@
     "importsSdk": true,
     "complete": false,
     "extensionProfile": false,
-    "errors": [
-      {
-        "line": 13,
-        "code": 2345,
-        "kind": "api",
-        "message": "Argument of type '\"balanced\"' is not assignable to parameter of type '\"claude-fable-5\" | \"claude-fable-5-1\" | \"claude-fable-5-2\" | \"claude-haiku-4-5\" | \"claude-haiku-5-5\" | \"claude-opus-4-8\" | \"claude-opus-5\" | \"claude-opus-5-5\" | \"claude-sonnet-5\" | ... 31 more ... | \"recursive/flint\"'."
-      }
-    ],
-    "status": "api-mismatch"
+    "errors": [],
+    "status": "pass"
   },
   {
     "id": "pi-ai-README__09",
@@ -6762,7 +6854,7 @@
   {
     "id": "pi-ai-README__14",
     "page": "pi-ai-README.md",
-    "line": 465,
+    "line": 466,
     "kind": "doc-block",
     "lines": 5,
     "importsSdk": true,
@@ -6781,7 +6873,7 @@
   {
     "id": "pi-ai-README__15",
     "page": "pi-ai-README.md",
-    "line": 477,
+    "line": 478,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -6793,7 +6885,7 @@
   {
     "id": "pi-ai-README__16",
     "page": "pi-ai-README.md",
-    "line": 549,
+    "line": 547,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": true,
@@ -6805,7 +6897,7 @@
   {
     "id": "pi-ai-README__17",
     "page": "pi-ai-README.md",
-    "line": 582,
+    "line": 580,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -6842,7 +6934,7 @@
   {
     "id": "pi-ai-README__18",
     "page": "pi-ai-README.md",
-    "line": 593,
+    "line": 591,
     "kind": "doc-block",
     "lines": 11,
     "importsSdk": false,
@@ -6873,7 +6965,7 @@
   {
     "id": "pi-ai-README__19",
     "page": "pi-ai-README.md",
-    "line": 611,
+    "line": 609,
     "kind": "doc-block",
     "lines": 41,
     "importsSdk": false,
@@ -6916,7 +7008,7 @@
   {
     "id": "pi-ai-README__20",
     "page": "pi-ai-README.md",
-    "line": 659,
+    "line": 657,
     "kind": "doc-block",
     "lines": 28,
     "importsSdk": false,
@@ -6947,7 +7039,7 @@
   {
     "id": "pi-ai-README__21",
     "page": "pi-ai-README.md",
-    "line": 703,
+    "line": 701,
     "kind": "doc-block",
     "lines": 27,
     "importsSdk": true,
@@ -7008,7 +7100,7 @@
   {
     "id": "pi-ai-README__22",
     "page": "pi-ai-README.md",
-    "line": 762,
+    "line": 760,
     "kind": "doc-block",
     "lines": 29,
     "importsSdk": false,
@@ -7033,7 +7125,7 @@
   {
     "id": "pi-ai-README__23",
     "page": "pi-ai-README.md",
-    "line": 800,
+    "line": 798,
     "kind": "doc-block",
     "lines": 19,
     "importsSdk": true,
@@ -7045,7 +7137,32 @@
   {
     "id": "pi-ai-README__24",
     "page": "pi-ai-README.md",
-    "line": 826,
+    "line": 822,
+    "kind": "doc-block",
+    "lines": 5,
+    "importsSdk": false,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'models'."
+      },
+      {
+        "line": 2,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'model'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "pi-ai-README__25",
+    "page": "pi-ai-README.md",
+    "line": 834,
     "kind": "doc-block",
     "lines": 21,
     "importsSdk": true,
@@ -7068,9 +7185,9 @@
     "status": "api-mismatch"
   },
   {
-    "id": "pi-ai-README__25",
+    "id": "pi-ai-README__26",
     "page": "pi-ai-README.md",
-    "line": 852,
+    "line": 860,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": true,
@@ -7080,9 +7197,9 @@
     "status": "pass"
   },
   {
-    "id": "pi-ai-README__26",
+    "id": "pi-ai-README__27",
     "page": "pi-ai-README.md",
-    "line": 865,
+    "line": 873,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": false,
@@ -7105,9 +7222,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__27",
+    "id": "pi-ai-README__28",
     "page": "pi-ai-README.md",
-    "line": 879,
+    "line": 887,
     "kind": "doc-block",
     "lines": 2,
     "importsSdk": false,
@@ -7130,23 +7247,11 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__28",
-    "page": "pi-ai-README.md",
-    "line": 909,
-    "kind": "doc-block",
-    "lines": 29,
-    "importsSdk": true,
-    "complete": false,
-    "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "pi-ai-README__29",
     "page": "pi-ai-README.md",
-    "line": 973,
+    "line": 898,
     "kind": "doc-block",
-    "lines": 19,
+    "lines": 22,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": false,
@@ -7156,7 +7261,43 @@
   {
     "id": "pi-ai-README__30",
     "page": "pi-ai-README.md",
-    "line": 999,
+    "line": 952,
+    "kind": "doc-block",
+    "lines": 29,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__31",
+    "page": "pi-ai-README.md",
+    "line": 1018,
+    "kind": "doc-block",
+    "lines": 22,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__32",
+    "page": "pi-ai-README.md",
+    "line": 1049,
+    "kind": "doc-block",
+    "lines": 19,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__33",
+    "page": "pi-ai-README.md",
+    "line": 1075,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -7209,9 +7350,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__31",
+    "id": "pi-ai-README__34",
     "page": "pi-ai-README.md",
-    "line": 1016,
+    "line": 1092,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": false,
@@ -7234,9 +7375,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__32",
+    "id": "pi-ai-README__35",
     "page": "pi-ai-README.md",
-    "line": 1051,
+    "line": 1127,
     "kind": "doc-block",
     "lines": 30,
     "importsSdk": true,
@@ -7301,9 +7442,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__33",
+    "id": "pi-ai-README__36",
     "page": "pi-ai-README.md",
-    "line": 1088,
+    "line": 1164,
     "kind": "doc-block",
     "lines": 15,
     "importsSdk": false,
@@ -7332,9 +7473,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__34",
+    "id": "pi-ai-README__37",
     "page": "pi-ai-README.md",
-    "line": 1123,
+    "line": 1199,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": true,
@@ -7363,9 +7504,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__35",
+    "id": "pi-ai-README__38",
     "page": "pi-ai-README.md",
-    "line": 1157,
+    "line": 1233,
     "kind": "doc-block",
     "lines": 17,
     "importsSdk": false,
@@ -7388,9 +7529,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__36",
+    "id": "pi-ai-README__39",
     "page": "pi-ai-README.md",
-    "line": 1183,
+    "line": 1259,
     "kind": "doc-block",
     "lines": 27,
     "importsSdk": false,
@@ -7413,9 +7554,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__37",
+    "id": "pi-ai-README__40",
     "page": "pi-ai-README.md",
-    "line": 1217,
+    "line": 1293,
     "kind": "doc-block",
     "lines": 18,
     "importsSdk": false,
@@ -7450,9 +7591,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__38",
+    "id": "pi-ai-README__41",
     "page": "pi-ai-README.md",
-    "line": 1242,
+    "line": 1318,
     "kind": "doc-block",
     "lines": 5,
     "importsSdk": false,
@@ -7487,9 +7628,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__39",
+    "id": "pi-ai-README__42",
     "page": "pi-ai-README.md",
-    "line": 1256,
+    "line": 1332,
     "kind": "doc-block",
     "lines": 10,
     "importsSdk": false,
@@ -7524,9 +7665,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__40",
+    "id": "pi-ai-README__43",
     "page": "pi-ai-README.md",
-    "line": 1277,
+    "line": 1353,
     "kind": "doc-block",
     "lines": 30,
     "importsSdk": true,
@@ -7543,9 +7684,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__41",
+    "id": "pi-ai-README__44",
     "page": "pi-ai-README.md",
-    "line": 1312,
+    "line": 1388,
     "kind": "doc-block",
     "lines": 6,
     "importsSdk": false,
@@ -7574,9 +7715,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__42",
+    "id": "pi-ai-README__45",
     "page": "pi-ai-README.md",
-    "line": 1323,
+    "line": 1399,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": false,
@@ -7599,9 +7740,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__43",
+    "id": "pi-ai-README__46",
     "page": "pi-ai-README.md",
-    "line": 1340,
+    "line": 1416,
     "kind": "doc-block",
     "lines": 14,
     "importsSdk": false,
@@ -7696,9 +7837,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__44",
+    "id": "pi-ai-README__47",
     "page": "pi-ai-README.md",
-    "line": 1359,
+    "line": 1435,
     "kind": "doc-block",
     "lines": 13,
     "importsSdk": false,
@@ -7757,9 +7898,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__45",
+    "id": "pi-ai-README__48",
     "page": "pi-ai-README.md",
-    "line": 1387,
+    "line": 1463,
     "kind": "doc-block",
     "lines": 23,
     "importsSdk": false,
@@ -7776,9 +7917,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__46",
+    "id": "pi-ai-README__49",
     "page": "pi-ai-README.md",
-    "line": 1417,
+    "line": 1493,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": true,
@@ -7801,9 +7942,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__47",
+    "id": "pi-ai-README__50",
     "page": "pi-ai-README.md",
-    "line": 1450,
+    "line": 1526,
     "kind": "doc-block",
     "lines": 34,
     "importsSdk": false,
@@ -7826,9 +7967,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__48",
+    "id": "pi-ai-README__51",
     "page": "pi-ai-README.md",
-    "line": 1499,
+    "line": 1575,
     "kind": "doc-block",
     "lines": 69,
     "importsSdk": true,
@@ -7863,9 +8004,9 @@
     "status": "api-mismatch"
   },
   {
-    "id": "pi-ai-README__49",
+    "id": "pi-ai-README__52",
     "page": "pi-ai-README.md",
-    "line": 1593,
+    "line": 1669,
     "kind": "doc-block",
     "lines": 26,
     "importsSdk": true,
@@ -7875,9 +8016,9 @@
     "status": "pass"
   },
   {
-    "id": "pi-ai-README__50",
+    "id": "pi-ai-README__53",
     "page": "pi-ai-README.md",
-    "line": 1628,
+    "line": 1704,
     "kind": "doc-block",
     "lines": 8,
     "importsSdk": false,
@@ -7906,9 +8047,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__51",
+    "id": "pi-ai-README__54",
     "page": "pi-ai-README.md",
-    "line": 1641,
+    "line": 1717,
     "kind": "doc-block",
     "lines": 9,
     "importsSdk": true,
@@ -7931,9 +8072,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__52",
+    "id": "pi-ai-README__55",
     "page": "pi-ai-README.md",
-    "line": 1661,
+    "line": 1737,
     "kind": "doc-block",
     "lines": 24,
     "importsSdk": false,
@@ -7980,9 +8121,9 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__53",
+    "id": "pi-ai-README__56",
     "page": "pi-ai-README.md",
-    "line": 1696,
+    "line": 1772,
     "kind": "doc-block",
     "lines": 12,
     "importsSdk": true,
@@ -7992,45 +8133,9 @@
     "status": "pass"
   },
   {
-    "id": "pi-ai-README__54",
-    "page": "pi-ai-README.md",
-    "line": 1723,
-    "kind": "doc-block",
-    "lines": 5,
-    "importsSdk": true,
-    "complete": false,
-    "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "pi-ai-README__55",
-    "page": "pi-ai-README.md",
-    "line": 1755,
-    "kind": "doc-block",
-    "lines": 5,
-    "importsSdk": true,
-    "complete": false,
-    "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "pi-ai-README__56",
-    "page": "pi-ai-README.md",
-    "line": 1765,
-    "kind": "doc-block",
-    "lines": 4,
-    "importsSdk": true,
-    "complete": false,
-    "extensionProfile": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "pi-ai-README__57",
     "page": "pi-ai-README.md",
-    "line": 1776,
+    "line": 1799,
     "kind": "doc-block",
     "lines": 5,
     "importsSdk": true,
@@ -8042,7 +8147,43 @@
   {
     "id": "pi-ai-README__58",
     "page": "pi-ai-README.md",
-    "line": 1790,
+    "line": 1831,
+    "kind": "doc-block",
+    "lines": 5,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__59",
+    "page": "pi-ai-README.md",
+    "line": 1841,
+    "kind": "doc-block",
+    "lines": 4,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__60",
+    "page": "pi-ai-README.md",
+    "line": 1852,
+    "kind": "doc-block",
+    "lines": 5,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "pi-ai-README__61",
+    "page": "pi-ai-README.md",
+    "line": 1866,
     "kind": "doc-block",
     "lines": 10,
     "importsSdk": false,
@@ -8065,11 +8206,11 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__59",
+    "id": "pi-ai-README__62",
     "page": "pi-ai-README.md",
-    "line": 1817,
+    "line": 1894,
     "kind": "doc-block",
-    "lines": 31,
+    "lines": 32,
     "importsSdk": true,
     "complete": true,
     "extensionProfile": false,
@@ -8081,13 +8222,13 @@
         "message": "Cannot find name 'myStore'."
       },
       {
-        "line": 12,
+        "line": 13,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'askUser'."
       },
       {
-        "line": 28,
+        "line": 29,
         "code": 2304,
         "kind": "context",
         "message": "Cannot find name 'context'."
@@ -8096,9 +8237,89 @@
     "status": "fragment"
   },
   {
-    "id": "pi-ai-README__60",
+    "id": "pi-ai-README__63",
     "page": "pi-ai-README.md",
-    "line": 1901,
+    "line": 1931,
+    "kind": "doc-block",
+    "lines": 8,
+    "importsSdk": false,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [
+      {
+        "line": 1,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'models'."
+      },
+      {
+        "line": 2,
+        "code": 18004,
+        "kind": "context",
+        "message": "No value exists in scope for the shorthand property 'prompt'. Either declare one or provide an initializer."
+      },
+      {
+        "line": 2,
+        "code": 18004,
+        "kind": "context",
+        "message": "No value exists in scope for the shorthand property 'notify'. Either declare one or provide an initializer."
+      },
+      {
+        "line": 3,
+        "code": 7031,
+        "kind": "context",
+        "message": "Binding element 'accepts' implicitly has an 'any' type."
+      },
+      {
+        "line": 3,
+        "code": 7031,
+        "kind": "context",
+        "message": "Binding element 'state' implicitly has an 'any' type."
+      },
+      {
+        "line": 3,
+        "code": 7031,
+        "kind": "context",
+        "message": "Binding element 'signal' implicitly has an 'any' type."
+      },
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'myAppOrigin'."
+      },
+      {
+        "line": 6,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'myCallbackRoute'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "pi-ai-README__64",
+    "page": "pi-ai-README.md",
+    "line": 1944,
+    "kind": "doc-block",
+    "lines": 3,
+    "importsSdk": true,
+    "complete": false,
+    "extensionProfile": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'models'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "pi-ai-README__65",
+    "page": "pi-ai-README.md",
+    "line": 2000,
     "kind": "doc-block",
     "lines": 5,
     "importsSdk": true,
@@ -8285,15 +8506,8 @@
     "importsSdk": true,
     "complete": true,
     "extensionProfile": false,
-    "errors": [
-      {
-        "line": 25,
-        "code": 2345,
-        "kind": "api",
-        "message": "Argument of type '\"claude-sonnet-4-5\"' is not assignable to parameter of type '\"claude-fable-5\" | \"claude-fable-5-1\" | \"claude-fable-5-2\" | \"claude-haiku-4-5\" | \"claude-haiku-4-5-20251001\" | \"claude-haiku-5-5\" | \"claude-opus-4-5\" | \"claude-opus-4-5-20251101\" | ... 9 more ... | \"claude-sonnet-5-6\"'."
-      }
-    ],
-    "status": "api-mismatch"
+    "errors": [],
+    "status": "pass"
   },
   {
     "id": "example_sdk_13-session-runtime",
@@ -8685,7 +8899,7 @@
     "page": "examples/extensions/gondolin/index.ts",
     "line": 1,
     "kind": "example-extensions",
-    "lines": 532,
+    "lines": 525,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": true,
@@ -8872,7 +9086,7 @@
     "page": "examples/extensions/overlay-qa-tests.ts",
     "line": 1,
     "kind": "example-extensions",
-    "lines": 1451,
+    "lines": 1457,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": true,
@@ -8884,7 +9098,7 @@
     "page": "examples/extensions/overlay-test.ts",
     "line": 1,
     "kind": "example-extensions",
-    "lines": 154,
+    "lines": 166,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": true,
@@ -9136,7 +9350,7 @@
     "page": "examples/extensions/ssh.ts",
     "line": 1,
     "kind": "example-extensions",
-    "lines": 221,
+    "lines": 222,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": true,
@@ -9184,7 +9398,7 @@
     "page": "examples/extensions/subagent/index.ts",
     "line": 1,
     "kind": "example-extensions",
-    "lines": 1258,
+    "lines": 1259,
     "importsSdk": true,
     "complete": false,
     "extensionProfile": true,
