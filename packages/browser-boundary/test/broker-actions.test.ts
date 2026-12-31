@@ -145,6 +145,27 @@ describe("an allowed action", () => {
     assert.deepEqual(await click(), { hasNewPage: false, prevented: ["download"] });
   });
 
+  test("a click that changes only the page's address says that the page stayed", async () => {
+    const { click } = await setUp({
+      changeShell: (fake) => {
+        let report: Parameters<BrowserShellAdapter["onVerifiedOriginChanged"]>[0] = () => {};
+        return {
+          onVerifiedOriginChanged: (listener) => {
+            report = listener;
+            return fake.onVerifiedOriginChanged(listener);
+          },
+          clickElement: async (target) => {
+            const answer = await fake.clickElement(target);
+            const url = `${SHOP}/mugs#cart`;
+            report({ url, host: "shop.example", isHttps: true, partition: "auth", change: "address_changed" });
+            return answer;
+          },
+        };
+      },
+    });
+    assert.deepEqual(await click(), { hasNewPage: false });
+  });
+
   test("a click that opens a site off the list was done, and shows nothing of the page", async () => {
     const page = mugs({ onClick: { "Add to cart": { opens: `${UNLISTED}/offer` } } });
     const { click, look, shell } = await setUp({ page, others: [{ url: `${UNLISTED}/offer` }] });
@@ -332,6 +353,13 @@ describe("what a session has read", () => {
     answered.resolve();
     await flush();
     await rejects(clickAsOther(), "element_not_found");
+    assertUntouched(shell);
+  });
+
+  test("ends with the session in public too", async () => {
+    const { broker, click, shell } = await setUp({ partition: "public" });
+    broker.withdrawActions({ sessionId: SESSION });
+    await rejects(click(), "element_not_found");
     assertUntouched(shell);
   });
 
@@ -581,6 +609,21 @@ describe("a yes for one step", () => {
     await broker.navigate({ partition: "auth", url: mugs().url });
     await look();
     await rejects(click(), "approval_required");
+  });
+
+  test("it stays when a page loads in public", async () => {
+    const { click, broker, shell } = await setUpStep();
+    await broker.navigate({ partition: "public", url: mugs().url });
+    await click();
+    assert.deepEqual(shell.clicked, ["Add to cart"]);
+  });
+
+  test("it doesn't cover the element once it has another role, although the agent has read that role", async () => {
+    const { click, look, shell } = await setUpStep();
+    shell.changePage("auth", { elements: { "Add to cart": { role: "link" } } });
+    await look();
+    await rejects(click(), "approval_required");
+    assertUntouched(shell);
   });
 
   test("it doesn't count when an element in a frame needs more sites than it names", async () => {
@@ -1067,6 +1110,35 @@ describe("a handoff", () => {
     assert.match((await clicked).message, /Nobody knows whether the action was done/);
   });
 
+  test("an action whose look still runs as a person takes over fails, and claims no doubt", async () => {
+    const started = Promise.withResolvers<void>();
+    let hangs = false;
+    const { click, broker, shell } = await setUp({
+      page: asking("login"),
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => {
+          if (!hangs) return fake.snapshotAccessibility(options);
+          hangs = false;
+          started.resolve();
+          return new Promise(() => {});
+        },
+      }),
+    });
+    for (const act of [
+      () => click(),
+      () => broker.scroll({ sessionId: SESSION, partition: "auth", direction: "down" }),
+    ]) {
+      hangs = true;
+      const ended = rejects(act(), "profile_handed_over");
+      await started.promise;
+      await flush();
+      await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+      assert.doesNotMatch((await ended).message, /Nobody knows/);
+      await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "confirmed" });
+    }
+    assertUntouched(shell);
+  });
+
   test("on a cancelled page, every action is refused", async () => {
     let lookCount = 0;
     const { click, typeText, broker, shell } = await setUp({
@@ -1125,6 +1197,37 @@ describe("a handoff", () => {
 });
 
 describe("scroll()", () => {
+  test("a page off the list that only the look finds stops it", async () => {
+    let url = mugs().url;
+    const { broker } = await setUp({
+      changeShell: (fake) => ({
+        // This shell never reports that the page is another one.
+        snapshotAccessibility: async (options) => ({ ...(await fake.snapshotAccessibility(options)), url }),
+        scrollPage: async () => assert.fail("the shell got the scroll"),
+      }),
+    });
+    url = `${UNLISTED}/mugs`;
+    await rejects(broker.scroll({ sessionId: SESSION, partition: "auth", direction: "down" }), "egress_host_blocked");
+  });
+
+  test("one by the window that runs as a person takes over fails, and says that nobody knows", async () => {
+    const started = Promise.withResolvers<void>();
+    const { broker } = await setUp({
+      page: asking("login"),
+      changeShell: () => ({
+        scrollPage: () => {
+          started.resolve();
+          return new Promise(() => {});
+        },
+      }),
+    });
+    const scroll = broker.scroll({ sessionId: SESSION, partition: "auth", direction: "down" });
+    const scrolled = rejects(scroll, "profile_handed_over");
+    await started.promise;
+    await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+    assert.match((await scrolled).message, /Nobody knows whether the action was done/);
+  });
+
   test("it needs no yes, by the window or to an element", async () => {
     const { broker, refOf, shell } = await setUp({ page: mugs({ heightInWindows: 3 }), yes: undefined });
     assert.deepEqual(await broker.scroll({ sessionId: SESSION, partition: "auth", direction: "down" }), {
