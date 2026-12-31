@@ -1,5 +1,5 @@
 /** What a person allows the agent to do. */
-export type { ActionApproval, ActionWithdrawal, ExactAction, ShownElement } from "./action-allowances.js";
+export type { ActionApproval, ActionWithdrawal, ExactAction } from "./action-allowances.js";
 /** The contract that every browser shell implements. */
 export {
   ACTION_REFUSALS,
@@ -34,7 +34,6 @@ export {
   type VerifiedOrigin,
   type WindowScroll,
 } from "./adapter.js";
-
 /** The broker, which stands between the agent and a shell. */
 export {
   type AgentNavigateResult,
@@ -61,4 +60,5 @@ export type {
 } from "./page-actions.js";
 /** The store that the broker reads passwords from. */
 export type { SecretStore, StoredPassword } from "./secret-store.js";
+export type { ShownElement } from "./shown-element.js";
 export type { BrowserSites } from "./sites.js";

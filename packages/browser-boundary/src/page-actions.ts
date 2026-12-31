@@ -1,6 +1,6 @@
 /** The agent's clicks, texts and scrolls: what it asks for, what the broker checks, and what it answers. */
 
-import type { NamedElement, ShownElement } from "./action-allowances.js";
+import type { NamedElement } from "./action-allowances.js";
 import type {
   ActionDone,
   ActionRefusal,
@@ -13,6 +13,7 @@ import type {
 } from "./adapter.js";
 import { BrowserBoundaryError } from "./errors.js";
 import { isSignIn } from "./handoff.js";
+import type { ShownElement } from "./shown-element.js";
 
 /** What an agent wants to read, for the broker's `snapshotAccessibility()`. */
 export interface AgentSnapshotOptions extends SnapshotOptions {

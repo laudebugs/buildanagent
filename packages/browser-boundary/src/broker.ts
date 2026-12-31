@@ -17,7 +17,6 @@ import {
   requireExactAction,
   requireSessionId,
   requireSites,
-  type ShownElement,
   type WantedStep,
 } from "./action-allowances.js";
 import type {
@@ -93,6 +92,7 @@ import {
   readSnapshot,
   readTextAnswer,
 } from "./shell-answers.js";
+import type { ShownElement } from "./shown-element.js";
 import {
   type BlockedAddress,
   type BrowserSites,

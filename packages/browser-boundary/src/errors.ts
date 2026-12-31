@@ -1,5 +1,5 @@
 /** `BrowserBoundaryError`: why the broker kept something from the agent, or why it could not start. */
-import type { ShownElement } from "./action-allowances.js";
+import type { ShownElement } from "./shown-element.js";
 
 /**
  * Why a `BrowserBoundaryError` was thrown. `egress_host_blocked`: an address isn't on the list of sites that applies,
