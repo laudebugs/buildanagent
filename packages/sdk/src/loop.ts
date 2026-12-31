@@ -32,10 +32,10 @@ import { checkBudget, unknownPriceError } from "./budget.js";
 import { CallIds, type ResponseCallIds } from "./call-ids.js";
 import { isSdkError, messageOf, SdkError } from "./errors.js";
 import type { AgentEventBody } from "./events.js";
-import { callsThatRanOf } from "./gate-links.js";
+import { beforeExecuteOf, callsThatRanOf } from "./gate-links.js";
 import { type HandoffCheck, type HandoffEndListener, reportedOutcome, tellNotAsked } from "./handoffs.js";
 import { isModelCallStop, type StopVerdict } from "./hook-checks.js";
-import { HookFailure, HookRunner } from "./hook-runner.js";
+import { HookFailure, HookRunner, unlessAborted } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
 import type { ProgressCheck } from "./progress.js";
 import type { RunError, RunResult } from "./result.js";
@@ -119,8 +119,8 @@ export interface LoopSetup {
   readonly resume?: ResumeSetup;
 }
 
-/** Sends one event; the run adds the `EventBase` fields. */
-export type Emit = (body: AgentEventBody, stepIndex: number) => void;
+/** Sends one event and returns its `seq`; the run adds the `EventBase` fields. */
+export type Emit = (body: AgentEventBody, stepIndex: number) => number;
 
 /**
  * Resolves once every observer has handled the events sent so far. The loop calls it only once it has its outcome,
@@ -182,6 +182,8 @@ class LoopState {
   readonly pendingCards: Record<string, CanonicalApprovalCard> = Object.create(null);
   /** The handoffs that tools returned and no person was asked about yet, by the call that returned each. */
   readonly unasked = new Map<ToolCall, HandoffDetails>();
+  /** The `seq` of the last event that the loop sent. */
+  lastSeq = 0;
 
   constructor(setup: LoopSetup, emit: Emit, drain: Drain) {
     this.setup = setup;
@@ -214,7 +216,7 @@ class LoopState {
   }
 
   send(body: AgentEventBody): void {
-    this.emit(body, this.stepIndex);
+    this.lastSeq = this.emit(body, this.stepIndex);
   }
 
   append(message: Message): void {
@@ -594,7 +596,13 @@ async function endUnaskedHandoffThenRecord(state: LoopState, entry: ToolCallResu
 /** The pipeline callbacks every tool batch of the run shares. `onResult` holds back a pause for `askPerson()`. */
 function pipelineOf(state: LoopState, asks: ToolCallResult[]): PipelineContext {
   const { runId, signal, clock, depth, maxDepth, app } = state.setup;
+  const beforeExecute = beforeExecuteOf(state.setup.interceptors);
   return {
+    // An abort ends the wait, because what it waits for may never come.
+    beforeExecute: async ({ callId }, input) => {
+      if (beforeExecute === undefined) return;
+      await unlessAborted(beforeExecute({ callId, input, lastSeq: state.lastSeq, signal }), signal);
+    },
     runId,
     signal,
     clock,

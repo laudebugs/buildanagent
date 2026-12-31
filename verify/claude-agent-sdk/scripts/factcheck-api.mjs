@@ -3,6 +3,7 @@
 // and the tool input schema names. Writes factcheck-api.json and prints a summary.
 // Usage: node scripts/factcheck-api.mjs
 import { readFile, writeFile } from "node:fs/promises";
+import { documentedFunctions } from "./documented-functions.mjs";
 
 const docs = await readFile("../../docs/reference/claude-agent-sdk/source/typescript.md", "utf8");
 const dts = await readFile("node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts", "utf8");
@@ -42,9 +43,9 @@ const diff = (documented, actual) => ({
 const checks = {};
 
 // 1. Exported functions
-const docFns = [...section("## Functions").matchAll(/^### `(\w+)\(\)`/gm)].map((m) => m[1]);
+const docFns = documentedFunctions(section("## Functions"));
 const dtsFns = [...dts.matchAll(/^export declare function (\w+)/gm)].map((m) => m[1]);
-checks.functions = diff([...new Set(docFns)], [...new Set(dtsFns)]);
+checks.functions = diff(docFns, [...new Set(dtsFns)]);
 
 // 2. Options fields (top-level members only: 4-space indent inside the type literal)
 const docOpts = [...section("### `Options`").matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);

@@ -1,6 +1,6 @@
 # Building agents with the Claude Agent SDK: narrow what Claude Code's loop may do
 
-*Version `@anthropic-ai/claude-agent-sdk@0.3.327`, TypeScript, November 2026. **[verified]** marks a claim asserted by a runnable example in [`verify/claude-agent-sdk/examples/`](../../../verify/claude-agent-sdk/examples/), run offline against the mock API (a local mock of the Anthropic Messages API). Other claims cite their upstream page as `source/<page>.md` (regenerate with `npm run fetch-docs`); [fact-check.md](fact-check.md) rates those pages.*
+*Version `@anthropic-ai/claude-agent-sdk@0.3.355`, TypeScript, December 2026. **[verified]** marks a claim asserted by a runnable example in [`verify/claude-agent-sdk/examples/`](../../../verify/claude-agent-sdk/examples/), run offline against the mock API (a local mock of the Anthropic Messages API). Other claims cite their upstream page as `source/<page>.md` (regenerate with `npm run fetch-docs`); [fact-check.md](fact-check.md) rates those pages.*
 
 The Claude Agent SDK gives you Claude Code's production loop, tools, permissions and sessions in one `npm install`. Its main constraint follows from that design: the SDK runs the Claude Code CLI as a subprocess, and the CLI owns the loop. A team choosing the SDK needs to know which levers the CLI exposes, which defaults surprise people, and what a safe production setup looks like. In this guide, I show that because the CLI owns the loop, you build a production agent by narrowing what the CLI may do: fewer tools, approval by risk, and hard limits on every run.
 
@@ -19,7 +19,7 @@ Anthropic offers four ways to run an agent, and the Agent SDK fits one of them (
 
 Running the CLI as a subprocess has three consequences for a team:
 - **Each session costs a CLI subprocess.** Budget about 1 GiB RAM, 5 GiB disk and 1 CPU per agent as a floor (`hosting.md`).
-- **Only Claude models run it.** They come from the Anthropic API, from Bedrock (`CLAUDE_CODE_USE_BEDROCK=1`) or from Google Cloud (`quickstart.md`).
+- **Only Claude models run it.** They come from the Anthropic API, from Amazon Bedrock (`CLAUDE_CODE_USE_BEDROCK=1`), from Google Cloud or from Microsoft Foundry (`quickstart.md`).
 - **Commercial terms govern use.** The package carries an MIT label, but Anthropic's Commercial Terms govern how you use it. Third-party products need approval to offer claude.ai login. They may say "Powered by Claude" but may not call themselves "Claude Code" (`overview.md`, `quickstart.md`).
 
 ## 2. Install the package and authenticate with an API key
@@ -29,7 +29,7 @@ npm install @anthropic-ai/claude-agent-sdk zod
 export ANTHROPIC_API_KEY=...   # needs Node.js 18.14+; the SDK ignores .env files
 ```
 
-Installation comes down to three points. First, keep optional dependencies on, because the CLI binary arrives as one, such as `@anthropic-ai/claude-agent-sdk-linux-x64`. Second, the SDK pins the CLI to its own version, so updating the SDK updates the CLI. Anthropic advises taking patch releases freely and reading the changelog before a minor release (`hosting.md`). Third, `ANTHROPIC_BASE_URL` routes model calls through a gateway or proxy. The verification harness uses that same variable to substitute the mock API. The package also declares `@anthropic-ai/sdk >=0.93.0` as a peer, which npm and pnpm install for you. It imports that peer only for types, so its version does not change what the CLI sends; we checked 0.129.0 and 1.8.0. **[verified]**
+Installation comes down to three points. First, keep optional dependencies on, because the CLI binary arrives as one, such as `@anthropic-ai/claude-agent-sdk-linux-x64`. Second, the SDK pins the CLI to its own version, so updating the SDK updates the CLI. Patch releases can include breaking changes, so Anthropic advises reading the changelog before each update (`hosting.md`). Third, `ANTHROPIC_BASE_URL` routes model calls through a gateway or proxy. The verification harness uses that same variable to substitute the mock API. The package also declares `@anthropic-ai/sdk >=0.93.0` as a peer, which npm and pnpm install for you. It imports that peer only for types, so its version does not change what the CLI sends; we checked 0.129.0, 1.8.0 and 1.24.0. **[verified]**
 
 ## 3. The loop streams messages and always ends with a result
 
@@ -68,9 +68,9 @@ Every variant still carries `session_id`, `total_cost_usd`, `usage`, `num_turns`
 
 Beyond these core types, `SDKMessage` is a 40-member union. The union also includes streaming deltas (`stream_event`, with `includePartialMessages`), compaction boundaries, hook progress, subagent lifecycle, rate-limit events, API retries and refusal fallbacks. Switch on `type` first, then on `subtype`.
 
-## 4. About 30 of the 70 options cover everyday agents
+## 4. About 30 of the 72 options cover everyday agents
 
-`Options` has 70 top-level fields, listed in `typescript.md#options` and `sdk.d.ts`. Most agents need only these, grouped by concern:
+`sdk.d.ts` declares 72 top-level `Options` fields, and `typescript.md#options` lists 67 of them. Most agents need only these, grouped by concern:
 
 | Concern | Options |
 |---|---|
@@ -88,6 +88,8 @@ The three tool options sound alike but do different jobs:
 - **`tools`** decides which built-in tools *exist*. `tools: []` removes Bash, Edit, Read and the rest. **[verified: 07]**
 - **`allowedTools`** *auto-approves*. Unlisted tools stay available and fall through to the permission flow.
 - **`disallowedTools`** *removes and denies*, even in `bypassPermissions` mode. **[verified: 03c]**
+
+If you pass inline `settings` or `sandbox`, set `settingsDelivery` too. Leaving it unset is deprecated: a later release changes the default from `'argv'` to `'initialize'`. `'initialize'` sends the settings over stdin, so other users of the machine can't read them on the command line, and it needs Claude Code 2.1.327 or later. A few launches still need `'argv'`, such as a cloud session or your own `--settings` in `extraArgs` (`sdk.d.ts`, [changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md) 0.3.345).
 
 ## 5. Custom tools are in-process MCP servers
 
@@ -117,7 +119,7 @@ The handler receives arguments that Zod has already validated, and the model see
 - `image` and `resource` blocks return files.
 - `readOnlyHint` lets read-only calls run in parallel.
 
-For approval, a server config with `permission_policy: "always_ask"` forces a prompt even over `allowedTools` (`custom-tools.md`, `permissions.md`).
+To require approval for a tool, set its `permission_policy` to `"always_ask"` in the server config. No `allowedTools` entry can then approve its calls, though a few modes and plugins still can ([§7](#7-six-permission-steps-run-in-a-fixed-order-and-deny-rules-always-win), step 3; `custom-tools.md`, `permissions.md`).
 
 **Tool search defers MCP tools by default**, including behind an `ANTHROPIC_BASE_URL` gateway. The model first sees only the tool names, and it must call `ToolSearch` with `select:<name>` to load a schema before it can call the tool. The mock API had to implement this step before examples 02–04 would pass. **[verified]** The `ENABLE_TOOL_SEARCH` variable in `env` (`true`, `false`, `auto` or `auto:N`) controls deferral (`tool-search.md`). With `tools: []` in example 07, the CLI offered MCP tools upfront instead.
 
@@ -136,7 +138,7 @@ At runtime, four `Query` methods manage those servers: `mcpServerStatus()`, `rec
 Claude Code checks every tool call against six steps, in this order (`permissions.md`):
 1. **Hooks.** A `PreToolUse` hook can deny the call. Its `allow`, however, leaves steps 2 and 3 in force. **[verified: 03d, 03e]**
 2. **Deny rules** come from `disallowedTools` and settings. A match ends the check, even in `bypassPermissions`, and `canUseTool` never runs. **[verified: 03c]**
-3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`.
+3. **Ask rules** come from settings `ask` entries, `always_ask` tools and `AskUserQuestion`. They send the call to `canUseTool`, even in `bypassPermissions`, with exceptions for `always_ask`. A mod in a plugin you load can approve such a call. Three modes can also approve it before your callback runs: `auto`, through its classifier; `plan`, for a tool marked `readOnlyHint: true` while auto mode is available and its plan-mode review is on; and `bypassPermissions`, only where `CLAUDE_CODE_REMOTE` is `true`, as in a cloud session. In `auto` and `plan`, set `destructiveHint: true` on the tool to keep the callback. To keep the callback in a cloud session that would use `bypassPermissions`, run it in `default` or `acceptEdits` mode (`typescript.md`).
 4. **The permission mode** applies next: `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` or `auto`. `sdk.d.ts` lists the same six.
 5. **Allow rules** come from `allowedTools` and settings. A match approves the call, so `canUseTool` never sees it. **[verified: 03b]**
 6. **`canUseTool`** decides whatever is left. **[verified: 03a]** In `dontAsk` mode, this step denies instead. **[verified: 03f]**
@@ -152,9 +154,9 @@ canUseTool: async (toolName, input, { signal, suggestions }) =>
 
 > **Gotcha.** If you pass `canUseTool` together with a bare tool name in `allowedTools`, or together with `bypassPermissions`, the SDK emits the Node warning `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`. The warning means your callback will never run for those calls. To gate *every* call, use a `PreToolUse` hook instead. **[verified: 03b]**
 
-## 8. Hooks intercept 33 lifecycle events
+## 8. Hooks intercept 35 lifecycle events
 
-The `hooks` option has the type `Partial<Record<HookEvent, HookCallbackMatcher[]>>`, and the docs and the package agree on all 33 events. Most agents use these:
+The `hooks` option has the type `Partial<Record<HookEvent, HookCallbackMatcher[]>>`, and the package declares 35 events. The docs list all of them except `PreSkillShellCommand`. Most agents use these:
 - `PreToolUse`, `PostToolUse` and `PostToolUseFailure`
 - `PermissionRequest` and `PermissionDenied`
 - `UserPromptSubmit`, `Stop` and `Notification`
@@ -240,7 +242,7 @@ To cut first-message latency, `startup()` and `prewarm()` spawn the CLI early. Y
 
 ## 13. The CLI compacts context on its own and enforces budgets after each response
 
-The CLI compacts context on its own. You can steer compaction with CLAUDE.md instructions or a `PreCompact` hook, but no option replaces the algorithm (`agent-loop.md`). For spend, the result's `total_cost_usd` and `modelUsage` report cost, and `getContextUsage()` breaks context down by category (`cost-tracking.md`). The `maxBudgetUsd` cap acts only after the response that crosses it, so a run can overshoot by one response. Set the cap with that headroom in mind.
+The CLI compacts context on its own. You can steer compaction with CLAUDE.md instructions or a `PreCompact` hook, but no option replaces the algorithm (`agent-loop.md`). For spend, the result's `total_cost_usd` and `modelUsage` report cost, and `getContextUsage()` breaks context down by category (`cost-tracking.md`). The `maxBudgetUsd` cap acts only after the response that crosses it, so a run can overshoot by up to one response, plus whatever running subagents spend before they stop (`agent-loop.md`). Set the cap with that headroom in mind.
 
 ## 14. Production agents need isolation, durable sessions and explicit limits
 
@@ -250,7 +252,7 @@ Six practices cover most production risk:
 - **Durability.** Configure a `sessionStore` for every session a user may resume.
 - **Limits.** The SDK enforces no session timeout and no per-subagent deadline, so always set `maxTurns` and `maxBudgetUsd`.
 - **Observability.** Set `CLAUDE_CODE_ENABLE_TELEMETRY=1` and the standard `OTEL_*` variables; traces also need `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`. Exports leave out prompts and tool inputs unless you opt in (`observability.md`, `hosting.md`).
-- **Error handling.** A missing `cwd` surfaces as "native binary … exists but failed to launch … libc", which points at the wrong cause. Check that `cwd` exists before you call `query()`. **[verified]**
+- **Error handling.** With a missing `cwd`, `query()` throws "native binary … exists but failed to launch", and the message then names the missing directory. Check that `cwd` exists before you call `query()`, so your own code reports the problem first.
 
 ## 15. A locked-down triage agent takes six layers and about 80 lines
 
@@ -266,7 +268,7 @@ The capstone [`07-triage-agent.ts`](../../../verify/claude-agent-sdk/examples/07
 pnpm install && pnpm --filter @buildanagent/verify-claude-agent-sdk test
 ```
 
-## 16. Seven runnable examples back every [verified] claim
+## 16. Ten runnable examples back every [verified] claim
 
 | File | Demonstrates |
 |---|---|
@@ -277,6 +279,9 @@ pnpm install && pnpm --filter @buildanagent/verify-claude-agent-sdk test
 | `05-structured-output.ts` | `outputFormat` with a draft-07 Zod schema, the `StructuredOutput` tool |
 | `06-resume-session.ts` | Capturing `session_id`; `resume` keeps the id and the history |
 | `07-triage-agent.ts` | The capstone, combining all of the above |
+| `08-deferred-tools.ts` | Tool search: definitions stay out of the first request until `ToolSearch` loads one, and `alwaysLoad` sends them up front |
+| `09-skills.ts` | A skill's name and description in the first request, and its body only after the `Skill` tool runs |
+| `10-refusals-are-recorded.ts` | `permission_denials` in the result, and the refusal the model reads as an error result |
 
 ## Conclusion: configure the loop, then lock it down
 

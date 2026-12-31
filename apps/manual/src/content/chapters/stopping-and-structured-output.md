@@ -81,7 +81,7 @@ We repeat the advice of [[ch:call-workflow-loop]]: set your own cap on every age
 
 ## A budget cap stops a run on cost, and one SDK checks before each call
 
-A cap on model calls bounds cost only indirectly, because one call can be cheap or expensive. Some SDKs cap spend directly. The Claude Agent SDK's `maxBudgetUsd`{checked=row-25} stops a run once its estimated cost passes a limit. Its docs warn that the check runs after each response, so "spend can therefore pass the cap by up to the cost of that one response" [@claude-agent-sdk-agent-loop]. Leave headroom under the amount you mean to spend.
+A cap on model calls bounds cost only indirectly, because one call can be cheap or expensive. Some SDKs cap spend directly. The Claude Agent SDK's `maxBudgetUsd`{checked=row-25} stops a run once its estimated cost passes a limit. Its docs warn that the check runs after each response, so "spend can therefore pass the cap by up to the cost of that one response", and running subagents can push it further before they stop [@claude-agent-sdk-agent-loop]. Leave headroom under the amount you mean to spend.
 
 Our SDK's `budgetUsd`{checked=row-101} checks before the call instead. Before each model call, the run works out the most that call could cost, from the model's prices and output limit. It adds that to the spend so far. If the sum could pass the cap, the run ends `budget`{checked=row-101} without sending the call [@buildanagent-sdk-readme]. We tested this on one scripted 30-step run, not live traffic. Across 29 cap settings, our check never passed the cap. A check after each response passed it by $0.0105 on average, nearly the full cost of the call that crossed the cap [@buildanagent-sdk-readme]. The price is unspent budget: the projection assumes the model writes its whole output allowance, so the run left $0.054 of the cap unused on average.
 
@@ -177,7 +177,7 @@ As of November 2026, every SDK in this book has a route to structured output, an
 | Google ADK `outputSchema`{checked=row-52}, TypeScript | Logs the error and stores the answer anyway, as raw text when it is not JSON and as the invalid object when it breaks the schema |
 :::
 
-Watch the ADK row. Its TypeScript port (version 2.5.0, as of November 2026) logs the error but does not throw, so the stored value can be anything. Validate it again yourself before you use it.
+Watch the ADK row. Its TypeScript port (version 2.7.0, as of December 2026) logs the error but does not throw, so the stored value can be anything. Validate it again yourself before you use it.
 
 ## Constrained decoding still lets a refusal, a cut-off answer and a wrong-case value through
 

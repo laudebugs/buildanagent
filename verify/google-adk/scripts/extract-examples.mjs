@@ -3,7 +3,7 @@
 //     their own fence languages, so they drop out). A fence whose body is only a `--8<--` include of a
 //     TypeScript snippet file becomes a reference to that file; includes inside a larger fence are inlined.
 //   - adk-docs examples/typescript: each snippet file whole, with the pages that include it.
-//   - adk-js samples/ and dev/samples/ at main-v2.5.0: each agent file whole.
+//   - adk-js samples/ and dev/samples/ at main-v2.7.0: each agent file whole.
 // A source that exports `rootAgent` but never runs it is marked `probe`, so the runner can drive it.
 // Usage: node scripts/extract-examples.mjs [sourceDir] [outDir]
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";

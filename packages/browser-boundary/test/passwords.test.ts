@@ -504,10 +504,10 @@ describe("passwordsTimeoutMs", () => {
   });
 });
 
-describe("fillStepTimeoutMs", () => {
+describe("shellStepTimeoutMs", () => {
   test.each([
     ["30 seconds without the option", {}, 30_000],
-    ["the time that the app chose", { fillStepTimeoutMs: 45_000 }, 45_000],
+    ["the time that the app chose", { shellStepTimeoutMs: 45_000 }, 45_000],
   ])("ends a fill whose shell never answers after %s, and the next one starts", async (_what, options, limitMs) => {
     const begun: string[] = [];
     let shellSignal: AbortSignal | undefined;
@@ -550,7 +550,7 @@ describe("fillStepTimeoutMs", () => {
 
   test.each([
     ["first", 1, {}, 30_000, ["site of shop"]],
-    ["second", 2, { fillStepTimeoutMs: 45_000 }, 45_000, ["site of shop", "password of shop"]],
+    ["second", 2, { shellStepTimeoutMs: 45_000 }, 45_000, ["site of shop", "password of shop"]],
   ])("ends a fill whose %s look at the page never ends, and the next one starts", async (...row) => {
     const [, hungLook, options, limitMs, askedByThen] = row;
     let looks = 0;
@@ -601,11 +601,11 @@ describe("fillStepTimeoutMs", () => {
   });
 
   test("can't be 0", () => {
-    const options = { shell: fakeShell(), sites: { public: [], auth: [] }, secrets: () => [], fillStepTimeoutMs: 0 };
+    const options = { shell: fakeShell(), sites: { public: [], auth: [] }, secrets: () => [], shellStepTimeoutMs: 0 };
     assert.throws(
       () => createBrowserBroker(options),
       (error) =>
-        isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^fillStepTimeoutMs/.test(error.message),
+        isBrowserBoundaryError(error) && error.code === "invalid_timeout" && /^shellStepTimeoutMs/.test(error.message),
     );
   });
 });
