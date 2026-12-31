@@ -1,4 +1,4 @@
-// Compare the API surface Pi's reference pages document with the installed 1.5.2 package.
+// Compare the API surface Pi's reference pages document with the installed package.
 // Checks: settings keys, session entry types, RPC commands, extension events,
 // createAgentSession() options, and AgentSession members named in sdk.md.
 // Writes results/factcheck-api.json and prints a summary.
