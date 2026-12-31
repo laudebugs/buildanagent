@@ -60,5 +60,6 @@ export type {
 } from "./page-actions.js";
 /** The store that the broker reads passwords from. */
 export type { SecretStore, StoredPassword } from "./secret-store.js";
+/** The element that a question to a person names. */
 export type { ShownElement } from "./shown-element.js";
 export type { BrowserSites } from "./sites.js";

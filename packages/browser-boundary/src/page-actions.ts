@@ -96,7 +96,7 @@ const invalidAction = (problem: string) =>
   new BrowserBoundaryError("invalid_action", `Nothing was done, because ${problem}.`);
 
 /** Throws `invalid_action` unless the call names a session. */
-export function requireSession({ sessionId }: { readonly sessionId: string }): void {
+export function requireSessionOfAction({ sessionId }: { readonly sessionId: string }): void {
   if (typeof sessionId !== "string" || sessionId === "") throw invalidAction("the call names no session");
 }
 
@@ -213,13 +213,13 @@ export function errorOfRefusal(reason: ActionRefusal, partition: BrowserPartitio
 const ROLES_WITH_STATE: readonly string[] = ["checkbox", "radio", "switch"];
 
 /** What the broker compares of an element. What a text field or a list holds isn't a part of it. */
-export const namedElementOf = ({ role, name, value }: SnapshotNode): ShownElement =>
+export const namedElementOf = ({ role, name, value }: SnapshotNode): NamedElement =>
   ROLES_WITH_STATE.includes(role) && value !== undefined ? { role, name, state: value } : { role, name };
 
 /** An element that a session's agent has read. */
 interface ReadElement extends NamedElement {
-  /** The same as the agent got it: without known secrets, and without a state that was kept from it. */
-  readonly shown: ShownElement;
+  /** The same as the agent got it: without the secrets known then, and without a state that was kept from it. */
+  readonly shown: NamedElement;
 }
 
 /**
@@ -235,7 +235,7 @@ interface Reading {
   /** By their `ref`. The one that was read longest ago comes first. */
   readonly elements: Map<string, ReadElement>;
   /** Whether the page moved during the session's last snapshot, so that it doesn't count. */
-  isLastLost: boolean;
+  isLastSnapshotLost: boolean;
 }
 
 /**
@@ -272,9 +272,9 @@ export class ReadElements {
     }
   }
 
-  #noteReading(sessionId: string, isLastLost: boolean): Reading {
-    const reading = this.#bySession.get(sessionId) ?? { elements: new Map<string, ReadElement>(), isLastLost };
-    reading.isLastLost = isLastLost;
+  #noteReading(sessionId: string, isLastSnapshotLost: boolean): Reading {
+    const reading = this.#bySession.get(sessionId) ?? { elements: new Map<string, ReadElement>(), isLastSnapshotLost };
+    reading.isLastSnapshotLost = isLastSnapshotLost;
     this.#bySession.delete(sessionId);
     this.#bySession.set(sessionId, reading);
     const [longestAgo] = this.#bySession.keys();
@@ -294,7 +294,7 @@ export class ReadElements {
     const element = this.get(sessionId, targetRef);
     if (element !== undefined) return element;
     if (nodes.findIndex(({ ref }) => ref === targetRef) >= MAX_READ_ELEMENTS) throw afterLimit();
-    throw this.#bySession.get(sessionId)?.isLastLost === true ? readingLost() : elementNotFound();
+    throw this.#bySession.get(sessionId)?.isLastSnapshotLost === true ? readingLost() : elementNotFound();
   }
 
   forgetSession(sessionId: string): void {
@@ -325,7 +325,7 @@ interface WantedElement {
 export function findWantedElement(
   snapshot: PageSnapshot,
   { targetRef, asked, current, comparesState }: WantedElement,
-): { readonly element: SnapshotNode; readonly shown: ShownElement } {
+): { readonly element: SnapshotNode; readonly shown: NamedElement } {
   const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
   if (asked === undefined || element === undefined || others.length > 0) throw elementNotFound();
   const isAsAsked = ({ role, name, state }: NamedElement) =>

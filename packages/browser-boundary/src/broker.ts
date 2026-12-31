@@ -14,7 +14,7 @@ import {
   type ActionWithdrawal,
   type NamedElement,
   requireExactAction,
-  requireSessionId,
+  requireSessionOfApproval,
   requireSites,
   type StartedStep,
   type UnallowedStep,
@@ -74,7 +74,7 @@ import {
   personRequired,
   ReadElements,
   readScroll,
-  requireSession,
+  requireSessionOfAction,
   requireText,
   type ScrollAction,
   type ScrollResult,
@@ -779,7 +779,7 @@ class ListedSitesBroker implements BrowserBroker {
     maxNodes,
     signal,
   }: AgentSnapshotOptions): Promise<AgentPageSnapshot> => {
-    requireSession({ sessionId });
+    requireSessionOfAction({ sessionId });
     const running = { sessionId, isSessionEnded: false };
     this.#runningSnapshots.add(running);
     return this.#run({ signal, partition }, async (stop) => {
@@ -831,7 +831,7 @@ class ListedSitesBroker implements BrowserBroker {
   };
 
   readonly click = async (action: ClickAction): Promise<ClickResult> => {
-    requireSession(action);
+    requireSessionOfAction(action);
     const { sessionId, partition, targetRef, signal } = action;
     const { hasNewPage, done } = await this.#useElement({
       sessionId,
@@ -855,7 +855,7 @@ class ListedSitesBroker implements BrowserBroker {
   };
 
   readonly typeText = async (action: TextAction): Promise<TextResult> => {
-    requireSession(action);
+    requireSessionOfAction(action);
     requireText(action);
     const { sessionId, partition, targetRef, text, pressEnter = false, signal } = action;
     const { hasNewPage, done } = await this.#useElement({
@@ -881,7 +881,7 @@ class ListedSitesBroker implements BrowserBroker {
   };
 
   readonly scroll = async (action: ScrollAction): Promise<ScrollResult> => {
-    requireSession(action);
+    requireSessionOfAction(action);
     const { sessionId, partition, signal } = action;
     const where = readScroll(action);
     const act = (scroll: PageScroll) => this.#shell.scrollPage(scroll);
@@ -918,7 +918,7 @@ class ListedSitesBroker implements BrowserBroker {
 
   readonly allowActions = ({ sessionId, sites, only }: ActionApproval): void => {
     this.#closing.signal.throwIfAborted();
-    requireSessionId(sessionId);
+    requireSessionOfApproval(sessionId);
     requireSites(sites);
     if (only === undefined) {
       this.#allowances.allowSites(sessionId, sites);
@@ -930,7 +930,7 @@ class ListedSitesBroker implements BrowserBroker {
   };
 
   readonly withdrawActions = ({ sessionId, sites }: ActionWithdrawal): void => {
-    requireSessionId(sessionId);
+    requireSessionOfApproval(sessionId);
     if (sites !== undefined) requireSites(sites);
     this.#allowances.withdraw(sessionId, sites);
     if (sites !== undefined) return;
@@ -1280,7 +1280,7 @@ class ListedSitesBroker implements BrowserBroker {
       // Nothing may wait from here until the shell acts.
       const started = permit(element, sites);
       if ("question" in started) throw await this.#askPerson(started, shown, stop);
-      let hasNothingHappened = false;
+      let mayHaveHappened = true;
       begin();
       const target = {
         partition,
@@ -1296,11 +1296,11 @@ class ListedSitesBroker implements BrowserBroker {
           (actionSignal) => act({ ...target, signal: actionSignal }, namedElementOf(element)),
           readAnswer,
         );
-        hasNothingHappened = !done.isDone;
+        mayHaveHappened = done.isDone;
         if (!done.isDone) throw errorOfRefusal(done.reason, partition);
         return { hasNewPage: profile.pageCount !== pageCount, done };
       } finally {
-        started.end(hasNothingHappened);
+        started.end(mayHaveHappened);
       }
     });
   }
@@ -1342,7 +1342,7 @@ class ListedSitesBroker implements BrowserBroker {
    */
   async #askPerson(
     { question, sitesWithoutYes }: UnallowedStep,
-    { role, name, state }: ShownElement,
+    { role, name, state }: NamedElement,
     stop: AbortSignal,
   ): Promise<BrowserBoundaryError> {
     const secrets = await this.#readSecrets(stop).catch(({ cause }: BrowserBoundaryError) => {
@@ -1351,7 +1351,11 @@ class ListedSitesBroker implements BrowserBroker {
       throw notCleaned(message, cause);
     });
     const clean = (text: string) => scrubString(text, this.#withPasswords(secrets));
-    const shown = { role: clean(role), name: clean(name), ...(state === undefined ? {} : { state: clean(state) }) };
+    const shown: ShownElement = {
+      role: clean(role),
+      name: clean(name),
+      ...(state === undefined ? {} : { state: clean(state) }),
+    };
     question.shown = shown;
     return approvalRequired(sitesWithoutYes, shown);
   }

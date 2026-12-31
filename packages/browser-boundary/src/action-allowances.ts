@@ -69,7 +69,7 @@ const invalidApproval = (problem: string) =>
   new BrowserBoundaryError("invalid_approval", `The approval can't be used: ${problem}.`);
 
 /** Throws `invalid_approval` unless the session has an id. */
-export function requireSessionId(sessionId: unknown): void {
+export function requireSessionOfApproval(sessionId: unknown): void {
   if (typeof sessionId !== "string" || sessionId === "") throw invalidApproval("sessionId must be a text");
 }
 
@@ -155,8 +155,8 @@ const elementChangedSinceQuestion = () =>
     "The element has changed since the person was asked, so their yes doesn't count. Ask again.",
   );
 
-/** Tells the end of a step that was allowed. When nothing happened, a yes for this step alone counts again. */
-export type EndStep = (hasNothingHappened: boolean) => void;
+/** Tells the end of a step that was allowed. A yes for this step alone counts again unless something may have happened. */
+export type EndStep = (mayHaveHappened: boolean) => void;
 
 /** A step that a person must allow first. */
 export interface UnallowedStep {
@@ -227,8 +227,8 @@ export class ActionAllowances {
 
   /**
    * Starts a step if every site has a yes. A yes for this step alone is used only when the session's don't cover the
-   * sites. It is dropped at the step's end, unless nothing has happened. Without a yes, a question about the element is
-   * remembered.
+   * sites. It is dropped at the step's end, if something may have happened. Without a yes, a question about the element
+   * is remembered.
    */
   tryStart(wanted: WantedStep): StartedStep {
     const { sessionId, sites, step, element } = wanted;
@@ -245,10 +245,10 @@ export class ActionAllowances {
     );
     if (match === undefined) return { sitesWithoutYes, question: this.#noteQuestion(wanted) };
     match.isRunning = true;
-    const end = (hasNothingHappened: boolean) => {
+    const end = (mayHaveHappened: boolean) => {
       match.isRunning = false;
       // A yes that ended meanwhile is no longer on the list, so it can't come back.
-      if (!hasNothingHappened) this.#steps = this.#steps.filter((other) => other !== match);
+      if (mayHaveHappened) this.#steps = this.#steps.filter((other) => other !== match);
     };
     return { end };
   }

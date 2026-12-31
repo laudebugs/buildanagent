@@ -16,6 +16,6 @@ test("a yes for one step lets no second step start while the first one runs", ()
   const first = allowances.tryStart(wanted);
   assert.ok("end" in first);
   assert.ok("question" in allowances.tryStart(wanted));
-  first.end(true);
+  first.end(false);
   assert.ok("end" in allowances.tryStart(wanted));
 });
