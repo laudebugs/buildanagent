@@ -272,18 +272,24 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 162 | At version 2.7.0, as of December 2026, ADK's TypeScript port logs an answer that breaks the schema, does not throw, and stores the value | § A schema | ✅ | Rows 52, 54 and 139, checked again: `dist/esm/agents/llm_agent.js:964` and `:976` in `@google/adk@2.7.0`, and `verify/google-adk/examples/06-structured-output.ts` passes. The default of 500 model calls (row 6) still holds: `dist/types/agents/run_config.d.ts:205` |
 
+## Running subagents can push spend past the cap (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 163 | With the Claude Agent SDK's `maxBudgetUsd`, running subagents can push spend further past the cap before they stop | § A cap | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter quoted only the first half of the sentence (row 25) |
+
 ## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 163 | Cloudflare Think adds a done tool to a workflow step's turn and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0 |
-| 164 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
+| 164 | When a workflow step asks for structured output, Cloudflare Think adds a done tool and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0. `:7825` prepares it only when the step has an output schema |
+| 165 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 144 |
-| ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 163) |
+| ✏️ corrected | 14 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163 and 164) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 164 |
+| Total | 165 |
