@@ -111,7 +111,10 @@ export const typeMembers = (src, marker) => {
   return { names, deprecated };
 };
 
-/** What a person has to look at before the results count: a gap in the docs, or a value this script could not read. */
+/**
+ * What a person has to look at before the results count: a documented name the package lacks, a differing default, or a
+ * value this script could not read.
+ */
 export function problemsIn(checks) {
   const problems = [];
   for (const [name, check] of Object.entries(checks))
