@@ -368,6 +368,7 @@ The owner decided on 2026-12-27 that every pull request tests [checks](../../pac
 | `X22` | Find what keeps `live-run.test.mjs` from exiting under Node (§3h gap 9; done) | X15 |
 | `X23` | Add Electron to the weekly update job (§3c, §3i) | None |
 | `X24` | Raise Wrangler in the three sites and miniflare in our packages, and delete their `ws` overrides (§3b) | None |
+| `X25` | Follow the Claude Agent SDK's move to MCP SDK v2, `@modelcontextprotocol/server` (§3c) | None |
 
 ## 5. Risks
 

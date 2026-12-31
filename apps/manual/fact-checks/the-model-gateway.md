@@ -226,17 +226,23 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 162 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | Corrects row 155's source after T92a. `packages/sdk/examples/12-budget.ts` now records the stop as a marked check, "the run stops on the budget", in place of the line that threw `expected a budget stop`, and reads `spentUsd` and `projectedUsd` only after a budget stop; all eight checks carry the mark |
 
+## Running subagents can push spend past the cap (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 163 | The Claude Agent SDK's spend can pass its cap by up to one response, plus what running subagents spend before they stop | § Cost | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter gave only the first half (row 92) |
+
 ## Re-checked on Pi 1.11.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 163 | Pi's `transformMessages` drops thinking from a different model, with the quoted comment, in `@earendil-works/pi-ai@1.11.0` | § Reasoning | ✅ | Row 71, checked again: `packages/ai/src/api/transform-messages.ts` is identical at `v1.5.2` and `v1.11.0` |
+| 164 | Pi's `transformMessages` drops thinking from a different model, with the quoted comment, in `@earendil-works/pi-ai@1.11.0` | § Reasoning | ✅ | Row 71, checked again: `packages/ai/src/api/transform-messages.ts` is identical at `v1.5.2` and `v1.11.0` |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 138 |
-| ✏️ corrected | 14 |
+| ✏️ corrected | 15 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 163 |
+| Total | 164 |

@@ -196,7 +196,7 @@ Per-argument tracking, as CaMeL does, is rejected for v1 because the split alrea
 
 **Agent side.** The ticket session holds one budget for the reader, planner and drafter together. Before each role, `triageTicket()` folds the `usage` entries of the ticket's child sessions and passes the remainder as `TurnOptions.budgetUsd`, or as `ResolveOptions.budgetUsd` when an approval resumes a role. A `budget` stop, an unknown price (`Cost.total: null`), `max_steps` or `no_progress` in any role ends the ticket with a handoff whose reason names the stop; nothing retries automatically. Offline tests use a fixed budget. Shadow runs with a $3 ceiling per ticket, HD8's per-trial cap. The production value is the p99 cost of resolved shadow tickets, which the owner confirms.
 
-**Evidence.** Claude's `maxBudgetUsd` and mini-swe-agent's `cost_limit` both overshoot by one response, so the agent takes the pre-emptive check ([agent guide §8][ag8]). The guide's settling test sets the budget above the p99 of resolved tickets and routes every stop to a person ([agent guide §10, decision 9][ag10]). A retry on a budget stop would spend more on the tickets that already cost most.
+**Evidence.** Claude's `maxBudgetUsd` and mini-swe-agent's `cost_limit` both overshoot by up to one response, and Claude's also by what running subagents spend before they stop, so the agent takes the pre-emptive check ([agent guide §8][ag8]). The guide's settling test sets the budget above the p99 of resolved tickets and routes every stop to a person ([agent guide §10, decision 9][ag10]). A retry on a budget stop would spend more on the tickets that already cost most.
 
 ### AD10. No classifier approves any call, and a classifier may only raise a tier
 
