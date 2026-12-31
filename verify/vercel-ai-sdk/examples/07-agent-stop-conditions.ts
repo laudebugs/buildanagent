@@ -1,5 +1,5 @@
 // ToolLoopAgent loops until a stop condition holds. Without stopWhen it stops after 20 steps and
-// logs a warning; hasToolCall stops after a named tool runs; an array is ORed; a cap sets stoppedBy to "stop-condition".
+// logs a warning; hasToolCall stops after that tool runs; an array is ORed; a cap sets stoppedBy to "stop-condition".
 // Docs: agents/loop-control.mdx, reference/ai-sdk-core/tool-loop-agent.mdx, has-tool-call.mdx
 import { hasToolCall, isStepCount, ToolLoopAgent, tool } from "ai";
 import { z } from "zod";

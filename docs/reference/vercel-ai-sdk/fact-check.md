@@ -1,6 +1,6 @@
 # The Vercel AI SDK docs match `ai@7.1.17` in their API tables, but a dozen examples lag the release
 
-A developer who copies an example from the AI SDK docs needs it to compile and run against the release npm installed. To test that promise, I checked the agent-relevant pages at git tag `ai@7.1.17` against `ai@7.1.17`, the release that the weekly SDK update pinned in December 2026 (it picks releases at least a week old). The first round, on 2026-11-18, used `ai@7.0.162`. The sections on the updates [to 7.0.173](#update-to-ai70173-2026-11-22) and [to 7.1.17](#update-to-ai7117-2026-12-31) say what each move changed. The pages are 87 MDX files, 76 of them with TypeScript blocks, the scope the owner chose: AI SDK Core, agents, harnesses, the core reference, the OpenAI and Anthropic provider pages and the Node cookbook. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/vercel-ai-sdk/`](../../../verify/vercel-ai-sdk/), with raw output in `verify/vercel-ai-sdk/results/`. The reference tables passed cleanly: every documented option of `generateText`, `streamText`, `ToolLoopAgent` and `tool()` exists, and the 20-step default matches. The examples fared worse. Of the 790 blocks, 13 disagree with the installed packages. Twelve of those use names from older majors, omit required arguments or misuse types. The thirteenth needs types for a browser API that its page tells you to install. One more block compiles but throws at runtime.
+A developer who copies an example from the AI SDK docs needs it to compile and run against the release npm installed. To test that promise, I checked the agent-relevant pages at git tag `ai@7.1.17` against `ai@7.1.17`, the release that the weekly SDK update pinned in December 2026 (it picks releases at least a week old). The first round, on 2026-11-18, used `ai@7.0.162`. The sections on the updates [to 7.0.173](#update-to-ai70173-2026-11-22) and [to 7.1.17](#update-to-ai7117-2026-12-31) say what each move changed. The pages are 87 MDX files, 76 of them with TypeScript blocks, the scope the owner chose: AI SDK Core, agents, harnesses, the core reference, the OpenAI and Anthropic provider pages and the Node cookbook. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/vercel-ai-sdk/`](../../../verify/vercel-ai-sdk/), with raw output in `verify/vercel-ai-sdk/results/`. The reference tables passed cleanly: every documented option of `generateText`, `streamText`, `ToolLoopAgent` and `tool()` exists, and the 20-step default matches. The examples fared worse. Of the 790 blocks, 13 disagree with the installed packages. Twelve of those use names from older majors, omit required arguments or misuse types. The thirteenth needs types for a browser API that its page tells you to install. Separately, one block that compiles throws at runtime.
 
 ## Reproduce the checks in three commands
 
@@ -53,9 +53,9 @@ A script compares the reference pages' parameter tables with the options the pac
 
 No documented option is missing from the package. The tables lag only in the other direction, by a few options per function.
 
-## Tier 4: all fifteen documented claims held
+## Tier 4: all sixteen documented claims held
 
-Nine programs in `verify/vercel-ai-sdk/examples/` assert documented behavior on `MockLanguageModelV4`, and all nine pass:
+Ten programs in `verify/vercel-ai-sdk/examples/` assert documented behavior on `MockLanguageModelV4`, and all ten pass:
 
 | Claim (doc page) | Test | Result |
 |---|---|---|
@@ -73,7 +73,8 @@ Nine programs in `verify/vercel-ai-sdk/examples/` assert documented behavior on 
 | `stoppedBy` is `"stop-condition"` when a cap ends the loop, while `finishReason` stays `"tool-calls"` (loop-control) | 07 | ✅ |
 | `hasToolCall` stops after that tool's step; condition arrays stop when any holds (loop-control, has-tool-call) | 07 | ✅ |
 | MCP tools become AI SDK tools, and a custom transport works (mcp-tools) | 08 | ✅ |
-| `MockLanguageModelV4` keeps tests offline (testing) | 01–09 | ✅ |
+| A text answer to a `"required"` tool choice makes `generateText` throw `ToolChoiceViolationError` (tools-and-tool-calling); `streamText` reports the same error | 18 | ✅ |
+| `MockLanguageModelV4` keeps tests offline (testing) | 01–09 and 18 | ✅ |
 
 One test of my own was wrong at first. Example 05 expected `NoOutputGeneratedError` for a schema failure, but the docs say `NoObjectGeneratedError`, and the package agrees. I fixed the test and added the case the docs assign to `NoOutputGeneratedError`.
 
@@ -97,7 +98,7 @@ One test of my own was wrong at first. Example 05 expected `NoOutputGeneratedErr
 
 ## Verdict: trust the reference tables, and compile examples before you copy them
 
-The AI SDK's reference tables are exact. Every documented option exists, the defaults match, and all fifteen behaviors we tested work as written, including tool approval, stop conditions, structured output and MCP. The examples lag the release in a few places: names from older majors (F1, F3), one missing opt-in (F2), and type-level slips in the provider pages and cookbook (F4–F7). A team can build from the docs if it compiles each copied example against its pinned version, uses `staticToolCalls` for typed tool handling, and reruns `pnpm run verify` at each upgrade.
+The AI SDK's reference tables are exact. Every documented option exists, the defaults match, and all sixteen behaviors we tested work as written, including tool approval, stop conditions, structured output and MCP. The examples lag the release in a few places: names from older majors (F1, F3), one missing opt-in (F2), and type-level slips in the provider pages and cookbook (F4–F7). A team can build from the docs if it compiles each copied example against its pinned version, uses `staticToolCalls` for typed tool handling, and reruns `pnpm run verify` at each upgrade.
 
 ## Update to `ai@7.0.173` (2026-11-22)
 
@@ -132,18 +133,18 @@ The weekly SDK update moved the pin from `ai@7.0.180` to `ai@7.1.17`. The mirror
 | Blocks that disagree with the package (`api-mismatch`) | 12 | 13, the same twelve and the WebMCP block |
 | Complete examples run, and how many ran (Tier 2) | 137, 121 | 144, 126 |
 | Documented options missing from the package (Tier 3) | 0 | 0 |
-| Behavioral claims that held (Tier 4) | 14 of 14 | 15 of 15, one of them new |
+| Behavioral claims that held (Tier 4) | 14 of 14 | 16 of 16, two of them new |
 
 - **F1 to F8 stand.** Upstream fixed none of them. Only the line numbers moved, and the findings above carry the new ones.
 - **The page count was wrong.** Earlier versions of this page said 74 pages. The mirror held 85 files at 7.0.173, and 74 was the number of pages with TypeScript blocks. It now holds 87 files, 76 of them with blocks. The two new pages cover durability and the move to harness V2.
-- **The API check had stopped working.** Since 7.0.178 the package splits its type declarations over several files, and since 7.1.14 its code too. `scripts/factcheck-api.mjs` read only the entry files. It therefore counted 0 settings for `ToolLoopAgent` at 7.0.180 without failing. It now follows the imports, and it stops when it can't find what it looks for.
-- **Our own examples pass.** All 17 do. Their transcripts differ only in the version number, apart from example 07, which now also checks `stoppedBy`.
+- **The API check had stopped working.** Since 7.0.178 the package splits its type declarations over several files, and since 7.1.14 its code too. `scripts/factcheck-api.mjs` read only the entry files. It now follows the imports, and it fails when it can't read a value or when the docs and the package disagree. A fixture test covers those cases.
+- **Our own examples pass.** All 18 do. The older transcripts differ only in the version number, apart from example 07, which now also checks `stoppedBy`. Example 18 is new and shows an ignored forced tool call.
 
 These changes in the docs matter to someone who builds an agent:
-- **`stoppedBy` names what ended the loop** (7.0.181), on the results of `generateText` and `streamText`. Until then, no field said that a cap had ended a run. `WorkflowAgent` and `HarnessAgent` don't report it yet, according to the loop-control page. The harness overview lists `result.stoppedBy` all the same.
+- **`stoppedBy` names what ended the loop** (7.0.181), on the results of `generateText` and `streamText`. Until then, no field said that a cap had ended a run. `HarnessAgent` 2.x reports it too, although the loop-control page still says that it doesn't. `WorkflowAgent` doesn't yet.
 - **Automatic denials aren't signed** (7.0.178). With `experimental_toolApprovalSecret` set, a client can't send a call that the policy denied back as approved. A denial that an older version signed stays valid until you change the secret.
-- **The approvals page covers crashes.** A new section says where to save an approved tool's result, and that an approval without a result has an unknown outcome.
+- **The approvals page covers crashes.** A new section says where to save an approved tool's result, recommends an idempotency key for the external service, and calls an approval without a result an unknown outcome.
 - **Steering can interrupt** (7.0.177). `interrupt: true` cuts short a model call that has produced no output yet. Without it, a message still waits for the step boundary.
 - **Stream errors are retried** (7.1.5). `maxRetries` now also covers a retryable error inside a stream, as long as no output has arrived.
-- **Harness 2.0 breaks with 1.x.** `HarnessAgent` sessions are durable, a 1.x session can't be resumed, and `@ai-sdk/workflow-harness` is deprecated. Our harness only type-checks these pages.
-- **Forced tool calls depend on the model.** Anthropic's API rejects them on some Claude models, and `@ai-sdk/anthropic` 4.0.127 then sends `auto` with a warning. Read in the provider's code and in Anthropic's docs, not run.
+- **Harness 2.0 breaks with 1.x.** `HarnessAgent` sessions are durable when you configure a `world`, a 1.x session can't be resumed, and `@ai-sdk/workflow-harness` is deprecated. Our harness only type-checks these pages.
+- **Forced tool calls depend on the model.** Anthropic's API rejects them on eight Claude models and with manual extended thinking. For six of the models and for manual thinking, `@ai-sdk/anthropic` 4.0.127 sends `auto` instead. If the model then skips the tool, `ai` throws `ToolChoiceViolationError` (since 7.0.88 in `generateText` and 7.0.94 in `streamText`). Example 18 runs the error on a mock model; the rest is read in the provider's code and in Anthropic's docs.

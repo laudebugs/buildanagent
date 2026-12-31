@@ -90,7 +90,7 @@ Copy:
 - **One model specification** that every provider implements, as Vercel's `LanguageModelV4` and pi-ai's provider interface do. Both let a test swap the model with one object (Vercel guide §1, Pi guide §12). Cloudflare shows the payoff: because both its chat classes call the AI SDK, the AI SDK's mock tests them unchanged (Cloudflare guide §12).
 - **Composable stop conditions**, such as Vercel's `isStepCount`, `hasToolCall` and condition arrays, with an explicit cap on every loop (Vercel guide §5).
 - **A first-party mock model in a `testing` export**, scripted by turns or computed from the request. `ScriptedModel`, `fauxProvider`, `MockLanguageModelV4` and LangChain's `fakeModel()` made five of the eight SDKs testable with one import, Cloudflare through the AI SDK. ADK needed a `BaseLlm` subclass, and Claude and Copilot each cost us a mock API (ADK guide §10, Copilot guide §11).
-- **Typed errors for each way a run ends**, as OpenAI's `MaxTurnsExceededError` and Vercel's `NoObjectGeneratedError` do, rather than a status field you can forget to check. Vercel's own step cap throws nothing; the result's `stoppedBy` field names it (Vercel guide §4).
+- **Typed errors for each way a run ends**, as OpenAI's `MaxTurnsExceededError` and Vercel's `NoObjectGeneratedError` do, rather than a status field you can forget to check. Vercel's own step cap throws nothing; the result's `stoppedBy` field reports only that a stop condition ended the run (Vercel guide §4).
 
 Avoid:
 - **Implicit routing.** Resolve a model only from an explicit provider, never from a hosted gateway, ambient cloud credentials or a logged-in user by default.

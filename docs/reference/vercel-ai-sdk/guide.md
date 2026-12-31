@@ -67,7 +67,7 @@ const result = await generateText({ model, tools: { weather }, stopWhen: isStepC
 
 > **Gotcha.** `generateText` and `streamText` default to `stopWhen: isStepCount(1)` (`reference/…/01-generate-text.mdx`). With that default, the SDK still runs the step's tools, but it never calls the model again, so `result.text` is empty. **[verified: 02]** Set `stopWhen` whenever you pass tools to these functions.
 
-Two fields tell you why a run ended. `finishReason` describes only the last model call, so a run that `isStepCount(3)` cuts off still reports `"tool-calls"`. Since 7.0.181, `stoppedBy` names what ended the loop: `"model"`, `"stop-condition"`, `"tool-without-execute"` or `"approval"` (`agents/04-loop-control.mdx`). **[verified: 07]** for the capped run; our examples don't check the other three values. `WorkflowAgent` and `HarnessAgent` don't report `stoppedBy` yet, according to the same page.
+Two fields tell you why a run ended. `finishReason` describes only the last model call, so a run that `isStepCount(3)` cuts off still reports `"tool-calls"`. Since 7.0.181, `stoppedBy` names what ended the loop: `"model"`, `"stop-condition"`, `"tool-without-execute"` or `"approval"` (`agents/04-loop-control.mdx`). **[verified: 07]** for the capped run; our examples don't check the other three values. `HarnessAgent` 2.x reports `stoppedBy` too, and `WorkflowAgent` doesn't yet. (The loop-control page still says that neither does.)
 
 A tool without `execute` stops the loop and hands the call to you, which is how the cookbook's manual agent loop works (`cookbook/05-node/55-manual-agent-loop.mdx`). Provider-defined tools, such as `anthropic.tools.bash_20250124()` or `openai.tools.webSearch()`, have schemas fixed by the provider. Some run on the provider's servers, and Anthropic's bash tool runs commands through an `experimental_sandbox` you supply (`providers/…/05-anthropic.mdx`).
 
@@ -104,7 +104,9 @@ prepareStep: ({ stepNumber }) =>
 
 The SDK calls it once per step with the steps so far. On each request it offers only the active tools, and it forwards a forced `toolChoice`. **[verified: 04]** Use `prepareStep` to force a lookup first, to switch to a cheaper model after research, or to trim long histories before they reach the model.
 
-> **Gotcha.** Some Claude models reject a forced tool call, among them Sonnet 5.5 and 5.6, Opus 5.5 and 5.6, and Fable 5.1 and 5.2. For those, `@ai-sdk/anthropic` 4.0.127 sends `toolChoice: "auto"` instead and adds a warning, so the model may answer without calling the tool. When you name a tool, the provider still sends only that tool. Check that the lookup ran instead of assuming it. `Output.object` isn't affected, because it uses the provider's structured output by default. We read this in the provider's code; example 04 runs on a mock model, which accepts any `toolChoice`.
+> **Gotcha.** A forced tool call can fail on Claude. Anthropic's API rejects one on Sonnet 5.5 and 5.6, Opus 5.5 and 5.6, and Fable 5.1 and 5.2, and on any model with manual extended thinking. In those cases, `@ai-sdk/anthropic` 4.0.127 sends `auto` instead. If the model then answers without calling the tool, `generateText` throws `ToolChoiceViolationError` and `streamText` reports it as a stream error. **[verified: 18]** for the error, on a mock model; the rest is read in the provider's code and in Anthropic's docs. Catch the error, or offer the tool through `activeTools`, ask for it in the prompt and check the call yourself.
+>
+> Two related cases behave differently. On Mythos 5.1 and 5.2, the provider still sends the forced choice, and the API answers with a 400 error. `Output.object` still works on the six models that the provider handles, because it uses native structured output. For maps, recursive schemas or more than ten optional fields, however, it falls back to a JSON tool that the model may skip.
 
 ## 7. Approval is a call-level policy, not a flag on the tool
 
@@ -128,7 +130,12 @@ The tool never runs on the first call. After approval it runs exactly once, and 
 
 > **Gotcha.** Approval responses arrive with the client's messages, so a client can forge one. Set `experimental_toolApprovalSecret` on the agent, or on `generateText` and `streamText`. The server then signs each approval request that needs a person with an HMAC, and rejects a tampered or forged response before the tool runs (`agents/06-tool-approvals.mdx`). **[verified: 13]** for a tampered call. Since 7.0.178, a call that your policy denied automatically gets no signature, so a client can't send it back as approved. A denial that an older version signed stays valid until you change the secret.
 
-An approved tool runs before the first model step of the second call, so a crash can lose its result. The approvals page tells you to record each result in `onToolExecutionEnd` and to save the messages in `prepareStep`, where a failed save stops the run before the next model call. If an approval has no result after a crash, treat its outcome as unknown and ask the external service before you run the tool again (not run by our examples).
+An approved tool runs before the first model step of the second call, so a crash can lose its result. The approvals page (`agents/06-tool-approvals.mdx`) tells you to save at two points:
+
+- Record each result in `onToolExecutionEnd`.
+- Save the full message history in `onStepStart`. The SDK swallows errors from that hook, so save in `prepareStep` instead if the run must not continue without a checkpoint.
+
+Neither point prevents a double write, because the process can die after the external service acts and before you save. Pass that service an idempotency key, such as the `toolCallId`. If an approval has no result after a crash, treat its outcome as unknown and ask the service before you run the tool again. Our examples don't run this recovery.
 
 Deterministic rules can come from an OPA policy through `@ai-sdk/policy-opa` (`agents/06-policy-tool-approvals.mdx`).
 
@@ -174,7 +181,7 @@ Four needs fall outside `ToolLoopAgent`, and the SDK answers each with a separat
 - **Memory.** There is no session store. The memory page lists three approaches: provider-defined memory tools (Anthropic's), memory providers such as Letta and Mem0, and a custom tool over your own store (`agents/06-memory.mdx`). Between calls, you keep `messages` yourself.
 - **Durability.** The docs now compare the ways to make a run durable on one page (`agents/07-durability.mdx`). `WorkflowAgent` in `@ai-sdk/workflow` runs the same loop as durable workflow steps, so a run survives restarts and approvals suspend the workflow. It accepts both the agent-level `toolApproval` and tool-level `needsApproval`, and `toolApproval` takes precedence (`agents/07-workflow-agent.mdx`). Its `generate()` stops after 20 steps like `ToolLoopAgent`, but its `stream()` has no step limit unless you set `stopWhen` (same page; not run by our examples).
 - **Subagents.** A subagent is a tool whose `execute` calls another agent, which keeps a long subtask's context out of the parent's history (`agents/06-subagents.mdx`).
-- **Harnesses.** `HarnessAgent` in `@ai-sdk/harness` runs a complete agent runtime, such as Claude Code, Codex or Pi, behind one AI SDK interface, with its own tools, sessions and compaction (`ai-sdk-harnesses/01-overview.mdx`). Version 2.0 makes its sessions durable and can't resume a 1.x session (`ai-sdk-harnesses/09-migrating-from-v1-to-v2.mdx`). The packages are still experimental.
+- **Harnesses.** `HarnessAgent` in `@ai-sdk/harness` runs a complete agent runtime, such as Claude Code, Codex or Pi, behind one AI SDK interface, with its own tools, sessions and compaction (`ai-sdk-harnesses/01-overview.mdx`). In version 2.0, sessions are durable when you configure a `world` (`ai-sdk-harnesses/02-harness-agent.mdx`), and a 1.x session can't be resumed (`ai-sdk-harnesses/09-migrating-from-v1-to-v2.mdx`). The packages are still experimental.
 
 This split matches the repo's reference architecture: a stateless loop in the core, with state and sandboxes behind separate interfaces. Our examples verify none of these four; the harness installs `@ai-sdk/harness` only to type-check its pages.
 
@@ -208,7 +215,7 @@ The run looks up the order, asks to refund it, resumes with the approval, refund
 pnpm install && pnpm --filter @buildanagent/verify-vercel-ai-sdk test
 ```
 
-## 16. Ten runnable examples back every [verified] claim
+## 16. Eleven runnable examples back every [verified] claim
 
 | File | Demonstrates |
 |---|---|
@@ -222,6 +229,7 @@ pnpm install && pnpm --filter @buildanagent/verify-vercel-ai-sdk test
 | `08-mcp-tools.ts` | `createMCPClient` over a custom in-process transport |
 | `09-triage-agent.ts` | The capstone, combining all of the above |
 | `13-approval-tamper.ts` | A signed approval that rejects an edited call |
+| `18-forced-tool-choice.ts` | `ToolChoiceViolationError` when the model ignores a forced tool call |
 
 The other seven examples in that directory back the chapters of [the book](../../../apps/manual/README.md).
 

@@ -2,7 +2,7 @@
 title: "The model gateway: one streaming method, retries, prompt caching, reasoning replay and cost"
 summary: A model gateway sits between your agent loop and every provider, so it is the one place that sees each call in the provider's terms. This chapter shows why one streaming method, retries, prompt caching, reasoning replay and cost accounting all live there, and what each of them must not do.
 opening: code
-sources: [buildanagent-gateway-readme-current, buildanagent-sdk-readme-current, buildanagent-agent-sdk-guide, anthropic-rate-limits, anthropic-streaming, openai-chat-completions-create, anthropic-errors, openai-rate-limits, anthropic-prompt-caching, anthropic-pricing, openai-prompt-caching, mcp-changelog-2026-07-28, anthropic-preserved-thinking, anthropic-prefix-checks, claude-agent-sdk-agent-loop]
+sources: [buildanagent-gateway-readme-current, buildanagent-sdk-readme-current, buildanagent-agent-sdk-guide, anthropic-rate-limits, anthropic-streaming, openai-chat-completions-create, anthropic-errors, openai-rate-limits, anthropic-prompt-caching, anthropic-pricing, openai-prompt-caching, mcp-changelog-2026-07-28, anthropic-preserved-thinking, anthropic-prefix-checks, anthropic-define-tools, claude-agent-sdk-agent-loop]
 glossary: [model-gateway, wire-protocol, delta, token]
 switchTo: [B4, B5, B8, B9]
 ---
@@ -143,7 +143,7 @@ At Sonnet 5.5's rates, the first call in the AI SDK's replay, with 3,973 tokens 
 
 Both providers ask for the same discipline, and a gateway is the right place to carry it, because the loop should not know where a provider puts its breakpoints. Our gateway takes one option, `cacheRetention`{checked=row-53}, with the values `"none"`, `"short"` and `"long"`, and each adapter maps it to its provider's controls. As of November 2026, the Anthropic adapter places up to three breakpoints, on the system prompt, the last tool and the last block of the last user message, under the API's limit of four. Our stub reads only the first of them, the mark on the system prompt, and the example checks that `cacheRetention` `"short"` sends it and `"none"` does not. The OpenAI adapter sends no caching field unless the model's flags ask for one [@buildanagent-gateway-readme-current]. The gateway also keeps each tool's wire name the same for a whole run, with a `ToolNameMap`{checked=row-54}, so that a renamed tool never resets the plate.
 
-The prefix is easy to break from the loop's side. In [[lst:prepare-step-ours]] and [[lst:prepare-step]], a hook offers one tool on the first step and none on the second, and the replay shows the tool list shrinking between requests. Ours is our SDK's `beforeModelCall` hook, which returns `activeTools`; the AI SDK's is `prepareStep`{checked=row-58}, which also forces the first tool, a setting our SDK lacks. Some Claude models reject a forced tool, as of December 2026, and the AI SDK then leaves the choice to the model and adds a warning. On Anthropic, by the rules above, the second request starts from a different front, so it reads nothing from the first's cache. That is our inference from two documented facts, not a measurement, because the example calls no provider. A loop that narrows tools per step buys focus and pays for it in cache reads. The better move, from [[ch:talking-to-a-model]], is to announce a change in a new message at the end and leave the front alone.
+The prefix is easy to break from the loop's side. In [[lst:prepare-step-ours]] and [[lst:prepare-step]], a hook offers one tool on the first step and none on the second, and the replay shows the tool list shrinking between requests. Ours is our SDK's `beforeModelCall` hook, which returns `activeTools`; the AI SDK's is `prepareStep`{checked=row-58}, which also forces the first tool, a setting our SDK lacks. On Anthropic, by the rules above, the second request starts from a different front, so it reads nothing from the first's cache. That is our inference from two documented facts, not a measurement, because the example calls no provider. Changing only the tool choice costs less, but it still invalidates the cached messages [@anthropic-define-tools]. A loop that narrows tools per step buys focus and pays for it in cache reads. The better move, from [[ch:talking-to-a-model]], is to announce a change in a new message at the end and leave the front alone.
 
 ::::tabs
 :::listing[Our SDK]{#prepare-step-ours file="packages/sdk/examples/11-prepare-step.ts" region="prepare-step" replay}
@@ -151,7 +151,7 @@ The prefix is easy to break from the loop's side. In [[lst:prepare-step-ours]] a
 ::note[Step 1 offers no tools. The second request's tool list is empty, so its front differs from the first's.]{#second-step}
 :::
 :::listing[AI SDK]{#prepare-step file="verify/vercel-ai-sdk/examples/04-prepare-step.ts" region="prepare-step" replay}
-::note[Step 0 offers only `search` and forces it. The first request carries one tool.]{#first-step}
+::note[Step 0 offers only `search` and forces it. The first request carries one tool. As of December 2026, some Claude models reject a forced tool [@anthropic-define-tools]. The AI SDK then lets the model choose, but it throws an error if the model answers without the tool.]{#first-step}
 ::note[Step 1 offers no tools. The second request's tool list is empty, so its front differs from the first's.]{#second-step}
 :::
 ::::

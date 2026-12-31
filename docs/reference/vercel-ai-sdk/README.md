@@ -6,8 +6,8 @@ TypeScript reference for the [Vercel AI SDK](https://github.com/vercel/ai), pinn
 |---|---|
 | [guide.md](guide.md) | Our reference: the loop, model routing, tools and stop conditions, `ToolLoopAgent`, `prepareStep`, tool approval, structured output, streaming, MCP, what lives outside the core, offline testing, telemetry, a production checklist and the triage-agent capstone |
 | [fact-check.md](fact-check.md) | How accurate the docs are: type-checks of 790 blocks, offline runs, an API-surface diff and behavioral tests |
-| [`source/`](source/) | Mirror of the 87 in-scope pages and the Apache-2.0 `LICENSE`, at tag `ai@7.1.17`. Committed, because the license allows redistribution; `_manifest.json` lists every page |
-| [../../../verify/vercel-ai-sdk/](../../../verify/vercel-ai-sdk/) | Verification harness, mock-model runner, and our 17 verified examples |
+| [`source/`](source/) | Mirror of the 87 in-scope pages and the Apache-2.0 `LICENSE`, at tag `ai@7.1.17`. Committed, because the license allows redistribution; `_manifest.json` lists the mirrored folders and single files |
+| [../../../verify/vercel-ai-sdk/](../../../verify/vercel-ai-sdk/) | Verification harness, mock-model runner, and our 18 verified examples |
 
 ## Regenerate the mirror and re-verify
 
