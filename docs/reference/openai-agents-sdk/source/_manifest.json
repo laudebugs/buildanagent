@@ -1,14 +1,13 @@
 {
   "repo": "https://github.com/openai/openai-agents-js",
-  "tag": "v0.22.0",
-  "commit": "8aeac0eb255dbdff9adcdc65a0eae638cbcea74f",
-  "fetchedAt": "2026-11-22T21:18:53.684Z",
+  "tag": "v0.25.0",
+  "commit": "95101bece1ba5cfc92686ed93d2fda3f964cd0ba",
+  "fetchedAt": "2026-12-31T07:58:41.136Z",
   "paths": [
     "/LICENSE",
     "/packages/agents/README.md",
     "/docs/src/content/docs/",
-    "/examples/docs/",
-    "/examples/basic/prompt-id.ts"
+    "/examples/docs/"
   ],
   "excluded": [
     "docs translations: ja, ko, zh",

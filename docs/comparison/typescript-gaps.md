@@ -1,6 +1,6 @@
 # TypeScript gaps: the ports miss batteries more than core loop features
 
-*As of November 2026, and for Claude as of December 2026. Each gap cites the primary-language source or docs at a recorded tag or, for Claude's Python SDK, its PyPI source distribution. It also cites the TypeScript package's `.d.ts` at the version pinned in `verify/<sdk>/package.json`. Paths that start with `dist/` are relative to that package in `verify/<sdk>/node_modules/`.*
+*As of November 2026, and for Claude and OpenAI as of December 2026. Each gap cites the primary-language source or docs at a recorded tag or, for Claude's Python SDK, its PyPI source distribution. It also cites the TypeScript package's `.d.ts` at the version pinned in `verify/<sdk>/package.json`. Paths that start with `dist/` are relative to that package in `verify/<sdk>/node_modules/`.*
 
 Every reference in this repo covers the TypeScript package, because our stack is TypeScript ([language policy](../plans/sdk-references.md#language-policy-typescript-references-with-a-parity-check-decided-2026-11-18)). Three of the eight SDKs are Python first, though, and the Claude and Copilot SDKs ship official packages in other languages. A team that reads a Python page, or a bilingual one, can plan on a feature that its npm package lacks. For each SDK with a non-TypeScript primary or sibling, this report lists three kinds of gap: features the TypeScript package lacks, features it has in a weaker form, and features it has that the docs show only for the primary language. The core loop is at parity everywhere we looked: agents, function tools, handoffs or sub-agents, guardrails or middleware, approvals, sessions, MCP and tracing all exist in TypeScript. The gaps sit in the batteries, the ready-made parts around the loop, such as storage backends, voice pipelines, shell helpers and test suites. Google ADK, OpenAI and LangChain trail on batteries, and the Claude and Copilot TypeScript packages match or exceed their siblings.
 
@@ -9,7 +9,7 @@ Every reference in this repo covers the TypeScript package, because our stack is
 | SDK | Primary language | Versions compared | Lacks | Weaker | Docs-only |
 |---|---|---|---|---|---|
 | [Google ADK](#google-adk-the-docs-tag-167-sections-python-only-and-the-port-has-the-whole-api-for-60) | Python | `google-adk` 2.14.1 vs `@google/adk` 2.7.0 | 48 tagged sections | 1 | 60 tagged sections |
-| [OpenAI Agents SDK](#openai-agents-sdk-typescript-lacks-storage-backends-the-voice-pipeline-and-developer-utilities) | Python | `openai-agents` 0.24.0 vs `@openai/agents` 0.21.0 | 9 | 2 | 0 |
+| [OpenAI Agents SDK](#openai-agents-sdk-typescript-lacks-storage-backends-the-voice-pipeline-and-developer-utilities) | Python | `openai-agents` 0.29.0 vs `@openai/agents` 0.25.0 | 8 | 2 | 0 |
 | [LangChain](#langchain-typescript-lacks-the-shell-and-file-search-middleware-checkpoint-encryption-and-test-suites) | Python | `langchain` 1.4.8 and `langgraph` 1.2.19 vs `langchain` 1.6.1 and `@langchain/langgraph` 1.6.0 | 8 | 2 | 4 |
 | [GitHub Copilot SDK](#github-copilot-sdk-typescript-is-a-first-class-sdk-and-lacks-only-rust-extras) | TypeScript, with five sibling SDKs | Rust and four others vs `@github/copilot-sdk` 1.0.31 | 1 | 2 | 0 |
 | [Claude Agent SDK](#claude-agent-sdk-typescript-leads-python-and-trails-it-in-one-small-place) | TypeScript and Python, both first-party | `claude-agent-sdk` 0.2.203 vs `@anthropic-ai/claude-agent-sdk` 0.3.355 | 0 | 1 | 0 |
@@ -35,42 +35,41 @@ ADK is the one SDK where a TypeScript builder should distrust the docs in both d
 
 ## OpenAI Agents SDK: TypeScript lacks storage backends, the voice pipeline and developer utilities
 
-`@openai/agents` 0.21.0 matches Python `openai-agents` 0.24.0 on every core feature I compared. Both have function tools and the same hosted tools, from web search and code interpreter to computer use, shell, apply-patch and tool search. Both also have input, output and tool guardrails with `runInParallel`, handoffs with input filters, and MCP over stdio, SSE and streamable HTTP. Trace processors, realtime agents, retry policies, `ScriptedModel`, the Codex tool and sandbox agents with the same mounts exist on both sides too. The gaps are batteries that Python ships and JavaScript leaves to you.
+`@openai/agents` 0.25.0 matches Python `openai-agents` 0.29.0 on every core feature I compared. Both have function tools and the same hosted tools, from web search and code interpreter to computer use, shell, apply-patch and tool search. Both also have input, output and tool guardrails with `runInParallel`, handoffs with input filters, and MCP over stdio, SSE and streamable HTTP. Trace processors, realtime agents, retry policies, `ScriptedModel`, the Codex tool, sandbox agents with the same hosted clients, and an A2A client and executor exist on both sides too. The gaps are batteries that Python ships and JavaScript leaves to you.
 
-**Sources:** Python source and docs at [`openai/openai-agents-python`](https://github.com/openai/openai-agents-python) tag `v0.24.0` (commit `17d994bd`, 2026-10-15), rendered at [openai.github.io/openai-agents-python](https://openai.github.io/openai-agents-python/). Python paths are relative to `src/agents/`. TypeScript types from `@openai/agents-core`, `-openai`, `-realtime` and `-extensions` 0.21.0 (published 2026-10-20). JavaScript docs from the [mirror](../reference/openai-agents-sdk/source/) at tag `v0.21.0`.
+**Sources:** Python source and docs at [`openai/openai-agents-python`](https://github.com/openai/openai-agents-python) tag `v0.29.0` (commit `853434bc`, 2026-12-21), rendered at [openai.github.io/openai-agents-python](https://openai.github.io/openai-agents-python/). Python paths are relative to `src/agents/`. TypeScript types from `@openai/agents-core`, `-openai`, `-realtime` and `-extensions` 0.25.0 (published 2026-12-21). JavaScript docs from the [mirror](../reference/openai-agents-sdk/source/) at tag `v0.25.0`. The first comparison, in November 2026, paired Python 0.24.0 with TypeScript 0.21.0 and counted nine gaps. The ninth was a Runloop sandbox client. JavaScript removed its client in 0.21.0, and Python 0.29.0 no longer has one either.
 
-### Lacks: nine features
+### Lacks: eight features
 
-| Feature | Python 0.24.0 | TypeScript 0.21.0 |
+| Feature | Python 0.29.0 | TypeScript 0.25.0 |
 |---|---|---|
 | Database session backends | `SQLiteSession` (`memory/sqlite_session.py:18`), plus `AsyncSQLiteSession`, `RedisSession`, `SQLAlchemySession`, `MongoDBSession` and `DaprSession` in `extensions/memory/`; listed in `docs/sessions/index.md` | Only `MemorySession` (`agents-core dist/memory/memorySession.d.ts`), `OpenAIConversationsSession` and `OpenAIResponsesCompactionSession` (`agents-openai dist/memory/`). The JS sessions page points to sample backends under the repo's `examples/memory/` (`guides/sessions.mdx:23`) |
-| Branching session with usage analytics | `AdvancedSQLiteSession` (`extensions/memory/advanced_sqlite_session.py:59`), with `create_branch_from_turn` and `store_run_usage`; `docs/sessions/advanced_sqlite_session.md` | No branching session in any `.d.ts` |
-| Encrypted session wrapper | `EncryptedSession` (`extensions/memory/encrypt_session.py:116`), encryption plus TTL over another backend; `docs/sessions/encrypted_session.md` | No `EncryptedSession` |
-| Nested handoff history (beta) | `RunConfig.nest_handoff_history` and `handoff_history_mapper` (`run_config.py:385`, `:400`), and the `nest_handoff_history` filter (`extensions/handoff_filters.py:28`); `docs/handoffs.md:122` | `agents-core dist/extensions/handoffFilters.d.ts` declares only `removeAllTools`; no history-nesting option on the runner |
-| Tool-output trimmer | `ToolOutputTrimmer` (`extensions/tool_output_trimmer.py:88`), a ready-made `call_model_input_filter` that shortens old tool outputs | No trimmer. `callModelInputFilter` exists (`agents-core dist/run.d.ts:165`), so you write the filter yourself |
+| Branching session with usage analytics | `AdvancedSQLiteSession` (`extensions/memory/advanced_sqlite_session.py:66`), with `create_branch_from_turn` and `store_run_usage`; `docs/sessions/advanced_sqlite_session.md` | No branching session in any `.d.ts` |
+| Encrypted session wrapper | `EncryptedSession` (`extensions/memory/encrypt_session.py:124`), encryption plus TTL over another backend; `docs/sessions/encrypted_session.md` | No `EncryptedSession` |
+| Nested handoff history (beta) | `RunConfig.nest_handoff_history` and `handoff_history_mapper` (`run_config.py:385`, `:400`), and the `nest_handoff_history` function (`handoffs/history.py:83`); `docs/handoffs.md:122` | `agents-core dist/extensions/handoffFilters.d.ts` declares only `removeAllTools`; no history-nesting option on the runner |
+| Tool-output trimmer | `ToolOutputTrimmer` (`extensions/tool_output_trimmer.py:88`), a ready-made `call_model_input_filter` that shortens old tool outputs | No trimmer. `callModelInputFilter` exists (`agents-core dist/run.d.ts:178`), so you write the filter yourself |
 | Voice pipeline (speech-to-text, agent, text-to-speech) | `VoicePipeline` (`voice/pipeline.py:24`) with `OpenAISTTModel` and `OpenAITTSModel`; `docs/voice/pipeline.md` | No `VoicePipeline`. JavaScript voice agents are realtime agents only (`guides/voice-agents.mdx`) |
-| Terminal REPL | `run_demo_loop` (`repl.py:15`); `docs/repl.md` | No `runDemoLoop` |
+| Terminal REPL | `run_demo_loop` (`repl.py:54`); `docs/repl.md` | No `runDemoLoop` |
 | Agent-graph visualization | `draw_graph` (`extensions/visualization.py:406`), Graphviz output; `docs/visualization.md` | No graph helper |
-| Runloop sandbox client | `RunloopSandboxClient` (`extensions/sandbox/runloop/sandbox.py:1563`); `docs/sandbox/clients.md:152` | `@openai/agents-extensions` exports Blaxel, Cloudflare, Daytona, E2B, Modal and Vercel sandbox clients, but no Runloop client (`package.json` `exports`) |
 
 Python's LiteLLM and any-llm model adapters (`extensions/models/`) have no JavaScript port. The JavaScript SDK reaches other providers through `aisdk()` instead, so I count that difference as a different design rather than a gap.
 
 ### Weaker: two features
 
-| Feature | Python 0.24.0 | TypeScript 0.21.0 |
+| Feature | Python 0.29.0 | TypeScript 0.25.0 |
 |---|---|---|
-| Per-run history limit | `SessionSettings(limit=N)` through `RunConfig.session_settings` (`memory/session_settings.py:31`; `docs/sessions/index.md:100`) | `Session.getItems(limit?)` exists (`agents-core dist/memory/session.d.ts:33`), but the run options have no limit; trim history in a `sessionInputCallback` (`dist/run.d.ts:160`) |
-| Listed tracing integrations | 31 third-party processors under "External tracing processors list" (`docs/tracing.md:223`) | 5 on the same list (`guides/tracing.mdx:126`). The processor API is the same, `addTraceProcessor` and `setTraceProcessors` (`agents-core dist/tracing/index.d.ts`), so the gap is in vendor support, not in the SDK |
+| Per-run history limit | `SessionSettings(limit=N)` through `RunConfig.session_settings` (`memory/session_settings.py:37`; `docs/sessions/index.md:126`) | `Session.getItems(limit?)` exists (`agents-core dist/memory/session.d.ts:33`), but the run options have no limit; trim history in a `sessionInputCallback` (`dist/run.d.ts:173`) |
+| Listed tracing integrations | 31 third-party processors under "External tracing processors list" (`docs/tracing.md:245`) | 5 on the same list (`guides/tracing.mdx:136`). The processor API is the same, `addTraceProcessor` and `setTraceProcessors` (`agents-core dist/tracing/index.d.ts`), so the gap is in vendor support, not in the SDK |
 
 ### Docs-only: none found
 
-The JavaScript SDK has its own docs site, so Python-only pages don't hide JavaScript features. Every JavaScript feature I checked has its own page or example, including tool namespaces, programmatic tool calling, retry policies, `callModelInputFilter`, tool search and the Codex tool.
+The JavaScript SDK has its own docs site, so Python-only pages don't hide JavaScript features. Tool namespaces, programmatic tool calling, retry policies, `callModelInputFilter`, tool search and the Codex tool each have a page or an example. Newer parts, such as A2A and `runHandoffInputGuardrails`, have no page on that site yet.
 
 ### TypeScript-only: browser and telephony transports and the AI SDK bridge
 
 - **Browser WebRTC:** `OpenAIRealtimeWebRTC` (`agents-realtime dist/openaiRealtimeWebRtc.d.ts:69`). The Python docs state that the Python SDK provides no browser WebRTC transport (`docs/realtime/transport.md:7`).
 - **Telephony and edge transports:** `TwilioRealtimeTransportLayer` and `CloudflareRealtimeTransportLayer` in `@openai/agents-extensions`. Python ships no such class in `src/agents/`.
-- **Vercel AI SDK bridge:** `aisdk()` runs an agent on any AI SDK provider model (`agents-extensions dist/ai-sdk/index.d.ts:99`), and `createAiSdkUiMessageStreamResponse` streams a run to AI SDK UI (`dist/ai-sdk-ui/uiMessageStream.d.ts:19`).
+- **Vercel AI SDK bridge:** `aisdk()` runs an agent on any AI SDK provider model (`agents-extensions dist/ai-sdk/index.d.ts:101`), and `createAiSdkUiMessageStreamResponse` streams a run to AI SDK UI (`dist/ai-sdk-ui/uiMessageStream.d.ts:35`).
 
 A TypeScript builder on this SDK should plan to write a durable `Session`, because only memory and OpenAI-hosted sessions ship. Start from the repo's `examples/memory/` samples, and add encryption and history limits in that class.
 
@@ -155,7 +154,7 @@ A TypeScript builder on Claude gets the fuller SDK. Run `runSessionStoreConforma
 
 - **Primary-language behavior.** No Python, Rust or other non-TypeScript code ran. Each "lacks" row rests on a class or option name in the primary source and its absence from the TypeScript `.d.ts`; each "weaker" row rests on declared options.
 - **Separate TypeScript packages outside the pins.** LangChain's JavaScript MCP adapter (`@langchain/mcp-adapters`) and the Postgres, SQLite, MongoDB and Redis checkpointers are separate npm packages that our harness doesn't install. Python's built-in `langchain.mcp.MCPAdapter` (`langchain_v1/langchain/mcp/adapter.py:125`) and its Python-only connection patterns (`langchain/mcp/connections.mdx:41`) therefore stay unclassified.
-- **Newer releases.** As of 2026-11-18, `openai-agents` 0.25.0, `langchain` 1.5.0 and `langgraph` 1.2.22 are out on PyPI, and `@openai/agents` 0.22.0, `langchain` 1.6.6 and `@langchain/langgraph` 1.7.5 are out on npm. As of 2026-12-29, `claude-agent-sdk` 0.2.205 is out on PyPI and `@anthropic-ai/claude-agent-sdk` 0.3.358 on npm. Some gaps may have closed or opened since the pins.
+- **Newer releases.** As of 2026-11-18, `langchain` 1.5.0 and `langgraph` 1.2.22 are out on PyPI, and `langchain` 1.6.6 and `@langchain/langgraph` 1.7.5 are out on npm. As of 2026-12-31, `openai-agents` 0.30.0 is out on PyPI, and `@openai/agents` 0.25.0 is still the latest on npm. As of 2026-12-29, `claude-agent-sdk` 0.2.205 is out on PyPI and `@anthropic-ai/claude-agent-sdk` 0.3.358 on npm. Some gaps may have closed or opened since the pins.
 - **Partner packages.** LangChain's provider middleware (`langchain-anthropic`, `langchain-aws`, `langchain-openai`) and ADK's third-party integrations were read from docs only.
 - **Kotlin, Go and Java ADK, and the non-Rust Copilot siblings,** beyond their READMEs.
 

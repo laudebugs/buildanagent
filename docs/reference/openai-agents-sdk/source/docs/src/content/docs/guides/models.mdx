@@ -7,7 +7,6 @@ import { Aside, Code } from '@astrojs/starlight/components';
 import modelCustomProviderExample from '../../../../../examples/docs/models/customProviders.ts?raw';
 import setDefaultOpenAIKeyExample from '../../../../../examples/docs/config/setDefaultOpenAIKey.ts?raw';
 import modelSettingsExample from '../../../../../examples/docs/models/modelSettings.ts?raw';
-import promptIdExample from '../../../../../examples/basic/prompt-id.ts?raw';
 import agentWithModelExample from '../../../../../examples/docs/models/agentWithModel.ts?raw';
 import runnerWithModelExample from '../../../../../examples/docs/models/runnerWithModel.ts?raw';
 import gpt5DefaultModelSettingsExample from '../../../../../examples/docs/models/gpt5DefaultModelSettings.ts?raw';
@@ -20,7 +19,7 @@ import gpt56RequestControlsExample from '../../../../../examples/docs/models/gpt
 Every Agent ultimately calls an LLM. The SDK abstracts models behind two lightweight interfaces:
 
 - [`Model`](/openai-agents-js/openai/agents/interfaces/model) – knows how to make _one_ request against a specific API.
-- [`ModelProvider`](/openai-agents-js/openai/agents/interfaces/modelprovider) – resolves human‑readable model **names** (e.g. `'gpt-5.6-sol'`) to `Model` instances.
+- [`ModelProvider`](/openai-agents-js/openai/agents/interfaces/modelprovider) – resolves human‑readable model **names** (e.g. `'gpt-6.2-sol'`) to `Model` instances.
 
 In day‑to‑day work you normally only interact with model **names** and occasionally `ModelSettings`.
 
@@ -34,14 +33,14 @@ In day‑to‑day work you normally only interact with model **names** and occas
 
 ### Default model
 
-When you don't specify a model when initializing an `Agent`, the default model will be used. The default is currently [`gpt-5.6-luna`](https://developers.openai.com/api/docs/models/gpt-5.6-luna) with `reasoning.effort: "none"` and `text.verbosity: "low"` for efficient, high-volume agent workloads.
+When neither the `Agent` nor the `Runner` specifies a model, the OpenAI provider uses its default. The default is currently [`gpt-5.6-luna`](https://developers.openai.com/api/docs/models/gpt-5.6-luna) with `reasoning.effort: "none"` and `text.verbosity: "low"` for efficient, high-volume agent workloads.
 
-If you want to switch to another model like `gpt-5.6-sol`, there are two ways to configure your agents.
+If you want to switch to another model like `gpt-6.2-sol`, there are two ways to configure your agents.
 
-First, if you want to consistently use a specific model for all agents that do not set a custom model, set the `OPENAI_DEFAULT_MODEL` environment variable before running your agents.
+First, set the OpenAI provider's default model with the `OPENAI_DEFAULT_MODEL` environment variable before running your agents.
 
 ```bash
-export OPENAI_DEFAULT_MODEL=gpt-5.6-sol
+export OPENAI_DEFAULT_MODEL=gpt-6.2-sol
 node my-awesome-agent.js
 ```
 
@@ -67,7 +66,7 @@ If latency and cost matter, start with the default `gpt-5.6-luna` configuration 
 
 #### Non-GPT-5 models
 
-If you pass a non–GPT-5 model name without custom `modelSettings`, the SDK reverts to generic `modelSettings` compatible with any model.
+For GPT-6.2 Sol, the SDK defaults to low text verbosity and lets the API choose the reasoning effort. Use `modelSettings: { reasoning: { effort: 'low' } }` to set the effort explicitly. The SDK uses generic `modelSettings` for models outside the GPT-5-and-newer reasoning family.
 
 ---
 
@@ -107,7 +106,7 @@ When you instantiate `OpenAIProvider` directly, these options control client con
 | `useResponsesWebSocket` | Use the WebSocket transport for Responses models resolved by this provider. Defaults to the process-wide `setOpenAIResponsesTransport(...)` setting. |
 | `cacheResponsesWebSocketModels` | Reuse websocket-backed Responses model wrappers for connection reuse. Defaults to `true`; call `provider.close()` during shutdown to close cached wrappers. |
 | `responsesWebSocketOptions` | Configure client keepalive with `pingIntervalMs` and `pingTimeoutMs`. |
-| `strictFeatureValidation` | For Chat Completions models, raise `UserError` for Responses-only features such as `previousResponseId`, `conversationId`, `prompt`, and assistant message phases. By default those features are warned and ignored. |
+| `strictFeatureValidation` | For Chat Completions models, raise `UserError` for Responses-only features such as `previousResponseId`, `conversationId`, and assistant message phases. By default those features are warned and ignored. |
 
 When `apiKey`, `baseURL`, `organization`, or `project` is present, that `OpenAIProvider` constructs its own OpenAI client with the provider-specific values instead of reusing the client configured by `setDefaultOpenAIClient(...)`. When none of those options or `openAIClient` is present, the provider can reuse the SDK-wide default client. `websocketBaseURL` changes the Responses WebSocket target but does not by itself replace the HTTP client.
 
@@ -120,6 +119,12 @@ The [Responses streaming protocol](https://developers.openai.com/api/reference/r
 The SDK treats an unsuccessful terminal state as a response that may already have started and is unsafe to replay. For a non-streaming run, the default retry advice does not automatically repeat the request; a custom retry policy must explicitly approve an unsafe replay before the runner can retry it. For a streaming run, the runner does not retry after it emits the raw terminal event, even when a custom retry policy approves unsafe replay. If the unsuccessful response reports usage, the runner still includes that usage in tracing and run accounting. A streamed result retains the usage in `result.state.usage` even though `result.completed` rejects.
 
 An unsuccessful response does not become a successful `ModelResponse`, is not appended to `rawResponses` or session history, and does not execute output items from that response. Streaming consumers can still inspect the original terminal event through the raw model event stream before `result.completed` rejects. Do not treat partial terminal output as replayable history or final output.
+
+#### Responses background mode
+
+For [background mode](https://developers.openai.com/api/docs/guides/background), use the Responses API directly and save the response ID. `OpenAIResponsesModel` forwards `background: true` from `modelSettings.providerData.extraBody`, but the runner does not poll for completion. If a non-streaming request returns `queued` or `in_progress` without a final message, the runner can start another model turn and submit a new request, duplicating work.
+
+If you already started a background response, check its status before resubmitting. `result.lastResponseId` can be `undefined` or refer to a later turn. Once you know the ID of the response you want to check, call `await client.responses.retrieve(responseId)` with your OpenAI client. While the status is `queued` or `in_progress`, wait and check the same ID again. Retrieving a response does not resume the agent run.
 
 #### Chat Completions truncation
 
@@ -144,7 +149,7 @@ You do not need `withResponsesWebSocketSession(...)` or a custom `OpenAIProvider
 Transport selection follows model resolution:
 
 - `setOpenAIResponsesTransport('websocket')` only affects string model names that are later resolved through the OpenAI provider while using the Responses API.
-- If you pass a concrete `Model` instance to an `Agent` or `Runner`, that instance is used as-is. `OpenAIResponsesWSModel` stays on WebSocket, `OpenAIResponsesModel` stays on HTTP, and `OpenAIChatCompletionsModel` stays on Chat Completions.
+- If the selected model is a `Model` instance, the runner uses it as-is. `OpenAIResponsesWSModel` stays on WebSocket, `OpenAIResponsesModel` stays on HTTP, and `OpenAIChatCompletionsModel` stays on Chat Completions.
 - If you provide your own `modelProvider`, that provider controls model resolution. Enable WebSocket there instead of relying on the global setter.
 - If you route through a proxy, gateway, or other OpenAI-compatible endpoint, the target must support the WebSocket `/responses` endpoint. You may also need to set `websocketBaseURL` explicitly.
 
@@ -247,7 +252,7 @@ Do not combine this model with SDK handoffs, `reasoning.summary`, or `max_tool_c
 | `toolChoice` | `'auto' \| 'required' \| 'none' \| string` | See [forcing tool use](/openai-agents-js/guides/agents#forcing-tool-use). On OpenAI Responses, `toolChoice: 'computer'` forces the GA built-in computer tool when available. |
 | `parallelToolCalls` | `boolean` | Allow parallel function calls where supported. |
 | `truncation` | `'auto' \| 'disabled'` | Token truncation strategy. |
-| `maxTokens` | `number` | Maximum tokens in the response. |
+| `maxTokens` | `number` | Maximum output tokens per response, where supported. OpenAI reasoning models count reasoning tokens toward this limit and can reach it before producing text. See [Chat Completions truncation](#chat-completions-truncation). |
 | `timeoutMs` | `number` | Cooperative timeout in milliseconds for each model request attempt. Must be finite, greater than `0`, and no greater than `2147483647`. |
 | `store` | `boolean` | Persist the response for retrieval / RAG workflows. |
 | `promptCacheRetention` | `'in-memory' \| '24h' \| null` | Controls the legacy maximum prompt-cache retention policy when supported. This is independent of `promptCacheOptions.ttl`. |
@@ -262,11 +267,11 @@ Do not combine this model with SDK handoffs, `reasoning.summary`, or `max_tool_c
 | `preserveRawUsage` | `boolean` | Preserve a detached, JSON-compatible snapshot of provider usage before SDK normalization on each completed model response. Disabled by default. |
 | `retry` | `ModelRetrySettings` | Runtime-only opt-in retry config. See [Model retries](#model-retries). |
 
-Attach settings at either level:
+Set `modelSettings` on a runner to share defaults across agents. The agent below uses a `temperature` of `0.7` even if the runner sets it to `0.3`.
 
 <Code lang="typescript" code={modelSettingsExample} title="Model settings" />
 
-`Runner`‑level settings override conflicting per-agent settings. Nested fields in `reasoning`, `text`, `promptCacheOptions`, and `retry` are merged across runner and agent settings unless you explicitly clear an inherited value with `undefined`.
+The SDK merges `reasoning`, `text`, `promptCacheOptions`, and `retry` field by field. Omit a field to inherit the runner's value, or set it to `undefined` to clear that value. If the agent sets `providerData`, it replaces the runner's entire `providerData` object.
 
 When `timeoutMs` expires, the SDK aborts the current model request attempt. If retry processing neither starts another attempt nor surfaces a different failure, the SDK raises [`ModelTimeoutError`](/openai-agents-js/openai/agents-core/classes/modeltimeouterror). A run-level abort signal still cancels the whole run. If model retries are enabled, the retry policy evaluates the timeout like another failed attempt; the SDK retries only when that policy opts in and the request is safe to replay or the application explicitly approves an unsafe replay.
 
@@ -288,7 +293,11 @@ Explicit breakpoints are supported on GPT-5.6 and later models. The supported co
 
 ### Model retries
 
-Retries are runtime-only and opt-in. The SDK does not retry model requests unless you configure `modelSettings.retry` and your policy returns a retry decision.
+To enable runner retries, set a `policy` and a positive `maxRetries` in `modelSettings.retry`. The policy applies only at runtime. The runner retries a failed model call only when the policy and the [safety checks](#safety-boundaries) allow it.
+
+By default, the [OpenAI TypeScript client](https://github.com/openai/openai-node#retries) retries some HTTP requests after errors such as a rate limit (HTTP 429). On the first attempt of each model call, the client can retry before the runner sees the error. Client retries do not count toward `modelSettings.retry.maxRetries`. When the runner retries the call, the built-in Responses and Chat Completions models disable client retries for that attempt.
+
+Setting `modelSettings.retry.maxRetries` to `0` disables only runner retries. To disable HTTP retries from the first attempt, set `maxRetries: 0` on the OpenAI client. Pass that client to `OpenAIProvider` through the `openAIClient` option.
 
 <Code lang="typescript" code={retryExample} title="Opt in to model retries" />
 
@@ -296,7 +305,7 @@ Retries are runtime-only and opt-in. The SDK does not retry model requests unles
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `maxRetries` | `number` | Number of retry attempts allowed after the initial request. |
+| `maxRetries` | `number` | Maximum number of times the runner can retry a model call after the first attempt. |
 | `backoff` | `{ initialDelayMs?, maxDelayMs?, multiplier?, jitter? }` | Default delay strategy when the policy retries without returning `delayMs`. `backoff.maxDelayMs` caps this computed backoff delay only; it does not cap explicit `delayMs` values returned by a policy or retry-after hints. |
 | `policy` | `RetryPolicy` | Callback that decides whether to retry. This function is runtime-only and is not serialized into persisted run state. |
 
@@ -354,21 +363,11 @@ See [`examples/basic/retry.ts`](https://github.com/openai/openai-agents-js/tree/
 
 ### Prompt
 
-Agents can be configured with a `prompt` parameter, indicating a server-stored prompt configuration that should be used to control the Agent's behavior. Currently, this option is only supported when you use the OpenAI [Responses API](https://platform.openai.com/docs/api-reference/responses).
+OpenAI stopped supporting saved prompt objects on November 30, 2026. If your agent uses `prompt`, remove that option and recreate the prompt in application code.
 
-`prompt` can be either a static object or a function that returns one at runtime. For the callback shape, see [Dynamic prompts](/openai-agents-js/guides/agents#dynamic-prompts).
+Put trusted instructions in `instructions`. Use a string for fixed instructions or a [function](/openai-agents-js/guides/agents#dynamic-instructions) for values that depend on the run context. Build the input separately and pass it to `run(agent, input)`. Preserve message roles and keep user-provided values in user messages.
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| `promptId` | `string` | Unique identifier for a prompt. |
-| `version` | `string` | Version of the prompt you wish to use. |
-| `variables` | `object` | A key/value pair of variables to substitute into the prompt. Values can be strings or content input types like text, images, or files. |
-
-<Code lang="typescript" code={promptIdExample} title="Agent with prompt" />
-
-Any additional agent configuration, like tools or instructions, will override the values you may have configured in your stored prompt.
-
-When a stored prompt already defines the model, the SDK does not send the agent's default model unless you explicitly override it. That matters for `computerTool()`: prompt-managed runs keep the legacy preview wire shape by default for compatibility. To opt into the GA Responses computer tool on a prompt-managed run, explicitly set `modelSettings.toolChoice: 'computer'` or send an explicit model such as [`gpt-5.6-sol`](https://developers.openai.com/api/docs/models/gpt-5.6-sol). See [Tools](/openai-agents-js/guides/tools#computer-tool-specifics) for the surrounding computer-use details.
+Set any `model`, `modelSettings`, and `tools` previously supplied by the saved prompt on the agent. See the [OpenAI migration guide](https://developers.openai.com/api/docs/guides/prompting/migrate-from-prompt-object).
 
 ---
 

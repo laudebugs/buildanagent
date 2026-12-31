@@ -278,11 +278,17 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 199 | The AI SDK's MCP client still supports the legacy protocol versions and the stateless 2026-07-28; its stdio transport probes with `server/discover` and falls back to `initialize`, and a custom transport opts in with `supportsProtocolVersionDiscovery: true` | § MCP | ✅ | Row 60, checked again: [AI SDK, MCP](https://github.com/vercel/ai/blob/ai%407.1.17/content/docs/03-ai-sdk-core/16-mcp-tools.mdx) at tag `ai@7.1.17`; `verify/vercel-ai-sdk/examples/08-mcp-tools.ts` passes |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 200 | As of December 2026, two of the eight SDKs ship A2A in their TypeScript packages: ADK on 0.3, and the OpenAI Agents SDK on 1.0, with `A2AExecutor` and `A2AClient`, whose client refuses a card that offers no 1.0 interface | § A2A | ✏️ | Corrects the count of one, true until OpenAI's 0.24.0. `@openai/agents-extensions@0.25.0`: `dist/a2a/executor.d.ts:59`, `dist/a2a/index.d.ts:17`, the optional peer `@a2a-js/sdk` `^1.3.0`, and `dist/a2a/transport.mjs:29-31`, which looks for a `JSONRPC` interface with a `protocolVersion` of 1.0. The changelog adds the client in 0.24.0 and the executor in 0.25.0. The other six pins gained no A2A since U19, by the file names of the installed packages |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 164 |
-| ✏️ corrected | 24 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195 and 196) |
+| ✏️ corrected | 25 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195, 196 and 200) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 199 |
+| Total | 200 |

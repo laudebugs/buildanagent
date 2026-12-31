@@ -177,11 +177,19 @@ The chapter's key-points summary restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 97 | The AI SDK signs each approval request that needs a person; since 7.0.178 it doesn't sign a call that the policy denied automatically | § A saved approval | ✏️ | The chapter said "each approval request". Tool Approvals at tag `ai@7.1.17` (`06-tool-approvals.mdx`), "Behavior when configured". `verify/vercel-ai-sdk/examples/13-approval-tamper.ts` still passes |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 98 | Since 0.24.0, `runHandoffInputGuardrails: true` runs the input guardrails of each agent that a handoff reaches, before that agent's first model call; without it only the first agent's run. It needs local history | § guardrails | ✏️ | Adds the exception that row 35 lacks. `@openai/agents-core@0.25.0` `dist/run.d.ts:204-205`, and its changelog for 0.24.0 ("opt in to destination input guardrails on handoff"). The docs pages don't mention it. `dist/runner/turnPreparation.mjs` throws when the run uses `conversationId` or `previousResponseId`. A scratch run on 0.25.0 with a tripping guardrail on the second agent: by default the guardrail never ran and the run finished; with the option the run threw `InputGuardrailTripwireTriggered` and the second agent's model was called zero times |
+| 99 | The edited saved call of rows 1 and 87 still runs on 0.25.0, as the chapter now says beside its November 2026 test on 0.22.0 | Opening, § A saved approval, § Key points | ✅ | `verify/openai-agents-sdk/examples/10-approval-tamper.ts` passes on 0.25.0, with `executed === ["Z-9"]`. The human-in-the-loop page is unchanged since v0.22.0 |
+| 100 | With the parallel default, the model may already have used tokens or run tools when the guardrail trips | § guardrails | ✅ | [Guardrails](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/guardrails.mdx) at v0.25.0, line 41: "the model request may already have incurred costs or triggered tool calls when the check finishes". The page dropped the wording that row 36 read |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 85 |
-| ✏️ corrected | 6 (row 97, and rows 57, 58, 71, 73 and 83, correcting rows 35, 26, and themselves by rows 80 and 81) |
+| ✅ confirmed | 87 |
+| ✏️ corrected | 7 (rows 97 and 98, and rows 57, 58, 71, 73 and 83, correcting rows 35, 26, and themselves by rows 80 and 81) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 6 (rows 26, 27, 31, 41, 53 and 79) |
-| Total | 97 |
+| Total | 100 |

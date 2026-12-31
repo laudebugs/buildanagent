@@ -132,7 +132,7 @@ export interface LoopSummary {
 //   try again." For an unknown tool it answers "Error: <name> is not a valid tool, try one of [<names>]." A tool's own
 //   error reads "Error: <its message>\n Please fix your mistakes.", so its ending sets it apart from both.
 // Two harnesses give no exact signal for both refusals, so the panel says nothing of validity for them:
-// - verify/openai-agents-sdk (@openai/agents-core 0.22.0): the default errorFunction answers "An error occurred while
+// - verify/openai-agents-sdk (@openai/agents-core 0.25.0): the default errorFunction answers "An error occurred while
 //   running the tool." for bad arguments and for a tool's own error alike. A call to an unknown tool sends no result:
 //   the run throws ModelBehaviorError ("Tool <name> not found in agent <agent>."), so the run fails instead.
 // - verify/google-adk (@google/adk 2.7.0): FunctionTool.runAsync wraps bad arguments and a tool's own error alike as
