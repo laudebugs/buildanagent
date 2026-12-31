@@ -60,7 +60,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface NavigateResult`: The page that `navigate()` ended on.
 - `interface NavigateTarget`: The page to open, for `navigate()`.
 - `interface Obstacle`: Something on a page that a person must do.
-- `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that only a person can take.
+- `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that a person may have to take.
 - `type ObstacleKind`: What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the visitor is human (`captcha`), or a sign-in through another company (`oauth`).
 - `type PageChange`: How a profile came to show an address: - `loaded`: the page was loaded anew, so no field holds what a person typed before.
 - `type PageScroll`: How to scroll: by one window, or until an element can be seen.

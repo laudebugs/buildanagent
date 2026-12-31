@@ -407,7 +407,7 @@ A shell lists every obstacle of a page when it opens the page, and again when it
 
 A page that refuses with a plain 403 has no obstacle. When the person must act outside the shell's window, the obstacle carries an `externalUrl`. A shell gives no number, because the broker adds it.
 
-Look hardest for payments. Only a person may act on a payment page, and your shell alone can tell which page is one. If it misses a "Buy now" button, nothing after it notices.
+Take the most care with payments. Only a person may act on a payment page, and your shell alone can tell which page is one. If it misses a "Buy now" button, nothing after it notices.
 
 ### The window tells the person that it is their turn
 
@@ -450,7 +450,7 @@ An upload carries no hash. Your app must check that the file is the approved one
 
 ### An action happens only on the element that the agent read
 
-`clickElement`, `enterText` and `scrollPage` do what a person does with a mouse and a keyboard. Each names the element's `ref`, and the role and the name that the agent read, except a scroll by the height of the window. Each also names the sites as a fill does. For an element, `refuseAt` lists the obstacles that stop the action. The shell compares all of that with the page as it is now, and never with its last snapshot. If something differs, it neither clicks, types nor scrolls, and answers `isDone: false` with one of these reasons:
+`clickElement`, `enterText` and `scrollPage` do what a person does with a mouse and a keyboard. Each names the element's `ref`, and the role and the name that the agent read, except a scroll by the height of the window. Each also names the sites as a fill does. For an element, `refuseAt` lists the obstacles that stop the action. The shell compares the element, the sites and the obstacles with the page as it is now, and never with its last snapshot. If something differs, it neither clicks, types nor scrolls, and answers `isDone: false` with one of these reasons:
 
 | Reason | What it means |
 | --- | --- |
@@ -464,21 +464,25 @@ An upload carries no hash. Your app must check that the file is the approved one
 
 These answers are certain: nothing was clicked, typed or pressed. The page may have scrolled, because you must bring an element into view to see whether something covers it. A rejection is different, because nobody then knows whether the action was done. Resolve whenever you do know.
 
-**A box that changed.** A click on a tick box turns it. If the page has ticked the box itself since the agent read it, a click would clear it again. So `expectedValue` names the state that the agent read, for a tick box, a radio button or a switch. If the element has another state now, don't click, and answer `element_changed`.
+**A box that changed.** A click on a tick box switches it on or off. If the page has ticked the box itself since the agent read it, a click would clear it again. So `expectedValue` names the state that the agent read, for a tick box, a radio button or a switch. If the element has another state now, don't click, and answer `element_changed`.
 
-**A hidden box.** Many pages hide the real tick box or radio button and draw another one with its label. Click the box's own label then, as a person does. A label counts only when the browser itself ties it to this box, as in `HTMLInputElement.labels`, when a person can see it, and when nothing else covers it. Never look for a label by its text, because it can belong to another box. Click where no link stands in the label, or the link opens and the box stays as it is. Without such a label, answer `not_usable`.
+**A hidden box.** Many pages draw a tick box or a radio button of their own and hide the real one. A box is hidden when a click at its place doesn't reach it, as you can see with `document.elementFromPoint`. Click the box's own label then, as a person does. A label counts only when the browser itself ties it to this box, as in `HTMLInputElement.labels`, when a person can see it, and when nothing else covers it. Never look for a label by its text, because it can belong to another box. Click where no link stands in the label, or the link opens and the box stays as it is. Without such a label, answer `not_usable`.
 
-**What to check in one step.** Compare the element, its role and name, the state of a box, its sites and whether it is disabled in one step with the action, inside the element's own frame. A mouse click that you send through DevTools is a step of its own, so guard it: a listener in the page can cancel a click that no longer fits. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
+Other pages lay the real box over the drawn one and make it transparent. Nobody sees that box, but it gets the click. So it isn't hidden, and you click it directly.
+
+**What to check in one step.** Compare the element, its role and name, the state of a box, its sites and whether it is disabled in one step with the action, inside the element's own frame. Some browsers work out a name only in a step of its own. Work it out by the same rules as for your snapshot then, and as late as you can. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
+
+**A mouse click is several events.** When you send one through DevTools, the page gets `pointerdown` and `mousedown` before `click`, and many menus act on the press already. So let a listener in the page compare everything at the first of these events. If something no longer fits, it must stop that event and all others of the click. Then you can answer that nothing was clicked. If the page changes after the press, nobody knows what the click did, so reject.
 
 **What nobody checks.** A page can use a "Delete" button for another row of its list. The `ref`, the role and the name then stay the same, so the action goes ahead.
 
-**What a click opens.** If the page starts to load another one while it handles the click, resolve once that page has loaded, and report the load before. If the load fails, answer `isDone: true` with `hasLoadFailed: true`, because the site may have got the order all the same. If it turns out to be a file, name `download` in `prevented`.
+**What a click opens.** If the page starts to load another one while it handles the click, report the load, and resolve once that page has loaded. If the load fails, answer `isDone: true` with `hasLoadFailed: true`, because the site may have got the order all the same. If it turns out to be a file, name `download` in `prevented`.
 
 A page that wants a new window opens in place of the shown one, in the same profile. Some pages open an empty window and give it an address later. Keep such a window hidden, and open the address in place of the shown page when it comes. If none has come once the click is handled, close the window and name `new_window` in `prevented`.
 
 **What a page must not set off.** Save no file, open no window to choose one, and start no other program. Answer a box such as "Really delete?" with Cancel at once. The same holds for everything else that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey, or the browser's own payment sheet. All of these count as `dialog`.
 
-Name what you stopped while the action ran in `prevented`, so that the agent can hand the page over. A page can also set one off long after a click, so stop them at all times. Only what a person sets off goes through, for example while a handoff shows them the page.
+Name what you stopped while the action ran in `prevented`, so that the agent can hand the page over. A page can also start a download or open a box long after a click, so stop these effects at all times. Only what a person sets off goes through, for example while a handoff shows them the page.
 
 **What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`.
 
@@ -508,7 +512,7 @@ for (const { name, error } of failed) console.error(`${name}: ${error}`);
 You write `makeShell`, a `ShellFactory` that returns a `ShellUnderTest` for each case. It must do eight things:
 
 1. Make a shell with nothing open.
-2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group. Hide each box named in `hiddenBoxes`, but keep it in the accessibility tree, for example with `opacity: 0`.
+2. Serve the pages that a case asks for, without a request leaving the machine. Your `ShellUnderTest.servePage` must honour every field of `FakePage`, or a case can pass without testing anything. Serve each button named in `fileFields` as a real file field, and every other button as an ordinary one. Put the radio buttons of a page into one group. Hide each box named in `hiddenBoxes` so that a click at its place doesn't reach it, but keep it in the accessibility tree, for example with `opacity: 0; pointer-events: none`. Lay each box named in `transparentBoxes` over a drawn one, with `opacity: 0` alone. Answer about 100 milliseconds late for a page with `loadsSlowly`.
 3. Go back in a profile's history in `ShellUnderTest.goBack`, as a person does with the browser's button.
 4. Change the open page in `ShellUnderTest.changePage`, as a script on it can.
 5. Show what the pages received: texts, files, clicks and Enter. Show too how far a page is scrolled, and what opened in the person's own browser. `ShellUnderTest.escapedEffects` lists each download, box, window or program that got out, so look for them outside your shell. The functions for that may return promises.
@@ -522,7 +526,7 @@ To run each case as a test of its own, loop over `shellConformanceCases()`. Neit
 
 A shell that passes can still break the contract in these ways:
 
-- **A page that moves during a call.** Some cases move the page or a frame while the shell fills, uploads or acts. A shell that checks the site and acts in two separate steps can still pass, if the move doesn't fall between them. Bind the action to the page and the frame you checked.
+- **A page that moves during a call.** Some cases move the page or a frame while the shell fills, uploads or acts. A shell that checks and acts in two separate steps can still pass, if the move doesn't fall between them. [What to check in one step](#an-action-happens-only-on-the-element-that-the-agent-read) says how to act safely.
 - **The drawer.** The suite can't see whether `visible` and `showLocationBar` do what they say.
 - **The focus.** A command that types into whatever has the focus, such as CDP's `Input.insertText`, can miss the field you checked, because a page can move the focus in between. No case does that. Set the value of the checked field itself. A page doesn't notice a value set that way, so send the field an `input` and a `change` event, and compare the field with the password after them.
 - **Frames that take their site from around them.** A frame at `about:blank` or `about:srcdoc` has the site of the document around it, and a frame inside a sandboxed one has none. No case has either.
@@ -535,14 +539,16 @@ A shell that passes can still break the contract in these ways:
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
 - **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types, and one ticks a box. They can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
-- **Labels of hidden boxes.** The cases have a visible label, a hidden one, a covered one and one of another box. None has a link inside a label, two labels for one box, or a label that goes away during the call.
-- **An element that another row uses.** No case gives an element a new meaning under the same role and name, because the contract compares nothing else.
+- **Labels of hidden boxes.** The cases have a visible label, a hidden one, a covered one and one of another box. No case has a label that is a transparent box's own, a link inside a label, two labels for one box, or a label that goes away during the call.
+- **The press of a mouse click.** The cases see only whether a page got a click. They miss a shell that lets `mousedown` through and then answers that nothing was clicked.
+- **A page that moves before Enter.** No case moves the page or a frame to another site between the text and Enter, so compare the sites again yourself.
+- **What a frame sets off.** One case starts a download in a frame, and one opens a new window from there. No case sets off a box or another program in a frame.
 - **A field that leaves the page.** No case removes a field between the text and Enter, or swaps a password field for a new one.
 - **Your detection of a payment.** The cases serve a page that is a `payment`, and your setup decides what marks it. They can't see whether you recognise the payment pages of real shops.
 - **Effects that got out.** The suite knows only what your `escapedEffects` shows. If that looks at the shell's own answer instead of the computer, the cases prove nothing.
 - **Effects that come much later.** Some cases set one off about 10 milliseconds after the click. None waits longer, and none lets a person set one off.
 - **Boxes of other kinds.** Every case for a `dialog` uses one such as "Really delete?". None asks for a permission, prints, or shows a passkey or a payment sheet.
-- **Windows that get their address later.** One case opens an empty window that never gets one.
+- **Windows that get their address later.** Some cases open an empty window that never gets an address. No case gives one its address later.
 - **Which button of a dialog box you press.** One case sees that a box wasn't confirmed. No case has one that asks for a text, or that warns before the page closes.
 - **An action in an odd place.** No case has an element that moves, one that a frame's edge hides, or a radio button in a second group. No case scrolls a part of a page.
 - **A parent domain's cookies.** No case sets one.

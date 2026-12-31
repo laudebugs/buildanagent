@@ -8,7 +8,7 @@
 export type BrowserPartition = "public" | "auth";
 
 /**
- * The obstacles a shell may name, each one a step that only a person can take. They stand in the order in which the
+ * The obstacles a shell may name, each one a step that a person may have to take. They stand in the order in which the
  * broker lists them and hands them over: a sign-in first, because it often changes the rest of the page, and a payment
  * last. A sign-in stands before a human check, because the check is often a part of the form.
  */
@@ -103,8 +103,8 @@ export interface SnapshotNode {
   /**
    * The shell's name for this element, which a fill, an upload or an action passes back as `targetRef`. It is unique in
    * its snapshot and holds until the profile loads a page again, the same address included, and after that names
-   * nothing. For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
-   * valid. A `ref` from the `public` profile names nothing in `auth`.
+   * nothing. For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot
+   * leaves it valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
   /** The element's accessibility role, such as `button` or `textbox`. */
@@ -462,7 +462,9 @@ export interface BrowserShellAdapter {
    * chooses that entry of its list, as a person does who opens the list and picks it.
    *
    * The shell doesn't click and answers with a reason unless all of these hold. It checks the first four in one step
-   * with the click, so that the page can't change them in between:
+   * with the click, so that the page can't change them in between. The one exception is the name, which some browsers
+   * work out only in a step of its own. The shell then works it out by the same rules as for a snapshot, and as late as
+   * it can:
    *
    * - `targetRef` names an element that the page still holds, with the `expected` role and name, and with the
    *   `expectedValue` when there is one;
@@ -471,19 +473,23 @@ export interface BrowserShellAdapter {
    * - in the `auth` profile, each of those sites has `https`;
    * - the element isn't disabled, and neither is the list of an `option`.
    *
-   * It checks the others as late as it can. Another site's frame can hold them, and a browser can't stop such a frame
+   * It checks the last two as late as it can. Another site's frame can hold them, and a browser can't stop such a frame
    * from changing in the moment before the click:
    *
    * - the page has no obstacle from `refuseAt`;
    * - no other element covers this one, so that a person could click there.
    *
-   * Many pages hide a tick box or a radio button and draw another one with its label. Then the shell clicks the box's
-   * own label, as a person does: one that the browser itself ties to this box, that can be seen, and that nothing else
-   * covers. A label of another box doesn't count, whatever its text says. The shell clicks no link or other control
-   * inside the label, because that click wouldn't reach the box. Without such a label, it answers `not_usable`. The
-   * conditions above hold for the box all the same.
+   * Many pages draw a tick box or a radio button of their own and hide the real one. A box is hidden when a click at its
+   * place doesn't reach it. Then the shell clicks the box's own label, as a person does: one that the browser itself
+   * ties to this box, that can be seen, and that nothing else covers. A label of another box doesn't count, whatever its
+   * text says. The shell clicks no link or other control inside the label, because that click wouldn't reach the box.
+   * Without such a label, it answers `not_usable`. The conditions above hold for the box all the same. A box that nobody
+   * can see but that gets the click at its place, such as a transparent one over a drawn one, isn't hidden. The shell
+   * clicks it directly.
    *
-   * A rejection means that nobody knows whether the click was done. A shell that knows it resolves.
+   * A rejection means that nobody knows whether the click was done. A shell that knows it resolves. A page can act on
+   * the press of the button already. So once any event of the click has reached the page, the shell never answers with a
+   * reason. When it can't finish the click then, for example because the page changed after the press, it rejects.
    *
    * If the page starts to load another one while it handles the click, the call resolves once that page has loaded. When
    * the load fails, it resolves with `hasLoadFailed`. When the load turns out to be a file to save, it resolves with
