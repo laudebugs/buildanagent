@@ -1,9 +1,9 @@
 {
-  "package": "ai@7.0.180",
+  "package": "ai@7.1.17",
   "checks": {
     "generateText": {
-      "documented": 51,
-      "actual": 51,
+      "documented": 52,
+      "actual": 61,
       "undocumented": [
         "experimental_toolApprovalSecret"
       ],
@@ -17,21 +17,11 @@
         "experimental_telemetry",
         "system"
       ],
-      "notInPackage": [
-        "frequencyPenalty",
-        "maxOutputTokens",
-        "presencePenalty",
-        "reasoning",
-        "seed",
-        "stopSequences",
-        "temperature",
-        "topK",
-        "topP"
-      ]
+      "notInPackage": []
     },
     "streamText": {
-      "documented": 57,
-      "actual": 57,
+      "documented": 58,
+      "actual": 67,
       "undocumented": [
         "experimental_toolApprovalSecret"
       ],
@@ -45,74 +35,29 @@
         "experimental_telemetry",
         "system"
       ],
-      "notInPackage": [
-        "frequencyPenalty",
-        "maxOutputTokens",
-        "presencePenalty",
-        "reasoning",
-        "seed",
-        "stopSequences",
-        "temperature",
-        "topK",
-        "topP"
-      ]
+      "notInPackage": []
     },
     "toolLoopAgentSettings": {
-      "documented": 45,
-      "actual": 0,
-      "undocumented": [],
-      "undocumentedDeprecated": [],
-      "notInPackage": [
-        "activeTools",
-        "allowSystemInMessages",
-        "callOptionsSchema",
-        "experimental_download",
-        "experimental_refineToolInput",
-        "experimental_toolCallers",
-        "frequencyPenalty",
-        "headers",
-        "id",
-        "include",
-        "instructions",
-        "maxOutputTokens",
-        "maxRetries",
-        "model",
-        "onAbort",
-        "onEnd",
-        "onError",
-        "onFinish",
-        "onStart",
-        "onStepEnd",
-        "onStepError",
-        "onStepFinish",
-        "onStepStart",
-        "onToolExecutionEnd",
-        "onToolExecutionStart",
-        "output",
-        "prepareCall",
-        "prepareStep",
-        "presencePenalty",
-        "providerOptions",
-        "repairToolCall",
-        "runtimeContext",
-        "seed",
-        "stopSequences",
-        "stopWhen",
-        "telemetry",
-        "temperature",
-        "toolApproval",
-        "toolCallConcurrency",
-        "toolChoice",
-        "toolOrder",
-        "tools",
-        "toolsContext",
-        "topK",
-        "topP"
-      ]
+      "documented": 46,
+      "actual": 55,
+      "undocumented": [
+        "experimental_toolApprovalSecret",
+        "onLanguageModelCallEnd",
+        "onLanguageModelCallStart",
+        "reasoning",
+        "timeout"
+      ],
+      "undocumentedDeprecated": [
+        "experimental_onStart",
+        "experimental_onStepStart",
+        "experimental_repairToolCall",
+        "experimental_telemetry"
+      ],
+      "notInPackage": []
     },
     "toolOptions": {
-      "documented": 21,
-      "actual": 21,
+      "documented": 22,
+      "actual": 22,
       "undocumented": [],
       "undocumentedDeprecated": [],
       "notInPackage": []

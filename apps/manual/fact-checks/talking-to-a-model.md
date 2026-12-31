@@ -360,14 +360,20 @@ The Key points section restates the chapter's thesis and each section's main cla
 | --- | --- | --- | --- | --- |
 | 236 | LangChain's `stream()` in `streamMode: "updates"` yields one chunk per step: `model_request`, `tools`, `model_request` | [[lst:langchain-updates]], [[fig:resent-history]] | ✅ | `verify/langchain/examples/08-streaming.ts` passes, and its transcript differs from the 1.6.7 run only in the version fields |
 
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 237 | The chapter's claims and quotes from the AI SDK's Prompts, Generating and Streaming Text and `streamText` pages hold at 7.1.17 | § Messages and roles, § Streams, § Usage, glossary | ✅ | Rows 6, 11, 13, 15, 19, 20, 24, 30, 36, 98 and 99, checked again on the pages mirrored at tag `ai@7.1.17` under `docs/reference/vercel-ai-sdk/source/content/docs/`: every quoted sentence is in `02-foundations/03-prompts.mdx`, `03-ai-sdk-core/05-generating-text.mdx` or `07-reference/01-ai-sdk-core/02-stream-text.mdx`. `FinishReason` in `ai`'s type declarations still includes `'error'` and `'interrupted'` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 206 |
+| ✅ confirmed | 207 |
 | ✏️ corrected | 15 (rows 12, 17, 24, 38, 49, 91, 93, 103, 108, 116, 133, 140, 146, 205 and 217) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 15 (rows 16, 31, 57, 75, 164, 168, 171, 174, 177, 178, 188, 191, 196, 197 and 214) |
-| Total | 236 |
+| Total | 237 |
 
 A row corrected in place (140 and 133) is ✏️, and so is the correction row that records the change (146 and 205), as in Chapter 1's rows 134 and 135, so each correction counts as two ✏️ rows.
 
