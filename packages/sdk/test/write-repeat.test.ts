@@ -724,6 +724,60 @@ describe("a found write also stops the other calls that the model planned before
     assert.deepEqual(idsOf(ran), ["c1", "c4"]);
   });
 
+  test("also when the run paused for a question about one of them, and the look-up for another found it", async () => {
+    let lookUps = 0;
+    const lookUp = async () => {
+      lookUps += 1;
+      return writeOutcome({ kind: lookUps === 1 ? "unknown" : "applied", operation, next });
+    };
+    const { tool, ran } = mailer([lost], { lookUp });
+    const message = calls([operation, ADA, "c2"], [operation, ADA, "c3"]);
+    const { events, result } = await start(tool, [email("c1"), message], { interactive: true });
+    assert.equal(reasonOf(events, "c3"), "FIRST_WRITE_FOUND");
+    assert.deepEqual(
+      result.context.openWrites?.map(({ callId, settled }) => [callId, settled]),
+      [["c1", "told"]],
+    );
+
+    const resolutions = [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" as const }];
+    const again = await resumed(tool, result.context, { resolutions }, [email("c4", BOB)]);
+    assert.equal(reasonOf(again.events, "c2"), "FIRST_WRITE_FOUND");
+    assert.deepEqual([idsOf(ran), lookUps, again.result.context.openWrites], [["c1", "c4"], 2, undefined]);
+  });
+
+  test("but not the calls after a pause for another tool, once the model has read of the write", async () => {
+    const { tool, ran } = mailer([lost], { lookUp: lookUpAfter(ADA) });
+    const chat = defineTool<Input>({ ...mailer([]).tool, name: "post_chat" });
+    const interceptors: Interceptors = {
+      beforeToolCall: (event) => ({ decision: event.tool === "post_chat" ? "ask" : "allow" }),
+    };
+    const { model } = scripted([email("c1"), calls([operation, ADA, "c2"], ["post_chat", ADA, "p1"])]);
+    const shared = { ...determinism(), signer: processSigner() };
+    const { events, result } = await drive(
+      run({ ...shared, system: "Mail.", input: "Go.", model, tools: [tool, chat], interceptors }),
+    );
+    assert.equal(reasonOf(events, "c2"), "FIRST_WRITE_FOUND");
+
+    const { model: later } = scripted([email("c3", BOB), text("Done.")]);
+    const resolutions = [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" as const }];
+    await drive(continueRun(roundTrip(result.context), { ...shared, resolutions, model: later, tools: [tool, chat] }));
+    assert.deepEqual(idsOf(ran), ["c1", "c3"]);
+  });
+
+  test("and in a later run, a write that no result has named yet", async () => {
+    const lookUp = () => assert.fail("looked up again");
+    const { tool, ran } = mailer([], { lookUp });
+    const openWrites = [
+      { ...lostWrite("c1", ADA), settled: "found" as const },
+      { ...lostWrite("c2", BOB), settled: "told" as const },
+    ];
+    const { events, result } = await start(tool, [email("c3"), email("c4")], { openWrites });
+    assert.equal(reasonOf(events, "c3"), "FIRST_WRITE_FOUND");
+    assert.match(textOf(result, "c3"), /c1/);
+    assert.doesNotMatch(textOf(result, "c3"), /c2/);
+    assert.deepEqual([idsOf(ran), result.context.openWrites], [["c4"], undefined]);
+  });
+
   test("but not an identical retry of another write under its own key", async () => {
     const { tool, ran } = mailer([], {
       lookUp: async ({ to }) => writeOutcome({ kind: to === "ada" ? "applied" : "unknown", operation, next }),

@@ -103,8 +103,11 @@ describe("a call doesn't run", () => {
       found,
     );
     const again = lookingUp(() => assert.fail("looked up again"));
-    assert.deepEqual(await settleOrDecide(open, { tool: again, input: CAROL, allowed: NONE }, run), found);
-    assert.deepEqual(open.list(), [first]);
+    assert.deepEqual(await settleOrDecide(open, { tool: again, input: CAROL, allowed: NONE }, run), {
+      ...found,
+      inEffect: [{ ...first, settled: "told" }],
+    });
+    assert.deepEqual(open.list(), [{ ...first, settled: "told" }]);
     open.settleFound();
     assert.deepEqual(open.list(), []);
   });

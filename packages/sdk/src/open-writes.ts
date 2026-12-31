@@ -30,6 +30,12 @@ export interface OpenWrite {
   readonly applied?: readonly string[];
   /** When the call started, as an ISO 8601 timestamp. */
   readonly at: string;
+  /**
+   * Set when a look-up has found this write in effect, and it is kept only until the model knows. `found`: no result has
+   * told the model yet, so the next call that may repeat the write is stopped. `told`: a result has, but other calls of
+   * the same message still wait. Absent for a write that nothing has settled.
+   */
+  readonly settled?: "found" | "told";
 }
 
 /** How a tool's `execute` ended. */
@@ -108,8 +114,6 @@ export class OpenWrites {
   readonly #writes = new Map<string, OpenWrite>();
   /** The inputs of this run's own calls that have no JSON form, by the call's id. */
   readonly #unstoredInputs = new Map<string, unknown>();
-  /** The writes that a look-up found in effect, by id: whether a result has told the model so. */
-  readonly #found = new Map<string, "found" | "told">();
 
   /** `earlier` holds the open writes that the run starts with. */
   constructor(earlier: readonly OpenWrite[] = []) {
@@ -121,10 +125,11 @@ export class OpenWrites {
     if (!isProtected(tool)) return;
     const open = openOutcomeOf(ended);
     if (open !== undefined) {
-      const at = this.#writes.get(callId)?.at ?? startedAt;
+      const { at = startedAt, settled } = this.#writes.get(callId) ?? {};
       const stored = hasJsonForm(input) ? { input: frozenCopy(input) } : {};
       if (!("input" in stored)) this.#unstoredInputs.set(callId, frozenCopy(input));
-      this.#writes.set(callId, { callId, tool: tool.name, ...stored, ...open, at });
+      const kept = settled === undefined ? {} : { settled };
+      this.#writes.set(callId, { callId, tool: tool.name, ...stored, ...open, at, ...kept });
     } else if (isSettledBy(ended)) {
       this.#writes.delete(callId);
     }
@@ -173,7 +178,10 @@ export class OpenWrites {
 
   /** Replaces open writes with what a look-up learned of them. One that was settled meanwhile stays settled. */
   update(writes: readonly OpenWrite[]): void {
-    for (const write of writes) if (this.#writes.has(write.callId)) this.#writes.set(write.callId, write);
+    for (const write of writes) {
+      const now = this.#writes.get(write.callId);
+      if (now !== undefined && now.settled === undefined) this.#writes.set(write.callId, write);
+    }
   }
 
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
@@ -183,7 +191,7 @@ export class OpenWrites {
 
   /** Settles the writes that a person allowed a call to repeat, but none that was found since: they didn't know of it. */
   settleAllowed(callIds: Iterable<string>): void {
-    this.settle([...callIds].filter((callId) => !this.#found.has(callId)));
+    this.settle([...callIds].filter((callId) => this.#writes.get(callId)?.settled === undefined));
   }
 
   /**
@@ -191,16 +199,24 @@ export class OpenWrites {
    * repeats it is stopped.
    */
   markFound(callIds: readonly string[]): void {
-    for (const callId of callIds) if (!this.#found.has(callId)) this.#found.set(callId, "found");
+    this.#mark(callIds, "found");
   }
 
   /** Marks found writes that the result of a stopped call names. */
   markTold(callIds: readonly string[]): void {
-    for (const callId of callIds) this.#found.set(callId, "told");
+    this.#mark(callIds, "told");
   }
 
+  #mark(callIds: readonly string[], settled: "found" | "told"): void {
+    for (const callId of callIds) {
+      const write = this.#writes.get(callId);
+      if (write !== undefined && write.settled !== "told") this.#writes.set(callId, { ...write, settled });
+    }
+  }
+
+  /** Whether a look-up has found the write, also when that was after `write` was read from the list. */
   isFound({ callId }: OpenWrite): boolean {
-    return this.#found.has(callId);
+    return this.#writes.get(callId)?.settled !== undefined;
   }
 
   /**
@@ -208,9 +224,7 @@ export class OpenWrites {
    * The others stay, because nothing would stop a call that repeats one of them.
    */
   settleFound(): void {
-    const told = [...this.#found].flatMap(([callId, state]) => (state === "told" ? [callId] : []));
-    this.settle(told);
-    for (const callId of told) this.#found.delete(callId);
+    for (const { callId, settled } of this.list()) if (settled === "told") this.#writes.delete(callId);
   }
 
   /** Every open write, in the order in which they were made. */

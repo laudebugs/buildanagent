@@ -1155,6 +1155,8 @@ export async function runLoop(setup: LoopSetup, emit: Emit, drain: Drain): Promi
   let outcome: Outcome | undefined = refused === undefined ? undefined : { stopReason: "error", error: refused };
   try {
     if (outcome === undefined && setup.resume !== undefined) outcome = await resumeOrFail(state, setup.resume);
+    // The run may go on from one that ended in the middle of a step. No call of that step waits any more.
+    if (outcome === undefined) state.repeats?.settleFound();
     while (outcome === undefined) {
       outcome = setup.signal.aborted ? { stopReason: "aborted" } : await runStep(state);
     }
