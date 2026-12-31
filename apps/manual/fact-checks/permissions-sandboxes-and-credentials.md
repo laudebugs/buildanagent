@@ -111,11 +111,17 @@ The chapter's Key points section restates claims the sections above already back
 | 63 | Exercise 1: with `disallowedTools: [NAME]` added to query a) of example 03, `state` ends as `{ handler: 0, canUseTool: [] }`, and the two checks that must change are "a) unlisted tool reaches canUseTool" and "a) canUseTool 'allow' lets the tool run" | Exercise 1 | ✅ | `verify/claude-agent-sdk/examples/03-permission-order.ts`, edited and run with `node scripts/run-examples.mjs examples --only 03-permission-order` on 2026-11-30: a probe wrote `{"handler":0,"canUseTool":[]}` and the example ended in `error`. The two checks are the first two `check(` calls of query a). Restored with `git checkout`. Row 46 agrees |
 | 64 | Exercise 2: with only the `notes` server and `allowedTools: ["mcp__notes__read_notes"]` on the first query of example 10, `ran.send` is 0, `permission_denials` is empty, and no request lists `mcp__mail__send_email`; the requests list the built-in tools and then `mcp__notes__read_notes` | Exercise 2 | ✅ | `verify/claude-agent-sdk/examples/10-refusals-are-recorded.ts`, edited and run with `node scripts/run-examples.mjs examples --only 10-refusals-are-recorded` on 2026-11-30: a probe wrote `0`, `[]` and three tool lists, the first with no `mcp__` name and the others ending in `mcp__notes__read_notes`; the example then failed its check that the result records one refused call. Restored with `git checkout`. Row 45 agrees. The example's own `ran` and `result` are in scope below the first query, so the exercise's `console.log` can read them |
 
+## The Claude Agent SDK's pin moved to 0.3.355 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 65 | The Claude Agent SDK is pinned at 0.3.355 as of December 2026, and its docs still list the six steps in the same order: hooks, deny rules, ask rules, the permission mode, allow rules and the `canUseTool` callback | § A permission pipeline | ✅ | `verify/claude-agent-sdk/package.json`; the permissions page, "How permissions are evaluated", fetched 2026-12-29; `verify/claude-agent-sdk/examples/03-permission-order.ts` and `10-refusals-are-recorded.ts` pass on 0.3.355 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 61 |
+| ✅ confirmed | 62 |
 | ✏️ corrected | 2 (rows 11 and 49) |
 | ⚠️ unverified, our reading, marked as ours in the text | 1 (row 42) |
-| Total | 64 |
+| Total | 65 |

@@ -9,6 +9,7 @@ const ANSWERED_BY = Symbol.for("buildanagent.recheck.answeredBy");
 const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
+const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -46,6 +47,31 @@ export function withCallsThatRan(hooks: Interceptors, callIds: ReadonlySet<strin
  */
 export function withOnAnswer(hooks: Interceptors, onAnswer: (answer: Resolution) => Promise<void>): Interceptors {
   const linked = { ...hooks, [ON_ANSWER]: onAnswer };
+  return linked;
+}
+
+/** A call whose tool is about to run. The SDK's `gate-links.ts` declares the same shape, so change both together. */
+export interface UpcomingCall {
+  readonly callId: string;
+  /** The input that the tool gets. */
+  readonly input: unknown;
+  /** The `seq` of the last event that the run has sent. Observers may not have handled that event yet. */
+  readonly lastSeq: number;
+  /** Aborted once the run is stopped. The wait then ends early, and the call doesn't run. */
+  readonly signal: AbortSignal;
+}
+
+/**
+ * `hooks` with a function that the SDK awaits before each call's last check and again right before its tool runs,
+ * approved calls included. To stop the call, abort the run: that ends the wait, and the tool doesn't run. A rejection
+ * ends the step as a programmer error does. Unlike a `beforeToolCall`, the function is no gate and leaves the run's
+ * checks as they are.
+ */
+export function withBeforeExecute(
+  hooks: Interceptors,
+  beforeExecute: (call: UpcomingCall) => Promise<void>,
+): Interceptors {
+  const linked = { ...hooks, [BEFORE_EXECUTE]: beforeExecute };
   return linked;
 }
 

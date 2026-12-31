@@ -20,7 +20,7 @@ Reach for it when the API you want the agent to call has a spec. Write a
 `FunctionTool` when there is no spec, when the call is not HTTP, or when you
 want the model to see an operation that does not map to one endpoint. For a
 tool server speaking the Model Context Protocol rather than plain HTTP, use
-`MCPToolset`.
+`McpToolset`.
 
 Most callers touch two classes. The rest are the stages `OpenAPIToolset` runs
 for you, exported because you sometimes want one on its own.
@@ -109,9 +109,10 @@ every call.
 **1. The document becomes operations.** `OpenApiSpecParser` resolves every
 internal `$ref` to the value it points at, normalizes schema types for Gemini
 function calling, resolves server URL variables, merges path-level parameters
-into each operation, and walks the paths producing one `ParsedOperation` per
-HTTP method. It is synchronous and does no I/O: it never calls the API the
-document describes.
+into each operation (letting operation-level parameters override path-level
+parameters with the same `name` and `in` location), and walks the paths
+producing one `ParsedOperation` per HTTP method. It is synchronous and does no
+I/O: it never calls the API the document describes.
 
 `ParsedOperation` is the hand-off between the stages:
 
@@ -148,13 +149,18 @@ per operation, applies `prefix` to the name, and applies the `authScheme` and
 filter later hides. Every tool is logged at `info` as `Parsed tool: <name>`,
 which is how you check a spec produced the names you expected.
 
-**4. On each call, the tool assembles a request.** `RestApiTool` prepares the
-credential through `ToolAuthHandler`, places each argument according to the
-`in` value of the parameter it came from — path arguments percent-encoded and
-substituted, query arguments appended, header arguments set, cookie arguments
-serialized into one `Cookie` header, body arguments assembled using the first
-media type the request body declares — sends it, and parses the response as
-JSON when the server says it is JSON.
+**4. On each call, the tool assembles a request.** `RestApiTool` fills each
+omitted required parameter with its non-null schema `default`, prepares the
+credential through `ToolAuthHandler`, initializes a default
+`User-Agent: google-adk/<version> (tool: <name>)` header, places each argument
+according to the `in` value of the parameter it came from — path arguments
+percent-encoded and substituted, query arguments appended, header arguments set,
+cookie arguments serialized into one `Cookie` header, body arguments assembled
+using the first media type the request body declares — applies the credential,
+merges any headers set with `setDefaultHeaders` that are not already present
+(matched case-insensitively), applies `headerProvider` (replacing matching header
+names case-insensitively), sends the request, and parses the response as JSON
+when the server says it is JSON.
 
 ### Names the model sees
 
@@ -173,8 +179,9 @@ Parameter names are snake_cased the same way unless `preservePropertyNames` is
 set, and two that collide — a `userId` query parameter and a `user_id` body
 property both become `user_id` — are disambiguated with `_1`, `_2` and so on,
 because a function declaration cannot carry the same argument twice. A name
-that is one of the 46 ECMAScript reserved words is prefixed, so an OpenAPI
-parameter named `in` reaches the model as `param_in`.
+that is in Python's reserved keyword set (`PYTHON_KEYWORDS`) is prefixed with
+`param_` for cross-SDK schema parity with `adk-python`, so an OpenAPI parameter
+named `in` reaches the model as `param_in`.
 
 The snake-case pass follows adk-python exactly, including the results that look
 wrong in isolation: `XMLHTTPRequest` becomes `xmlhttp_request` and `fromAtoB`
@@ -185,7 +192,8 @@ a mismatch renames a parameter between the two SDKs.
 
 The declaration the model receives is a Gemini `Schema`, not the raw OpenAPI
 schema, and the two are not the same language. The conversion keeps the fields
-Gemini declares, drops `title` and `default`, and retains `format` only when it
+Gemini declares, drops `title` and `default` (step 4 still applies a required
+parameter's `default`), and retains `format` only when it
 is `'int32'` or `'int64'` on an `integer` or `number` schema or `'date-time'` or
 `'enum'` on a `string` schema (dropping unsupported formats such as `'date'`,
 `'email'`, `'uuid'`, `'float'`, and `'double'`, as well as formats on untyped
@@ -219,20 +227,23 @@ for offline inspection and compatibility.
 
 ### What a failed call returns
 
-Two outcomes are error objects rather than exceptions:
+HTTP error responses (`status >= 400`) are returned to the model as error
+objects rather than thrown as exceptions, whereas `fetch` transport rejections
+(such as DNS or connection failures) propagate as errors:
 
-| Outcome             | What the tool returns                               |
-| :------------------ | :-------------------------------------------------- |
-| A non-2xx response  | `{error: 'Tool <name> execution failed. … <body>'}` |
-| A transport failure | `{error: 'Failed to execute API call: <message>'}`  |
+| Outcome                     | Behavior                                                                                                    |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| HTTP status `>= 400`        | Returns `{error: 'Tool <name> execution failed. … Execution Error: Status Code: <status>, <errorDetails>'}` |
+| A `fetch` transport failure | Rejects and propagates the error to the caller                                                              |
 
-Returning the failure is deliberate. The model is the caller, and it can act on
-a failure it can read: correct an argument, try another value, or tell the user.
-An exception would end the turn instead. The message names the tool and
-includes the response body, and tells the model to stop after three attempts,
-because a model that reads only "the call failed" tends to repeat the call.
-Say in the agent's instruction what to do with an error, or it may report the
-error text as though it were the answer.
+Returning HTTP `>= 400` failures as objects is deliberate. The model is the
+caller, and it can act on a failure it can read: correct an argument, try
+another value, or tell the user. An exception would end the turn instead. The
+message names the tool, includes the HTTP status code and the response body, and
+tells the model to stop after three attempts, because a model that reads only
+"the call failed" tends to repeat the call. Say in the agent's instruction what
+to do with an error, or it may report the error text as though it were the
+answer.
 
 ## Configuring authentication
 
@@ -269,8 +280,9 @@ rather than the object inside it.
 
 ### Where the credential lands
 
-`in: 'header'` sets that header, `in: 'query'` appends the parameter,
-`in: 'cookie'` sets a cookie, and a credential with no `apiKey` but an
+`in: 'header'` sets that header, `in: 'query'` appends the query parameter,
+`in: 'cookie'` (or an unspecified location) falls back to setting the
+`Authorization` header directly, and a credential with no `apiKey` but an
 `http.credentials.token` becomes `Authorization: Bearer <token>` whatever the
 scheme says.
 
@@ -298,7 +310,12 @@ credential:
 
 1. **No scheme.** `{state: 'done'}`, no credential.
 2. **The store.** A credential cached under this scheme and credential pair is
-   returned as it is. Nothing is exchanged and nothing is written.
+   loaded from `ToolContextCredentialStore`. If it carries `oauth2`,
+   `ToolAuthHandler` checks `OAuth2CredentialRefresher.isRefreshNeeded()` and
+   refreshes expired tokens, using the `clientId` and `clientSecret` of the
+   configured credential when the stored one omits them. It persists the
+   refreshed OAuth2 credential back to the store before converting it into an
+   HTTP bearer credential for the request.
 3. **A credential to work with.** `Context.getAuthResponse` returns what the
    client supplied interactively; with none, the handler falls back to the
    credential the tool was configured with, because `apiKey`, `http` and
@@ -318,10 +335,15 @@ The handler writes to the store only when the credential cost something to
 obtain — it came from an auth response, which is readable once, or the exchanger
 reported `wasExchanged`. A statically configured credential is available on
 every invocation already, so caching it would copy a secret into session state
-for no gain. The cache key is derived from both the scheme and the credential:
+for no gain. An OAuth2 auth response that already holds an access or refresh
+token is stored in its OAuth2 form, so the refresh token and expiry stay
+available to step 2. An auth response that holds only an authorization code is
+not stored, because the exchange has spent that code; the handler stores the
+exchanged HTTP bearer credential instead. The cache key is derived from both
+the scheme and the credential:
 
 ```
-${scheme.type}_${hash(scheme)}_${credential.authType}_${hash(credential)}_existing_exchanged_credential
+__adk_internal_tool_cred_${scheme.type}_${hash(scheme)}_${credential.authType}_${hash(credential)}_existing_exchanged_credential
 ```
 
 Both operands are in it because either alone collides: two `apiKey` schemes
@@ -435,15 +457,16 @@ tell the two apart has to read the message: the exchange-failure messages name
 the path (`Failed to exchange default service account token`), while the
 missing-credential messages name what is absent.
 
-**`OAuth2CredentialExchanger` is different: it throws a plain `Error`.** So
-`catch (e) { if (e instanceof AuthCredentialMissingError) … }` will miss the
-OAuth2 case entirely. The split is not this port's taste — it follows
-adk-python, where the service-account exchanger raises
-`AuthCredentialMissingError` and `oauth2_exchanger.py` raises `ValueError`
-(`:37`, `:46`, `:52`), and a Python-only error type becomes a plain `Error`
-here. A missing OAuth2 **client secret** is separate again and does raise
-`AuthCredentialMissingError`, from `tool_auth_handler.ts:276` and `:281`, so the
-retry-catch warning above still holds for that case.
+**`OAuth2CredentialExchanger` and `OAuth2BearerExchanger` throw different error
+types.** `OAuth2CredentialExchanger` (used by `AutoAuthCredentialExchanger` to
+fetch tokens) throws `CredentialExchangeError`, whereas `OAuth2BearerExchanger`
+(the token-to-bearer converter ported from `oauth2_exchanger.py`) throws a
+plain `Error`. Neither throws `AuthCredentialMissingError`, so
+`catch (e) { if (e instanceof AuthCredentialMissingError) … }` misses both
+OAuth2 exchangers. A missing OAuth2 `clientId` or `clientSecret` is separate
+again and does raise `AuthCredentialMissingError` in
+`ToolAuthHandler.requestCredential`, so the retry-catch warning above still holds
+for that case.
 
 ## Configuration options
 
@@ -492,9 +515,11 @@ would have merged them. `originalName` is kept either way and is what goes on
 the wire, so the conversion never changes the request.
 
 `headerProvider` is called on every invocation and its result is merged over the
-headers built from the operation, so it wins a conflict. Use it for a header
-whose value depends on the run rather than the operation — a tenant identifier
-from session state, a trace id — which a static credential cannot express.
+headers built from the operation (including the default `User-Agent` header),
+replacing matching header names case-insensitively so it wins a conflict
+without sending duplicate headers. Use it for a header whose value depends on the
+run rather than the operation — a tenant identifier from session state, a trace
+id — which a static credential cannot express.
 
 ### RestApiTool
 
@@ -514,6 +539,18 @@ operation, auth scheme and auth credential. The seventh is options.
 `OpenAPIToolset` reaches that path for every tool it builds, so an operation the
 spec parser walked is not walked twice. The supplied parser stays authoritative,
 so a parameter it renamed is not renamed back.
+
+Call `tool.setDefaultHeaders(headers)` on a `RestApiTool` to attach fallback HTTP
+headers sent on every invocation when no higher-precedence header sets the same
+name (case-insensitively). Calling `setDefaultHeaders` replaces any previously
+configured defaults, copies the input object, and validates header names and
+values, throwing `InputValidationError` on invalid characters or non-string
+values. Default headers sit below the default `User-Agent`, OpenAPI `in: 'header'`
+and `in: 'cookie'` parameters, `Content-Type`, credential headers, and
+`headerProvider` headers. Default `Content-Type` headers are skipped for
+`FormData` and `URLSearchParams` bodies (`multipart/form-data` and
+`application/x-www-form-urlencoded`) so `fetch` sets the form content type and
+multipart boundary.
 
 ## Advanced applications
 
@@ -583,6 +620,17 @@ the toolset applies one credential to every tool it built:
 ```ts
 tool.configureAuthScheme({type: 'apiKey', name: 'X-Api-Key', in: 'header'});
 tool.configureAuthCredential({authType: AuthCredentialTypes.API_KEY, apiKey});
+```
+
+### Setting default headers on a tool
+
+Use `setDefaultHeaders` on a `RestApiTool` when every call needs static fallback
+headers that never overwrite `Content-Type`, OpenAPI header or cookie
+parameters, credentials, or `headerProvider` headers:
+
+```ts
+const getPet = toolset.getTool('get_pet');
+getPet?.setDefaultHeaders({'X-Client-Name': 'petstore-cli'});
 ```
 
 ### Reading one operation on its own
@@ -678,38 +726,39 @@ percent-encoded dot segment exactly like a literal one.
 
 **Credentials.** Basic authentication is not supported: `credentialToParam`
 throws for a credential carrying a username or password rather than encoding
-them. The credential cache lives in session state, which is not a secret store,
-and has no expiry — an expired OAuth2 token is not detected and not refreshed,
-so a tool holding one has to clear it. A `pending` result needs a client that
-can resume; nothing happens until the application reads the parked auth request
-and starts a new run.
+them. The credential cache lives in session state, which is not a secret store;
+cached OAuth2 and OpenID Connect credentials with `expiresAt` and `refreshToken`
+are refreshed automatically via `OAuth2CredentialRefresher`, while non-OAuth2
+credentials have no expiry and must be cleared manually if revoked. A `pending`
+result needs a client that can resume; nothing happens until the application
+reads the parked auth request and starts a new run.
 
-`ServiceAccountCredentialExchanger` ignores `tokenUri`, because
-`google-auth-library` hardcodes `https://oauth2.googleapis.com/token` as both
-the audience claim and the target, so a key file naming a different endpoint
-still reaches Google's; adk-python honours the field. `privateKeyId` reaches the
-JWT client as `keyId` and is not forwarded to the signer, so it does not become
-the `kid` header. `useIdToken` and `audience` exist on `ServiceAccount` and are
-not read, so a caller setting `useIdToken: true` receives an access token, not
-an ID token. The exchanger is not exported from `@google/adk`, so a custom
-exchanger cannot delegate to it; `OAuth2CredentialExchanger` is exported and can
-be.
+`ServiceAccountCredentialExchanger` uses `creds.tokenUri` when it differs from
+`https://oauth2.googleapis.com/token` (posting an RS256 JWT-bearer grant that
+includes `kid: creds.privateKeyId` when set, with `aud` set to
+`https://oauth2.googleapis.com/token`), and otherwise delegates to
+`google-auth-library`'s `JWT` client with `keyId: creds.privateKeyId`.
+`useIdToken` and `audience` exist on `ServiceAccount` and are not read, so a
+caller setting `useIdToken: true` receives an access token, not an ID token.
+`ServiceAccountCredentialExchanger` and `OAuth2CredentialExchanger` are both
+exported from `@google/adk`, so a custom exchanger can delegate to either.
 
 `openidUrlToSchemeCredential` uses the URL exactly as given, with no check on
 scheme or host, matching adk-python. A caller that accepts the URL from a user,
 a model or configuration it does not control should validate it first, because
 the helper turns that value into an outbound request.
 
-**Shipped but unreached.** Three pieces have no caller inside adk-js and exist
-for parity or for your own code. `credentialToParam` builds the synthesized
-parameter form that adk-python's `rest_api_tool.py` consumes, while adk-js
-applies the credential to the request directly. `BaseAuthCredentialExchanger`
-is subclassed by nothing here. `OAuth2BearerExchanger` reformats an OAuth2
-access token into an HTTP bearer credential, but `ToolAuthHandler` routes an
-OAuth2 credential to `OAuth2CredentialExchanger` in `core/src/auth/oauth2/` —
-the class that fetches tokens, not the one that converts them — so a caller
-wanting the bearer conversion in a request path performs it explicitly.
-`AutoAuthCredentialExchanger` is likewise constructed with no arguments by
+**Shipped but unreached.** Three pieces have no direct caller inside adk-js and
+exist for parity or for your own code. `credentialToParam` builds the
+synthesized parameter form that adk-python's `rest_api_tool.py` consumes, while
+adk-js applies the credential to the request directly.
+`BaseAuthCredentialExchanger` is subclassed by nothing here.
+`OAuth2BearerExchanger` reformats an OAuth2 access token into an HTTP bearer
+credential, while `ToolAuthHandler` uses `AutoAuthCredentialExchanger`, whose
+default `OAUTH2`/`OPEN_ID_CONNECT` exchanger composes
+`OAuth2CredentialExchanger` (to fetch tokens) with `generateAuthToken` (to
+convert the access token into an HTTP bearer credential).
+`AutoAuthCredentialExchanger` is constructed with no arguments by
 `ToolAuthHandler`, so `customExchangers` applies where your own code constructs
 it.
 
