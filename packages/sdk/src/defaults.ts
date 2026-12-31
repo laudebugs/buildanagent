@@ -124,7 +124,8 @@ export const SDK_DEFAULTS = deepFreeze({
       full:
         '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Once {limit} are open, the ' +
         "run asks before any further call. A yes clears the whole list: the tool can then repeat any of these {count} " +
-        "calls without another question. It also covers the other calls of this message that repeat none of them.",
+        "calls without another question. The yes also lets the agent's other calls from this step run, if they repeat " +
+        "none of these.",
     },
     /** The outcome of a call that was refused, because nobody can be asked. */
     refused: {
@@ -214,7 +215,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "96b135af256ec74e04798ac4ba57bd6ab48085db998e33c747fe5c9c5ddce8c8";
+export const DEFAULTS_HASH = "6f8285755c516a48405c7b1926ca5f2fcadb4548bf80ec828f69e3aa6c75385d";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

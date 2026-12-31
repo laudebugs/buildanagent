@@ -146,7 +146,8 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | Another call fails the step while a look-up runs or a person is asked | Both waits end at once |
 | `openWrites` holds two entries with one id, an input without a JSON form, a hole or an unknown rule | Refused with `invalid_run_options` |
 | A tool has 100 open writes, and its `safeToRepeat` clears the next call | Look them all up at once, else ask, else refuse |
-| Two calls of one message may repeat one write | Each needs a yes of its own |
+| Two calls of one message may repeat one write | Each needs a yes of its own, also when the write became open in that message and the first call has already run |
+| The same over a pause, and the second call's request is older than the write | The context keeps the write while that call waits, and the call asks again |
 | The run pauses for the question, and `continueRun()` resumes it | A yes runs the call once, and a no leaves the write open |
 | A stored `repeatOf` was changed | The request no longer verifies, and the call asks again |
 
@@ -182,7 +183,21 @@ pnpm test
 
 ## Risks and open questions
 
-The owner has answered every question of this todo. The sentence that the model reads for `same_key` stays as it is: within a run of the SDK it is now true, and `Z19d` makes it true in the harness.
+**Open questions for the owner,** found in the last review and while it was fixed. The code does today what each one says first:
+
+1. After a pause, a covered call runs without an answer of its own. An app that shows several requests has to know that.
+2. If the allowed call never starts but a covered one does, the list stays open, and the next message asks again.
+3. With `blockingApprovals()`, two calls that reach the limit while both run each ask their own question.
+4. After a pause, a covered call whose input would now differ keeps waiting instead of running.
+5. A call that the app's gate also asked about, with a reason, is not covered. The question's text doesn't say so.
+6. If that gate gave no reason, the person gets a second, new question about the call.
+7. `recheck` for a covered call gets the name of the person who allowed the other call.
+8. If the run is stopped while the allowed call runs, a covered call gets the result "not run", and its question disappears.
+9. A covered call that goes on waiting sends `tool_call_start` without an end and without a new `approval_request`.
+10. A gate that asks without a reason or a `policyVersion` leaves no trace in the request. If the app resumes without that gate, a covered call runs without the yes that the gate wanted. A mark in the signed request would close this, and needs a name.
+11. After a pause, a person allows one of two calls that may repeat the same write. The write stays in `openWrites` until the second one is answered, and a no then leaves it open. Within one run, the first yes settles it for good.
+
+The sentence that the model reads for `same_key` stays as it is: within a run of the SDK it is now true, and `Z19d` makes it true in the harness.
 
 Two calls that run at the same time are both under way before either outcome is known, so neither is held. The docs say so.
 
@@ -204,7 +219,7 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 
 - **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, that returns `isError: true` without an outcome, or that reports `unknown` or `partial` leaves an open write. A tool declares a write with `effect: { kind: "write" }`, and one without `effect` counts as read-only.
 - **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
-- **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed, and only once the call starts. A second question about the same call shows those writes again.
+- **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed, and only once the call starts. Until the message ends, such a write still holds the message's other calls that may repeat it, without counting towards the limit. After a pause, `openWrites` keeps it only while a waiting call may repeat it. A second question about the same call shows those writes again.
 - **A found write** is named by the tool's next result, whether that call ran, was refused or was denied. It stays listed until every call of that message has its result. `settled` in the open write keeps this over a pause and in later runs: `found` (no result named it yet, because the call that asked still waits), `told` (one did) or `retried` (a retry under its key went through). A stored list without the field counts as not settled.
 - **The limit:** the look-ups run at the same time, so they hold the call for one time limit at most. One that settles a write makes room, and the call then follows the tool's own rule again. A found write stops the call only if the rule says that the call may repeat it.
 - **A yes at the limit** covers the message's other safe calls. Inside a run they aren't asked about. After a pause, each has a request of its own, and `continueRun()` runs it without an answer once another request of the message at the limit gets a yes. The gate decides such a call anew, because no person has answered for it.

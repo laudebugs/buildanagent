@@ -36,7 +36,8 @@ export interface Context {
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
   /**
    * The writes whose outcome is unknown or partial and that nothing has settled, whatever the run's stop reason. A few
-   * settled ones stay for a while, each with `settled` set. `continueRun()` holds the next call of the same tool because
+   * settled ones stay for a while: each has `settled` set, or a person's yes to another call has settled it, and a call
+   * that still waits may repeat it. `continueRun()` holds the next call of the same tool because
    * of them, as the run itself would have. Store them with the messages, protected in the same way, and pass them to
    * `run()` as `openWrites` when you go on with `history`: a run without them doesn't know of these writes. Absent when
    * there are none.

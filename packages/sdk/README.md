@@ -676,7 +676,7 @@ A write is a call of a tool that declares `effect: { kind: "write" }`. It counts
 What happens to the held call depends on what the tool and your app offer, in this order:
 
 1. **The tool looks the first write up.** With `lookUp` on the tool's `effect`, the run asks it first. If the write is in effect, the new call doesn't run. Neither does any other call of the same message that may repeat it. The model reads which writes are in effect, and may then call again. If no write is in effect, the new call runs, and its result says what the look-up showed.
-2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes counts for that one call, except at the limit of 100 open writes described below. Once the call starts, every write that the request listed is settled. After a no they stay open, and the next call asks again. They also stay open when the allowed call never starts, for example because the run is stopped or `recheck` denies it.
+2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes counts for that one call, except at the limit of 100 open writes described below. Once the call starts, every write that the request listed is settled. Another call of the same message that may repeat one still needs its own yes. After a no they stay open, and the next call asks again. They also stay open when the allowed call never starts, for example because the run is stopped or `recheck` denies it.
 3. **The call is refused.** When nobody can be asked, the call gets a `not_applied` outcome with the reason `POSSIBLE_REPEAT`. The model goes on and reports that the first write isn't settled.
 
 **Set `interactive: true` when your app can show a request to a person.** The run then ends `awaiting_approval`, or waits for `blockingApprovals()`. Without the option, the run asks only if you use `blockingApprovals()` or your gate asks about that call anyway. A gate that allows the call can't stand in for the person's yes, and one that denies it still wins.
@@ -703,6 +703,8 @@ const next = run({ model, tools, system, input, history: messages, openWrites })
 
 **An entry with `settled` is already settled.** It stays for the calls that the model planned before it knew. `"found"` means that a look-up found the write in effect, but the call that asked still waits for a person, so no result has told the model yet. `"told"` means that a result has, and `"retried"` that a retry under its key went through. The last two leave the list once every call of the message has its result.
 
+An entry can also stay without `settled` after a yes to one call has settled it. That happens after a pause, while another waiting call may repeat the write, so that the next run still asks about that call. A yes to the waiting call settles the entry, and after a no it stays open.
+
 **An open write holds the input that the tool ran with**, including what a gate put in. The approval request shows it, and you store it with the context. Pass secrets, such as a token, in [`app`](#tools-read-the-signed-in-user-from-app-never-from-an-argument) instead of the input.
 
 **A run keeps at most 100 open writes for one tool.** In practice, only a tool whose `safeToRepeat` is a function gets there, because its other calls go on. At the limit, the run holds the tool's next call whatever that function says. It looks all the writes up at once, so the call waits no longer than one `lookUpTimeoutMs`. If a look-up finds one in effect, the tool's next result says so first, whatever became of that call. When nobody can be asked, the call is refused.
@@ -712,7 +714,9 @@ const next = run({ model, tools, system, input, history: messages, openWrites })
 - **It settles every listed write** once the call starts. The tool can then repeat any of them without another question.
 - **It covers the other calls of the same message**, unless one may repeat a listed write. That one still needs its own yes.
 
-After a pause, a covered call runs although no resolution names its request. Your gate and `recheck` decide it first, and `recheck` gets the call's own request. The call keeps waiting if your gate asked about it too, or if it would now run with another input than its request signs. To stop a covered call, deny its request in the same `continueRun()`.
+After a pause, a covered call runs although no resolution names its request. Your gate and `recheck` decide it first, and `recheck` gets the call's own request. If your gate asked with a reason or a `policyVersion`, or the input would now differ, the call keeps its request. If your gate asks again without having given either, the call gets a new request. To stop a covered call, deny its request in the same `continueRun()`.
+
+**Pass the same gate when you resume.** A request doesn't show that a gate asked without a reason and without a `policyVersion`. If you leave that gate out, a yes to another call at the limit covers such a call too.
 
 Calls that run at the same time can take the list a little past 100.
 
