@@ -20,15 +20,15 @@ import type { ShownElement } from "./shown-element.js";
  * `loginCookies` has a broken entry. `approval_required`: a person must first allow the agent to act on the sites that
  * the error names in `sites`. It names the element in `element`. `person_required`: the page asks for a payment, a
  * second code, a human check or a sign-in through another company, and only a person acts there. `element_not_found`:
- * the page has no element with this `ref` now, or the agent hasn't read it. `element_changed`: the element or its page
- * is no longer as the agent read it, or as a person saw it in a question. `element_not_usable`: a person could not do
- * this with the element either, or the agent wasn't shown the state of the box that it wants to click.
- * `password_field_refused`: an ordinary text was meant for a password field. `invalid_action`: a click, a text or a
- * scroll lacks something. `invalid_approval`: a yes given to `allowActions()`, or what to take back with
- * `withdrawActions()`, can't be used. `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be
- * read. `invalid_timeout`: `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range.
- * `invalid_option`: `startsWithEmptyWindow` is neither true nor false. `broker_closed`: the broker was closed, before
- * the call or while it ran.
+ * the page has no element with this `ref` now, the agent hasn't read it, or a yes answers no question that the broker
+ * remembers. `element_changed`: the element or its page is no longer as the agent read it, or as a person saw it in a
+ * question. `element_not_usable`: a person could not do this with the element either, or the agent wasn't shown the
+ * state of the box that it wants to click. `password_field_refused`: an ordinary text was meant for a password field.
+ * `invalid_action`: a click, a text or a scroll lacks something. `invalid_approval`: a yes given to `allowActions()`,
+ * or what to take back with `withdrawActions()`, can't be used. `invalid_sites`: the lists of sites given to
+ * `createBrowserBroker()` can't be read. `invalid_timeout`: `secretsTimeoutMs`, `passwordsTimeoutMs` or
+ * `shellStepTimeoutMs` is out of its range. `invalid_option`: `startsWithEmptyWindow` is neither true nor false.
+ * `broker_closed`: the broker was closed, before the call or while it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"

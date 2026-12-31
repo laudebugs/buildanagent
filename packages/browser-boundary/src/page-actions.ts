@@ -118,7 +118,7 @@ export function readScroll(
   throw invalidAction('a scroll needs a direction, "up" or "down", or the targetRef of an element');
 }
 
-const elementNotFound = () =>
+export const elementNotFound = (): BrowserBoundaryError =>
   new BrowserBoundaryError(
     "element_not_found",
     "The page has no element with this ref that you have read, so nothing was done. Take a new snapshot.",
@@ -316,13 +316,6 @@ export function findWantedElement(
   if (comparesState && ROLES_WITH_STATE.includes(asked.role) && !isStateShown) throw stateNotShown();
   if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
   return { element, shown: asked.shown };
-}
-
-/** Throws `element_changed` unless a person saw the element as the session's agent has read it by now. */
-export function requireSameAsShown(seen: ShownElement, read: ShownElement): void {
-  if (seen.role === read.role && seen.name === read.name && seen.state === read.state) return;
-  const message = "The element has changed since the person was asked, so their yes doesn't count. Ask again.";
-  throw new BrowserBoundaryError("element_changed", message);
 }
 
 /** What the agent learns of a click or an Enter, besides whether another page shows. */

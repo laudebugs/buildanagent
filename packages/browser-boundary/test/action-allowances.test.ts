@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { ActionAllowances, type WantedStep } from "../src/action-allowances.js";
-
-const STEP: WantedStep = {
-  sessionId: "session-1",
-  sites: ["https://shop.example"],
-  step: { action: "click", targetRef: "e1" },
-  element: { role: "button", name: "Add to cart" },
-};
+import { ActionAllowances } from "../src/action-allowances.js";
 
 test("a yes for one step lets no second step start while the first one runs", () => {
+  const sessionId = "session-1";
+  const sites = ["https://shop.example"];
+  const element = { role: "button", name: "Add to cart" };
+  const step = { action: "click", targetRef: "e1" } as const;
+  const wanted = { sessionId, sites, step, element };
   const allowances = new ActionAllowances();
-  allowances.allowStep(STEP);
-  const first = allowances.tryStart(STEP);
+  allowances.noteQuestion(sessionId, "e1", { element, shown: element });
+  allowances.allowStep({ sessionId, sites, only: { ...step, element }, read: element });
+  const first = allowances.tryStart(wanted);
   assert.ok("end" in first);
-  assert.deepEqual(allowances.tryStart(STEP), { sitesWithoutYes: STEP.sites });
+  assert.deepEqual(allowances.tryStart(wanted), { sitesWithoutYes: sites });
   first.end(true);
-  assert.ok("end" in allowances.tryStart(STEP));
+  assert.ok("end" in allowances.tryStart(wanted));
 });

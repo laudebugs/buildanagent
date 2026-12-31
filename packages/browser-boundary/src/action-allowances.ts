@@ -103,6 +103,8 @@ function keyOf(step: ActionStep, { role, name, state }: NamedElement): string {
   return JSON.stringify([step.action, step.targetRef, role, name, state ?? null, ...details]);
 }
 
+const questionKey = (sessionId: string, targetRef: string): string => JSON.stringify([sessionId, targetRef]);
+
 /** A yes for one step. */
 interface AllowedStep {
   readonly sessionId: string;
@@ -121,6 +123,38 @@ export interface WantedStep {
   readonly element: NamedElement;
 }
 
+/** What a person was asked about one element. */
+interface Question {
+  /** The element as the page names it. */
+  readonly element: NamedElement;
+  /** The same as the question showed it. */
+  readonly shown: ShownElement;
+}
+
+/** How many questions are remembered, for all sessions together. An agent can ask without end. */
+const MAX_QUESTIONS = 100;
+
+/** A yes for one step, as the app gives it, and how the session has read the element by now. */
+interface StepApproval {
+  readonly sessionId: string;
+  readonly sites: readonly string[];
+  readonly only: ExactAction;
+  readonly read: NamedElement;
+}
+
+const questionGone = () =>
+  new BrowserBoundaryError(
+    "element_not_found",
+    "The broker remembers no question about this element, so the yes doesn't count. Let the agent try the action " +
+      "again, and ask the person anew.",
+  );
+
+const elementChangedSinceQuestion = () =>
+  new BrowserBoundaryError(
+    "element_changed",
+    "The element has changed since the person was asked, so their yes doesn't count. Ask again.",
+  );
+
 /** Tells the end of a step that was allowed. When nothing happened, a yes for this step alone counts again. */
 export type EndStep = (hasNothingHappened: boolean) => void;
 
@@ -131,6 +165,8 @@ export type StartedStep = { readonly sitesWithoutYes: readonly string[] } | { re
 export class ActionAllowances {
   readonly #sitesOfSession = new Map<string, Set<string>>();
   #steps: readonly AllowedStep[] = [];
+  /** By session and then by the element's `ref`. The newest question comes last. */
+  readonly #questions = new Map<string, Question & { readonly sessionId: string }>();
 
   /** Records a yes for every step of the session on these sites. */
   allowSites(sessionId: string, sites: readonly string[]): void {
@@ -139,23 +175,45 @@ export class ActionAllowances {
     this.#sitesOfSession.set(sessionId, allowed);
   }
 
-  /** Records a yes for one step on an element that the agent has read. */
-  allowStep({ sessionId, sites, step, element }: WantedStep): void {
-    this.#steps = [...this.#steps, { sessionId, sites: [...sites], key: keyOf(step, element), isRunning: false }];
+  /** Remembers what a person is asked about an element. It replaces the session's question before about the same one. */
+  noteQuestion(sessionId: string, targetRef: string, question: Question): void {
+    const key = questionKey(sessionId, targetRef);
+    this.#questions.delete(key);
+    this.#questions.set(key, { ...question, sessionId });
+    const [oldest] = this.#questions.keys();
+    if (this.#questions.size > MAX_QUESTIONS && oldest !== undefined) this.#questions.delete(oldest);
   }
 
-  /** Takes back a session's yes for these sites, or for all of them. A step's yes ends when any of its sites does. */
+  /**
+   * Records a yes for one step. Throws `element_not_found` when no question about the element is remembered, and
+   * `element_changed` when the question was about another element than the one that the session has read by now.
+   */
+  allowStep({ sessionId, sites, only, read }: StepApproval): void {
+    const question = this.#questions.get(questionKey(sessionId, only.targetRef));
+    if (question === undefined) throw questionGone();
+    // The real elements count, because a person can't see that a hidden secret has changed.
+    const isUnchanged = isSameElement(only.element, question.shown) && isSameElement(question.element, read);
+    if (!isUnchanged) throw elementChangedSinceQuestion();
+    this.#steps = [...this.#steps, { sessionId, sites: [...sites], key: keyOf(only, read), isRunning: false }];
+  }
+
+  /**
+   * Takes back a session's yes for these sites, or for all of them. A step's yes ends when any of its sites does. Each
+   * open question of the session ends too.
+   */
   withdraw(sessionId: string, sites?: readonly string[]): void {
     const isWithdrawn = (site: string) => sites === undefined || sites.includes(site);
     const allowed = [...(this.#sitesOfSession.get(sessionId) ?? [])].filter((site) => !isWithdrawn(site));
     if (allowed.length === 0) this.#sitesOfSession.delete(sessionId);
     else this.#sitesOfSession.set(sessionId, new Set(allowed));
     this.#steps = this.#steps.filter((step) => step.sessionId !== sessionId || !step.sites.some(isWithdrawn));
+    for (const [key, question] of this.#questions) if (question.sessionId === sessionId) this.#questions.delete(key);
   }
 
-  /** Ends the yes of every step, because the elements that they name are gone. */
+  /** Ends the yes of every step and every question, because the elements that they name are gone. */
   forgetSteps(): void {
     this.#steps = [];
+    this.#questions.clear();
   }
 
   /**

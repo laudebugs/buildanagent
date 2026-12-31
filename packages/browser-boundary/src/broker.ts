@@ -64,6 +64,7 @@ import {
   type ClickAction,
   type ClickResult,
   effectsOf,
+  elementNotFound,
   errorOfRefusal,
   findWantedElement,
   MAX_READ_ELEMENTS,
@@ -73,7 +74,6 @@ import {
   personRequired,
   ReadElements,
   readScroll,
-  requireSameAsShown,
   requireSession,
   requireText,
   type ScrollAction,
@@ -302,22 +302,24 @@ export interface BrowserBroker {
   /**
    * Records that a person allowed a session to act on sites in the `auth` profile, with clicks and texts. Pass the
    * `sites` of the `approval_required` error. With `only`, the yes holds for that one step on the element that the person
-   * saw, so pass the error's `element` too. The step uses it up, unless the browser says that nothing happened. A page
-   * that loads ends it too.
+   * saw, so pass the error's `element` too. It answers the newest `approval_required` error of this session for that
+   * element. The step uses it up, unless the browser says that nothing happened. A page that loads ends it too.
    *
    * Call it only when a person has said yes. The broker can't tell whether anybody was asked, so an app that calls it
    * by itself lets the agent act on every listed site.
    *
    * The broker stores nothing. After a restart, call it again for each yes that a person gave for the same session. It
-   * throws `invalid_approval` when an entry is broken. It throws `element_not_found` when this session hasn't read the
-   * element of `only`, its page has loaded anew since, or the program has restarted. It throws `element_changed` when
-   * this session has read another role, name or state there since the person was asked. Each time, the agent must read
-   * the page, and the person must be asked again.
+   * throws `invalid_approval` when an entry is broken. For `only`, it throws `element_not_found` when this session
+   * hasn't read the element, or the broker remembers no question about it. The questions of a session end when the page
+   * loads anew, with `withdrawActions()` and with the program. The broker remembers the newest 100 of all sessions. It
+   * throws `element_changed` when this session has read another role, name or state there since the question, also when
+   * only a hidden secret in it is another. Each time, the agent must read the page, and the person must be asked again.
    */
   readonly allowActions: (approval: ActionApproval) => void;
   /**
    * Takes back a session's yes for `sites`, or for all of them. A click or a text that a shell has already got goes on.
-   * Call it without `sites` when a session is over. The broker then also forgets what the session has read.
+   * Either way, a yes to a question from before counts no more. Call it without `sites` when a session is over. The
+   * broker then also forgets what the session has read.
    */
   readonly withdrawActions: (withdrawal: ActionWithdrawal) => void;
   /**
@@ -913,10 +915,8 @@ class ListedSitesBroker implements BrowserBroker {
       return;
     }
     requireExactAction(only);
-    const element = this.#profiles.auth.readElements.require(sessionId, only.targetRef);
-    // Both are cleaned, because a password can have become known since the person was asked.
-    requireSameAsShown(this.#cleanedElement(only.element), this.#cleanedElement(element.shown));
-    this.#allowances.allowStep({ sessionId, sites, step: only, element });
+    const read = this.#profiles.auth.readElements.require(sessionId, only.targetRef);
+    this.#allowances.allowStep({ sessionId, sites, only, read });
   };
 
   readonly withdrawActions = ({ sessionId, sites }: ActionWithdrawal): void => {
@@ -1254,13 +1254,16 @@ class ListedSitesBroker implements BrowserBroker {
     readAnswer,
   }: ElementUse<Done>): Promise<{ readonly hasNewPage: boolean; readonly done: Done }> {
     // Read at once, because the session can read the page again while this action waits.
-    const asked = this.#profileOf(partition).readElements.get(sessionId, targetRef);
+    const profile = this.#profileOf(partition);
+    const asked = profile.readElements.get(sessionId, targetRef);
+    const { pageCount } = profile;
     return this.#act(partition, signal, async (stop, begin) => {
-      const profile = this.#profileOf(partition);
       const snapshot = await this.#lookBeforeAction(partition, stop);
       const obstacle = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
       if (obstacle !== undefined) throw personRequired(partition, obstacle.kind);
       const current = profile.readElements.require(sessionId, targetRef);
+      // A careless shell can give an element of a new page the ref that the agent read on the page before.
+      if (profile.pageCount !== pageCount) throw elementNotFound();
       const { element, shown } = findWantedElement(snapshot, { targetRef, asked, current, comparesState });
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
@@ -1268,7 +1271,6 @@ class ListedSitesBroker implements BrowserBroker {
       const endStep = permit(element, sites, shown);
       let hasNothingHappened = false;
       begin();
-      const pageCountBefore = profile.pageCount;
       const target = {
         partition,
         targetRef,
@@ -1285,7 +1287,7 @@ class ListedSitesBroker implements BrowserBroker {
         );
         hasNothingHappened = !done.isDone;
         if (!done.isDone) throw errorOfRefusal(done.reason, partition);
-        return { hasNewPage: profile.pageCount !== pageCountBefore, done };
+        return { hasNewPage: profile.pageCount !== pageCount, done };
       } finally {
         endStep(hasNothingHappened);
       }
@@ -1331,7 +1333,10 @@ class ListedSitesBroker implements BrowserBroker {
     if (partition === "public") return () => {};
     const started = this.#allowances.tryStart(wanted);
     if ("end" in started) return started.end;
-    throw approvalRequired(started.sitesWithoutYes, this.#cleanedElement(shown));
+    const { sessionId, step, element } = wanted;
+    const question = { element, shown: this.#cleanedElement(shown) };
+    this.#allowances.noteQuestion(sessionId, step.targetRef, question);
+    throw approvalRequired(started.sitesWithoutYes, question.shown);
   }
 
   /** An element as the agent read it, also without the passwords that became known since. */
