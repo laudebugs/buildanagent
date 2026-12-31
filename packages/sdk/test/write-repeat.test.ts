@@ -44,6 +44,15 @@ const reporting =
   (outcome: Parameters<typeof writeOutcome>[0]): Execute =>
   () => ({ content: [], outcome: writeOutcome(outcome) });
 
+/** A promise, and the function that resolves it. */
+function signalled() {
+  let give = () => {};
+  const given = new Promise<void>((resolve) => {
+    give = resolve;
+  });
+  return { give, given };
+}
+
 /** A tool that sends an email. Its first calls behave as `scripted` says, and the later ones send it. */
 function mailer(
   behaviours: Execute[],
@@ -573,6 +582,45 @@ describe("two calls of one message", () => {
     assert.deepEqual(asked.map(firstIdsIn), [["c3"]]);
     assert.deepEqual(idsOf(ran), ["c1", "c3"]);
   });
+
+  for (const slowAnswer of ["not_found", "unknown"] as const) {
+    test(`a slow look-up that answers "${slowAnswer}" doesn't undo what a retry learned meanwhile`, async () => {
+      const lookUpStarted = signalled();
+      const retryLost = signalled();
+      const behaviours: Record<string, Execute> = {
+        c1: reporting({ kind: "unknown", operation, next, effectKey: "k", retry: "same_key" }),
+        c2: async () => {
+          await lookUpStarted.given;
+          setTimeout(retryLost.give);
+          throw new Error("the connection dropped");
+        },
+      };
+      const { tool, ran } = mailer(
+        Array.from({ length: 5 }, (): Execute => (input, ctx) => (behaviours[ctx.ownCallId] ?? sent)(input, ctx)),
+        {
+          lookUp: async () => {
+            lookUpStarted.give();
+            await retryLost.given;
+            return slowAnswer === "unknown" ? writeOutcome({ kind: slowAnswer, operation, next }) : slowAnswer;
+          },
+        },
+        { resourceKey: ({ to }) => to },
+      );
+      // c3 starts after c0 and looks c1 up, while c2 retries c1 under its key and is lost.
+      const message = calls(
+        [operation, BOB, "c0"],
+        [operation, ADA, "c1"],
+        [operation, ADA, "c2"],
+        [operation, BOB, "c3"],
+      );
+      const { events, result } = await start(tool, [message]);
+      assert.deepEqual([idsOf(ran), reasonOf(events, "c3")], [["c0", "c1", "c2"], "POSSIBLE_REPEAT"]);
+      assert.deepEqual(
+        result.context.openWrites?.map(({ callId, retry }) => [callId, retry]),
+        [["c1", "reconcile_first"]],
+      );
+    });
+  }
 
   test("a yes before the first one ran doesn't cover it", async () => {
     const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });

@@ -181,12 +181,14 @@ export class OpenWrites {
     return allAllowIt ? identical[0] : undefined;
   }
 
-  /** Replaces open writes with what a look-up learned of them. One that was settled meanwhile stays settled. */
+  /** The list's own entry for `write`, which is another object once a call has changed it. */
+  current({ callId }: OpenWrite): OpenWrite | undefined {
+    return this.#writes.get(callId);
+  }
+
+  /** Replaces open writes with what a look-up learned of them. One that has left the list stays away. */
   update(writes: readonly OpenWrite[]): void {
-    for (const write of writes) {
-      const now = this.#writes.get(write.callId);
-      if (now !== undefined && now.settled === undefined) this.#writes.set(write.callId, write);
-    }
+    for (const write of writes) if (this.#writes.has(write.callId)) this.#writes.set(write.callId, write);
   }
 
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
