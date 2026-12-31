@@ -103,7 +103,7 @@ The Claude Agent SDK reference and skill, the [TypeScript gap report](../../comp
 The builder finds out the first three. The owner decides the fourth.
 
 - **When does the release come?** The changelog promises only a 0.3.x release seven days or more after 0.3.340, which came out on 2026-12-08. That week has passed without it.
-- **Can an app still pass in a tool server that it built with the old MCP package?** The announcement doesn't say. In code, that is a v1 `McpServer` passed as `instance`.
+- **Can an app still pass in a tool server that it built with the old MCP package?** In code, the question is whether a v1 `McpServer` still works as `instance`. The announcement doesn't say.
 - **Does the model still see the same description of each tool's input?** `/core` in 0.3.355 writes that description, a JSON Schema, with v1's helpers. The v2 package may write a different one for the same tool.
 - **Should our test harness list the new MCP package, `@modelcontextprotocol/server`, among its own dependencies?** Its code doesn't import the package, so the pin would only make the tested version visible. The builder brings the owner a recommendation.
 

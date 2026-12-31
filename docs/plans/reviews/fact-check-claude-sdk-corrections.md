@@ -1,6 +1,6 @@
 # Fact-check: corrections to our texts on the Claude Agent SDK
 
-This log checks the claims that the branch `docs/claude-sdk-corrections` changes in the build guides, the Claude Agent SDK reference and its fact-check, and todo `X25`. The two book chapters that the branch corrects have their own logs, [row 162](../../../apps/manual/fact-checks/stopping-and-structured-output.md) and [row 163](../../../apps/manual/fact-checks/the-model-gateway.md). Pages and registries were read on 2026-12-29, and package claims are checked against `@anthropic-ai/claude-agent-sdk` 0.3.355.
+This log checks the claims that the branch `docs/claude-sdk-corrections` changes in the build guides and plans, the feature table, the Claude Agent SDK reference with its fact-check and skill, and todo `X25`. The two book chapters that the branch corrects have their own logs, [row 162](../../../apps/manual/fact-checks/stopping-and-structured-output.md) and [row 163](../../../apps/manual/fact-checks/the-model-gateway.md). Pages and registries were read on 2026-12-29, and package claims are checked against `@anthropic-ai/claude-agent-sdk` 0.3.355.
 
 Legend: ✅ confirmed · ✏️ corrected · ⚠️ unverified or our own inference.
 
