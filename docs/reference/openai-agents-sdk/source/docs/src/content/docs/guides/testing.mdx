@@ -39,7 +39,7 @@ The SDK provides deterministic, provider-neutral test doubles for Agent workflow
 | Test a `SandboxAgent` without starting a sandbox | `scriptedSandboxSession()` plus `ScriptedModel` | [Test a sandbox agent workflow](#test-a-sandbox-agent-workflow) |
 | Match sandbox calls or derive their results | `match` or `respond` on a sandbox step | [Configure sandbox steps](#configure-sandbox-steps) |
 | Inject a sandbox operation failure | `error` on a sandbox step | [Configure sandbox steps](#configure-sandbox-steps) |
-| Test a `RealtimeAgent` function tool | Emit `function_call` and expect `sendFunctionCallOutput` | [Test a Voice agent tool workflow](#test-a-realtime-agent-tool-workflow) |
+| Test a `RealtimeAgent` function tool | Emit `function_call` and expect `sendFunctionCallOutput` | [Test a Voice agent tool workflow](#test-a-voice-agent-tool-workflow) |
 | Match Realtime operations in order | `runScenario()` and `expectCall()` | [Test a Realtime session](#test-a-realtime-session) |
 | Emit an inbound Realtime event | `emit()` inside a scenario | [Test a Realtime session](#test-a-realtime-session) |
 | Test an interruption request and notification | `expectCall('interrupt')` plus `emit('audio_interrupted')` | [Test interruption](#test-interruption) |
@@ -363,6 +363,10 @@ Pass normalized output items directly for reasoning, hosted tools, images, audio
 ## Choose the correct boundary
 
 Use `ScriptedModel` when the test should exercise the SDK run loop, tools, handoffs, guardrails, sessions, retries, or streaming without depending on a model provider.
+
+For example, replace the refund tool with a stub that records the order ID and moves no money. Script a fixed tool call with `ScriptedModel` to check that the stub receives the expected ID. You chose the call, so this test can't tell you when the model would issue a refund.
+
+To evaluate that decision, keep the stub and run a real model on two requests about a fictional order. For "Is order A123 eligible for a refund?", check that the agent leaves the refund tool unused. For "Please refund order A123", check that the agent calls the tool with `A123` once all required checks and approvals pass. You can run these cases with [Promptfoo's OpenAI Agents provider](https://www.promptfoo.dev/docs/providers/openai-agents/).
 
 Use `scriptedSandboxSession()` with `ScriptedModel` when the test should exercise `SandboxAgent` capabilities and orchestration without starting a sandbox provider. Keep provider creation, process execution, filesystem fidelity, persistence, and isolation checks in integration tests against the real provider.
 

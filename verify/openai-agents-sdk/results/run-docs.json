@@ -1,55 +1,43 @@
 [
   {
-    "id": "ex:basic/prompt-id.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/basic/prompt-id.ts",
-    "pages": [
-      "guides/models.mdx"
-    ],
-    "outcome": "ran",
-    "exit": 0,
-    "ms": 2028,
-    "modelCalls": 1,
-    "tail": "Scripted model: hello from the offline model."
-  },
-  {
     "id": "ex:docs/agents/agentWithContext.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/agents/agentWithContext.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/agents/agentWithContext.ts",
     "pages": [
       "guides/agents.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2063,
+    "ms": 2842,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/context/localContext.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/context/localContext.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/context/localContext.ts",
     "pages": [
       "guides/context.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1998,
+    "ms": 2761,
     "modelCalls": 2,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/custom-trace.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/custom-trace.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/custom-trace.ts",
     "pages": [
       "guides/tracing.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2055,
+    "ms": 2767,
     "modelCalls": 2,
     "tail": "Joke: Scripted model: hello from the offline model.\nRating: Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/extensions/ai-sdk-setup.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-setup.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-setup.ts",
     "pages": [
       "extensions/ai-sdk.mdx"
     ],
@@ -58,152 +46,152 @@
   },
   {
     "id": "ex:docs/extensions/ai-sdk-text-stream-response.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-text-stream-response.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-text-stream-response.ts",
     "pages": [
       "extensions/ai-sdk.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2341,
+    "ms": 3321,
     "modelCalls": 0,
     "tail": ""
   },
   {
     "id": "ex:docs/extensions/ai-sdk-ui-message-stream-response.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-ui-message-stream-response.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-ui-message-stream-response.ts",
     "pages": [
       "extensions/ai-sdk.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2337,
+    "ms": 3079,
     "modelCalls": 0,
     "tail": ""
   },
   {
     "id": "ex:docs/extensions/ai-sdk-ui-message-stream.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-ui-message-stream.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/extensions/ai-sdk-ui-message-stream.ts",
     "pages": [
       "extensions/ai-sdk.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2311,
+    "ms": 3089,
     "modelCalls": 0,
     "tail": ""
   },
   {
     "id": "ex:docs/guardrails/guardrails-input.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-input.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-input.ts",
     "pages": [
       "guides/guardrails.mdx"
     ],
     "outcome": "error",
     "exit": 1,
-    "ms": 2000,
+    "ms": 3042,
     "modelCalls": 2,
-    "tail": "Error: Expected the math homework guardrail to trip.\n    at main (/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-input.ts:41:11)"
+    "tail": "Error: Expected the math homework guardrail to trip.\n    at main (verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-input.ts:41:11)"
   },
   {
     "id": "ex:docs/guardrails/guardrails-output.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-output.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-output.ts",
     "pages": [
       "guides/guardrails.mdx"
     ],
     "outcome": "error",
     "exit": 1,
-    "ms": 1978,
+    "ms": 2605,
     "modelCalls": 2,
-    "tail": "Error: Expected the math output guardrail to trip.\n    at main (/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-output.ts:49:11)"
+    "tail": "Error: Expected the math output guardrail to trip.\n    at main (verify/openai-agents-sdk/extracted/examples/docs/guardrails/guardrails-output.ts:49:11)"
   },
   {
     "id": "ex:docs/hello-world-with-runner.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/hello-world-with-runner.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/hello-world-with-runner.ts",
     "pages": [
       "guides/running-agents.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2010,
+    "ms": 3594,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/hello-world.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/hello-world.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/hello-world.ts",
     "pages": [
       "guides/running-agents.mdx",
       "index.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2132,
+    "ms": 3744,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/human-in-the-loop/index.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/human-in-the-loop/index.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/human-in-the-loop/index.ts",
     "pages": [
       "guides/human-in-the-loop.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2065,
+    "ms": 3724,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/human-in-the-loop/server.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/human-in-the-loop/server.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/human-in-the-loop/server.ts",
     "pages": [
       "guides/human-in-the-loop.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2130,
+    "ms": 3633,
     "modelCalls": 0,
     "tail": ""
   },
   {
     "id": "ex:docs/mcp/hosted.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/hosted.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/hosted.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1911,
+    "ms": 7625,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/mcp/hostedHITL.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/hostedHITL.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/hostedHITL.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2272,
+    "ms": 7564,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/mcp/hostedStream.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/hostedStream.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/hostedStream.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2253,
+    "ms": 7566,
     "modelCalls": 1,
     "tail": "Done streaming; final result: Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/mcp/mcpServers.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/mcpServers.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/mcpServers.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
@@ -212,7 +200,7 @@
   },
   {
     "id": "ex:docs/mcp/stdio.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/stdio.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/stdio.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
@@ -221,7 +209,7 @@
   },
   {
     "id": "ex:docs/mcp/streamableHttp.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/mcp/streamableHttp.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/mcp/streamableHttp.ts",
     "pages": [
       "guides/mcp.mdx"
     ],
@@ -230,19 +218,19 @@
   },
   {
     "id": "ex:docs/models/gpt56RequestControls.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/models/gpt56RequestControls.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/models/gpt56RequestControls.ts",
     "pages": [
       "guides/models.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1903,
+    "ms": 7152,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/models/hostedMultiAgent.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/models/hostedMultiAgent.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/models/hostedMultiAgent.ts",
     "pages": [
       "guides/models.mdx"
     ],
@@ -251,140 +239,149 @@
   },
   {
     "id": "ex:docs/models/openaiProvider.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/models/openaiProvider.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/models/openaiProvider.ts",
     "pages": [],
     "outcome": "skipped",
     "reason": "explicit OpenAI client or model"
   },
   {
     "id": "ex:docs/models/retry.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/models/retry.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/models/retry.ts",
     "pages": [
       "guides/models.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2114,
+    "ms": 4222,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/quickstart/index.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/quickstart/index.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/quickstart/index.ts",
     "pages": [
       "guides/quickstart.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2211,
+    "ms": 4486,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/quickstart/runAgent.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/quickstart/runAgent.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/quickstart/runAgent.ts",
     "pages": [
       "guides/quickstart.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2200,
+    "ms": 4925,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/quickstart/runOrchestration.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/quickstart/runOrchestration.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/quickstart/runOrchestration.ts",
     "pages": [
       "guides/quickstart.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2222,
+    "ms": 4508,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/readme/readme-functions.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/readme/readme-functions.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/readme/readme-functions.ts",
     "pages": [],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2047,
+    "ms": 3230,
     "modelCalls": 2,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/readme/readme-handoffs.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/readme/readme-handoffs.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/readme/readme-handoffs.ts",
     "pages": [],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2011,
+    "ms": 2835,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/readme/readme-hello-world.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/readme/readme-hello-world.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/readme/readme-hello-world.ts",
     "pages": [],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2011,
+    "ms": 2471,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/results/handoffFinalOutputTypes.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/results/handoffFinalOutputTypes.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/results/handoffFinalOutputTypes.ts",
     "pages": [
       "guides/results.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1975,
+    "ms": 2431,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/results/historyLoop.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/results/historyLoop.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/results/historyLoop.ts",
     "pages": [
       "guides/results.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2332,
+    "ms": 2188,
     "modelCalls": 10,
     "tail": ""
   },
   {
     "id": "ex:docs/results/usage.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/results/usage.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/results/usage.ts",
     "pages": [
       "guides/results.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2229,
+    "ms": 2279,
     "modelCalls": 1,
     "tail": "{ requests: 1, inputTokens: 0, outputTokens: 0, totalTokens: 0 }"
   },
   {
+    "id": "ex:docs/results/visibleChat.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/results/visibleChat.ts",
+    "pages": [
+      "guides/results.mdx"
+    ],
+    "outcome": "skipped",
+    "reason": "explicit OpenAI client or model"
+  },
+  {
     "id": "ex:docs/running-agents/chatLoop.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/running-agents/chatLoop.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/running-agents/chatLoop.ts",
     "pages": [
       "guides/running-agents.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2226,
+    "ms": 2470,
     "modelCalls": 2,
     "tail": ""
   },
   {
     "id": "ex:docs/running-agents/conversationId.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/running-agents/conversationId.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/running-agents/conversationId.ts",
     "pages": [
       "guides/running-agents.mdx"
     ],
@@ -393,90 +390,90 @@
   },
   {
     "id": "ex:docs/running-agents/exceptions1.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/running-agents/exceptions1.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/running-agents/exceptions1.ts",
     "pages": [
       "guides/running-agents.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2304,
+    "ms": 2173,
     "modelCalls": 3,
     "tail": "Guardrail execution failed (input): GuardrailExecutionError: Input guardrail failed to complete: Error: Something is wrong!\nGuardrail execution failed (output): GuardrailExecutionError: Output guardrail failed to complete: Error: Output guardrail crashed."
   },
   {
     "id": "ex:docs/running-agents/exceptions2.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/running-agents/exceptions2.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/running-agents/exceptions2.ts",
     "pages": [],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2092,
+    "ms": 3090,
     "modelCalls": 3,
     "tail": "Tool call failed: ToolCallError: Failed to run function tools: Error: Failed to get weather\nScripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/running-agents/previousResponseId.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/running-agents/previousResponseId.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/running-agents/previousResponseId.ts",
     "pages": [
       "guides/running-agents.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2112,
+    "ms": 3373,
     "modelCalls": 2,
     "tail": "Scripted model: hello from the offline model.\nScripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/sandbox-agents/basic.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/basic.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/basic.ts",
     "pages": [
       "guides/sandbox-agents.mdx",
       "guides/sandbox-agents/concepts.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2433,
+    "ms": 4663,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/sandbox-agents/conversation-identity.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/conversation-identity.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/conversation-identity.ts",
     "pages": [
       "guides/sandbox-agents/memory.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 4949,
+    "ms": 24796,
     "modelCalls": 6,
     "tail": ""
   },
   {
     "id": "ex:docs/sandbox-agents/developer-owned-lifecycle.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/developer-owned-lifecycle.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/developer-owned-lifecycle.ts",
     "pages": [
       "guides/sandbox-agents/concepts.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2320,
+    "ms": 4034,
     "modelCalls": 2,
     "tail": ""
   },
   {
     "id": "ex:docs/sandbox-agents/developer-owned-session.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/developer-owned-session.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/developer-owned-session.ts",
     "pages": [
       "guides/sandbox-agents/clients.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2371,
+    "ms": 3907,
     "modelCalls": 2,
     "tail": ""
   },
   {
     "id": "ex:docs/sandbox-agents/docker-client.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/docker-client.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/docker-client.ts",
     "pages": [
       "guides/sandbox-agents/clients.mdx"
     ],
@@ -485,31 +482,31 @@
   },
   {
     "id": "ex:docs/sandbox-agents/manifest-concurrency.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/manifest-concurrency.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/manifest-concurrency.ts",
     "pages": [
       "guides/sandbox-agents/clients.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2231,
+    "ms": 4344,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/sandbox-agents/sdk-owned-lifecycle.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/sdk-owned-lifecycle.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sandbox-agents/sdk-owned-lifecycle.ts",
     "pages": [
       "guides/sandbox-agents/concepts.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2103,
+    "ms": 6193,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/sessions/basicSession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/basicSession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/basicSession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
@@ -518,43 +515,43 @@
   },
   {
     "id": "ex:docs/sessions/contextAwareSession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/contextAwareSession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/contextAwareSession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2090,
+    "ms": 6518,
     "modelCalls": 2,
     "tail": ""
   },
   {
     "id": "ex:docs/sessions/customSession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/customSession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/customSession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2123,
+    "ms": 6598,
     "modelCalls": 2,
     "tail": "Scripted model: hello from the offline model.\nScripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/sessions/memorySession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/memorySession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/memorySession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1918,
+    "ms": 4182,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/sessions/responsesCompactionManualSession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/responsesCompactionManualSession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/responsesCompactionManualSession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
@@ -563,7 +560,7 @@
   },
   {
     "id": "ex:docs/sessions/responsesCompactionSession.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/responsesCompactionSession.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/responsesCompactionSession.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
@@ -572,19 +569,19 @@
   },
   {
     "id": "ex:docs/sessions/resumableRun.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/resumableRun.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/resumableRun.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2168,
+    "ms": 3569,
     "modelCalls": 1,
     "tail": ""
   },
   {
     "id": "ex:docs/sessions/sessionInputCallback.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/sessions/sessionInputCallback.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/sessions/sessionInputCallback.ts",
     "pages": [
       "guides/sessions.mdx"
     ],
@@ -593,115 +590,115 @@
   },
   {
     "id": "ex:docs/streaming/basicStreaming.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/streaming/basicStreaming.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/streaming/basicStreaming.ts",
     "pages": [
       "guides/streaming.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1994,
+    "ms": 2900,
     "modelCalls": 1,
-    "tail": ""
+    "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/streaming/handleAllEvents.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/streaming/handleAllEvents.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/streaming/handleAllEvents.ts",
     "pages": [
       "guides/streaming.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2223,
+    "ms": 3045,
     "modelCalls": 1,
     "tail": "    toolUseBehavior: 'run_llm_again',\n    resetToolChoice: true,\n    _toolsExplicitlyConfigured: false,\n    _modelSettingsExplicitlyConfigured: false,\n    [outputSchemaName]: [Getter]\n  },\n  [content]: [Getter]\n}"
   },
   {
     "id": "ex:docs/streaming/nodeTextStream.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/streaming/nodeTextStream.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/streaming/nodeTextStream.ts",
     "pages": [
       "guides/streaming.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1993,
+    "ms": 2894,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/streaming/streamedHITL.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/streaming/streamedHITL.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/streaming/streamedHITL.ts",
     "pages": [
       "guides/streaming.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2110,
+    "ms": 3376,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/testing/fixedResponse.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/testing/fixedResponse.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/testing/fixedResponse.ts",
     "pages": [
       "guides/testing.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2140,
+    "ms": 3844,
     "modelCalls": 0,
-    "tail": "# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 75.897904"
+    "tail": "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 353.549458"
   },
   {
     "id": "ex:docs/testing/requestAwareResponse.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/testing/requestAwareResponse.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/testing/requestAwareResponse.ts",
     "pages": [
       "guides/testing.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 1989,
+    "ms": 4183,
     "modelCalls": 0,
-    "tail": "# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 67.820749"
+    "tail": "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 453.996917"
   },
   {
     "id": "ex:docs/testing/sandboxWorkflow.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/testing/sandboxWorkflow.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/testing/sandboxWorkflow.ts",
     "pages": [
       "guides/testing.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2189,
+    "ms": 4556,
     "modelCalls": 0,
-    "tail": "# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 111.407103"
+    "tail": "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 293.989667"
   },
   {
     "id": "ex:docs/testing/toolWorkflow.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/testing/toolWorkflow.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/testing/toolWorkflow.ts",
     "pages": [
       "guides/testing.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2074,
+    "ms": 3553,
     "modelCalls": 0,
-    "tail": "# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 74.033082"
+    "tail": "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 163.066209"
   },
   {
     "id": "ex:docs/testing/workflowDrift.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/testing/workflowDrift.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/testing/workflowDrift.ts",
     "pages": [
       "guides/testing.mdx"
     ],
     "outcome": "ran-no-model",
     "exit": 0,
-    "ms": 2039,
+    "ms": 3128,
     "modelCalls": 0,
-    "tail": "# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 85.923855"
+    "tail": "ℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 195.973"
   },
   {
     "id": "ex:docs/tools/codexRunContextThread.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/tools/codexRunContextThread.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/tools/codexRunContextThread.ts",
     "pages": [
       "guides/tools.mdx"
     ],
@@ -710,29 +707,29 @@
   },
   {
     "id": "ex:docs/toppage/sandboxAgent.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/toppage/sandboxAgent.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/toppage/sandboxAgent.ts",
     "pages": [
       "index.mdx"
     ],
     "outcome": "ran",
     "exit": 0,
-    "ms": 2296,
+    "ms": 4745,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/toppage/textAgent.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/toppage/textAgent.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/toppage/textAgent.ts",
     "pages": [],
     "outcome": "ran",
     "exit": 0,
-    "ms": 1338,
+    "ms": 2983,
     "modelCalls": 1,
     "tail": "Scripted model: hello from the offline model."
   },
   {
     "id": "ex:docs/tracing/run-with-tracing-api-key.ts",
-    "file": "/home/runner/work/buildanagent/buildanagent/verify/openai-agents-sdk/extracted/examples/docs/tracing/run-with-tracing-api-key.ts",
+    "file": "verify/openai-agents-sdk/extracted/examples/docs/tracing/run-with-tracing-api-key.ts",
     "pages": [],
     "outcome": "skipped",
     "reason": "third-party credential"
