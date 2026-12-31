@@ -58,13 +58,13 @@ Pi 1.7.0 may have changed behavior the guide describes beyond the two settings; 
 
 ## Implementation record
 
-The weekly update of 2026-12-29 raised `verify/pi`'s pin to 1.11.0 before this todo started, so the docs were mirrored at `v1.11.0` instead of `v1.7.0` (commit `968e9384`, fetched 2026-12-31). Every tier ran again. The [fact-check log](../../plans/reviews/fact-check-pi-1-11-0.md) lists each changed claim. The settings check no longer reports a difference between the docs and the package. Beyond the two settings, the default system prompt gained a `model` section, an abort now leaves a result for every tool call, and our skill's model id had left Pi's catalog.
+The weekly update of 2026-12-29 raised `verify/pi`'s pin to 1.11.0 before this todo started, so the docs were mirrored at `v1.11.0` instead of `v1.7.0` (commit `968e9384`, fetched 2026-12-31). Every tier ran again. The [fact-check log](../../plans/reviews/fact-check-pi-1-11-0.md) lists each changed claim. The settings check no longer reports a difference between the docs and the package. Beyond the two settings, the default system prompt gained a `model` section, an abort during a batch of tool calls now gives every call a result, and our skill's model id had left Pi's catalog.
 
 ## Definition of done
 
 - [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
 - [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [x] `pnpm check` and `pnpm typecheck` pass locally, and the full test suite runs in CI; pushed after each meaningful step
+- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step (open: CI ran the test suite, because some tests are known to fail on this Mac)
 - [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

@@ -27,7 +27,7 @@ Pi needs no install scripts, which is why the docs pass `--ignore-scripts` (`qui
 
 > **Gotcha.** Without an explicit model, `createAgentSession()` takes the model from settings or "first available" (`examples/sdk/01-minimal.ts`). Amazon Bedrock and Google Vertex AI can authenticate from ambient cloud credentials (`providers.md`). On a host with cloud credentials in its environment, an unconfigured session therefore calls that cloud's models. Our harness hit exactly this case before it scrubbed the environment. Pass `model` and `modelRuntime` explicitly in production. **[verified]**
 >
-> Check the model you pass, too. `modelRuntime.getModel()` returns `undefined` for an id that the installed release doesn't list, and a session given `undefined` chooses a model itself. Pi's catalog changes between releases: 1.5.2 listed Anthropic's `claude-sonnet-4-5`, and 1.11.0 doesn't (fact-check, F4).
+> Check the model you pass, too. `modelRuntime.getModel()` returns `undefined` for an id that its catalog lacks, and a session given `undefined` chooses a model itself. Pi's catalog changes between releases: 1.5.2 listed Anthropic's `claude-sonnet-4-5`, and 1.11.0 doesn't (fact-check, F4).
 
 ## 3. A session streams events and settles when it is done
 
@@ -115,11 +115,11 @@ Extensions import a set of modules that Pi supplies at run time: `pi-agent-core`
 
 ## 7. Steering and follow-up messages queue around a running turn
 
-A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** The rule also covers two `prompt()` calls that reach an idle session in the same tick: the first starts the run, and the second queues by its `streamingBehavior` or is rejected (`sdk.md`). Two methods make the choice (`sdk.md`):
+A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** Since 1.8.0, the rule also covers prompts sent to an idle session: if another prompt starts a run while this one is still in its input handlers or auth checks, as with two calls in the same tick, this one queues by its `streamingBehavior` or is rejected (`sdk.md`). Two methods make the choice (`sdk.md`):
 - `steer(text)` enters after the current assistant turn and its tool calls.
 - `followUp(text)` enters after the run finishes its pending work.
 
-Both return `"queued"`, or `"handled"` when an extension consumed the input. **[verified: 04]** In our test, the prompt, the steer and the follow-up reached the transcript in that order, each with its own model request. **[verified: 04]** `abort()` stops the active operation, and `waitForIdle()` waits without aborting. Since 1.6.0, tool calls that an abort catches before they start get an "Operation aborted" error result, so the transcript holds a result for every call (`CHANGELOG.md`, 1.6.0).
+Both return `"queued"`, or `"handled"` when an extension consumed the input. **[verified: 04]** In our test, the prompt, the steer and the follow-up reached the transcript in that order, each with its own model request. **[verified: 04]** `abort()` stops the active operation, and `waitForIdle()` waits without aborting. Since 1.6.0, an abort during a batch of tool calls gives each call that hasn't started an "Operation aborted" error result, so every call in the batch has a result (`CHANGELOG.md`, 1.6.0). An abort while the assistant message still streams ends the turn, and a tool call in that message gets no result (`agent-loop.ts`).
 
 ## 8. Sessions are a tree, so branching never loses work
 
@@ -127,7 +127,10 @@ Pi stores a session as JSONL entries, each with an `id` and a `parentId`, and th
 
 The tree has 11 entry types, such as `SessionMessageEntry`, `CompactionEntry` and `BranchSummaryEntry`, and the docs match the package's `SessionEntry` union exactly (fact-check, Tier 3). Sessions persist to files by default; `SessionManager.inMemory()` keeps them in memory, and `AgentSessionRuntime` adds `newSession()`, `switchSession()`, `fork()` and `importFromJsonl()` (`sdk.md`).
 
-Two rules changed for code that manages sessions itself. Since 1.8.0, `SessionManager.open(path)` saves new sessions, such as a fork, in the default folder of the session's working directory, not beside the opened file, unless you pass `sessionDir` (`CHANGELOG.md`, 1.8.0). And since 1.11.0, `AgentSessionRuntime` disposes the model runtime of a session it replaces, so your factory must return a new `ModelRuntime` each time or the same one every time (`sdk.md`).
+Two rules changed for code that manages sessions itself:
+
+- **Since 1.8.0,** `SessionManager.open(path)` saves new sessions, such as a fork, in the default folder of the session's working directory, not beside the opened file, unless you pass `sessionDir` (`CHANGELOG.md`, 1.8.0).
+- **Since 1.11.0,** when a replacement session brings a different model runtime, `AgentSessionRuntime` disposes the old one. Your factory must return a new `ModelRuntime` each time or the same one every time, never an earlier one (`sdk.md`).
 
 ## 9. Compaction appends a summary and keeps the originals
 
