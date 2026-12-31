@@ -35,7 +35,7 @@ Raise the two parents that still bring a weak `ws`, and delete the overrides tha
 
 **Out of scope** (name the todo that covers it):
 
-- `miniflare` 5.20261119.0-beta in `verify/cloudflare-agents`, and its override. The weekly SDK update raises it (CI §3c).
+- `miniflare` in `verify/cloudflare-agents`. The SDK update to `agents` 0.38.0 raised it to 5.20261217.1 and removed its override.
 
 ## Target files
 
