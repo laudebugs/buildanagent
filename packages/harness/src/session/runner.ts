@@ -10,7 +10,6 @@ import { FORMAT_VERSION, type Origin, type SessionEntry, type ToolResultEntry } 
 import {
   type AgentEvent,
   type ApprovalSigner,
-  CAPABILITIES,
   type CallOptions,
   type Context,
   composeInterceptors,
@@ -31,6 +30,7 @@ import {
 } from "@buildanagent/sdk";
 import type { Clock } from "@buildanagent/sdk/testing";
 import { refuseEd25519Signer } from "../approval-signer.js";
+import { SESSION_CAPABILITIES } from "../capabilities.js";
 import {
   type CompletionOutcome,
   type CompletionSettings,
@@ -44,7 +44,13 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import {
+  waitsForAnswers,
+  withBeforeExecute,
+  withCallsThatRan,
+  withOnAnswer,
+  withoutRepeatCheck,
+} from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -415,7 +421,7 @@ export async function recordSessionStart<H>(
       harnessVersion: harness.harnessVersion,
       sdkVersion: SDK_VERSION,
       defaultsHash: DEFAULTS_HASH,
-      capabilities: [...CAPABILITIES],
+      capabilities: [...SESSION_CAPABILITIES],
       ablationHash: harness.ablationHash,
     });
   }
@@ -920,7 +926,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
-  return loggingFirst(hooks, { writer, saver }, recorder);
+  return withoutRepeatCheck(loggingFirst(hooks, { writer, saver }, recorder));
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;

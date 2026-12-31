@@ -157,7 +157,7 @@ function confirmAll(allows: readonly Allow[]): Pick<Allow, "confirm"> {
 }
 
 /** How one gate looks again after a person's yes, if it does: its `recheck`, or else an allow's `confirm`. */
-function recheckOf(decision: Allow | Ask): Recheck | undefined {
+export function recheckOf(decision: Allow | Ask): Recheck | undefined {
   if (decision.decision === "ask" || decision.recheck !== undefined) return decision.recheck;
   return decision.confirm === undefined ? undefined : recheckFromConfirm(decision.confirm);
 }

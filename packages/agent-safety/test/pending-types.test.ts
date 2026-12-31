@@ -27,6 +27,13 @@ interface SpecSignedPendingRequest {
     readonly externalUrl?: string;
   };
   outcome?: "applied" | "not_applied" | "compensated" | "partial" | "unknown";
+  repeatOf?: readonly {
+    readonly callId: string;
+    readonly tool: string;
+    readonly input: unknown;
+    readonly outcome: "unknown" | "partial";
+    readonly at: string;
+  }[];
   question?: string;
   reason?: string;
   keyId: string;

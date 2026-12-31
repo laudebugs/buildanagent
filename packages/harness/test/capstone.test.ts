@@ -59,6 +59,9 @@ import {
 import { testEnv } from "./sandbox/home.js";
 import { exportSpans } from "./telemetry/spans.js";
 
+/** What a session can do: everything that the SDK can, except hold a call that may repeat a write. */
+const IN_A_SESSION = CAPABILITIES.filter((name) => name !== "repeat_protection_v1");
+
 const made: string[] = [];
 afterAll(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -466,10 +469,10 @@ describe("initialize reports the SDK's capability list", () => {
     });
     client.close();
     assert.ok(CAPABILITIES.includes("interactive_handoff_v1"));
-    assert.deepEqual(answer.capabilities, [...CAPABILITIES]);
+    assert.deepEqual(answer.capabilities, IN_A_SESSION);
     assert.ok(CAPABILITIES.every((name) => /^[a-z_]+_v\d+$/.test(name)));
     const [header] = (await recording("approved")).entries;
     assert.ok(header?.type === "session_header");
-    assert.deepEqual(header.capabilities, [...CAPABILITIES]);
+    assert.deepEqual(header.capabilities, IN_A_SESSION);
   });
 });

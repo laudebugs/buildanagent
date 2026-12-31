@@ -335,6 +335,7 @@ async function runTool<H>(
   const ctx: ToolContext<unknown> = {
     runId: call.callId,
     callId: call.callId,
+    ownCallId: call.callId,
     signal: options.signal ?? new AbortController().signal,
     depth: 0,
     maxDepth: MAX_DEPTH,

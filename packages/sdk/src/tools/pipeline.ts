@@ -19,7 +19,7 @@ import { preparedSchemaOf } from "./define.js";
 import { formatToolError, REDACTED_MESSAGE } from "./format-error.js";
 import { withOutcome } from "./outcome.js";
 import { type Settled, schedule } from "./scheduler.js";
-import type { ToolCall, ToolDefinition, ToolFailure, ToolResult } from "./types.js";
+import type { ToolCall, ToolContext, ToolDefinition, ToolFailure, ToolResult } from "./types.js";
 
 /** A tool of any input and structured type, as the pipeline holds it. */
 export type AnyTool = ToolDefinition<unknown, unknown>;
@@ -50,6 +50,16 @@ export interface PipelineContext {
    * is aborted meanwhile doesn't execute.
    */
   beforeExecute?(call: ToolCall, input: unknown): Promise<void>;
+  /**
+   * Asked right before each call's last check, once earlier calls may have ended: whether the call may repeat a write
+   * whose outcome is unknown. It holds or blocks the call as a last check does, or says how the call runs. Unlike a last
+   * check, it doesn't make the step run one call at a time. `signal` fires when the run is aborted or another call has
+   * failed the step.
+   */
+  checkRepeat?(
+    e: { readonly call: ToolCall; readonly tool: AnyTool; readonly input: unknown },
+    signal: AbortSignal,
+  ): Promise<RepeatCheck>;
   /**
    * Called with the result of each call that executed, and returns the result to use in its place. It runs inside the
    * call's own task, so a sibling is never left running while it works, and a programmer error it throws cancels the
@@ -82,6 +92,11 @@ export interface PipelineContext {
    * may have happened even when its result then throws an `SdkError`.
    */
   onExecuted?(call: ToolCall): void;
+  /** Called right before a call executes. The function it returns gets the checked result, or nothing for a throw. */
+  trackRun?(
+    e: { readonly call: ToolCall; readonly tool: AnyTool; readonly input: unknown },
+    keyCallId: string,
+  ): (result: ToolResult | undefined) => void;
   /**
    * Called as soon as a tool returns a handoff, before its result is checked, and again when `after` returns one. The
    * run then knows that a page was handed over, even when a programmer error in this call or another ends the step.
@@ -110,6 +125,21 @@ export interface PipelineContext {
  * caller to ask about again.
  */
 export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "held" | undefined>;
+
+/** What stops a call before it runs. */
+interface StoppedCall {
+  readonly stopped: NonNullable<Awaited<ReturnType<BeforeRun>>>;
+}
+
+/** Whether a call that may repeat a write is stopped, or how it runs. */
+export type RepeatCheck =
+  | StoppedCall
+  | {
+      /** The id that the call's effect key is made from: its own, or the one of the earlier call that it retries. */
+      readonly keyCallId: string;
+      /** The last check to make in place of the call's own, because a person has allowed the call meanwhile. */
+      readonly beforeRun?: BeforeRun | undefined;
+    };
 
 /** What a gate decides besides letting a call run unchanged. */
 export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | AllowedGate;
@@ -254,10 +284,16 @@ function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): voi
   if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
 }
 
-async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
-  const context = {
+/** What a tool's functions get from the run for `call`. `keyCallId` is the id that its effect key is made from. */
+export function toolContextOf(
+  call: ToolCall,
+  keyCallId: string,
+  ctx: Pick<PipelineContext, "runId" | "signal" | "depth" | "maxDepth" | "clock" | "app" | "handoffId" | "onUpdate">,
+): ToolContext {
+  return {
     runId: ctx.runId,
-    callId: call.callId,
+    callId: keyCallId,
+    ownCallId: call.callId,
     signal: ctx.signal,
     depth: ctx.depth,
     maxDepth: ctx.maxDepth,
@@ -266,11 +302,21 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
     handoffId: () => ctx.handoffId(call),
     update: (details: unknown) => ctx.onUpdate?.(call.callId, details),
   };
+}
+
+async function execute(
+  { tool, call, input }: Pick<Ready, "tool" | "call" | "input">,
+  keyCallId: string,
+  ctx: PipelineContext,
+): Promise<ToolResult> {
+  const context = toolContextOf(call, keyCallId, ctx);
+  const ended = ctx.trackRun?.({ call, tool, input }, keyCallId);
   let result: unknown;
   try {
     result = await tool.execute(input, context);
   } catch (error) {
     ctx.onExecuted?.(call);
+    ended?.(undefined);
     const message = messageOf(error);
     const redacted = tool.redactErrors === true;
     const failure: ToolFailure = {
@@ -285,7 +331,9 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
   }
   ctx.onExecuted?.(call);
   noteHandoff(call, result, ctx);
-  return withOutcome(tool.name, checkResult(tool.name, result));
+  const checked = withOutcome(tool.name, checkResult(tool.name, result));
+  ended?.(checked);
+  return checked;
 }
 
 type NotRunReason = Extract<ToolFailure, { kind: "not_run" }>["reason"];
@@ -453,6 +501,23 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
   return { batch, release: () => runSignal.removeEventListener("abort", relay) };
 }
 
+// Checks right before a call runs, first whether it may repeat a write and then its own last check. Returns what stops
+// it, or the id that its effect key is made from.
+async function lastCheck(
+  item: Ready,
+  ctx: PipelineContext,
+  signal: AbortSignal,
+): Promise<StoppedCall | { readonly keyCallId: string }> {
+  const repeat = (await ctx.checkRepeat?.(item, signal)) ?? { keyCallId: item.call.callId };
+  if ("stopped" in repeat) return repeat;
+  const beforeRun = repeat.beforeRun ?? item.beforeRun;
+  const stopped = await beforeRun?.();
+  if (stopped !== undefined) return { stopped };
+  // The check may have written something that has to be saved first.
+  if (beforeRun !== undefined) await ctx.beforeExecute?.(item.call, item.input);
+  return { keyCallId: repeat.keyCallId };
+}
+
 // Runs one ready call under the batch's signal, or returns undefined when its last check held it. A programmer error
 // cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
 async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
@@ -462,18 +527,17 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
   try {
     await ctx.beforeExecute?.(item.call, item.input);
     if (batch.signal.aborted) return cancelled();
-    const stopped = await item.beforeRun?.();
-    if (stopped === "held") return undefined;
-    if (stopped !== undefined && "paused" in stopped) {
+    const checked = await lastCheck(item, ctx, batch.signal);
+    if ("stopped" in checked) {
+      const { stopped } = checked;
+      if (stopped === "held") return undefined;
+      if ("blocked" in stopped) return stopped.blocked;
       ctx.onPause?.(pausedCall(item.call, stopped));
       return undefined;
     }
-    if (stopped !== undefined) return stopped.blocked;
-    // The check may have written something that has to be saved first.
-    if (item.beforeRun !== undefined) await ctx.beforeExecute?.(item.call, item.input);
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();
-    const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
+    const result = await execute(item, checked.keyCallId, { ...ctx, signal: batch.signal });
     if (ctx.after === undefined) return result;
     const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
     noteHandoff(item.call, replaced, ctx);

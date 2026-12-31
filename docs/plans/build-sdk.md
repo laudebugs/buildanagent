@@ -440,6 +440,7 @@ interface SignedPendingRequest {
   cardHash?: string;                   // revision (security plan SB5): the SHA-256 of the approval card, signed under a third payload tag; binds the call to the card
   handoff?: HandoffDetails;            // revision (Z4a1): where a person takes over the browser, signed under a fourth payload tag; on a handoff only
   outcome?: OutcomeKind;               // revision (Z4a2): the kind of outcome the tool reported before it handed off, signed; on a handoff only
+  repeatOf?: readonly { readonly callId: string; readonly tool: string; readonly input: unknown; readonly outcome: "unknown" | "partial"; readonly at: string }[];   // revision (Z19a): the earlier calls that this one may repeat, signed under a fifth payload tag; on an approval only
   keyId: string; signature: string; createdAt: string;
 }
 interface HandoffDetails { readonly site: string; readonly obstacle: string; readonly partition: "public" | "auth"; readonly externalUrl?: string }

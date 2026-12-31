@@ -163,6 +163,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface RenderedOutcome`: A write outcome as the model reads it.
 - `renderOutcome()`: Renders a write outcome for the model: sentences that name what happened, what to do next and what not to do, the outcome's fields as a JSON payload, and whether the provider's error flag should be set.
 - `renderPlanOutcome()`: Renders a plan outcome for the model: `planWriteOutcome()` through `renderOutcome()`.
+- `interface RepeatedCall`: An earlier call of the same tool that a waiting call may repeat.
 - `type Resolution`: A person's answer to a pending request: allow or deny for an approval, an answer for a clarification, and a report for a handoff.
 - `type ResolutionCheck`: What `verifyResolution()` returns: the resolution, once every check passed, or why it refused.
 - `type Retry`: When the same write may run again.

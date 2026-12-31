@@ -194,6 +194,11 @@ test("parentRun without nestedRunDepth() reaches run_start, and a blank id is re
   }
 });
 
+test("a retry under an earlier call's key names the nested run after its own id", () => {
+  const nested = nestedRunDepth({ depth: 0, maxDepth: 2, runId: "r", callId: "first", ownCallId: "second" });
+  assert.deepEqual(nested.parentRun, { runId: "r", callId: "second" });
+});
+
 test("nestedRunDepth() leaves parentRun out of a context that has no run or call id", () => {
   assert.deepEqual(nestedRunDepth({ depth: 1, maxDepth: 3 }), { depth: 2, maxDepth: 3 });
   assert.deepEqual(nestedRunDepth({ depth: 0, maxDepth: 2, runId: "r", callId: "c" }), {

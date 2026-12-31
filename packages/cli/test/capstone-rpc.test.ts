@@ -15,6 +15,9 @@ import { afterEach, test } from "vitest";
 import { REASON, TRIAGE_RULES, triageTools } from "./capstone-tools.js";
 import { callTool, scripted, stateDir, terminal } from "./cli-helpers.js";
 
+/** What a session can do: everything that the SDK can, except hold a call that may repeat a write. */
+const IN_A_SESSION = CAPABILITIES.filter((name) => name !== "repeat_protection_v1");
+
 const CHILD = fileURLToPath(new URL("./capstone-rpc-child.ts", import.meta.url));
 const SOURCE_CONDITION = fileURLToPath(new URL("./source-condition.mjs", import.meta.url));
 const TSX = import.meta.resolve("tsx");
@@ -135,7 +138,7 @@ test("a second buildanagent rpc process resolves the capstone's pause, and the a
     initialize(client);
     const ready = await client.until(response(1), "initialize");
     const result = ready.result as { capabilities: string[]; pending: { session: string; request: { id: string } }[] };
-    assert.deepEqual(result.capabilities, [...CAPABILITIES], "the second server reports what a session can do");
+    assert.deepEqual(result.capabilities, IN_A_SESSION, "the second server reports what a session can do");
     assert.deepEqual(
       result.pending.map((waiting) => [waiting.session, waiting.request.id]),
       [["triage", paused.id]],

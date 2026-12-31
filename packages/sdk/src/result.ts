@@ -4,6 +4,7 @@
  * usage, the cost and a context the run can continue from.
  */
 import type { AssistantMessage, Cost, Message, Usage } from "@buildanagent/gateway";
+import type { OpenWrite } from "./open-writes.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
 import type { SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
@@ -33,6 +34,15 @@ export interface Context {
    * waiting request has a card.
    */
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
+  /**
+   * The writes whose outcome is unknown or partial and that nothing has settled, whatever the run's stop reason. A few
+   * settled ones stay for a while: each has `settled` set, or a person's yes to another call has settled it, and a call
+   * that still waits may repeat it. `continueRun()` holds the next call of the same tool because
+   * of them, as the run itself would have. Store them with the messages, protected in the same way, and pass them to
+   * `run()` as `openWrites` when you go on with `history`: a run without them doesn't know of these writes. Absent when
+   * there are none.
+   */
+  readonly openWrites?: readonly OpenWrite[];
 }
 
 /** Why a model call failed, copied from the failed message's `error`. */

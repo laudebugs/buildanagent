@@ -10,6 +10,7 @@ const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
+const HOLDS_NO_REPEATS = Symbol.for("buildanagent.repeats.off");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -72,6 +73,15 @@ export function withBeforeExecute(
   beforeExecute: (call: UpcomingCall) => Promise<void>,
 ): Interceptors {
   const linked = { ...hooks, [BEFORE_EXECUTE]: beforeExecute };
+  return linked;
+}
+
+/**
+ * `hooks` for a run that lets every call run that may repeat a write. The SDK's own check knows only the writes of its
+ * run, and the harness doesn't log its questions yet.
+ */
+export function withoutRepeatCheck(hooks: Interceptors): Interceptors {
+  const linked = { ...hooks, [HOLDS_NO_REPEATS]: true };
   return linked;
 }
 

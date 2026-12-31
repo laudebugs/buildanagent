@@ -27,6 +27,7 @@ export {
   type ModelCallRequest,
   type ResolutionRejectionCause,
   type WarningCode,
+  type WriteRepeatAction,
 } from "./events.js";
 export type {
   HandoffCheck,
@@ -56,6 +57,7 @@ export type {
   ToolResultEvent,
   ToolResultPatch,
 } from "./hooks.js";
+export type { OpenWrite } from "./open-writes.js";
 export {
   type ApprovalDetails,
   type ApprovalHandler,
@@ -122,6 +124,7 @@ export {
   type PendingCall,
   type Recheck,
   type RejectionCause,
+  type RepeatedCall,
   type Resolution,
   type ResolutionCheck,
   type SignedPendingRequest,

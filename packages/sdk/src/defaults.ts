@@ -102,6 +102,55 @@ export const SDK_DEFAULTS = deepFreeze({
     cardFailed: 'Tool call "{tool}" was denied, because its approval card could not be built. Nobody was asked.',
     resultWithheld: 'Tool call "{tool}" ran, but its result was withheld, because its result check failed.',
   },
+  /** What happens to a call that may repeat a write whose outcome is unknown or partial. */
+  repeats: {
+    /** How long a tool's `lookUp` may take before a person is asked, unless the tool sets its own limit. */
+    lookUpTimeoutMs: 30_000,
+    /** How many open writes of one tool a run keeps before it holds every further call of that tool. */
+    maxOpenWrites: 100,
+    /** Why a person is asked, as shown beside the earlier write and the new one. */
+    reasons: {
+      unknown:
+        'An earlier "{tool}" call may already have taken effect, and nobody knows whether it did. Running this one ' +
+        "could do it twice.",
+      partial: 'Part of an earlier "{tool}" call took effect. Running this one could repeat that part.',
+      /** `{applied}` lists the effects that hold. */
+      partialWithEffects:
+        'Part of an earlier "{tool}" call took effect: {applied}. Running this one could repeat that part.',
+      several:
+        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Running this one could ' +
+        "repeat them.",
+      /** For a tool that has as many open writes as a run keeps. */
+      full:
+        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Once {limit} are open, the ' +
+        "run asks before any further call. A yes clears the whole list: the tool can then repeat any of these {count} " +
+        "calls without another question. The yes also lets the agent's other calls from this step run, if they repeat " +
+        "none of these.",
+    },
+    /** The outcome of a call that was refused, because nobody can be asked. */
+    refused: {
+      currentState:
+        "This call did not run. An earlier {tool} call may have taken effect, in whole or in part, and nobody can be " +
+        "asked now.",
+      next: "Go on with the rest of the work, and report that the outcome of the earlier call is not settled.",
+      avoid: "Do not call {tool} again in this run.",
+    },
+    /** The outcome of a call that did not run, because the look-up found an earlier one. `{calls}` lists call ids. */
+    found: {
+      currentState: "This new call did not run. Earlier {tool} calls were looked up first.",
+      inEffect: "In effect: {calls}.",
+      notInEffect: "Not in effect: {calls}.",
+      unresolved: "Still not settled: {calls}.",
+      next: "Decide anew. Call {tool} again only for what has not happened yet, or if a further one is wanted.",
+      avoid: "Only the new call did not run. The earlier calls did take effect: {calls}.",
+    },
+    /** What stands before the next result of the tool when a look-up found writes that no result has named yet. */
+    alsoFound: "A look-up showed that these earlier {tool} calls did take effect: {calls}.",
+    /** What stands before the result of a call that ran after a look-up. */
+    notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
+    /** What follows the denial of a call that a person did not let repeat an earlier one. */
+    stillOpen: "It is still not settled whether an earlier {tool} call took effect.",
+  },
   /** The text the model reads for a call that handed the browser to a person, by what came of it. */
   handoffs: {
     confirmed:
@@ -166,7 +215,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "412b7c3b3c2422f876a212abcba69f763dfc3b83a8d81b74063d6cff801cf151";
+export const DEFAULTS_HASH = "6f8285755c516a48405c7b1926ca5f2fcadb4548bf80ec828f69e3aa6c75385d";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

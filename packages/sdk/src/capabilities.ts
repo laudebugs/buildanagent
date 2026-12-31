@@ -27,4 +27,5 @@ export const CAPABILITIES: readonly string[] = Object.freeze([
   "before_model_call_stop_v1",
   "interactive_handoff_v1",
   "unique_call_ids_v1",
+  "repeat_protection_v1",
 ]);

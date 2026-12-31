@@ -84,7 +84,7 @@ const result = await runOrThrow(run({ model, system, input }));
 
 ### Continue a conversation with `continueRun()`
 
-`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history` to `run()` with the new input. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
+`continueRun(context, options)` goes on from a context: a previous result's `context`, or one you rebuilt from your own store. A context is plain JSON holding the system prompt, the messages and, for a paused run, `pending` and `pendingInputs`. It also holds `openWrites` when [a write isn't settled](#a-call-that-may-repeat-a-write-is-held). Store the whole context, not only its messages. A run that stopped at `max_steps` continues with the model reading its last tool results. A context whose last response ended in an error asks the model again, because the gateway leaves that response out of the request. A `done` context ends with the model's answer, so add a user message to it before you continue, or pass the messages as `history`, and `context.openWrites` as `openWrites`, to `run()` with the new input. A paused context resumes with `resolutions`, as [the resume section](#resume-a-pause-with-continuerun-and-a-resolution-for-each-request) explains.
 
 ### Abort a run with `run.abort()` or a signal
 
@@ -176,7 +176,8 @@ The events come in two layers. The delta layer streams each content block by its
 - **`context_transformed`** reports the message counts before and after `transformContext` for one model call.
 - **`steer_applied`** reports a queued steer or follow-up that entered the transcript, with its receipt.
 - **`approval_request`** reports a call that waits for a person, with its signed `request` and the `input` that request signs: a call a gate paused, a tool's question or a handoff. That call gets no `tool_call_end`. In a resumed run, **`resolution_rejected`** reports a request or resolution that failed its check, with the cause.
-- **`hook_error`** reports an interceptor, an observer, a `checkHandoff` or an `onHandoffEnd` function that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
+- **`write_repeat`** reports what the run did with a call that [may repeat an earlier write](#a-call-that-may-repeat-a-write-is-held).
+- **`hook_error`** reports an interceptor, an observer, a `checkHandoff`, an `onHandoffEnd`, a `lookUp` or a `safeToRepeat` function that threw, with the hook's name and the message. It also reports a pause that could not be signed, with `hook: "signer"`.
 - **`retry`** reports a failed call that is being retried. Its `layer` is `gateway` for an HTTP request the model re-sends, or `turn` for a call the loop re-issues, as [the retry section](#three-layers-retry-a-failed-model-call-and-the-sdks-is-off-by-default) explains. **`warning`** reports a reached cap, a model warning or [a tool call that got a new id](#a-tool-call-gets-a-new-id-when-its-own-is-already-used).
 - **`raw`** carries one event of the provider's own stream, and only a run started with `includeRaw: true` emits it, as [the next section](#includeraw-adds-the-providers-own-events) explains.
 - **`error`** and **`abort`** report a failed call and an abort request.
@@ -208,13 +209,13 @@ A call that waits for a person keeps its id when `continueRun()` resumes it.
 
 ## `run_start` records which release and which defaults ran
 
-When an agent starts behaving differently, the cause may be the model or the SDK, and a log can tell them apart only if it records what the SDK was. So every run opens with three stamps. `run_start.sdkVersion` names the release, such as `0.1.0-alpha.13`, and `SDK_VERSION` exports the same string, so a host can stamp a session before its first run starts. `run_start.defaultsHash` is `DEFAULTS_HASH`, a SHA-256 over every default value, built-in prompt and tool description the SDK uses. They are the 20-step cap, the progress thresholds, the error text a failed tool call shows the model, the output and clarification tools' descriptions, the texts for a handoff and the write-outcome sentences. `run_start.capabilities` is `CAPABILITIES`, the list of behaviours this release supports. Store all three with the session, and compare them first when two runs differ.
+When an agent starts behaving differently, the cause may be the model or the SDK, and a log can tell them apart only if it records what the SDK was. So every run opens with three stamps. `run_start.sdkVersion` names the release, such as `0.1.0-alpha.13`, and `SDK_VERSION` exports the same string, so a host can stamp a session before its first run starts. `run_start.defaultsHash` is `DEFAULTS_HASH`, a SHA-256 over every default value, built-in prompt and tool description the SDK uses. They are the 20-step cap, the progress thresholds, the error text a failed tool call shows the model, the output and clarification tools' descriptions, the write-outcome sentences, and the texts for a handoff and a possible repeat. `run_start.capabilities` is `CAPABILITIES`, the list of behaviours this release supports. Store all three with the session, and compare them first when two runs differ.
 
 The hash changes whenever one of those values changes, even in a patch release, and each change is named in the changelog. A release that leaves the hash alone sends the model the same fixed text and applies the same defaults as the one before it. Whatever you pass yourself, such as `maxSteps` or a tool's `formatError`, isn't part of the hash.
 
 ### `CAPABILITIES` tells a peer what it can rely on
 
-A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists seventeen:
+A program versioned apart from the SDK, such as a harness that talks to the agent over RPC, reads the capability strings instead of parsing a version number. Each string names one behaviour and its contract version. A breaking change to that behaviour gets a new string, such as `steering_v2`, so a peer that checks for `steering_v1` notices. This release lists eighteen:
 
 - **`abort_v1`**: `run.abort()` and the `signal` option stop a run, which ends `aborted`.
 - **`steering_v1`**: `run.steer()` and `run.followUp()` queue messages with delivery receipts, and `steer_applied` reports each one.
@@ -233,6 +234,7 @@ A program versioned apart from the SDK, such as a harness that talks to the agen
 - **`before_model_call_stop_v1`**: `beforeModelCall` may return `{ stop }`, which ends the run `stopped` before that call.
 - **`interactive_handoff_v1`**: a tool can hand the browser to a person, which ends the run `awaiting_handoff`, and `checkHandoff` says what happened.
 - **`unique_call_ids_v1`**: a tool call whose id is empty, or already used in the transcript or `usedCallIds`, gets a new one.
+- **`repeat_protection_v1`**: within a run, a call that may repeat a write with an unknown or partial outcome doesn't run until a look-up or a person settles it, unless it is a retry under the first call's key. `write_repeat` reports what happened.
 
 A test fails when this list and `CAPABILITIES` disagree.
 
@@ -325,7 +327,7 @@ if (result.stopReason === "awaiting_approval") {
 }
 ```
 
-Each request is a `SignedPendingRequest`. Its signature covers six fields: the request's `id`, its `kind`, the `callId`, the `tool`, the `inputHash` and the `policyVersion`. When the run has [app data](#tools-read-the-signed-in-user-from-app-never-from-an-argument), it covers a seventh, the `appHash`, a MAC of that data. When the request has an [approval card](#approvalcard-binds-what-the-person-saw-to-the-request), it also covers the `cardHash`. The input hash is `canonicalInputHash()` of the input the call would run with once approved, so a stored pause whose call, tool or input changed no longer verifies. That input is the model's after coercion, `repair` and any gate's replacement, so it can differ from the call's arguments in the transcript. The request stores only its hash, and `result.context.pendingInputs` and the `approval_request` event hold the input itself, by request id. Show the approver that input, not the model's arguments.
+Each request is a `SignedPendingRequest`. Its signature covers six fields: the request's `id`, its `kind`, the `callId`, the `tool`, the `inputHash` and the `policyVersion`. When the run has [app data](#tools-read-the-signed-in-user-from-app-never-from-an-argument), it covers a seventh, the `appHash`, a MAC of that data. When the request has an [approval card](#approvalcard-binds-what-the-person-saw-to-the-request), it also covers the `cardHash`, and when the call [may repeat earlier writes](#a-call-that-may-repeat-a-write-is-held), the `repeatOf` that lists them. The input hash is `canonicalInputHash()` of the input the call would run with once approved, so a stored pause whose call, tool or input changed no longer verifies. That input is the model's after coercion, `repair` and any gate's replacement, so it can differ from the call's arguments in the transcript. The request stores only its hash, and `result.context.pendingInputs` and the `approval_request` event hold the input itself, by request id. Show the approver that input, not the model's arguments.
 
 A gate's `ask` may carry its own `input`, which must pass the tool's schema, and `composeInterceptors()` passes an earlier gate's replacement on that way when a later gate asks, so the pause signs the input the earlier gate chose.
 
@@ -346,7 +348,7 @@ Before its first model call, the run checks every waiting call's stored request 
 
 - **A verified `allow`** runs the call once, with the input its request signs, never the transcript's arguments. `beforeToolCall` isn't asked again, and `afterToolCall` still runs.
 - **A verified `deny`** gives the model an error result with the reason, and a verified `answer` reaches the model as the call's result.
-- **A request no resolution names** still waits. When any call still waits, the run ends paused again without a model call, so you can answer one call at a time.
+- **A request no resolution names** still waits, unless [a yes at the limit on open writes](#a-call-that-may-repeat-a-write-is-held) covers its call. When any call still waits, the run ends paused again without a model call, so you can answer one call at a time.
 - **A request that can't be matched to the caller** stops the run. When the request carries an `appHash` and the `app` you passed is missing or has another canonical JSON, the run emits `resolution_rejected` with cause `app_mismatch`. It ends with an `error` result whose `error.kind` is `app_mismatch` (`app_unhashable` when the `app` you passed has no canonical form). In a run that has `app`, a request that fails its signature or shape check ends it the same way with `error.kind` `request_unverified`. The run still emits `run_end`, and no approved call runs. It does not ask again, because a new request would be signed for whoever resumed.
 - **A request or resolution that fails a check** runs nothing. The run emits `resolution_rejected` with the cause, such as `signature_invalid`, `input_changed`, `card_mismatch`, `resolution_mismatch` or `replayed`, and the call asks again. Your gate is asked as for a new call, and the call pauses with a new request even when the gate allows it. The new request is always an approval, because a request that failed its check can't be trusted to say it was a question. A question that fails therefore comes back as an approval request for the asking tool, and once allowed, the tool runs and asks again. Only a tool the model is sent by default can ask again; a call to any other tool gets the unknown-tool error result instead. A resolution that names no request in the context is reported as `unknown_request`, and its request still waits.
 
@@ -611,7 +613,7 @@ Six rules keep the value trusted:
 - **A pause binds a keyed MAC of it.** The signed request carries `appHash`, the signer's signature over a tagged canonical JSON of `app`, under the key `keyId` names. An approved call therefore runs only for the caller who made the request. Store the original caller's `app`, or a reference to it, beside the stored `Context`, and pass that to `continueRun()`. Another `app`, or none, ends the run with `error.kind` `app_mismatch`, so the approver's session cannot run the call as the approver; name the approver in the resolution's `by`.
   - Two values are the same `app` when their RFC 8785 canonical JSON is the same, so key order does not matter.
   - The MAC is keyed, so reading a stored request or an `approval_request` event does not let anyone test a guess of a small value such as a customer id. Verifying uses the request's own key, so a rotated ring still resumes it while the old key stays in the ring, and a key outside the ring is refused.
-  - An `app` with no canonical form, such as one holding a `Date`, cannot be bound. A run with a `beforeToolCall` gate refuses it at once with `invalid_run_options`, naming `app`; a run without one blocks each pause it signs later, with a `hook_error` that names `app_unhashable`. Such a pause is a clarification, a handoff or a call a resume asks again.
+  - An `app` with no canonical form, such as one holding a `Date`, cannot be bound. A run with a `beforeToolCall` gate or `interactive: true` refuses it at once with `invalid_run_options`, naming `app`; a run without either blocks each pause it signs later, with a `hook_error` that names `app_unhashable`. Such a pause is a clarification, a handoff or a call a resume asks again.
   - A request signed without app data binds none and accepts any `app`, which is how a pause from before this field still resumes.
 - **The SDK does not copy it.** Every call of a run, and a nested run you pass it to, gets the same object. Pass an immutable value, such as a frozen object, that no tool can change for the others.
 - **A nested run starts with none.** `nestedRunDepth(ctx)` does not carry it. A tool that starts another agent passes `app: ctx.app` itself, only when the child should act for the same user.
@@ -633,7 +635,7 @@ Each failing field appears as its JSON Pointer path, so the model knows exactly 
 - **`repair`** receives invalid input and its issues, and returns fixed input to validate again, or `undefined` to report the failure.
 - **`formatError`** builds the model's content for a failed call in place of the default text.
 - **`redactErrors: true`** shows the model a fixed line when `execute` throws, and keeps the thrown message in the result's `details`. Use it when error messages may hold secrets, such as connection strings.
-- **`isError: true`** on your own result marks a failure you report yourself, such as an order that doesn't exist.
+- **`isError: true`** on your own result marks a failure you report yourself, such as an order that doesn't exist. A tool that writes should add an `outcome`, because [its next call is held](#a-call-that-may-repeat-a-write-is-held) otherwise.
 
 The model also sees an error for a tool name that doesn't exist, with the list of real ones. A response that stopped at its output limit runs none of its tool calls, because their arguments may be cut short; the model is asked to send each call again. A response that ended in an error or was aborted runs none of its calls either, and once the run is cancelled no further call starts.
 
@@ -658,6 +660,74 @@ const declined: WriteOutcome = { ...base, kind: "not_applied", retry: "never", a
 ```
 
 The model reads the outcome first, as a sentence and as JSON, and then your content. For the declined refund the sentence begins "The refund_create call did not take effect, and nothing changed." Every kind except `applied` marks the result as an error. An outcome that breaks a rule, such as a retry its kind doesn't allow, throws an `SdkError`.
+
+### A call that may repeat a write is held
+
+A tool sends an email, the connection drops, and nobody knows whether the email went out. If the model calls the tool again, the person may get two. The run therefore holds the next call of that tool, whatever its input, until the first one is settled.
+
+A write is a call of a tool that declares `effect: { kind: "write" }`. It counts as open in three cases:
+
+- The tool reports an `unknown` or a `partial` outcome.
+- The tool throws.
+- The tool returns `isError: true` without an `outcome`. "Request failed" doesn't say whether the email went out.
+
+**Return a `not_applied` outcome when nothing was changed**, for example because the address was rejected. The next call then runs at once. A call that failed before its tool ran, such as one with invalid input or one that a gate denied, leaves nothing open.
+
+What happens to the held call depends on what the tool and your app offer, in this order:
+
+1. **The tool looks the first write up.** With `lookUp` on the tool's `effect`, the run asks it first. If the write is in effect, the new call doesn't run. Neither does any other call of the same message that may repeat it. The model reads which writes are in effect, and may then call again. If no write is in effect, the new call runs, and its result says what the look-up showed.
+2. **A person decides.** Without a clear answer, the run asks for approval, and the request lists the open writes in `repeatOf`. A yes counts for that one call, except at the limit of 100 open writes described below. Once the call starts, every write that the request listed is settled. Another call of the same message that may repeat one still needs its own yes. After a no they stay open, and the next call asks again. They also stay open when the allowed call never starts, for example because the run is stopped or `recheck` denies it.
+3. **The call is refused.** When nobody can be asked, the call gets a `not_applied` outcome with the reason `POSSIBLE_REPEAT`. The model goes on and reports that the first write isn't settled.
+
+**Set `interactive: true` when your app can show a request to a person.** The run then ends `awaiting_approval`, or waits for `blockingApprovals()`. Without the option, the run asks only if you use `blockingApprovals()` or your gate asks about that call anyway. A gate that allows the call can't stand in for the person's yes, and one that denies it still wins.
+
+Four fields of `effect` change what the run does:
+
+- **`lookUp(input, ctx)`** gets the first call's input and id. Return its outcome, or `"not_found"` only when the write can no longer arrive. It must change nothing.
+- **`lookUpTimeoutMs`** is how long `lookUp` may take, 30 seconds by default. The run usually checks the calls of a message one by one, so their look-ups add up: five calls whose look-up hangs can wait 150 seconds.
+- **`safeToRepeat`** is `true` for a tool that does no harm twice, such as one that sets a status. It can also be a function that gets both inputs and returns `true` when the new call can't repeat the first.
+- **`businessKey`** turns the hold off, because the key already recognises the same write. If you give a key only to `guardedWrite()`, set it here too.
+
+**Set `executionMode: "sequential"` on a tool that writes and has a `lookUp`.** Otherwise another call of the same message can write while a look-up runs, and the answer is out of date when it arrives.
+
+**An identical retry can reuse the first key.** When the open outcome allows `same_key` and the input is exactly the same, the call runs without a question. If two identical calls are open, both must allow it. Its `ctx.callId` is then the first call's id, so `guardedWrite()` makes the same effect key. Identical calls of one message share that key, also when they run one after another. `ctx.ownCallId` always holds the call's own id, which events and the transcript show. If you build a key yourself, leave out `ctx.runId`, because each `run()` and `continueRun()` has a new one.
+
+Each decision about a held call emits a `write_repeat` event with the call's `callId`, the `tool`, the `firstCallIds` and an `action`: `looked_up`, `asked`, `refused` or `first_key`.
+
+**Keep the protection when you continue a chat.** Every result lists the open writes in `context.openWrites`, also after an error, an abort or the step limit. Store the whole `context`, and protect it from changes like the messages. The run trusts the list: whoever removes an entry, or marks it as safe to retry, lets the next call run unasked. `continueRun()` reads the list from there, and `run()` takes it beside the messages:
+
+```ts
+const { messages, openWrites } = await store.load(id); // an earlier result's context
+const next = run({ model, tools, system, input, history: messages, openWrites });
+```
+
+**An entry with `settled` is already settled.** It stays for the calls that the model planned before it knew. `"found"` means that a look-up found the write in effect, but the call that asked still waits for a person, so no result has told the model yet. `"told"` means that a result has, and `"retried"` that a retry under its key went through. The last two leave the list once every call of the message has its result.
+
+An entry can also stay without `settled` after a yes to one call has settled it. That happens after a pause, while another waiting call may repeat the write, so that the next run still asks about that call. A yes to the waiting call settles the entry, and after a no it stays open.
+
+**An open write holds the input that the tool ran with**, including what a gate put in. The approval request shows it, and you store it with the context. Pass secrets, such as a token, in [`app`](#tools-read-the-signed-in-user-from-app-never-from-an-argument) instead of the input.
+
+**A run keeps at most 100 open writes for one tool.** In practice, only a tool whose `safeToRepeat` is a function gets there, because its other calls go on. At the limit, the run holds the tool's next call whatever that function says. It looks all the writes up at once, so the call waits no longer than one `lookUpTimeoutMs`. If a look-up finds one in effect, the tool's next result says so first, whatever became of that call. When nobody can be asked, the call is refused.
+
+**One yes at the limit clears the whole list.** If the list is still full after the look-ups, one question shows all its writes, and says what a yes does:
+
+- **It settles every listed write** once the call starts. The tool can then repeat any of them without another question.
+- **It covers the other calls of the same message**, unless one may repeat a listed write. That one still needs its own yes.
+
+After a pause, a covered call runs although no resolution names its request. Your gate and `recheck` decide it first, and `recheck` gets the call's own request. If your gate asked with a reason or a `policyVersion`, or the input would now differ, the call keeps its request. If your gate asks again without having given either, the call gets a new request. To stop a covered call, deny its request in the same `continueRun()`.
+
+**Pass the same gate when you resume.** A request doesn't show that a gate asked without a reason and without a `policyVersion`. If you leave that gate out, a yes to another call at the limit covers such a call too.
+
+Calls that run at the same time can take the list a little past 100.
+
+The protection has six limits:
+
+- **It covers a run and the runs that get its open writes.** Any other run starts without them. Use a business key for a write that must never repeat.
+- **It doesn't hold calls that run at the same time.** Neither outcome is known yet, so both run. Set `executionMode: "sequential"` to have the second one held.
+- **It needs `effect`.** A tool without it counts as read-only, so a tool that writes without declaring it isn't protected.
+- **It doesn't see into a helper.** When a tool starts a run of its own, that run's open writes stay in its own result. Report `unknown` from such a tool when its run leaves any, so that its next call is held.
+- **It goes by the tool's name.** After you rename a tool, its old open writes hold nothing. They stay in the context until you remove them.
+- **It needs an input with a JSON form.** An open write leaves out an input that holds, for example, a `Date`. A later run then can't look it up and asks a person. If the new call has such an input too, no request can be signed, so the call is refused.
 
 ## End the run with `outputTool()`, or ask with `clarificationTool()`
 
@@ -816,7 +886,7 @@ Each step runs in the real loop's order: `transformContext`, `beforeModelCall`, 
 | `run()`, `continueRun()`, `start()` | `run.ts` | Streaming events (they arrive after the run ends), `steer()`, `followUp()`, `on()`, observers and option checks |
 | `drive()`, `step()`, `callModel()` | `loop.ts` | The raw model events, the `retry` and `warning` events, the withheld stand-in for a failed `afterModelCall`, the aborted closing message and `onFailure: "continue"` |
 | `budgetBlock()` | `budget.ts` | The unknown-price check before the first call |
-| `runCalls()`, `runCall()`, `execute()` | `tools/pipeline.ts` | Parallel calls (it runs them one at a time, so an abort while one call runs also stops the calls after it), coercion, `repair`, raw JSON Schema validation, the shape check on a tool's result, rendering write outcomes, a result's `pause` and the "not run" results that the real loop records for the calls of a response that ended in an error or was aborted |
+| `runCalls()`, `runCall()`, `execute()` | `tools/pipeline.ts` | Parallel calls (it runs them one at a time, so an abort while one call runs also stops the calls after it), coercion, `repair`, raw JSON Schema validation, the shape check on a tool's result, rendering write outcomes, a result's `pause`, the check for repeated writes and the "not run" results that the real loop records for the calls of a response that ended in an error or was aborted |
 | `pause()`, `settle()`, `failedCheck()` | `pauses.ts`, `resume.ts`, `hook-runner.ts` | The `recheck` option, replayed and unknown resolutions (two resolutions for one request run the first), `blockingApprovals()` and the shape checks on a stored context. It checks each stored request with `verifyResolution()`, as the real loop does, and refuses to resume a handoff |
 | `stopCheck()`, `decide()`, `stuckReason()` | `loop.ts`, `progress.ts` | The per-`progressKey` rule |
 

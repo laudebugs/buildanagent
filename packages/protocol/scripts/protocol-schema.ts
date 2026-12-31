@@ -38,6 +38,7 @@ export const AGENT_EVENT_TYPE_NAMES = [
   "context_transformed",
   "hook_error",
   "steer_applied",
+  "write_repeat",
   "tool_call_start",
   "approval_request",
   "resolution_rejected",

@@ -24,6 +24,9 @@ import {
   until,
 } from "./server-helpers.js";
 
+/** What a session can do: everything that the SDK can, except hold a call that may repeat a write. */
+const IN_A_SESSION = CAPABILITIES.filter((name) => name !== "repeat_protection_v1");
+
 type HandoffRequest = Extract<ServerRequest, { method: "handoff/request" }>;
 
 /** A dispatcher over the tools that hand off, one client that watches a session, and a reader of its log. */
@@ -121,7 +124,7 @@ test("a client that doesn't know the message leaves the handoff waiting, and is 
   assert.deepEqual(answersIn(await log()), []);
   const later = recorded(dispatcher);
   const { capabilities, pending: listed } = await init(later.client);
-  assert.deepEqual(capabilities, [...CAPABILITIES], "interactive_handoff_v1 among them");
+  assert.deepEqual(capabilities, IN_A_SESSION, "interactive_handoff_v1 among them");
   assert.deepEqual(
     listed.map(({ request }) => request.id),
     [asked.params.request.id],

@@ -58,11 +58,35 @@ export type ToolFailure =
  * Declares that a tool changes the world, such as sending an email. A tool without `effect` counts as read-only, so
  * a run that crashes mid-call may safely run it again. `businessKey` names the real-world operation, such as
  * `refund:<order id>`, so the same write is recognised across retries and sessions.
+ *
+ * When the tool throws, or returns `isError: true` without an `outcome`, nobody knows whether the write took effect, so
+ * the run holds the tool's next call. Return a `not_applied` outcome for a failure that changed nothing.
  */
-export interface ToolEffect<I> {
+export interface ToolEffect<I, A = unknown> {
   readonly kind: "write";
   /** Names the real-world operation this call performs, so a retry of the same operation is recognised. */
   businessKey?(input: I): string;
+  /**
+   * Finds out what became of an earlier call of this tool, when its outcome is `unknown` or `partial` and the model calls
+   * the tool again. `input` and `ctx.callId` are the earlier call's, so an effect key made from `ctx.callId` is the
+   * earlier call's too. Return its outcome, or `"not_found"` only when the write can no longer arrive. It must change
+   * nothing. When it throws, returns `unknown` or `partial`, or takes too long, a person decides.
+   */
+  lookUp?(input: I, ctx: ToolContext<A>): Promise<WriteOutcome | "not_found">;
+  /**
+   * How long `lookUp` may take, in milliseconds, before a person is asked. Defaults to 30 seconds. The look-ups for one
+   * call run together, and those for several calls of a message usually one after another.
+   */
+  readonly lookUpTimeoutMs?: number;
+  /**
+   * Says that a repeated call does no harm, such as one that sets a status to "done". `true` holds for every call. A
+   * function gets the input of the earlier call and of the new one, and returns `true` when the new call can't repeat the
+   * earlier one. If it throws, the call counts as a possible repeat. Once the tool has 100 open writes, its next
+   * call is held whatever the function returns. A yes to that call also covers the other calls of its message that this
+   * function clears.
+   */
+  // The function's type is a method's, so that a tool of any input type stays a `ToolDefinition<unknown>`.
+  readonly safeToRepeat?: true | { rule(first: I, next: I): boolean }["rule"];
 }
 
 /**
@@ -86,7 +110,13 @@ export type ToolExposure = "direct" | "deferred" | "hidden";
 /** What a tool's `execute` receives besides its input. */
 export interface ToolContext<A = unknown> {
   readonly runId: string;
+  /**
+   * The id to make an effect key from. It is the call's own id, except for an identical retry of an earlier call whose
+   * outcome allows `same_key`: then it is that call's id, so both have one key.
+   */
   readonly callId: string;
+  /** The call's own id, which the run's events and transcript show. */
+  readonly ownCallId: string;
   /**
    * Fires when the run is aborted, and when a sibling call in the same step throws a programmer error, because the
    * step is then abandoned. A sibling's error result, which the model reads and answers, never fires it.
@@ -160,7 +190,7 @@ export interface ToolDefinition<I = unknown, S = unknown, A = unknown> {
    */
   readonly exposure?: ToolExposure;
   /** Marks a tool that changes the world. A tool without it counts as read-only. */
-  readonly effect?: ToolEffect<I>;
+  readonly effect?: ToolEffect<I, A>;
   /**
    * How this tool's calls are scheduled. A step's calls start together by default. A tool that sets `sequential`
    * makes every call of its step run one at a time, in the order the model sent them, because it may depend on the
