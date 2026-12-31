@@ -33,6 +33,11 @@ const warnings: string[] = [];
   });
   // #endregion
   check(result.steps.length === 3, "isStepCount(3) stops after 3 steps", { script: true });
+  check(
+    result.finishReason === "tool-calls" && result.stoppedBy === "stop-condition",
+    "finishReason describes the last model call, and stoppedBy says that a stop condition ended the loop",
+    { script: true },
+  );
   check(warnings.length === 0, "an explicit stopWhen logs no warning");
 }
 {

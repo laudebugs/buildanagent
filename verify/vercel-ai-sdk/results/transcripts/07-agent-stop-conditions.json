@@ -920,12 +920,18 @@
     {
       "kind": "check",
       "line": 36,
+      "message": "finishReason describes the last model call, and stoppedBy says that a stop condition ended the loop",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 41,
       "message": "an explicit stopWhen logs no warning",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 51,
+      "line": 56,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -946,7 +952,7 @@
     },
     {
       "kind": "response",
-      "line": 51,
+      "line": 56,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -963,7 +969,7 @@
     },
     {
       "kind": "request",
-      "line": 51,
+      "line": 56,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -986,7 +992,7 @@
     },
     {
       "kind": "response",
-      "line": 51,
+      "line": 56,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -1005,13 +1011,13 @@
     },
     {
       "kind": "check",
-      "line": 53,
+      "line": 58,
       "message": "hasToolCall('finalAnswer') stops right after that tool's step",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 54,
+      "line": 59,
       "message": "the final tool result is on the result",
       "pass": true
     }

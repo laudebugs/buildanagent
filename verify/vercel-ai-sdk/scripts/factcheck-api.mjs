@@ -2,12 +2,27 @@
 // Checks: generateText and streamText parameters, ToolLoopAgent settings, tool() options, the
 // stop-condition helpers, and the documented default step cap. Writes results/factcheck-api.json.
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const REF = "../../docs/reference/vercel-ai-sdk/source/content/docs/07-reference/01-ai-sdk-core";
 const page = (f) => readFile(join(REF, f), "utf8");
-const js = await readFile("node_modules/ai/dist/index.js", "utf8");
-const dts = await readFile("node_modules/ai/dist/index.d.ts", "utf8");
+
+/** The text of `entry` and of every file it imports by a relative path. Since ai 7.1.14, dist/index.js only re-exports. */
+async function withChunks(entry, extension) {
+  const files = new Map();
+  const add = async (file) => {
+    if (files.has(file)) return;
+    const text = await readFile(file, "utf8");
+    files.set(file, text);
+    for (const [, chunk] of text.matchAll(/(?:from|import) "(\.[^"]+)\.js"/g))
+      await add(join(dirname(file), `${chunk}${extension}`));
+  };
+  await add(entry);
+  return [...files.values()].join("\n");
+}
+const indexJs = await readFile("node_modules/ai/dist/index.js", "utf8");
+const js = await withChunks("node_modules/ai/dist/index.js", ".js");
+const dts = await withChunks("node_modules/ai/dist/index.d.ts", ".d.ts");
 const utilsDts = await readFile("node_modules/@ai-sdk/provider-utils/dist/index.d.ts", "utf8");
 const pkg = JSON.parse(await readFile("node_modules/ai/package.json", "utf8"));
 
@@ -28,6 +43,13 @@ const diff = (documented, actual, deprecatedNames = []) => {
     undocumentedDeprecated: undocumented.filter((x) => deprecated.includes(x)),
     notInPackage: d.filter((x) => !a.includes(x)),
   };
+};
+
+/** Where `marker` starts. A missing one means the package changed shape, so it stops the check instead of counting 0. */
+const found = (src, marker) => {
+  const i = src.indexOf(marker);
+  if (i < 0) throw new Error(`factcheck-api: "${marker}" is not in the package; update this script`);
+  return i;
 };
 
 /** Text between the first `open` at or after `from` and its matching `close`. */
@@ -75,8 +97,7 @@ const destructured = (signature) => {
 
 /** Top-level members of a type literal (2-space indent), and which carry @deprecated. */
 const typeMembers = (src, marker) => {
-  const i = src.indexOf(marker);
-  if (i < 0) return { names: [], deprecated: [] };
+  const i = found(src, marker);
   // The type literal opens with the last "{" on the marker's line (`= {` or `& {`).
   const body = balanced(src, src.lastIndexOf("{", src.indexOf("\n", i)));
   const names = [];
@@ -97,11 +118,11 @@ const typeMembers = (src, marker) => {
 
 const deprecatedIn = (...members) => members.flatMap((m) => m.deprecated);
 const callOptions = typeMembers(dts, "type LanguageModelCallOptions = {");
-const requestOptions = typeMembers(dts, "type RequestOptions<TOOLS extends ToolSet$1 = ToolSet$1> = {");
+const requestOptions = typeMembers(dts, "type RequestOptions<");
 const prompt = typeMembers(dts, "type Prompt = {");
 const toolsContext = {
   names: [
-    ...typeMembers(dts, "type ToolsContextParameter<TOOLS extends ToolSet$1> = {").names,
+    ...typeMembers(dts, "type ToolsContextParameter<").names,
     ...typeMembers(dts, "type ToolsContextSettings<").names,
   ],
 };
@@ -120,7 +141,7 @@ for (const [name, file, fn] of [
   ["generateText", "01-generate-text.mdx", "async function generateTextInternal("],
   ["streamText", "02-stream-text.mdx", "function streamTextInternal("],
 ]) {
-  const sig = js.slice(js.indexOf(fn));
+  const sig = js.slice(found(js, fn));
   const actual = [...destructured(sig), ...callOptions.names, "experimental_steering"];
   const deprecated = uniq([
     ...generateDeprecated,
@@ -169,7 +190,7 @@ for (const [name, file, fn] of [
 
 // 5. Stop-condition helpers named in the reference pages exist as exports.
 {
-  const exportsLine = js.slice(js.lastIndexOf("export {"));
+  const exportsLine = indexJs.slice(found(indexJs, "export {"));
   const exported = (n) => new RegExp(`\\b${n}\\b`).test(exportsLine);
   const helpers = ["isStepCount", "hasToolCall", "isLoopFinished", "stepCountIs"];
   checks.stopHelpers = Object.fromEntries(helpers.map((h) => [h, exported(h)]));
@@ -178,7 +199,7 @@ for (const [name, file, fn] of [
 // 6. Documented default: ToolLoopAgent stops after isStepCount(20).
 {
   const documented = Number((await page("16-tool-loop-agent.mdx")).match(/Default: isStepCount\((\d+)\)/)?.[1]);
-  const actual = Number(js.match(/stopWhen: this\.settings\.stopWhen \?\? createDefaultStopCondition\((\d+)\)/)?.[1]);
+  const actual = Number(js.match(/stopWhen: this\.settings\.stopWhen \?\? createDefaultStopCondition\((\d+)\b/)?.[1]);
   checks.agentDefaultStepCap = { documented, actual, match: documented === actual };
 }
 
