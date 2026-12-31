@@ -100,6 +100,7 @@ import {
   explainHiddenPage,
   explainRefusal,
   hasUserInfo,
+  isHttpsOrigin,
   isListed,
   isOnOwnComputer,
   judgeAddress,
@@ -295,6 +296,8 @@ export interface BrowserBroker {
   /**
    * Scrolls the page by the height of the window, or until an element can be seen. Scrolling only looks at the page, so
    * it needs no yes, works on a payment page, and goes to a disabled element and to one in a frame off the list too.
+   * It rejects with `egress_host_blocked` for an element in a frame without a site of its own, such as a sandboxed one,
+   * and in `auth` also for one in a frame without `https`. The agent can still scroll there by the window.
    */
   readonly scroll: (action: ScrollAction) => Promise<ScrollResult>;
   /**
@@ -500,6 +503,15 @@ const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocke
 
 const notCleaned = (message: string, cause: unknown) =>
   new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
+
+/** Throws unless a shell may scroll to an element on these sites. The contract asks for more than the lists do. */
+function requireScrollable(sites: readonly string[], partition: BrowserPartition): void {
+  if (sites.every((site) => site !== "null" && (partition === "public" || isHttpsOrigin(site)))) return;
+  throw refused(
+    "This element is in a frame that has no site of its own or no https, so you can't scroll to it. Nothing was done. " +
+      "Scroll by the window instead.",
+  );
+}
 
 /** Throws the error of a look before an action, and says that nothing was done yet. */
 function rethrowAsNothingDone(error: unknown): never {
@@ -876,7 +888,10 @@ class ListedSitesBroker implements BrowserBroker {
       signal,
       comparesState: false,
       refuseAt: [],
-      permit: () => () => {},
+      permit: (_element, sites) => {
+        requireScrollable(sites, partition);
+        return () => {};
+      },
       act,
       readAnswer: readScrollAnswer,
     });

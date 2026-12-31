@@ -138,14 +138,24 @@ const elementChanged = () =>
     "The element or its page has changed since you read it, so nothing was done. Take a new snapshot.",
   );
 
-/** The error for a page that asks for a step that only a person takes. */
+/** The error for a page that asks for a step that only a person takes. Without a `kind`, only the shell knows which. */
 export function personRequired(partition: BrowserPartition, kind?: ObstacleKind): BrowserBoundaryError {
+  const message = `This page asks for a step that only a person may take, so nothing was done. ${wayOn(partition, kind)}`;
+  return new BrowserBoundaryError("person_required", message);
+}
+
+/** What the agent can do at a step for a person. In `public`, only a human check can be handed over. */
+function wayOn(partition: BrowserPartition, kind: ObstacleKind | undefined): string {
+  if (partition === "public" && kind === undefined) {
+    return (
+      "If it checks that the visitor is human, hand the page over. Otherwise open the page in the auth profile, and " +
+      "hand it over there."
+    );
+  }
   const mustMove = partition === "public" && kind !== undefined && (kind === "payment" || isSignIn(kind));
-  const advice = mustMove
+  return mustMove
     ? "Open the page in the auth profile, and hand it over there."
     : "Hand the page over, or open another page.";
-  const message = `This page asks for a step that only a person may take, so nothing was done. ${advice}`;
-  return new BrowserBoundaryError("person_required", message);
 }
 
 /** The error for a text that is meant for a password field. */

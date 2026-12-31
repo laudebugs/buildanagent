@@ -818,6 +818,16 @@ describe("what goes to a person", () => {
     assertUntouched(shell);
   });
 
+  test("in public, a step that only the shell saw names both ways on", async () => {
+    const { click } = await setUp({
+      partition: "public",
+      changeShell: () => ({ clickElement: async () => ({ isDone: false, reason: "obstacle" }) }),
+    });
+    const { message } = await rejects(click(), "person_required");
+    assert.match(message, /human, hand the page over/);
+    assert.match(message, /open the page in the auth profile/);
+  });
+
   test("an ordinary text for a password field, in both profiles", async () => {
     for (const partition of ["auth", "public"] as const) {
       const { typeText, shell } = await setUp({ partition });
@@ -1252,6 +1262,33 @@ describe("scroll()", () => {
     const frames = [{ url: `${UNLISTED}/box`, nodes: NODES }];
     const framed = await setUp({ page: { url: `${MALL}/offers`, frames } });
     await framed.broker.scroll({ sessionId: SESSION, partition: "auth", targetRef: framed.refOf("Check out") });
+  });
+
+  test.each([
+    ["auth", "a frame without a site", { url: `${UNLISTED}/box`, isSandboxed: true, nodes: NODES }],
+    ["public", "a frame without a site", { url: `${UNLISTED}/box`, isSandboxed: true, nodes: NODES }],
+    ["auth", "a frame without https", { url: "http://ads.example/box", nodes: NODES }],
+    [
+      "auth",
+      "a frame inside one without https",
+      { url: "http://ads.example/box", frames: [{ url: `${SHOP}/mugs`, nodes: NODES }] },
+    ],
+  ] as const)("in %s, it can't go to an element in %s, and says so", async (partition, _what, frame) => {
+    const { broker, refOf } = await setUp({
+      page: mugs({ nodes: [], frames: [frame] }),
+      partition,
+      changeShell: () => ({ scrollPage: async () => assert.fail("the shell got the scroll") }),
+    });
+    const scroll = broker.scroll({ sessionId: SESSION, partition, targetRef: refOf("Check out") });
+    const { message } = await rejects(scroll, "egress_host_blocked");
+    assert.match(message, /Scroll by the window/);
+    assert.doesNotMatch(message, /new snapshot|ads/);
+  });
+
+  test("in public, it goes to an element in a frame without https", async () => {
+    const frame = { url: "http://ads.example/box", nodes: NODES };
+    const { broker, refOf } = await setUp({ page: mugs({ nodes: [], frames: [frame] }), partition: "public" });
+    await broker.scroll({ sessionId: SESSION, partition: "public", targetRef: refOf("Check out") });
   });
 
   test("a page that changed its site as the shell scrolls is refused", async () => {

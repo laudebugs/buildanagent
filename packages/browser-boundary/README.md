@@ -232,7 +232,7 @@ What the sessions have read is kept only in memory. It ends in these cases, and 
 
 A password fill needs no such reading. It checks the field and the site of its form by itself.
 
-A click or a text needs the page, the element's frame and every frame around it on the profile's list. Scrolling only looks, so it needs no yes, and it also reaches an element in a frame off the list.
+A click or a text needs the page, the element's frame and every frame around it on the profile's list. Scrolling only looks, so it needs no yes, and it also reaches an element in a frame off the list. There is one exception: a frame without a site of its own, such as a sandboxed one, and in `auth` also a frame without `https`. The agent can't scroll to an element there, but it can scroll by the window.
 
 A click can open a page of any site. If the site isn't on your list, it gets the request all the same. The agent reads that the click was done and that another page shows, and nothing of that page.
 
