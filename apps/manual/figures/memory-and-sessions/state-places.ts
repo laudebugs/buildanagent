@@ -3,7 +3,7 @@
 // as the chapter's fact-check log records: @openai/agents 0.22.0, langchain 1.6.13 (December 2026),
 // @google/adk 2.7.0, @anthropic-ai/claude-agent-sdk 0.3.327, @earendil-works/pi-coding-agent 1.11.0,
 // @github/copilot-sdk 1.0.31,
-// agents 0.38.0 and ai 7.0.173.
+// agents 0.38.0 and ai 7.1.17.
 import { Figure } from "../lib/svgkit.js";
 
 const WIDTH = 520;

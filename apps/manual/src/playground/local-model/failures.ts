@@ -123,7 +123,7 @@ export interface LoopSummary {
 // - packages/sdk: DEFAULTS.toolErrors.invalidInput and unknownTool in packages/sdk/src/defaults.ts, after the "Error: "
 //   our gateway's openai-chat adapter puts before a failed result (TOOL_ERROR_PREFIX in its request.ts). A tool's own
 //   error reads 'Error: Tool "<name>" failed: …' (executionError).
-// - verify/vercel-ai-sdk (ai 7.0.179, @ai-sdk/openai 4.0.122): ai's InvalidToolInputError ("Invalid input for
+// - verify/vercel-ai-sdk (ai 7.1.17, @ai-sdk/openai 4.0.143): ai's InvalidToolInputError ("Invalid input for
 //   tool <name>: …") and NoSuchToolError ("Model tried to call unavailable tool '<name>'. …"), as @ai-sdk/openai
 //   encodes an error result: {"error":"<error name>: <message>"}. A tool's own error reads
 //   {"error":"Error: <its message>"}.

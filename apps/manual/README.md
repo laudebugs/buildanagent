@@ -173,7 +173,7 @@ const result = await generateText({ model, instructions: "You are terse.", promp
 // #endregion
 ```
 
-The build cuts the lines between the markers, drops any markers of regions nested inside, removes the indentation the lines share and highlights them with Shiki. The caption line shows the number, such as "Listing 1.1", then the caption you wrote, the file's path, the line range and the pinned version of the harness's main package, such as `ai@7.0.173` as of November 2026. Each code line also shows its own number in the file. Without `region`, the listing shows the whole file without its markers. References use the same id as any listing, `[[lst:one-call]]`.
+The build cuts the lines between the markers, drops any markers of regions nested inside, removes the indentation the lines share and highlights them with Shiki. The caption line shows the number, such as "Listing 1.1", then the caption you wrote, the file's path, the line range and the pinned version of the harness's main package, such as `ai@7.1.17` as of December 2026. Each code line also shows its own number in the file. Without `region`, the listing shows the whole file without its markers. References use the same id as any listing, `[[lst:one-call]]`.
 
 Region names are kebab-case and unique in their file, and an `// #endregion` may repeat its name (`// #endregion call`). The build finds markers line by line without parsing the code, so a line inside a template literal or a block comment that starts with `// #region` also counts as a marker.
 
@@ -859,7 +859,7 @@ esbuild builds for `platform: "browser"`, which turns on the `browser` export co
 
 | Harness | Main package | Runs in the playground | Replay-only, and why |
 | --- | --- | --- | --- |
-| `verify/vercel-ai-sdk` | `ai` 7.0.173 | 15 examples, `01` to `14` and `16`, the MCP example `08` included, because its transport is in-process | `15-write-crash-idempotency.ts` imports `node:child_process`, `node:fs`, `node:http`, `node:os`, `node:path` and `node:url`; `17-keyword-retrieval.ts` imports `node:fs` |
+| `verify/vercel-ai-sdk` | `ai` 7.1.17 | 15 examples, `01` to `14` and `16`, the MCP example `08` included, because its transport is in-process | `15-write-crash-idempotency.ts` imports `node:child_process`, `node:fs`, `node:http`, `node:os`, `node:path` and `node:url`; `17-keyword-retrieval.ts` imports `node:fs` |
 | `verify/openai-agents-sdk` | `@openai/agents` 0.22.0 | 10 examples: `02` to `06`, `09` to `12` and the realtime session `14` | `13-computer-use-approval.ts` encodes its screenshots with Node's global `Buffer` |
 | `verify/langchain` | `langchain` 1.6.13 (December 2026) | 7 examples: `05` to `09`, `11` and `12` | `03-human-in-the-loop.ts` and `10-triage-agent.ts` pause with `humanInTheLoopMiddleware`, whose `interrupt()` reads the run from an `AsyncLocalStorage` that only LangGraph's Node entry installs |
 

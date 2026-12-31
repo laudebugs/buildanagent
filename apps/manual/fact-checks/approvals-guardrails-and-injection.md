@@ -171,11 +171,17 @@ The chapter's key-points summary restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 96 | LangChain's middleware ends the run before the gated tool runs, an approval runs it once, and a rejection never runs it and reaches the model as a tool message | [[lst:policy-langchain]], [[lst:resume-langchain]] | ✅ | Rows 8, 9, 12, 13 and 14, checked again: every check of `verify/langchain/examples/03-human-in-the-loop.ts` passes. Since 1.6.7 the rejection message also carries a marker, which the chapter doesn't need |
 
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 97 | The AI SDK signs each approval request that needs a person; since 7.0.178 it doesn't sign a call that the policy denied automatically | § A saved approval | ✏️ | The chapter said "each approval request". Tool Approvals at tag `ai@7.1.17` (`06-tool-approvals.mdx`), "Behavior when configured". `verify/vercel-ai-sdk/examples/13-approval-tamper.ts` still passes |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 85 |
-| ✏️ corrected | 5 (rows 57, 58, 71, 73 and 83, correcting rows 35, 26, and themselves by rows 80 and 81) |
+| ✏️ corrected | 6 (row 97, and rows 57, 58, 71, 73 and 83, correcting rows 35, 26, and themselves by rows 80 and 81) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 6 (rows 26, 27, 31, 41, 53 and 79) |
-| Total | 96 |
+| Total | 97 |
