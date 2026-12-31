@@ -78,8 +78,8 @@ export async function test(env: Env, h: Harness) {
     // Wait for the model's answer in the turn the reply continues, so the run happens in one order: the continued turn
     // ends before the checks below.
     await h.until(async () => {
-      const messages = await agent.getMessages();
-      return refundPart(messages)?.state === want && textOf(messages.at(-1)) === "Done.";
+      const latest = await agent.getMessages();
+      return refundPart(latest)?.state === want && textOf(latest.at(-1)) === "Done.";
     });
     const messages = await agent.getMessages();
     check(refundPart(messages)?.state === want, `approved: ${approved} moves the part to '${want}'`);
