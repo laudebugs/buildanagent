@@ -218,7 +218,17 @@ describe("handing a page over", () => {
       assert.deepEqual(shell.shownHandoffs[0]?.obstacle, APPLE);
     });
 
-    test("takes the first of a kind without a step's number", async () => {
+    test.each([
+      ["no address", { kind: "oauth" }],
+      ["an address that can't open", { kind: "oauth", externalUrl: "http://plain.example/in" }],
+    ] as const)("takes an obstacle with %s as a snapshot names it, and not its neighbour", async (_what, numberless) => {
+      const { broker, shell, handOver } = await open(checkout(GOOGLE, numberless));
+      const [, second] = (await read(broker)).obstacles;
+      assert.deepEqual((await handOver(second)).details, { site: SHOP, obstacle: "oauth", partition: "auth" });
+      assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "oauth" });
+    });
+
+    test("takes the first of a kind without a step's number, when each of them has one", async () => {
       const { handOver } = await open(checkout({ kind: "login" }, GOOGLE, APPLE));
       assert.equal((await handOver({ kind: "oauth" })).details.externalUrl, GOOGLE.externalUrl);
     });

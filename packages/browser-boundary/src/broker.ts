@@ -229,11 +229,17 @@ export interface BrowserBroker {
    * A handoff is about one obstacle, which `details` names, and the window shows only that one. When the page has more,
    * hand them over one after the other. Name one in `obstacle`, or leave the choice to the order of `OBSTACLE_KINDS`.
    *
-   * It rejects with `handoff_not_possible` when the page has no obstacle or not the one you named, has no `https` or no site of its own, or
-   * changes meanwhile. It does too when the name of the site holds a known secret, or the address that the page asks to
-   * open has a `*` for a host. In `public`, only a `captcha` is handed over, and anything else fails with
-   * `auth_partition_required`. After a rejection, nothing is locked. If the profile was locked before the rejection,
-   * the agent reads the page without what its fields hold.
+   * It rejects with `handoff_not_possible` in these cases:
+   *
+   * - The page has no obstacle, or not the one that you named.
+   * - The page has no `https`, or no site of its own.
+   * - The name of its site holds a known secret.
+   * - The address that it asks to open has a `*` for a host.
+   * - The page changes meanwhile.
+   *
+   * In `public`, only a `captcha` is handed over, and anything else fails with `auth_partition_required`. After a
+   * rejection, nothing is locked. If the profile was locked before the rejection, the agent reads the page without what
+   * its fields hold.
    *
    * The details go into a signed request and into logs. So they leave out an address that holds a known secret, and
    * one of more than 2,048 characters. Only the window gets it then.
@@ -276,8 +282,9 @@ export interface BrowserBroker {
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
    * Locks the profiles again after a restart, and shows the handoffs in the window. Pass each handoff that still waits.
-   * If the details hold no address, the broker looks at the page once. If the page still asks for the same step on the
-   * same site, the window gets the address that it names now, unless it names several. The broker opens no page, so bring the page back first.
+   * If the details hold no address, the broker looks at the page once. If the page asks for a step of the same kind on
+   * the same site, the window gets the address that it names now, unless it names several. The broker can't tell whether
+   * that is the step that was handed over. It opens no page, so bring the page back first.
    *
    * It rejects with `invalid_handoff`, and locks nothing, when an entry is broken or a profile would get two handoffs.
    * When the shell fails, it rejects with `shell_failed`, and the profiles stay locked.
@@ -1071,8 +1078,9 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * The obstacle of a handoff, with the address that its page names now if the page still asks for the same step. With
-   * several addresses for that kind of step, nobody can tell which one was handed over.
+   * The obstacle of a handoff, with the address that its page names now if the page asks for a step of the same kind.
+   * That can be another step, because the details say only that they hold no address. With several steps of the kind, it
+   * leaves the address out.
    */
   async #withAddressOfPage({ details, obstacle }: Handoff, stop: AbortSignal): Promise<Obstacle> {
     // The person can do without the address, so a page that can't be read only leaves it out.

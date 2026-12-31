@@ -197,7 +197,7 @@ Make only one broker for each window. A second one doesn't know which pages the 
 
 A page can have several, such as a sign-in and a payment. A snapshot lists them all, always in this order: `login`, `oauth`, `mfa`, `captcha`, `payment`. The steps of a sign-in come first, because signing in often changes the rest of the page. The human check comes after them, because it is often a part of their form.
 
-Without more from you, `handOver` takes the first one that it may hand over in the profile. To choose another, pass it on from the snapshot:
+Without more from you, `handOver` takes the first one that it may hand over in the profile. To choose another, pass it on from the snapshot as it is:
 
 ```ts
 const { obstacles } = await broker.snapshotAccessibility({ partition: "auth" });
@@ -302,7 +302,7 @@ A new broker knows no handoff. Store `hadLoginCookie` with the handoff's id. Tak
 await broker.restoreHandoffs(waiting);
 ```
 
-The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a new cookie can't confirm a sign-in, so it ends `unknown` instead of `confirmed`. When the details hold no address, the broker looks at the page once. If the page still asks for the same step on the same site, the window gets the address that it names now. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
+The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a new cookie can't confirm a sign-in, so it ends `unknown` instead of `confirmed`. When the details hold no address, the broker looks at the page once. If the page asks for a step of the same kind on the same site, the window gets the address that it names now, unless it names several. The broker can't tell whether that is the step that was handed over, so the window can show the address of another company. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
 
 Pass only handoffs that still wait. If you restore one that has already ended, its profile stays locked until you call `releaseHandoff` with its id.
 
