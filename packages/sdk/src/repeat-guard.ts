@@ -241,11 +241,28 @@ export function withRepeatReason(gateReason: string | undefined, writes: readonl
   return gateReason ? `${gateReason}\n${repeatReason(writes)}` : repeatReason(writes);
 }
 
-/** The gate's own reason in what `withRepeatReason()` made of it and `writes`, or `undefined` when it gave none. */
-function withoutRepeatReason(reason: string | undefined, writes: readonly NamedWrite[]): string | undefined {
-  const added = repeatReason(writes);
-  if (reason === added) return undefined;
-  return reason?.endsWith(`\n${added}`) ? reason.slice(0, -added.length - 1) : reason;
+/**
+ * The gate's own reason in what `withRepeatReason()` made of it and `writes`, or `undefined` when it gave none. The
+ * effects of a partial write are left open, because a request doesn't keep them.
+ */
+function withoutRepeatReason(reason: string, writes: readonly Omit<NamedWrite, "applied">[]): string | undefined {
+  if (isRepeatReason(reason, writes)) return undefined;
+  // From the end, because the gate's own reason comes first, and either part may have several lines.
+  for (let at = reason.lastIndexOf("\n"); at > 0; at = reason.lastIndexOf("\n", at - 1)) {
+    if (isRepeatReason(reason.slice(at + 1), writes)) return reason.slice(0, at);
+  }
+  return reason;
+}
+
+/** Whether `repeatReason()` may have made `text` of `writes`, whatever effects they had. */
+function isRepeatReason(text: string, writes: readonly Omit<NamedWrite, "applied">[]): boolean {
+  if (text === repeatReason(writes)) return true;
+  const [write] = writes;
+  if (write?.outcome !== "partial" || writes.length > 1) return false;
+  const [before = "", after = ""] = fillTemplate(REPEATS.reasons.partialWithEffects, { tool: write.tool }).split(
+    "{applied}",
+  );
+  return text.startsWith(before) && text.endsWith(after);
 }
 
 /** The result of a call that was refused, because it may repeat a write and nobody can be asked. */
@@ -400,14 +417,7 @@ export class RepeatGuard {
 
   /** The reason that the gate gave in `request`, without what it says of the writes it shows. */
   gateReasonOf({ reason, repeatOf: repeated }: SignedPendingRequest): string | undefined {
-    if (repeated === undefined) return reason;
-    const open = new Map(this.list().map((write) => [write.callId, write]));
-    // A look-up may have changed the outcome since, so it comes from the request. Only the list holds the effects.
-    const shown = repeated.map(({ callId, tool, outcome }) => {
-      const { applied } = open.get(callId) ?? {};
-      return { tool, outcome, ...(applied === undefined ? {} : { applied }) };
-    });
-    return withoutRepeatReason(reason, shown);
+    return reason === undefined || repeated === undefined ? reason : withoutRepeatReason(reason, repeated);
   }
 
   /**

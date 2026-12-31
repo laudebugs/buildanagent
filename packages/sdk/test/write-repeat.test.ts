@@ -1198,6 +1198,29 @@ describe("the run pauses for the question", () => {
     assert.match(second?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
   });
 
+  test("and also when a later look-up lists other effects of the first write", async () => {
+    let lookUps = 0;
+    // Each call of the message asks about c1 after its own look-up. The effects hold what a reason must not break on.
+    const lookUp = async () => {
+      lookUps += 1;
+      if (lookUps > 3) return writeOutcome({ kind: "unknown", operation, next });
+      return writeOutcome({ kind: "partial", operation, next, applied: [`copy ${lookUps}: sent.\nThe rest waits`] });
+    };
+    const { tool } = mailer([lost, lost], { lookUp }, { executionMode: "sequential" });
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "c1" ? { decision: "allow" } : { decision: "ask", reason: "Emails need a yes.\nAlways." },
+    };
+    const message = calls([operation, BOB, "c2"], [operation, BOB, "c3"], [operation, BOB, "c4"]);
+    const { result } = await start(tool, [email("c1"), message], { interceptors: gate });
+    const requests = pendingOf(result);
+    assert.match(requests[1]?.reason ?? "", /^Emails need a yes\.\nAlways\.\nPart of .*copy 2: sent\.\nThe rest waits/);
+    const resolutions = requests.map(({ id }) => ({ requestId: id, decision: "allow" as const }));
+    const again = await resumed(tool, result.context, { resolutions });
+    const second = pendingOf(again.result).find(({ callId }) => callId === "c3");
+    assert.match(second?.reason ?? "", /^Emails need a yes\.\nAlways\.\nAn earlier "send_email" call[^\n]*$/);
+  });
+
   test("a changed card of one call doesn't cancel the yes to another one", async () => {
     const { tool, ran } = mailer([lost]);
     let total = 0;
