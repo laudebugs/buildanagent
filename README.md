@@ -60,7 +60,7 @@ Each SDK gets a reference folder under `docs/reference/<sdk>/` (guide, fact-chec
 |---|---|---|---|
 | Claude Agent SDK | `@anthropic-ai/claude-agent-sdk@0.3.355` | [docs/reference/claude-agent-sdk/](docs/reference/claude-agent-sdk/) | Done: 391 doc blocks type-checked, 88 run, 10 verified examples |
 | Pi (agent harness) | `@earendil-works/pi-coding-agent@1.11.0` | [docs/reference/pi/](docs/reference/pi/) | Done: 342 sources type-checked, 16 of 20 complete examples run offline, 8 verified examples |
-| OpenAI Agents SDK | `@openai/agents@0.25.0` | [docs/reference/openai-agents-sdk/](docs/reference/openai-agents-sdk/) | Done: 184 sources type-checked, 66 run, 9 verified examples |
+| OpenAI Agents SDK | `@openai/agents@0.25.0` | [docs/reference/openai-agents-sdk/](docs/reference/openai-agents-sdk/) | Done: 184 sources type-checked, 49 of 66 complete docs examples run offline, 14 verified examples (nine back the reference and five the book) |
 | Vercel AI SDK | `ai@7.0.162` | [docs/reference/vercel-ai-sdk/](docs/reference/vercel-ai-sdk/) | Done: 741 doc blocks type-checked, 116 run, 9 verified examples (agent-relevant core) |
 | LangChain.js | `langchain@1.6.6` | [docs/reference/langchain/](docs/reference/langchain/) | Done: 713 doc blocks type-checked, 34 run (+12 with a provider prefix), 11 verified examples |
 | Cloudflare Agents | `agents@0.33.0` | [docs/reference/cloudflare-agents/](docs/reference/cloudflare-agents/) | Done: 1,927 doc blocks type-checked, 171 run in workerd, 9 verified examples |

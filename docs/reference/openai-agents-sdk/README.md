@@ -7,7 +7,7 @@ TypeScript reference for the [OpenAI Agents SDK](https://github.com/openai/opena
 | [guide.md](guide.md) | Our reference: the loop, tracing, agent options, tools, handoffs, guardrails, human approval, sessions, structured output, streaming, sandbox agents, offline testing, providers, a production checklist and a step-by-step "build an agent" walkthrough |
 | [fact-check.md](fact-check.md) | How accurate the docs are: type-checks of 184 sources, offline runs, an API-surface diff and behavioral tests |
 | [`source/`](source/) | Mirror of the 32 English docs pages, the `examples/docs` files they embed, and the MIT `LICENSE`, at tag `v0.25.0`. Committed, because the license allows redistribution |
-| [../../../verify/openai-agents-sdk/](../../../verify/openai-agents-sdk/) | Verification harness, scripted-model runner, and our 9 verified examples |
+| [../../../verify/openai-agents-sdk/](../../../verify/openai-agents-sdk/) | Verification harness, scripted-model runner, and our 14 examples: nine back this reference (`01` to `09`), and five back the book |
 
 ## Regenerate the mirror and re-verify
 

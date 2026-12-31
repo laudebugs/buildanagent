@@ -53,7 +53,7 @@ console.log(result.finalOutput);
 
 Only `name` is required. The docs table marks `instructions` required too, but `AgentOptions` makes it optional, and the SDK's JSDoc only "strongly recommends" it (fact-check, F2). Per-run options such as `maxTurns`, `session`, `signal` and `context` go to `run()`, and runner-wide defaults such as `modelProvider`, `tracingDisabled` and the guardrails go to `new Runner(...)` (`running-agents.mdx`).
 
-By default, a function tool that exceeds its `timeoutMs` can keep working after the run has moved on or failed. Since 0.25.0 a non-streaming run can pass `cooperativeCancellation: true`, and the runner then waits for a timed-out tool to settle. In a scratch run, a tool with a 100 ms limit and 400 ms of work was still working when the run rejected by default, and had finished when it rejected with the option. A tool that ignores its abort signal can hold such a run open forever, so give each tool a way to stop. The option is in the typings and on no docs page (`agents-core dist/run.d.ts`).
+By default, a function tool that exceeds its `timeoutMs` can keep working after the run has moved on or failed. Since 0.25.0 a non-streaming run can pass `cooperativeCancellation: true`, and the runner then waits for a timed-out tool to settle. It also checks for cancellation between the runner's steps, and you must pass it again when you resume a run. In a scratch run, we gave a tool a 100 ms limit and 400 ms of work. By default the run rejected while the tool was still working. With the option, it rejected after the tool had finished. A tool that ignores its abort signal can hold such a run open forever, so give each tool a way to stop. The option is in the typings and on no docs page (`agents-core dist/run.d.ts`).
 
 ## 5. Function tools run your code; hosted tools run on OpenAI
 
@@ -99,7 +99,7 @@ Guardrails come in three families, and each runs at a different boundary (`guard
 
 A tripped input guardrail throws `InputGuardrailTripwireTriggered`, and a tripped output guardrail throws `OutputGuardrailTripwireTriggered`. **[verified: 04]** Input guardrails run in parallel with the model by default. With `runInParallel: false`, the guardrail finishes first and the model is never called when it trips, which saves the model call and keeps blocked input away from the model. **[verified: 04]**
 
-Since 0.24.0, `runHandoffInputGuardrails: true`, on a run or on the `Runner`, also runs the input guardrails of each agent that a handoff reaches, before that agent's first model call. It needs local history, so it can't be combined with `conversationId` or `previousResponseId`, and you must pass it again when you resume a run. The docs pages still state only the default. A scratch run on 0.25.0 confirmed both: by default the second agent's guardrail never ran, and with the option it tripped before that agent's model was called (`agents-core dist/run.d.ts`; fact-check, F4).
+Since 0.24.0, `runHandoffInputGuardrails: true`, on a run or on the `Runner`, also runs the input guardrails of each agent that a handoff reaches, before that agent's first model call. It needs local history, so it can't be combined with `conversationId` or `previousResponseId`, and you must pass it again when you resume a run. The docs pages still state only the default. A scratch run on 0.25.0 confirmed the default and the option: by default the second agent's guardrail never ran, and with the option it tripped before that agent's model was called (`agents-core dist/run.d.ts`; fact-check, F4).
 
 ## 8. Human approval pauses a run, and the state survives a restart
 
@@ -115,7 +115,9 @@ const done = await run(agent, state);                     // resumes where it pa
 
 Before approval, the tool never executes. After `approve()` it executes exactly once, and after `reject()` it never does, while the model still receives the rejection and finishes. **[verified: 05]** Because the paused state serialises to JSON, a web app can show the pending call to a person and resume hours later from another process. The docs add one caution: browser and mobile approval UIs should keep the state on the server, because the restored state is trusted (`examples/docs/human-in-the-loop/index.ts`). Upgrade every worker that shares saved runs before you use a new SDK feature, because an older release can't read a state written in a newer schema.
 
-Tools from a local MCP server have no `needsApproval` of their own. Since 0.24.0 the agent's `mcpConfig.toolNeedsApproval` asks before each call: set it to `true`, or pass a callback that receives the server, the tool's name and its annotations. Each decision covers one call, and a tool whose listing changed while the run waited needs a new run (`agents-core dist/mcp.d.ts`; `agents-core` changelog, 0.24.0). None of our examples runs it.
+Tools from a local MCP server have no `needsApproval` of their own. Since 0.24.0 the agent's `mcpConfig.toolNeedsApproval` asks before each call: set it to `true`, or pass a callback that receives the server, the tool's name and its annotations. Each decision covers one call, and a tool whose listing changed while the run waited needs a new run (`agents-core dist/mcp.d.ts`; `agents-core` changelog, 0.24.0).
+
+> **Gotcha.** Approve a local MCP call after you restore a saved run, not before you save it. A saved approval doesn't count for these calls: the restored run pauses again, and the tool doesn't run. A saved rejection does count. **[verified: 05]** The docs pages don't say so; the comment on `RunState.fromString()` does.
 
 ## 9. Sessions keep history, locally or on OpenAI's servers
 
@@ -201,11 +203,13 @@ pnpm install && pnpm --filter @buildanagent/verify-openai-agents-sdk test
 | `02-function-tool.ts` | `tool()` with Zod, the tool result in the next request |
 | `03-handoff.ts` | `handoffs`, the generated `transfer_to_` tool, `lastAgent` after a handoff |
 | `04-guardrails.ts` | Input and output tripwires, and `runInParallel: false` skipping the model |
-| `05-approval-resume.ts` | `needsApproval`, `RunState` serialisation, `approve()` and `reject()` |
+| `05-approval-resume.ts` | `needsApproval`, `RunState` serialisation, `approve()` and `reject()`, and `mcpConfig.toolNeedsApproval`, for which a saved approval doesn't count |
 | `06-session.ts` | `MemorySession` carrying history between runs |
 | `07-structured-output.ts` | Zod `outputType`, and `ModelBehaviorError` on bad output |
 | `08-max-turns.ts` | `MaxTurnsExceededError` and its `state` |
 | `09-triage-agent.ts` | The capstone, combining all of the above |
+
+The harness holds five more, `10` to `14`, which back the book.
 
 ## Conclusion: own the gates and the defaults, and the SDK does the rest
 

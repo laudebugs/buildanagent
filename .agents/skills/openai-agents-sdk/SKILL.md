@@ -71,7 +71,7 @@ if (first.interruptions.length) {
 - **Sandbox agents expose `exec_command`, `write_stdin` and `view_image` as ordinary function tools.** A test model must deny them by name.
 - **Keep paused `RunState` on the server**; the restored state is trusted.
 - **Saved prompts are gone.** The `prompt` option still type-checks, but OpenAI's Responses API rejects it since 2026-11-30. Put the text in `instructions`.
-- **Local MCP tools** ask for approval through the agent's `mcpConfig.toolNeedsApproval` (0.24.0), not through `needsApproval`.
+- **Local MCP tools** ask for approval through the agent's `mcpConfig.toolNeedsApproval` (0.24.0), not through `needsApproval`. Approve after `RunState.fromString()`, not before saving: a saved approval doesn't count for these calls, but a saved rejection does.
 - **Docker refuses `inContainerMountStrategy()`** for storage mounts since 0.24.0, although the docs still list it.
 - **On no docs page:** `runHandoffInputGuardrails`, `mcpConfig.toolNeedsApproval`, `cooperativeCancellation`, `failureStage`, the A2A classes in `@openai/agents-extensions/a2a`, the `compaction_item_created` stream event, and the `InvalidToolInputError` and `SystemError` classes. Read the typings for these.
 
