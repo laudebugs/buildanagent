@@ -135,7 +135,7 @@ export interface LoopSummary {
 // - verify/openai-agents-sdk (@openai/agents-core 0.22.0): the default errorFunction answers "An error occurred while
 //   running the tool." for bad arguments and for a tool's own error alike. A call to an unknown tool sends no result:
 //   the run throws ModelBehaviorError ("Tool <name> not found in agent <agent>."), so the run fails instead.
-// - verify/google-adk (@google/adk 2.5.0): FunctionTool.runAsync wraps bad arguments and a tool's own error alike as
+// - verify/google-adk (@google/adk 2.7.0): FunctionTool.runAsync wraps bad arguments and a tool's own error alike as
 //   {"error":"Error in tool '<name>': …"}, and only the message after it, a ZodError's or the tool's own, tells them
 //   apart. Its unknown-tool text, {"error":"Function <name> is not found in the toolsDict."}, is exact, but counting
 //   only those would call a run with bad arguments all valid.

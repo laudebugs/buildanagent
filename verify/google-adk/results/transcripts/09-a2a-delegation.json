@@ -3,8 +3,8 @@
   "example": "09-a2a-delegation",
   "file": "verify/google-adk/examples/09-a2a-delegation.ts",
   "harness": "verify/google-adk",
-  "pin": "@google/adk@2.5.0",
-  "mock": "@google/adk@2.5.0",
+  "pin": "@google/adk@2.7.0",
+  "mock": "@google/adk@2.7.0",
   "events": [
     {
       "kind": "check",
@@ -29,7 +29,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "You are an agent. Your internal name is \"support\".\n\nHand billing questions to billing.\n\n\nYou have a list of other agents to transfer to:\n\n\nAgent name: billing\nAgent description: Answers questions about invoices.\n\n\nIf you are the best to answer the question according to your description, you\ncan answer it.\n\nIf another agent is better for answering the question according to its\ndescription, call `transfer_to_agent` function to transfer the\nquestion to that agent. When transferring, do not generate any text other than\nthe function call.\n"
+              "text": "You are an agent. Your internal name is \"support\".\n\nHand billing questions to billing.\n\n\nYou have a list of other agents to transfer to:\n\n\nAgent name: billing\nAgent description: Answers questions about invoices.\n\n\nIf you are the best to answer the question according to your description, you\ncan answer it.\n\nIf another agent is better for answering the question according to its\ndescription, call `transfer_to_agent` function to transfer the\nquestion to that agent. When transferring, do not generate any text other than\nthe function call.\n\n**NOTE**: the only available agents for `transfer_to_agent` function are\n`billing`.\n"
             }
           ]
         },
@@ -76,7 +76,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "You are an agent. Your internal name is \"billing\".\n\nThe description about you is \"Answers questions about invoices.\"\n\nAnswer billing questions."
+              "text": "You are an agent. Your internal name is \"billing\". The description about you is \"Answers questions about invoices.\".\n\nAnswer billing questions."
             }
           ]
         },
@@ -359,7 +359,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "You are an agent. Your internal name is \"support\".\n\nHand off.\n\n\nYou have a list of other agents to transfer to:\n\n\nAgent name: billing\nAgent description: Invoices.\n\n\nIf you are the best to answer the question according to your description, you\ncan answer it.\n\nIf another agent is better for answering the question according to its\ndescription, call `transfer_to_agent` function to transfer the\nquestion to that agent. When transferring, do not generate any text other than\nthe function call.\n"
+              "text": "You are an agent. Your internal name is \"support\".\n\nHand off.\n\n\nYou have a list of other agents to transfer to:\n\n\nAgent name: billing\nAgent description: Invoices.\n\n\nIf you are the best to answer the question according to your description, you\ncan answer it.\n\nIf another agent is better for answering the question according to its\ndescription, call `transfer_to_agent` function to transfer the\nquestion to that agent. When transferring, do not generate any text other than\nthe function call.\n\n**NOTE**: the only available agents for `transfer_to_agent` function are\n`billing`.\n"
             }
           ]
         },
@@ -670,13 +670,13 @@
     },
     {
       "kind": "check",
-      "line": 259,
+      "line": 256,
       "message": "a RemoteA2AAgent with no clientFactory sends no token, and its delegation ends in the 500",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 263,
+      "line": 260,
       "message": "neither refused request reached the agent's model",
       "pass": true
     },
@@ -750,13 +750,13 @@
     },
     {
       "kind": "check",
-      "line": 265,
+      "line": 262,
       "message": "the same request with the token does reach it",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 272,
+      "line": 269,
       "message": "toA2a refuses to mount without authentication unless allowUnauthenticated is true",
       "pass": true
     }

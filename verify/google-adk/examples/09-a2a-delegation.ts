@@ -3,18 +3,18 @@
 // RemoteA2AAgent. The parent treats the remote agent as it treats an in-process subagent: it transfers to it
 // by name, and the run yields the remote agent's events.
 //
-// As of November 2026, @google/adk 2.5.0 speaks A2A protocol 0.3, not 1.0: its cards say protocolVersion
+// As of December 2026, @google/adk 2.7.0 speaks A2A protocol 0.3, not 1.0: its cards say protocolVersion
 // "0.3.0" and it is built on @a2a-js/sdk 0.3.14. It serves JSON-RPC and HTTP+JSON, with no gRPC.
 //
-// Three details differ from what the typings and the docs suggest:
-//   - The typings document the basePath default as "a2a", but the code mounts at the root, so the example
-//     sets basePath itself.
+// Two details are easy to miss:
 //   - RemoteA2AAgent's agentCard string is a base URL that the SDK resolves .well-known/agent-card.json
 //     against like a relative URL. A full card URL fails with a 404 on a doubled path, and a base without a
 //     trailing slash loses its last segment, so a server under basePath "/a2a" needs "http://host/a2a/".
+//     ADK's quickstart shows the slash, but not the 404.
 //   - ADK's default client sends no credentials on either transport, so a server behind a token needs a
 //     client factory whose JSON-RPC and HTTP+JSON transports both use a fetch that adds the header. Such a
-//     factory also drops ADK's trace-propagating fetch.
+//     factory also replaces ADK's own fetch for message requests, which propagates traces, times out and
+//     refuses redirects. ADK's A2A guide documents the first two.
 //
 // The two behaviours that rested on compiled code both held when run: the remote reply arrives as an ordinary
 // event of the parent's run, and a long-running tool ends the remote turn in the A2A state input-required.
@@ -90,7 +90,7 @@ async function serve(basePath: string) {
     const app = await toA2a(billing, {
       host: HOST,
       port,
-      basePath, // set it: the typings say "a2a" but the code mounts at the root when it is empty // book:note base-path
+      basePath, // the card and both endpoints mount under it; empty means the root // book:note base-path
       authentication: bearerTokenUserBuilder(TOKEN), // book:note auth
     });
     // #endregion
@@ -117,7 +117,7 @@ try {
   );
 
   // The client side: the card is public, but ADK's default client sends no token on either transport, so give
-  // both transports one. (A custom factory also drops ADK's trace-propagating fetch.)
+  // both transports one. (A custom factory also drops ADK's own fetch: see the top.)
   const authed: typeof fetch = (input, init) =>
     fetch(input, { ...init, headers: { ...init?.headers, authorization: `Bearer ${TOKEN}` } });
   const clientFactory = new ClientFactory(
@@ -252,10 +252,7 @@ try {
   });
   check(missing.status === 500, `a request without the token fails as HTTP 500, not 401 (got ${missing.status})`);
   check(wrong.status === 500, "a wrong token fails the same way");
-  check(
-    logged.filter((line) => line.includes("missing or invalid `Authorization: Bearer`")).length >= 2,
-    "the server logged the rejections",
-  );
+  check(logged.filter((line) => line.includes("A2A request rejected")).length >= 2, "the server logged the rejections");
   check(
     bareEvents.some((e) => e.errorMessage?.includes("500")),
     "a RemoteA2AAgent with no clientFactory sends no token, and its delegation ends in the 500",
