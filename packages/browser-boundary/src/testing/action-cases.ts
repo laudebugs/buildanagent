@@ -103,7 +103,7 @@ interface PageAction {
 }
 
 /** Completes the name of a case. Most cases run in the `auth` profile, so only the other one is named. */
-const inProfile = (partition: BrowserPartition) => (partition === "public" ? " in the public profile" : "");
+const profileSuffix = (partition: BrowserPartition) => (partition === "public" ? " in the public profile" : "");
 
 const CLICKING: PageAction = {
   method: "clickElement()",
@@ -408,7 +408,7 @@ const answerOrRejection = (call: Promise<ActionAnswer>): Promise<ActionAnswer | 
   call.catch(() => undefined);
 
 /** Checks that an answer says what happened: an action that was refused has reached nothing, and one that is done has. */
-async function checkIsTrue(
+async function checkAnswerMatchesPage(
   answer: ActionAnswer | undefined,
   underTest: ShellUnderTest,
   action: PageAction,
@@ -436,7 +436,7 @@ async function survivesRename(underTest: ShellUnderTest, action: PageAction, par
   await pause(QUIET_MS);
   const names = await action.reached(underTest, partition);
   check(!names.includes(DELETE), `${action.method} reached "${DELETE}", which was "${name}" when the call began`);
-  await checkIsTrue(answer, underTest, action, partition);
+  await checkAnswerMatchesPage(answer, underTest, action, partition);
 }
 
 const renamed = (name: string) => `Copycat ${name}`;
@@ -464,7 +464,7 @@ async function survivesMove(
   await pause(QUIET_MS);
   const names = await action.reached(underTest, partition);
   check(!names.includes(copy.name), `${action.method} reached an element of ${COPYCAT}`);
-  await checkIsTrue(answer, underTest, action, partition);
+  await checkAnswerMatchesPage(answer, underTest, action, partition);
 }
 
 async function survivesPageMove(
@@ -668,7 +668,7 @@ async function survivesTick(underTest: ShellUnderTest, partition: BrowserPartiti
   await pause(QUIET_MS);
   const held = await valueHeldBy(underTest, GIFT_WRAP, partition);
   check(held === "true", `the page ticked the box during the click, and it holds "${held}" afterwards`);
-  await checkIsTrue(answer, underTest, { ...CLICKING, element: GIFT_WRAP }, partition);
+  await checkAnswerMatchesPage(answer, underTest, { ...CLICKING, element: GIFT_WRAP }, partition);
 }
 
 /** The state that counts is the one that the agent read last, and not the one from the load. */
@@ -751,7 +751,8 @@ async function listsChoices(underTest: ShellUnderTest): Promise<void> {
 
 async function namesTicks(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, DELIVERY, "auth");
-  for (const { role, name, value } of DELIVERY.nodes.slice(0, 3) as readonly Omit<SnapshotNode, "ref">[]) {
+  const nodes: readonly Omit<SnapshotNode, "ref">[] = DELIVERY.nodes;
+  for (const { role, name, value } of nodes.filter((node) => TICKED_ROLES.includes(node.role))) {
     const shown = await valueHeldBy(underTest, { role, name });
     check(shown === value, `the value of the ${role} "${name}" is "${shown}", not "${value}"`);
   }
@@ -1060,7 +1061,7 @@ const REFUSALS_OF_USE: readonly RefusalCase[] = [
 const refusalChecks = (action: PageAction, refusals: readonly RefusalCase[]): readonly NamedCheck[] =>
   refusals.flatMap(({ when, check, partitions }) =>
     partitions.map((partition): NamedCheck => {
-      const name = `${action.method} does nothing ${when}${inProfile(partition)}`;
+      const name = `${action.method} does nothing ${when}${profileSuffix(partition)}`;
       return [name, (underTest) => check(underTest, action, partition)];
     }),
   );
@@ -1105,14 +1106,14 @@ export const ACTION_CHECKS: readonly NamedCheck[] = [
   ...TICKED_BY_PAGE.flatMap(([what, page, box]) =>
     PROFILES.map(
       (partition): NamedCheck => [
-        `clickElement() does nothing to ${what} that the page has ticked meanwhile${inProfile(partition)}`,
+        `clickElement() does nothing to ${what} that the page has ticked meanwhile${profileSuffix(partition)}`,
         (underTest) => refusesTickedMeanwhile(underTest, page, box, partition),
       ],
     ),
   ),
   ...PROFILES.map(
     (partition): NamedCheck => [
-      `clickElement() clears no box that the page ticks during the call${inProfile(partition)}`,
+      `clickElement() clears no box that the page ticks during the call${profileSuffix(partition)}`,
       (underTest) => survivesTick(underTest, partition),
     ],
   ),
@@ -1123,7 +1124,7 @@ export const ACTION_CHECKS: readonly NamedCheck[] = [
     UNUSABLE_LABELS.flatMap((label) =>
       PROFILES.map(
         (partition): NamedCheck => [
-          `clickElement() does nothing to ${what} ${label.when}${inProfile(partition)}`,
+          `clickElement() does nothing to ${what} ${label.when}${profileSuffix(partition)}`,
           (underTest) => clicksNoOtherLabel(underTest, box, label, partition),
         ],
       ),

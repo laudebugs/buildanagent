@@ -213,9 +213,9 @@ export interface BrowserBroker {
   readonly openExternal: (url: string, options?: CallOptions) => Promise<void>;
   /**
    * Opens a step that the page asks for, such as a sign-in at another company, in the person's own browser.
-   * `stepNumber` stands in one of the `obstacles` of a result or a snapshot. The real address opens, also when the agent read
-   * it without a secret. It rejects with `step_gone` once the page has moved on, loaded again or no longer asks for the
-   * step, and for any number that never belonged to a step.
+   * `stepNumber` stands in one of the `obstacles` of a result or a snapshot. The real address opens, also when the
+   * agent read it without a secret. It rejects with `step_gone` once the page has moved on, loaded again or no longer
+   * asks for the step, and for any number that never belonged to a step.
    *
    * The broker reads the page once more right before it opens the address. If the page can't be read, or the app's
    * secrets can't, nothing opens. The page can still change in the moment between that look and the opening.
@@ -576,7 +576,7 @@ class ListedSitesBroker implements BrowserBroker {
         // A shell that breaks the contract reports the new page late or never. Its obstacles are its own all the same,
         // and what any look so far saw can be the old page.
         const isUnreported = address !== undefined && auth.showing === showingBefore;
-        if (isUnreported) this.#settleSteps(auth, this.#beginLook(), []);
+        if (isUnreported) this.#forgetSteps(auth);
       },
     );
 
@@ -1253,6 +1253,11 @@ class ListedSitesBroker implements BrowserBroker {
       const step = steps.find(({ url }) => url === obstacle.externalUrl);
       return { obstacle, stepNumber: step?.number };
     });
+  }
+
+  /** Ends the steps of the shown page. A look that has begun by now brings none back. */
+  #forgetSteps(profile: Profile): void {
+    this.#settleSteps(profile, this.#beginLook(), []);
   }
 
   #shownOrNewStep(url: string, shown: readonly Step[]): Step {

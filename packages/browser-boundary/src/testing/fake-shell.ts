@@ -637,13 +637,13 @@ class ScriptedShell implements FakeShell {
     const element = this.elementWith(target);
     if (element === undefined) return refusedFor("element_gone");
     const { page, document } = this.currentPage(target.partition);
-    const isInTheWay = (used: OpenElement | undefined) => {
+    const isDisabledOrCovered = (used: OpenElement | undefined) => {
       const problem = used === undefined ? undefined : page.unusable?.[used.node.name];
       return problem === "disabled" || problem === "covered";
     };
     const label = page.hiddenBoxes?.[element.node.name];
     if (label !== undefined && label !== "label_visible") return refusedFor("not_usable");
-    return isInTheWay(element) || isInTheWay(listOf(document, element)) ? refusedFor("not_usable") : element;
+    return isDisabledOrCovered(element) || isDisabledOrCovered(listOf(document, element)) ? refusedFor("not_usable") : element;
   }
 
   /** The field of an action into which a person could type, or why the action may not use it. */

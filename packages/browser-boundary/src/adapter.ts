@@ -101,9 +101,9 @@ export interface SnapshotOptions {
 /** One element of a page. */
 export interface SnapshotNode {
   /**
-   * The shell's name for this element, which a fill, an upload or an action passes back as `targetRef`. It is unique in its
-   * snapshot and holds until the profile loads a page again, the same address included, and after that names nothing.
-   * For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
+   * The shell's name for this element, which a fill, an upload or an action passes back as `targetRef`. It is unique in
+   * its snapshot and holds until the profile loads a page again, the same address included, and after that names
+   * nothing. For an element in a frame, it also ends when that frame, or one around it, loads again. Another snapshot leaves it
    * valid. A `ref` from the `public` profile names nothing in `auth`.
    */
   readonly ref: string;
@@ -368,9 +368,9 @@ export interface SessionReadySignal {
  * `text` of a `BlindTextFill`.
  *
  * A call whose `signal` has aborted before it starts does nothing and rejects. When the signal aborts while the call
- * runs, the call rejects, and the shell may already have done what was asked. After a call has rejected, the shell starts
- * nothing more for it, and nothing that it sent before is still on its way to the page. A person may work on the page by
- * then.
+ * runs, the call rejects, and the shell may already have done what was asked. After a call has rejected, the shell
+ * starts nothing more for it, and nothing that it sent before is still on its way to the page. A person may work on the
+ * page by then.
  *
  * At all times, the shell stops the effects in `PREVENTED_EFFECTS`, also when a page sets one off long after an action.
  * It answers a dialog box at once, with Cancel when the box offers it. The one exception is an effect that a person sets
@@ -446,8 +446,8 @@ export interface BrowserShellAdapter {
    * doesn't notice the new value otherwise.
    *
    * A page can change a text as it is typed, for example cut it off. So the shell compares the field with `text` once
-   * it has typed and sent any events. When they differ, it empties the field and rejects. It keeps the comparison to itself: the rejection
-   * holds no part of the text, not even its length.
+   * it has typed and sent any events. When they differ, it empties the field and rejects. It keeps the comparison to
+   * itself: the rejection holds no part of the text, not even its length.
    */
   readonly blindInsertText: (fill: BlindTextFill) => Promise<void>;
 
@@ -513,8 +513,8 @@ export interface BrowserShellAdapter {
   /**
    * Scrolls the page by the height of the window, or until the element can be seen. For an element, it doesn't scroll
    * under the same conditions as `clickElement()`, but a disabled or covered one is fine. By the height of the window,
-   * it doesn't scroll unless the page has exactly the site `site`, and one with `https` in the `auth` profile. It resolves
-   * once the page has stopped moving.
+   * it doesn't scroll unless the page has exactly the site `site`, and one with `https` in the `auth` profile. It
+   * resolves once the page has stopped moving.
    */
   readonly scrollPage: (scroll: PageScroll) => Promise<ScrollDone | ActionRefused>;
 
