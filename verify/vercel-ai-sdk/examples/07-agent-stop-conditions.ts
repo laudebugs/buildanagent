@@ -1,5 +1,6 @@
 // ToolLoopAgent loops until a stop condition holds. Without stopWhen it stops after 20 steps and
-// logs a warning; hasToolCall stops after that tool runs; an array is ORed; a cap sets stoppedBy to "stop-condition".
+// logs a warning; hasToolCall stops after a call to that tool, even an invalid one; an array is ORed; a cap and a done
+// tool both set stoppedBy to "stop-condition".
 // Docs: agents/loop-control.mdx, reference/ai-sdk-core/tool-loop-agent.mdx, has-tool-call.mdx
 import { hasToolCall, isStepCount, ToolLoopAgent, tool } from "ai";
 import { z } from "zod";
@@ -57,4 +58,22 @@ const warnings: string[] = [];
   // #endregion
   check(result.steps.length === 2, "hasToolCall('finalAnswer') stops right after that tool's step", { script: true });
   check(result.staticToolResults.at(-1)?.output === "42", "the final tool result is on the result", { script: true });
+}
+{
+  const finalAnswer = tool({ inputSchema: z.object({ answer: z.string() }), execute: async ({ answer }) => answer });
+  const { model } = scripted([{ tools: [{ name: "finalAnswer", input: {} }] }, "never reached"]);
+  const agent = new ToolLoopAgent({
+    model,
+    tools: { finalAnswer },
+    stopWhen: [hasToolCall("finalAnswer"), isStepCount(10)],
+  });
+  const result = await agent.generate({ prompt: "Answer." });
+  check(
+    result.steps.length === 1 && result.stoppedBy === "stop-condition",
+    "a done tool called with invalid input stops the run too",
+    { script: true },
+  );
+  check(result.staticToolResults.length === 0, "that call has no tool result, so the run has no answer", {
+    script: true,
+  });
 }

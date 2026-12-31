@@ -254,7 +254,7 @@ The Key points section restates what each section of the chapter already claims,
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 154 | The chapter's claims about `generateText` and its default of one step, and the quote from the testing guide, hold at 7.1.17 | § One call, § The loop, § Without a key, glossary | ✅ | Rows 7, 37, 65, 66 and 73, checked again on the pages mirrored at tag `ai@7.1.17` under `docs/reference/vercel-ai-sdk/source/content/docs/`: `07-reference/01-ai-sdk-core/01-generate-text.mdx` has the seven finish reasons, the `stopWhen` sentence and "Default: isStepCount(1)", and `03-ai-sdk-core/55-testing.mdx` has both quoted sentences and `MockLanguageModelV4` |
+| 154 | The chapter's claims about `generateText` and its default of one step, and the quote from the testing guide, hold at 7.1.17 | § One call, § The loop, § Without a key, glossary | ✅ | Rows 7, 37, 65, 66 and 73, checked again on the pages mirrored at tag `ai@7.1.17` under `docs/reference/vercel-ai-sdk/source/content/docs/`: `07-reference/01-ai-sdk-core/01-generate-text.mdx` has the seven finish reasons, the `stopWhen` sentence and "Default: isStepCount(1)", and `03-ai-sdk-core/55-testing.mdx` has both quoted sentences and `MockLanguageModelV4`. Row 73 is wrong on one side point: the page does say "repeatable and deterministic", on line 22, and the row's claim holds without it |
 
 ## Tally
 

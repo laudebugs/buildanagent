@@ -94,7 +94,7 @@ The model's stop reason comes back with every response. The AI SDK calls it a fi
 The run's stop reason says why the loop ended. The SDKs report it in four ways:
 
 - **Our SDK:** a cap returns a `max_steps` result and emits a `warning` event, as the capped run in [[lst:cap-ours]] does.
-- **AI SDK:** a capped run returns like a finished one, without an error, so your code has to read `stoppedBy`{checked=row-169}. It says that a stop condition ended the loop, but not which one: a cap and a done tool both report `"stop-condition"`. To tell them apart, check whether the done tool was called. Only the `ToolLoopAgent`'s default cap also logs a warning.
+- **AI SDK:** a capped run returns like a finished one, without an error, so your code has to read `stoppedBy`{checked=row-169}. It says that a stop condition ended the loop, but not which one: a cap and a done tool both report `"stop-condition"`. To tell them apart, check whether the done tool returned a result: `result.staticToolResults` holds it. The call alone proves nothing, because one with invalid input ends the run too. Only the `ToolLoopAgent`'s default cap also logs a warning.
 - **OpenAI Agents SDK, LangChain and ADK:** a cap throws an error. OpenAI's `errorHandlers`{checked=row-33} option can turn a `maxTurns` error into a final output instead [@openai-agents-running-agents].
 - **Claude Agent SDK:** one result message holds both reasons. Its `subtype`{checked=row-32} is the run's reason, such as `"success"`, `"error_max_turns"` or `"error_max_budget_usd"`. Its `stop_reason`{checked=row-32} is the model's reason for its last response. Error results "still carry session_id and cost", so you can resume a capped run with a higher limit.
 
@@ -209,7 +209,7 @@ Set the cap yourself, in the unit your SDK counts, because a default cap is size
 - A cap ends the run wherever it is, and the SDKs that have one count in different units: model calls, steps, turns or graph super-steps. The same number means different things.
 - Set your own cap from the longest run the task legitimately needs, counted in model calls and converted to your SDK's unit.
 - A run has two stop reasons: the model's, for each response, and the run's, for the loop as a whole.
-- Our SDK returns the run's stop reason in the result. The AI SDK's `stoppedBy`{checked=row-169} says that a stop condition ended the run, but not which one, so also check whether the done tool was called.
+- Our SDK returns the run's stop reason in the result. The AI SDK's `stoppedBy`{checked=row-169} says that a stop condition ended the run, but not which one, so also check whether the done tool returned a result.
 - The OpenAI Agents SDK, LangChain and ADK throw when a cap fires, and the Claude Agent SDK yields a result, then throws.
 - Read why a run ended before you read its answer. A run that a cap cut off is not finished, and a finished run may still have failed.
 - A budget cap stops a run on cost. Our SDK checks before each call, and the Claude Agent SDK checks after each response.
