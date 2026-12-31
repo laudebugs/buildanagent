@@ -418,7 +418,8 @@ describe("the person reads", () => {
     assert.equal(
       repeatReason(writes),
       '100 earlier "send_email" calls may already have taken effect, in whole or in part. Once 100 are open, the run ' +
-        "asks before any further call. Allowing this one settles them all.",
+        "asks before any further call. A yes clears the whole list: the tool can then repeat any of these 100 calls " +
+        "without another question. It also covers the other calls of this message that repeat none of them.",
     );
   });
 
