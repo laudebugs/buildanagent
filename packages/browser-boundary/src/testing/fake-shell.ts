@@ -111,10 +111,10 @@ export interface FakePage {
   readonly unusable?: Readonly<Record<string, "disabled" | "covered" | "read_only">>;
   /**
    * The tick boxes and radio buttons that the page hides behind a drawn one, by their accessible names. Each still stands
-   * in a snapshot, but a click at its place doesn't reach it, as with `pointer-events: none`. The value says what label it has: its own, which can be seen
-   * (`label_visible`) or not (`label_hidden`), or none. Then `labelOf` names the other box of the page to which a visible
-   * label belongs that stands beside this one and has this one's name as its text. An entry in `unusable` for such a box
-   * means its label too.
+   * in a snapshot, but a click at its place doesn't reach it, as with `pointer-events: none`. The value says what label
+   * it has: its own, which can be seen (`label_visible`) or not (`label_hidden`), or none. Then `labelOf` names the other
+   * box of the page to which a visible label belongs that stands beside this one and has this one's name as its text. An
+   * entry in `unusable` for such a box means its label too.
    */
   readonly hiddenBoxes?: Readonly<Record<string, "label_visible" | "label_hidden" | { readonly labelOf: string }>>;
   /**
@@ -254,6 +254,10 @@ const documentsIn = (document: OpenDocument): readonly OpenDocument[] => [
   document,
   ...document.frames.flatMap(documentsIn),
 ];
+
+/** The document that holds the element: the page's own, or that of a frame below it. */
+const documentOf = (pageDocument: OpenDocument, element: OpenElement): OpenDocument =>
+  documentsIn(pageDocument).find(({ elements }) => elements.includes(element)) ?? pageDocument;
 
 /** The elements of a document and of every frame below it. */
 const elementsOf = (document: OpenDocument): readonly OpenElement[] =>
@@ -452,7 +456,7 @@ class ScriptedShell implements FakeShell {
     this.clicked.push(name);
     if (element.isFileField) return { isDone: true, prevented: ["file_picker"] };
     this.tickOrChoose(open, element);
-    const { script } = documentsIn(open.document).find(({ elements }) => elements.includes(element)) ?? open.document;
+    const { script } = documentOf(open.document, element);
     return this.carryOut(script.onClick?.[name], target);
   }
 

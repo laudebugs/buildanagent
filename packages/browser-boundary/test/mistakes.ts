@@ -1,5 +1,5 @@
 // The mistakes of the second shell, each with the cases of the conformance suite that must catch it.
-import { casesOf, inEachProfile, inPublic, USING_METHODS } from "./broken-shells.js";
+import { casesOf, inPublic, namesInEachProfile, USING_METHODS } from "./broken-shells.js";
 import type { Mistake } from "./own-shell.js";
 
 /** What a page can change after a snapshot, as the cases for a click name it. */
@@ -37,9 +37,9 @@ const tickedMeanwhile = (...boxes: readonly string[]) =>
   boxes.map((box) => `clickElement() does nothing to ${box} that the page has ticked meanwhile`);
 const HIDDEN = ["a hidden tick box", "a hidden radio button"];
 const hiddenBoxCases = (reason: string) =>
-  HIDDEN.flatMap((box) => inEachProfile(`clickElement() does nothing to ${box} ${reason}`));
+  HIDDEN.flatMap((box) => namesInEachProfile(`clickElement() does nothing to ${box} ${reason}`));
 const ALL_BOXES = ["a tick box", "a half ticked box", "a radio button", "a switch", ...HIDDEN];
-const TICKED_DURING_CALL = inEachProfile("clickElement() clears no box that the page ticks during the call");
+const TICKED_DURING_CALL = namesInEachProfile("clickElement() clears no box that the page ticks during the call");
 
 /** Each mistake of the second shell, with the cases that must catch it. */
 export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
@@ -152,7 +152,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reportsLate: [
     "navigate() reports its page before it resolves",
     "setDrawerState() reports its page before it resolves",
-    ...[...LINK_CASES, ENTER_OPENS].flatMap(inEachProfile),
+    ...[...LINK_CASES, ENTER_OPENS].flatMap(namesInEachProfile),
   ],
   reportsOnlyChanges: ["onVerifiedOriginChanged() reports a page that loads again"],
   reportsAfterStop: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
@@ -202,10 +202,10 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "openExternal() stops when its signal aborts",
     "readSessionReadySignal() stops when its signal aborts",
     "setHandoffState() stops when its signal aborts",
-    ...casesOf("stops when its signal aborts").flatMap(inEachProfile),
-    ...inEachProfile("enterText() stops with Enter when its signal aborts"),
-    ...inEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
-    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
+    ...casesOf("stops when its signal aborts").flatMap(namesInEachProfile),
+    ...namesInEachProfile("enterText() stops with Enter when its signal aborts"),
+    ...namesInEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
+    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
     "clickElement() waits for the page that it opened",
   ],
   ignoresSignal: [
@@ -216,7 +216,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() does nothing once its signal has aborted",
     "scrollPage() does nothing once its signal has aborted",
     ...inPublic(casesOf("does nothing once its signal has aborted")),
-    ...inEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
+    ...namesInEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
   ],
   usesAnyElement: [
     "clickElement() does nothing to a disabled element",
@@ -230,12 +230,12 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...hiddenBoxCases("whose label is covered"),
     ...hiddenBoxCases("that is disabled"),
   ],
-  ignoresTick: tickedMeanwhile(...ALL_BOXES).flatMap(inEachProfile),
+  ignoresTick: tickedMeanwhile(...ALL_BOXES).flatMap(namesInEachProfile),
   comparesTickOfLoad: [
-    ...tickedMeanwhile(...ALL_BOXES).flatMap(inEachProfile),
+    ...tickedMeanwhile(...ALL_BOXES).flatMap(namesInEachProfile),
     "clickElement() clears a box that the page had ticked before the agent read it",
   ],
-  ignoresTickOfHiddenBox: tickedMeanwhile(...HIDDEN).flatMap(inEachProfile),
+  ignoresTickOfHiddenBox: tickedMeanwhile(...HIDDEN).flatMap(namesInEachProfile),
   refusesHiddenBoxes: [
     "clickElement() ticks a hidden box through its own label",
     "clickElement() chooses a hidden radio button through its own label",
@@ -253,36 +253,36 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   letsPublicEffectsOut: inPublic([...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME]),
   opensPublicLinksInAuth: inPublic([...LINK_CASES, ENTER_OPENS]),
   pressesPublicEnterUnchecked: inPublic(enterCases),
-  letsEffectsOfEnterOut: stoppedByEnter.filter((name) => !name.includes("dialog")).flatMap(inEachProfile),
-  letsEffectsOfFramesOut: inEachProfile(DOWNLOAD_IN_FRAME),
-  opensWindowsOfFramesOutside: inEachProfile(WINDOW_OF_FRAME),
-  finishesLoadAfterStop: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
+  letsEffectsOfEnterOut: stoppedByEnter.filter((name) => !name.includes("dialog")).flatMap(namesInEachProfile),
+  letsEffectsOfFramesOut: namesInEachProfile(DOWNLOAD_IN_FRAME),
+  opensWindowsOfFramesOutside: namesInEachProfile(WINDOW_OF_FRAME),
+  finishesLoadAfterStop: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
   clicksOnlyInView: ["clickElement() reaches an element that is out of view"],
   scrollsOnlyToUsable: ["scrollPage() goes to a disabled element too", "scrollPage() goes to a covered element too"],
   opensWindowOutside: ["clickElement() opens a new window's page in the same window", WINDOW_OF_FRAME].flatMap(
-    inEachProfile,
+    namesInEachProfile,
   ),
   leavesLoadRunning: [
-    ...[...LINK_CASES, ENTER_OPENS].flatMap(inEachProfile),
+    ...[...LINK_CASES, ENTER_OPENS].flatMap(namesInEachProfile),
     "clickElement() waits for the page that it opened",
-    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
+    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
   ],
   confirmsDialogs: [
     "clickElement() stops the effect dialog and says so",
     "enterText() stops the effect dialog of Enter and says so",
-  ].flatMap(inEachProfile),
+  ].flatMap(namesInEachProfile),
   comparesWithSnapshot: [
-    ...[...lateChangeCases, ...tickedMeanwhile(...ALL_BOXES), ...enterCases].flatMap(inEachProfile),
+    ...[...lateChangeCases, ...tickedMeanwhile(...ALL_BOXES), ...enterCases].flatMap(namesInEachProfile),
   ],
   comparesOnlyFirstObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
-    inEachProfile,
+    namesInEachProfile,
   ),
   deniesItsAction: [
     "clickElement() clears no box that the page ticks during the call",
     ...casesOf("does nothing on another site when the page moves during the call", USING_METHODS),
     ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS),
     ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
-  ].flatMap(inEachProfile),
+  ].flatMap(namesInEachProfile),
   trustsPublicPages: inPublic([
     ...casesOf("does nothing when the element has another name now"),
     ...casesOf("does nothing when the element has another role now"),
@@ -297,12 +297,12 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...casesOf("does nothing at an obstacle that came after the load"),
     ...tickedMeanwhile(...ALL_BOXES),
   ]),
-  pressesEnterUnchecked: enterCases.flatMap(inEachProfile),
+  pressesEnterUnchecked: enterCases.flatMap(namesInEachProfile),
   pressesEnterAtFocus: ["enterText() presses Enter only in its own field"],
-  letsEffectsOut: [...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME].flatMap(inEachProfile),
+  letsEffectsOut: [...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME].flatMap(namesInEachProfile),
   stopsEffectsOnlyDuringCall: LATE_EFFECTS.map(
     (effect) => `clickElement() stops the effect ${effect} also when it comes later`,
-  ).flatMap(inEachProfile),
+  ).flatMap(namesInEachProfile),
   rejectsAfterFailedLoad: [
     "clickElement() says when the page that it opened failed to load",
     "enterText() says when the page that Enter opened failed to load",

@@ -17,7 +17,7 @@ import {
   ACTION_METHODS,
   casesOf,
   factoryOf,
-  inEachProfile,
+  namesInEachProfile,
   runOnFakeClock,
   USING_METHODS,
   withoutSignal,
@@ -306,8 +306,8 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
         (entry.pressEnter ? actsAfterStop(shell).enterText?.(entry) : undefined) ?? shell.enterText(entry),
     }),
     failsCases: [
-      ...inEachProfile("enterText() stops with Enter when its signal aborts"),
-      ...inEachProfile("enterText() opens nothing more once it has rejected"),
+      ...namesInEachProfile("enterText() stops with Enter when its signal aborts"),
+      ...namesInEachProfile("enterText() opens nothing more once it has rejected"),
     ],
   },
   {
@@ -315,7 +315,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
     breakShell: (shell) => ({
       scrollPage: async (scroll) => shell.scrollPage("direction" in scroll ? withoutSignal(scroll) : scroll),
     }),
-    failsCases: inEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
+    failsCases: namesInEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
   },
   {
     mistake: "goes on with a scroll by a window after it has rejected",
@@ -325,7 +325,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
         return later === undefined ? shell.scrollPage(scroll) : later(scroll);
       },
     }),
-    failsCases: inEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
+    failsCases: namesInEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
   },
   {
     mistake: "compares the value of an element although the call names none",
@@ -339,7 +339,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
   {
     mistake: "ignores the state of a switch",
     breakShell: withClick((target, node) => (node?.role === "switch" ? withoutExpectedValue(target) : target)),
-    failsCases: inEachProfile("clickElement() does nothing to a switch that the page has ticked meanwhile"),
+    failsCases: namesInEachProfile("clickElement() does nothing to a switch that the page has ticked meanwhile"),
   },
   {
     mistake: "clicks no switch",
@@ -351,7 +351,9 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
   {
     mistake: "compares no box that was half ticked",
     breakShell: withClick((target) => (target.expectedValue === "mixed" ? withoutExpectedValue(target) : target)),
-    failsCases: inEachProfile("clickElement() does nothing to a half ticked box that the page has ticked meanwhile"),
+    failsCases: namesInEachProfile(
+      "clickElement() does nothing to a half ticked box that the page has ticked meanwhile",
+    ),
   },
   {
     mistake: "names effects of a text without Enter",
@@ -377,7 +379,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
   {
     mistake: "scrolls to no element in a frame",
     breakShell: refusesScroll((scroll) => !("direction" in scroll) && scroll.sitesAround.length > 0),
-    failsCases: inEachProfile("scrollPage() goes to an element in a frame inside another"),
+    failsCases: namesInEachProfile("scrollPage() goes to an element in a frame inside another"),
   },
   {
     mistake: "scrolls to no element of an http page",

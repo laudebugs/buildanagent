@@ -72,7 +72,7 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | `packages/browser-boundary/src/testing/suite.ts` | (new) What the files with cases share |
 | `packages/browser-boundary/src/testing/action-cases.ts` | (new) The list of the cases for the three methods |
 | `packages/browser-boundary/src/testing/action-steps.ts` | (new) What these cases share |
-| `packages/browser-boundary/src/testing/refusal-cases.ts`, `click-cases.ts`, `text-cases.ts`, `scroll-cases.ts` | (new) The cases by method |
+| `packages/browser-boundary/src/testing/shared-cases.ts`, `click-cases.ts`, `text-cases.ts`, `scroll-cases.ts` | (new) The cases by method |
 | `packages/browser-boundary/src/testing/conformance.ts` | The new cases in the list |
 | `packages/browser-boundary/test/actions.test.ts` | (new) The fake shell's own tests, and broken shells that the new cases must catch |
 

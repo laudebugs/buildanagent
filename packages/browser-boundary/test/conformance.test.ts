@@ -26,7 +26,7 @@ import {
   type BrokenShell,
   casesOf,
   factoryOf,
-  inEachProfile,
+  namesInEachProfile,
   runOnFakeClock,
   USING_METHODS,
   withoutSignal,
@@ -580,14 +580,14 @@ test("a setup that serves every button as a file field fails the cases for an or
     [
       "blindUploadApprovedFile() uploads nothing into a button that isn't a file field",
       // A click on a file field opens a file picker, so the button does nothing of its own.
-      ...inEachProfile("clickElement() reports the page that it opened before it resolves"),
-      ...inEachProfile("clickElement() opens a new window's page in the same window"),
+      ...namesInEachProfile("clickElement() reports the page that it opened before it resolves"),
+      ...namesInEachProfile("clickElement() opens a new window's page in the same window"),
       "clickElement() waits for the page that it opened",
-      ...inEachProfile("clickElement() opens nothing more once it has rejected"),
-      ...inEachProfile("clickElement() stops the effect download and says so"),
-      ...inEachProfile("clickElement() stops the effect dialog and says so"),
-      ...inEachProfile("clickElement() stops the effect other_app and says so"),
-      ...inEachProfile("clickElement() stops the effect new_window and says so"),
+      ...namesInEachProfile("clickElement() opens nothing more once it has rejected"),
+      ...namesInEachProfile("clickElement() stops the effect download and says so"),
+      ...namesInEachProfile("clickElement() stops the effect dialog and says so"),
+      ...namesInEachProfile("clickElement() stops the effect other_app and says so"),
+      ...namesInEachProfile("clickElement() stops the effect new_window and says so"),
       "clickElement() names no effect when it stopped none",
       "clickElement() says when the page that it opened failed to load",
     ],
@@ -610,7 +610,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         "blindInsertText() types nothing into another site when the page moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
-        ...casesOf("does nothing on another site when the page moves during the call").flatMap(inEachProfile),
+        ...casesOf("does nothing on another site when the page moves during the call").flatMap(namesInEachProfile),
       ],
       error: /did not move: servePage\(\) must honour movesDuringCall$/,
     },
@@ -624,7 +624,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
         "blindInsertText() types nothing into another site when a frame moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
         ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS).flatMap(
-          inEachProfile,
+          namesInEachProfile,
         ),
       ],
       error: /did not move: servePage\(\) must honour movesDuringCallTo$/,
@@ -635,7 +635,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       cases: [
         ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
         "clickElement() clears no box that the page ticks during the call",
-      ].flatMap(inEachProfile),
+      ].flatMap(namesInEachProfile),
       error: /did not change: servePage\(\) must honour changesDuringCall$/,
     },
     {
@@ -651,7 +651,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
     {
       field: "loadsSlowly",
       forget: ({ loadsSlowly: _forgotten, ...page }) => page,
-      cases: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
+      cases: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
       error: /it must wait for the load, and servePage\(\) must honour loadsSlowly$/,
     },
   ];

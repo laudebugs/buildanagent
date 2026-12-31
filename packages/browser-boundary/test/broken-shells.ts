@@ -58,7 +58,7 @@ export const casesOf = (ending: string, methods: readonly string[] = ACTION_METH
 
 export const inPublic = (names: readonly string[]) => names.map((name) => `${name} in the public profile`);
 /** The names of one case, which runs in both profiles. */
-export const inEachProfile = (name: string) => [name, ...inPublic([name])];
+export const namesInEachProfile = (name: string) => [name, ...inPublic([name])];
 
 export interface BrokenShell {
   readonly mistake: string;
