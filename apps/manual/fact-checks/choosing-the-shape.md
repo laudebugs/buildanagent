@@ -177,17 +177,23 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 118 | As of December 2026, ADK 2.7.0 deprecates the sequential agent in favour of graph-based workflows and says so when you construct one | § Workflow | ✅ | Row 51, checked again: `dist/esm/agents/sequential_agent.js:189` in `@google/adk@2.7.0`, and `verify/google-adk/examples/02-workflow-agents.ts` passes |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 119 | Pi's TypeScript SDK creates and controls agent sessions in process | § Who owns the loop | ✅ | Row 7, checked again: `how-pi-works.md` is identical at `v1.5.2` and `v1.11.0` |
+
 ## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 119 | Cloudflare's chat agent runs a `streamText` call that the developer writes | § Who owns the loop | ✅ | Row 9, checked again at `agents@0.38.0`: [Chat agents](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/chat-agents.md), the `onChatMessage` example and line 128; `04-chat-agent.ts` passes |
+| 120 | Cloudflare's chat agent runs a `streamText` call that the developer writes | § Who owns the loop | ✅ | Row 9, checked again at `agents@0.38.0`: [Chat agents](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/chat-agents.md), the `onChatMessage` example and line 128; `04-chat-agent.ts` passes |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 99 |
+| ✅ confirmed | 100 |
 | ✏️ corrected | 1 (rows 22) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 119 |
+| Total | 120 |

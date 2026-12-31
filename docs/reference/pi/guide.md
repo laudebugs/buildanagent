@@ -1,8 +1,8 @@
 # Building agents with Pi: you own the loop, so you also own the safety
 
-*Version `@earendil-works/pi-coding-agent@1.5.2` (with `pi-agent-core` and `pi-ai` 1.5.2), TypeScript, November 2026. **[verified: NN]** marks a claim asserted by example `NN` in [`verify/pi/examples/`](../../../verify/pi/examples/), run offline with pi-ai's faux provider. Other claims cite their upstream page in [`source/`](source/), mirrored from git tag `v1.5.2`; [fact-check.md](fact-check.md) rates those pages.*
+*Version `@earendil-works/pi-coding-agent@1.11.0` (with `pi-agent-core` and `pi-ai` 1.11.0), TypeScript, December 2026. **[verified: NN]** marks a claim asserted by example `NN` in [`verify/pi/examples/`](../../../verify/pi/examples/), run offline with pi-ai's faux provider. Other claims cite their upstream page in [`source/`](source/), mirrored from git tag `v1.11.0`; [fact-check.md](fact-check.md) rates those pages.*
 
-Pi is an MIT-licensed agent harness from Earendil Works with about 123,000 GitHub stars. Pi runs its agent loop inside your own Node.js process, as three npm packages you can read end to end. That design gives you what a vendor SDK withholds: the loop, the session format, the compaction policy and the model provider are all yours to replace. The same design also takes something away. Pi ships no permission system, so every tool call runs with the permissions of your process until you add a gate. In this guide, I show how Pi's layers fit together and how to build a production agent on them. That agent needs the two jobs Pi leaves to you: gating tool calls in an extension and isolating the process.
+Pi is an MIT-licensed agent harness from Earendil Works with about 131,000 GitHub stars. Pi runs its agent loop inside your own Node.js process, as three npm packages you can read end to end. That design gives you what a vendor SDK withholds: the loop, the session format, the compaction policy and the model provider are all yours to replace. The same design also takes something away. Pi ships no permission system, so every tool call runs with the permissions of your process until you add a gate. In this guide, I show how Pi's layers fit together and how to build a production agent on them. That agent needs the two jobs Pi leaves to you: gating tool calls in an extension and isolating the process.
 
 ## 1. Pi is three layered packages that run in your process
 
@@ -10,7 +10,7 @@ Each layer of Pi is a separate package, so you can take the loop without the cod
 
 | Package | Layer | What it gives you |
 |---|---|---|
-| `@earendil-works/pi-ai` | Model API | One streaming interface over the 35 providers its README lists, plus a faux provider for tests |
+| `@earendil-works/pi-ai` | Model API | One streaming interface over 43 built-in providers, with regional variants counted separately, plus a faux provider for tests |
 | `@earendil-works/pi-agent-core` | Loop core | A stateful `Agent` with tool calling, an event stream and hooks (`agent-loop.ts`, about 950 lines) |
 | `@earendil-works/pi-coding-agent` | Product | The `pi` CLI and the SDK: built-in tools, sessions, compaction, extensions, skills |
 
@@ -26,6 +26,8 @@ npm install -g --ignore-scripts @earendil-works/pi-coding-agent   # the pi CLI
 Pi needs no install scripts, which is why the docs pass `--ignore-scripts` (`quickstart.md`). A session needs a model, and `ModelRuntime` holds the providers and credentials. Credentials come from `/login` in the CLI, from `auth.json`, from environment variables, or from `modelRuntime.setRuntimeApiKey()` (`providers.md`).
 
 > **Gotcha.** Without an explicit model, `createAgentSession()` takes the model from settings or "first available" (`examples/sdk/01-minimal.ts`). Amazon Bedrock and Google Vertex AI can authenticate from ambient cloud credentials (`providers.md`). On a host with cloud credentials in its environment, an unconfigured session therefore calls that cloud's models. Our harness hit exactly this case before it scrubbed the environment. Pass `model` and `modelRuntime` explicitly in production. **[verified]**
+>
+> Check the model you pass, too. `modelRuntime.getModel()` returns `undefined` for an id that its catalog lacks, and a session given `undefined` chooses a model itself. Pi's catalog changes between releases: 1.5.2 listed Anthropic's `claude-sonnet-4-5`, and 1.11.0 doesn't (fact-check, F4).
 
 ## 3. A session streams events and settles when it is done
 
@@ -60,6 +62,8 @@ try {
 | Resources | `resourceLoader` (extensions, skills, prompt templates, themes, context files) |
 | Environment | `cwd`, `agentDir` |
 
+Pi builds the system prompt from named sections, such as the tools, the rules and the working directory. Since 1.9.1, a `model` section also tells the model its own name, id and provider, and it follows a model switch (`CHANGELOG.md`, 1.9.1). Expect it in any test that compares whole requests.
+
 Without overrides, the session discovers settings, extensions, skills and `AGENTS.md` context files from `cwd` and `~/.pi/agent`. An embedded agent usually wants none of that, so pass in-memory managers and an explicit `DefaultResourceLoader`, as example 08 does. Those two still leave `ModelRuntime.create()`, which by default creates `~/.pi/agent/auth.json` and reads `~/.pi/agent/models.json`; pass `authPath` (a file you choose) and `modelsPath: null` to keep it out too (fact-check, F6). **[verified]**
 
 ## 5. Four built-in tools by default, and custom tools through `customTools`
@@ -83,7 +87,7 @@ const weather = defineTool({
 const { session } = await createAgentSession({ customTools: [weather] });
 ```
 
-The model's arguments reach `execute()`, and the result joins the transcript as a `toolResult` message. **[verified: 02]** When the model calls an inactive tool, Pi returns an error tool result ("Tool … not found") and the loop continues, so a bad call never crashes the run. **[verified: 03]** The CLI also loads `codemode`, `tool_search` and MCP as built-in extensions, but SDK sessions start without them; add `createCodemodeExtension()`, `createToolSearchExtension()` and `createMcpExtension()` yourself (`sdk.md`).
+The model's arguments reach `execute()`, and the result joins the transcript as a `toolResult` message. **[verified: 02]** When the model calls an inactive tool, Pi returns an error tool result ("Tool … not found") and the loop continues, so a bad call never crashes the run. **[verified: 03]** With `codemode` active, the error for a tool that only scripts can reach tells the model to call it from a script instead (`CHANGELOG.md`, 1.11.0). The CLI also loads `codemode`, `tool_search` and MCP as built-in extensions, but SDK sessions start without them; add `createCodemodeExtension()`, `createToolSearchExtension()` and `createMcpExtension()` yourself (`sdk.md`).
 
 ## 6. Extensions are the only gate on tool calls
 
@@ -111,17 +115,22 @@ Extensions import a set of modules that Pi supplies at run time: `pi-agent-core`
 
 ## 7. Steering and follow-up messages queue around a running turn
 
-A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** Two methods make the choice (`sdk.md`):
+A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** Since 1.8.0, the rule can also apply to a prompt sent to an idle session. If another prompt starts a run while this one is still in its input handlers or auth checks, as with two calls in the same tick, this one queues by its `streamingBehavior` or is rejected (`sdk.md`). Two methods make the choice (`sdk.md`):
 - `steer(text)` enters after the current assistant turn and its tool calls.
 - `followUp(text)` enters after the run finishes its pending work.
 
-Both return `"queued"`, or `"handled"` when an extension consumed the input. **[verified: 04]** In our test, the prompt, the steer and the follow-up reached the transcript in that order, each with its own model request. **[verified: 04]** `abort()` stops the active operation, and `waitForIdle()` waits without aborting.
+Both return `"queued"`, or `"handled"` when an extension consumed the input. **[verified: 04]** In our test, the prompt, the steer and the follow-up reached the transcript in that order, each with its own model request. **[verified: 04]** `abort()` stops the active operation, and `waitForIdle()` waits without aborting. Since 1.6.0, an abort during a batch of tool calls gives each call that hasn't started an "Operation aborted" error result, so every call in the batch has a result (`CHANGELOG.md`, 1.6.0). An abort while the assistant message still streams ends the turn, and a tool call in that message gets no result (`agent-loop.ts`).
 
 ## 8. Sessions are a tree, so branching never loses work
 
 Pi stores a session as JSONL entries, each with an `id` and a `parentId`, and the active branch is the path to the current leaf (`how-pi-works.md`, `session-format.md`). Continuing from an earlier entry adds a branch in the same file. In example 05, `sessionManager.branch(id)` moved the leaf back, and the next prompt started a second path; both paths stayed in `getEntries()`, while `getBranch()` returned only the active one. **[verified: 05]** The CLI exposes the same model as `/tree` (move within the file), `/fork` (new session from an earlier user message) and `/clone` (copy the active branch) (`sessions.md`).
 
 The tree has 11 entry types, such as `SessionMessageEntry`, `CompactionEntry` and `BranchSummaryEntry`, and the docs match the package's `SessionEntry` union exactly (fact-check, Tier 3). Sessions persist to files by default; `SessionManager.inMemory()` keeps them in memory, and `AgentSessionRuntime` adds `newSession()`, `switchSession()`, `fork()` and `importFromJsonl()` (`sdk.md`).
+
+Two rules changed for code that manages sessions itself:
+
+- **Since 1.8.0,** `SessionManager.open(path)` saves new sessions, such as a fork, in the default folder of the session's working directory, not beside the opened file, unless you pass `sessionDir` (`CHANGELOG.md`, 1.8.0).
+- **Since 1.11.0,** when a replacement session brings a different model runtime, `AgentSessionRuntime` disposes the old one. Your factory must return a new `ModelRuntime` each time or the same one every time, never an earlier one (`sdk.md`).
 
 ## 9. Compaction appends a summary and keeps the originals
 
@@ -216,4 +225,4 @@ pnpm install && pnpm --filter @buildanagent/verify-pi test
 
 ## Conclusion: Pi trades vendor guardrails for a harness you can read
 
-Pi suits teams that want to own their agent harness: the loop, the session tree, compaction and the provider layer are all in-process TypeScript, and the faux provider makes every layer testable offline. Its docs are accurate, too: the reference pages matched the 1.5.2 package exactly on session entries, RPC commands and extension events, and on every documented setting. The cost of that openness is safety work Pi won't do for you. Before you put a Pi agent in front of real tools, write a `tool_call` extension that blocks risky calls, run the process in a container with a scrubbed environment, and pin the model. To start, copy [`08-triage-agent.ts`](../../../verify/pi/examples/08-triage-agent.ts), swap in your tools, and run `pnpm --filter @buildanagent/verify-pi test` to confirm the gate still holds.
+Pi suits teams that want to own their agent harness: the loop, the session tree, compaction and the provider layer are all in-process TypeScript, and the faux provider makes every layer testable offline. Its docs are accurate, too: the reference pages matched the 1.11.0 package exactly on session entries, RPC commands and extension events, and on every documented setting. The cost of that openness is safety work Pi won't do for you. Before you put a Pi agent in front of real tools, write a `tool_call` extension that blocks risky calls, run the process in a container with a scrubbed environment, and pin the model. To start, copy [`08-triage-agent.ts`](../../../verify/pi/examples/08-triage-agent.ts), swap in your tools, and run `pnpm --filter @buildanagent/verify-pi test` to confirm the gate still holds.
