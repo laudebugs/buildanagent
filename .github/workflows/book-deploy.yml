@@ -143,7 +143,7 @@ jobs:
         uses: pnpm/action-setup@v6.1.1 # pnpm's version comes from packageManager
       # No cache: the deploy installs from scratch, so it never runs files another run saved.
       - &setup-node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - &install

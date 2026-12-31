@@ -2,10 +2,10 @@
 // A scripted model writes a fact to each block through the set_context tool, the Durable Object is evicted, and on
 // the new instance the system prompt holds the fact from the memory block, and a second scripted model finds the note
 // in the search block through search_context. A second agent name, which has its own database, sees neither block's
-// content: both blocks render there with their headers and no text. FTS5 ran in local
-// workerd with `tokenize='porter unicode61'`, so a query with other word forms still matches. `agents/context` is
-// experimental as of November 2026: the docs say every export "may change between releases".
-// Docs: agents/docs/agents/context.md ("Providers", "Durable SQLite blocks", "Searchable blocks", "Tools").
+// content: both blocks render there with their headers and no text. FTS5 ran in local workerd with
+// `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is experimental as of
+// December 2026, and its docs, written for Think, say that it "may change between releases".
+// Docs: agents/docs/think/context.md ("Declare blocks", "What changed"), and the typings of `agents/context`.
 import { Agent, getAgentByName } from "agents";
 import { AgentContextProvider, AgentSearchProvider, ContextBlocks } from "agents/context";
 import { generateText, stepCountIs } from "ai";
@@ -21,13 +21,20 @@ export class Notebook extends Agent<Env> {
     // get() + search() + set(): a searchable block, which the model fills with set_context and queries with search_context.
     { label: "notes", description: "Notes to search later", provider: new AgentSearchProvider(this) },
   ]);
+  private frozenPrompt: string | undefined;
+
+  /** The blocks as a system prompt, rendered on the first call and kept, so later writes don't change it. */
+  async systemPrompt() {
+    this.frozenPrompt ??= await this.context.renderSystemPrompt(); // book:note frozen
+    return this.frozenPrompt;
+  }
 
   /** One run: the frozen system prompt and the blocks' tools go to a model that plays `script`. */
   async run(prompt: string, script: Turn[]) {
     const { model, requests } = scripted(script);
     const result = await generateText({
       model,
-      system: await this.context.freezeSystemPrompt(), // book:note frozen
+      system: await this.systemPrompt(),
       tools: await this.context.tools(), // book:note tools
       prompt,
       stopWhen: stepCountIs(4),
@@ -45,6 +52,11 @@ export class Notebook extends Agent<Env> {
     };
   }
   // #endregion context-blocks
+
+  /** The blocks rendered again now, for the test to compare with the kept prompt. */
+  freshPrompt() {
+    return this.context.renderSystemPrompt();
+  }
 
   /** The rows the blocks keep in this agent's own database, read without the blocks. */
   rows() {
@@ -99,6 +111,14 @@ export async function test(env: Env, h: Harness) {
     `the search block indexed the note: ${first.outputs[1]}`,
   );
   check(!first.system.includes(FACT), "the frozen system prompt was rendered before the write, so it lacks the fact");
+  check(
+    !(await (await stub("desk")).systemPrompt()).includes(FACT),
+    "after the write, the same instance still gives the prompt it kept",
+  );
+  check(
+    (await (await stub("desk")).freshPrompt()).includes(FACT),
+    "a new rendering on that instance includes the written fact, so only the kept copy is frozen",
+  );
   const stored = await (await stub("desk")).rows();
   check(
     stored.blocks.length === 1 && stored.blocks[0].content === FACT,

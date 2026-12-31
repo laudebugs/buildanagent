@@ -64,7 +64,7 @@ export async function test(env: Env, h: Harness) {
     ]);
     // #region paused
     check(res.status === "completed", `the turn ends while waiting for approval (status ${res.status})`);
-    let part = refundPart(await agent.getMessages());
+    const part = refundPart(await agent.getMessages());
     check(part?.state === "approval-requested", "the gated call is persisted as 'approval-requested'"); // book:note pending
     check((await agent.report()).refunds.length === 0, "the gated tool has not executed"); // book:note not-run
     // #endregion
@@ -75,22 +75,21 @@ export async function test(env: Env, h: Harness) {
       JSON.stringify({ type: "cf_agent_tool_approval", toolCallId: part.toolCallId, approved, autoContinue: true }),
     );
     const want = approved ? "output-available" : "output-denied";
-    part = await h.until(async () => {
-      const p = refundPart(await agent.getMessages());
-      return p?.state === want ? p : null;
+    // Wait for the model's answer in the turn the reply continues, so the run happens in one order: the continued turn
+    // ends before the checks below.
+    const continuedTurnEnded = await h.until(async () => {
+      const latest = await agent.getMessages();
+      return refundPart(latest)?.state === want && textOf(latest.at(-1)) === "Done.";
     });
-    check(part?.state === want, `approved: ${approved} moves the part to '${want}'`);
-    const r = await agent.report();
+    check(continuedTurnEnded, "the continued turn ended with the model's answer");
+    const messages = await agent.getMessages();
+    check(refundPart(messages)?.state === want, `approved: ${approved} moves the part to '${want}'`);
+    const { refunds } = await agent.report();
     if (approved) {
-      check(r.refunds.join() === "A1:250", "the approved tool executed exactly once");
-      const last = await h.until(async () => {
-        const ms = await agent.getMessages();
-        return textOf(ms.at(-1)) === "Done." ? ms.at(-1) : null;
-      });
-      check(last, "autoContinue ran the model again and persisted its answer");
+      check(refunds.join() === "A1:250", "the approved tool executed exactly once");
+      check(textOf(messages.at(-1)) === "Done.", "autoContinue ran the model again and persisted its answer");
     } else {
-      await h.sleep(300);
-      check(r.refunds.length === 0, "a denied tool never executes");
+      check(refunds.length === 0, "a denied tool never executes");
     }
     ws.close();
   }

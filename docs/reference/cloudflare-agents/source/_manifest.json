@@ -1,11 +1,11 @@
 {
-  "fetchedAt": "2026-11-18T12:35:17.882Z",
+  "fetchedAt": "2026-12-29T15:29:16.014Z",
   "sources": [
     {
       "repo": "https://github.com/cloudflare/agents",
-      "tag": "agents@0.33.0",
-      "commit": "5684e278e44abfb592a6ae6ef3e2f5250feacd8c",
-      "committedAt": "2026-11-03T13:10:36+00:00",
+      "tag": "agents@0.38.0",
+      "commit": "e2cd0175c917f2e04c4ea6f626fa733bfece6673",
+      "committedAt": "2026-12-22T11:08:30Z",
       "paths": [
         "LICENSE",
         "README.md",
@@ -16,9 +16,9 @@
     },
     {
       "repo": "https://github.com/cloudflare/agents",
-      "tag": "@cloudflare/think@0.23.0",
-      "commit": "be1749221ab3efc8be4e976d8e7d8344d1446032",
-      "committedAt": "2026-10-29T18:49:01+00:00",
+      "tag": "@cloudflare/think@0.26.1",
+      "commit": "e2cd0175c917f2e04c4ea6f626fa733bfece6673",
+      "committedAt": "2026-12-22T11:08:30Z",
       "paths": [
         "docs/think/",
         "packages/think/README.md"
@@ -26,9 +26,9 @@
     },
     {
       "repo": "https://github.com/cloudflare/agents",
-      "tag": "@cloudflare/ai-chat@0.12.2",
-      "commit": "fc7f59fb00e7ae0045086b094b94a22abc760206",
-      "committedAt": "2026-10-20T16:14:33+01:00",
+      "tag": "@cloudflare/ai-chat@0.13.0",
+      "commit": "c0b41c0c2c0b839eb3232860bf87afc0134960d6",
+      "committedAt": "2026-12-15T21:05:20Z",
       "paths": [
         "packages/ai-chat/README.md"
       ]
@@ -36,8 +36,8 @@
     {
       "repo": "https://github.com/cloudflare/cloudflare-docs",
       "branch": "production",
-      "commit": "6897a9fa0c115280ad9cea7b3a7fab9580258083",
-      "committedAt": "2026-11-18T11:31:38+00:00",
+      "commit": "e9e3246cee8f73e249af1599d5ad4ddf43ace8b5",
+      "committedAt": "2026-12-24T19:22:13Z",
       "paths": [
         "LICENSE",
         "LICENSE-CODE",
@@ -45,7 +45,7 @@
         "src/content/partials/agents/"
       ],
       "license": "Content CC-BY-4.0 (LICENSE), code MIT (LICENSE-CODE). © Cloudflare, Inc. and contributors.",
-      "note": "Renders developers.cloudflare.com/agents/ from a branch, not a release tag; pages may run ahead of agents@0.33.0."
+      "note": "Renders developers.cloudflare.com/agents/ from a branch, not a release tag; pages may run ahead of agents@0.38.0."
     }
   ],
   "examples": {
@@ -67,12 +67,11 @@
       "r2-skills",
       "resumable-stream-chat",
       "think-submissions",
+      "think-tool-search",
       "webmcp",
       "workflows"
     ],
-    "missingAtTag": [
-      "assistant"
-    ],
+    "missingAtTag": [],
     "skipped": [
       "codemode-browser",
       "next",

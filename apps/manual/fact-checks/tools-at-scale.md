@@ -266,17 +266,23 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 197 | The chapter's claims about Pi's MCP tool names, tool selection, exposure levels, server descriptions and skills hold on 1.11.0 | § One registry, § Deferring, § Skills | ✅ | Rows 4, 5, 33, 34, 77, 78, 79 and 99, checked again in `mcp.md`, `sdk.md` and `skills.md` at `v1.11.0`: every quoted sentence is there. `verify/pi/examples/03-tool-selection.ts` passes. Read at the tag: [`coding-agent/docs/mcp.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/mcp.md), [`coding-agent/docs/sdk.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/sdk.md), [`coding-agent/docs/skills.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/skills.md) |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 198 | Cloudflare Agents negotiates the protocol version for each connection, and a call that waits for an elicitation answer is lost in a hibernation | § MCP | ✅ | Row 63 and the chapter's elicitation paragraph, checked again at `agents@0.38.0`: [MCP client](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/mcp-client.md), "Protocol negotiation and elicitation", lines 218-245; `07-mcp.ts` passes |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 198 | As of December 2026, two of the eight SDKs ship A2A in their TypeScript packages: ADK on 0.3, and the OpenAI Agents SDK on 1.0, with `A2AExecutor` and `A2AClient`, whose client refuses a card that offers no 1.0 interface | § A2A | ✏️ | Corrects the count of one, true until OpenAI's 0.24.0. `@openai/agents-extensions@0.25.0`: `dist/a2a/executor.d.ts:59`, `dist/a2a/index.d.ts:17`, the optional peer `@a2a-js/sdk` `^1.3.0`, and `dist/a2a/transport.mjs:29-31`, which looks for a `JSONRPC` interface with a `protocolVersion` of 1.0. The changelog adds the client in 0.24.0 and the executor in 0.25.0. The other six pins gained no A2A since U19, by the file names of the installed packages |
+| 199 | As of December 2026, two of the eight SDKs ship A2A in their TypeScript packages: ADK on 0.3, and the OpenAI Agents SDK on 1.0, with `A2AExecutor` and `A2AClient`, whose client refuses a card that offers no 1.0 interface | § A2A | ✏️ | Corrects the count of one, true until OpenAI's 0.24.0. `@openai/agents-extensions@0.25.0`: `dist/a2a/executor.d.ts:59`, `dist/a2a/index.d.ts:17`, the optional peer `@a2a-js/sdk` `^1.3.0`, and `dist/a2a/transport.mjs:29-31`, which looks for a `JSONRPC` interface with a `protocolVersion` of 1.0. The changelog adds the client in 0.24.0 and the executor in 0.25.0. The other six pins gained no A2A since U19, by the file names of the installed packages |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 162 |
-| ✏️ corrected | 25 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195, 196 and 198) |
+| ✅ confirmed | 163 |
+| ✏️ corrected | 25 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195, 196 and 199) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 198 |
+| Total | 199 |

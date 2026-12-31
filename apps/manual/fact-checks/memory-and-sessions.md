@@ -315,18 +315,24 @@ The chapter's new Key points section restates claims its sections already back, 
 | --- | --- | --- | --- | --- |
 | 173 | Pi 1.11.0 still keeps sessions under `~/.pi/agent/sessions/` by default, names them with a time-ordered UUID unless you pass an id, and opens one by its file path | § State lives in eight places, [[tbl:state-table]] | ✅ | Row 63, checked again in `dist/core/session-manager.js` of `@earendil-works/pi-coding-agent@1.11.0`: `createSessionId()` returns `uuidv7()`, `newSession` uses `options?.id ?? createSessionId()`, and `SessionManager.open(path)` takes a file path. Since 1.8.0 a session opened by path saves new sessions in the default folder of its working directory unless `sessionDir` is set, which the chapter doesn't discuss |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 174 | Cloudflare's routing guide refuses any agent name other than `user-${user.id}`, and its state guide says that `setState` saves to SQLite and sends the state to every client | § A session id and § State | ✅ | Rows 41, 49 and 73, checked again at `agents@0.38.0`: [Routing](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/routing.md), line 709, now also compares the class name; [State management](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/state.md), lines 9 and 137-138 |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 174 | After a non-streaming run "the runner uses `session.addItems()` to save the new input and generated items" | § A session keeps the conversation | ✏️ | Corrects row 6, whose second quote the page no longer has. [Sessions](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/sessions.mdx) at v0.25.0, line 85, verbatim. Line 84 still has the first quote, and line 86 the streaming quote of row 19 |
-| 175 | The chapter's other claims about this SDK hold on 0.25.0 | § Saving and resuming, [[tbl:state-table]] | ✅ | The [human-in-the-loop page](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/human-in-the-loop.mdx) is unchanged between v0.22.0 and v0.25.0. `verify/openai-agents-sdk/examples/05-approval-resume.ts` and `06-session.ts` pass on 0.25.0, and their transcripts differ only in the recorded pin |
+| 175 | After a non-streaming run "the runner uses `session.addItems()` to save the new input and generated items" | § A session keeps the conversation | ✏️ | Corrects row 6, whose second quote the page no longer has. [Sessions](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/sessions.mdx) at v0.25.0, line 85, verbatim. Line 84 still has the first quote, and line 86 the streaming quote of row 19 |
+| 176 | The chapter's other claims about this SDK hold on 0.25.0 | § Saving and resuming, [[tbl:state-table]] | ✅ | The [human-in-the-loop page](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/human-in-the-loop.mdx) is unchanged between v0.22.0 and v0.25.0. `verify/openai-agents-sdk/examples/05-approval-resume.ts` and `06-session.ts` pass on 0.25.0, and their transcripts differ only in the recorded pin |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 145 |
-| ✏️ corrected | 24 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159, 170 and 174) |
+| ✅ confirmed | 146 |
+| ✏️ corrected | 24 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159, 170 and 175) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 6 (rows 45, 74, 98, 101, 151 and 152) |
-| Total | 175 |
+| Total | 176 |
