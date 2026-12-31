@@ -60,21 +60,11 @@ overrides:
   # one once @vercel/queue depends on minimatch >=11.0.1.
   "@oclif/core@4.11.4>minimatch": "11.0.20"
   "@vercel/queue@0.11.0>minimatch": "11.0.20"
-  # The next six overrides use the owner's exception above, for alerts from December 2026. Each names the parent's
+  # The next three overrides use the owner's exception above, for alerts from December 2026. Each names the parent's
   # pinned version, so it stops applying when the parent moves. Delete it if the parent reached the first fixed release
   # named here, unless its entry says otherwise. Before that release, rewrite it for the parent's new version, which
   # still brings the hole.
   #
-  # @earendil-works/pi-coding-agent@1.7.0 and @earendil-works/pi-mcp@1.7.0 pin these exactly. cross-spawn <7.1.1 lets a
-  # command run other programs on Windows (GHSA-ghv9-86vm-4v8m, critical; GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f,
-  # high). minimatch 11.0.0 to 11.0.6 compiles long wildcard patterns slowly (GHSA-cf2h-pxjq-68xw, high), and
-  # GHSA-3924-r96c-gp9w (low) covers every 11.x before 11.0.10. First fixed release: pi 1.8.0, but its minimatch 11.0.9
-  # still has the low alert, which nobody accepted. So at pi 1.8.0, delete the two cross-spawn overrides and rewrite the
-  # minimatch one for that version. Remove it once pi brings minimatch 11.0.10 or later. Update: the weekly SDK update
-  # of verify/pi.
-  "@earendil-works/pi-coding-agent@1.7.0>cross-spawn": "7.1.2"
-  "@earendil-works/pi-mcp@1.7.0>cross-spawn": "7.1.2"
-  "@earendil-works/pi-coding-agent@1.7.0>minimatch": "11.0.20"
   # miniflare pins ws 8.21.0 exactly. A peer that floods pings and stops reading makes ws <8.23.0 buffer the automatic
   # pongs until memory runs out (GHSA-37g9-w4hg-h9qr, high). First fixed release: miniflare 5.20261201.0-beta. Updates,
   # in the order of the entries:
@@ -84,10 +74,14 @@ overrides:
   "miniflare@5.20261103.0-beta>ws": "8.23.0"
   "miniflare@5.20261110.1-beta>ws": "8.23.0"
   "miniflare@5.20261119.0-beta>ws": "8.23.0"
-  # Not one of the six: css-select@6.0.0, which svgo@4.1.0 (the latest, brought by astro) asks for, wants domutils
+  # Not one of the three: css-select@6.0.0, which svgo@4.1.0 (the latest, brought by astro) asks for, wants domutils
   # ^3.2.2, and no 3.x release fixes the slow handling of large documents (GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr,
   # high). svgo runs while the sites build. Remove once svgo depends on css-select 7, which asks for domutils 4.
   "css-select@6.0.0>domutils": "4.1.2"
+  # Nor this one: @openai/agents-core@0.25.0 (the latest as of 2026-12-31) pins tar 8.1.1 exactly, which has two high
+  # advisories (GHSA-q6pp-gp3x-fc7h and GHSA-qxp6-2fh7-hvwj), fixed after 8.1.4. It imports only `Header` and `Pax`,
+  # which 8.1.10 still exports. Remove once agents-core pins tar 8.1.5 or later.
+  "@openai/agents-core@0.25.0>tar": "8.1.10"
 # Accepted alerts that `pnpm audit` (the nightly verify.yml) should not fail on. Each must also be recorded as accepted
 # in the README of the harness or app that brings the package in; remove the entry once a fixed release exists.
 auditConfig:

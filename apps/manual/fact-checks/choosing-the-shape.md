@@ -177,18 +177,24 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 118 | As of December 2026, ADK 2.7.0 deprecates the sequential agent in favour of graph-based workflows and says so when you construct one | § Workflow | ✅ | Row 51, checked again: `dist/esm/agents/sequential_agent.js:189` in `@google/adk@2.7.0`, and `verify/google-adk/examples/02-workflow-agents.ts` passes |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 119 | Pi's TypeScript SDK creates and controls agent sessions in process | § Who owns the loop | ✅ | Row 7, checked again: `how-pi-works.md` is identical at `v1.5.2` and `v1.11.0` |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 119 | When the model calls a handoff's tool, the specialist becomes the active agent until another handoff or the end of the run | § Handoff | ✏️ | Corrects row 60, which followed the page's older "for the rest of the turn". [Agent Orchestration](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/multi-agent.md) at v0.25.0, line 32: "A handoff makes the specialist the active agent until another handoff or the end of the run." |
-| 120 | The chapter's other claims about this SDK hold on 0.25.0 | § Handoff, § Mechanism, § Tokens | ✅ | The [handoffs](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/handoffs.mdx), [tools](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/tools.mdx) and [results](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/results.mdx) pages were compared between v0.22.0 and v0.25.0. The tool name keeps the agent name's case, `asTool()` still takes one `input`, and the results page now words row 77's sentence as "`result.state.usage` tracks request counts and token totals for the run". `03-handoff.ts` and `12-subagent-as-tool.ts` pass, and their transcripts differ only in the recorded pin |
+| 120 | When the model calls a handoff's tool, the specialist becomes the active agent until another handoff or the end of the run | § Handoff | ✏️ | Corrects row 60, which followed the page's older "for the rest of the turn". [Agent Orchestration](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/multi-agent.md) at v0.25.0, line 32: "A handoff makes the specialist the active agent until another handoff or the end of the run." |
+| 121 | The chapter's other claims about this SDK hold on 0.25.0 | § Handoff, § Mechanism, § Tokens | ✅ | The [handoffs](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/handoffs.mdx), [tools](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/tools.mdx) and [results](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/results.mdx) pages were compared between v0.22.0 and v0.25.0. The tool name keeps the agent name's case, `asTool()` still takes one `input`, and the results page now words row 77's sentence as "`result.state.usage` tracks request counts and token totals for the run". `03-handoff.ts` and `12-subagent-as-tool.ts` pass, and their transcripts differ only in the recorded pin |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 99 |
-| ✏️ corrected | 2 (rows 22 and 119) |
+| ✅ confirmed | 100 |
+| ✏️ corrected | 2 (rows 22 and 120) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 120 |
+| Total | 121 |

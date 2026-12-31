@@ -278,17 +278,23 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 163 | With the Claude Agent SDK's `maxBudgetUsd`, running subagents can push spend further past the cap before they stop | § A cap | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter quoted only the first half of the sentence (row 25) |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 164 | Pi 1.11.0 sets no cap on turns, and a run ends after a batch of tool calls whose results all set `terminate: true` | Opening, [[tbl:default-caps]], § A schema | ✅ | Rows 7 and 49, checked again: `packages/agent/src/agent-loop.ts` at `v1.11.0` has no turn limit, and `verify/pi/examples/08-triage-agent.ts` passes |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 164 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
+| 165 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 144 |
+| ✅ confirmed | 145 |
 | ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 163) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 164 |
+| Total | 165 |
