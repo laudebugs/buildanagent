@@ -568,7 +568,7 @@ A page that wants a new window opens in place of the shown one, in the same prof
 
 Name what you stopped while the action ran in `prevented`, so that the agent can hand the page over. A page can also start a download or open a box long after a click, so stop these effects at all times. Only what a person sets off goes through, for example while a handoff shows them the page.
 
-**What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`.
+**What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`. A line break in the text must never press Enter, in a text area as well as in a field of one line. A shell that types key by key could otherwise send a form that nobody asked to send.
 
 **What must hold before Enter.** The page can answer the text with anything, a payment form included. So check everything again before you press Enter. If something differs, leave the text in the field and name the reason in `enterRefused`. Enter goes to that field only, also when the page has moved the focus.
 

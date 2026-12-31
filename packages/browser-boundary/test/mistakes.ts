@@ -299,6 +299,10 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...tickedMeanwhile(...ALL_BOXES),
   ]),
   pressesEnterUnchecked: enterCases.flatMap(namesInEachProfile),
+  pressesEnterForLineBreaks: [
+    "enterText() presses no Enter for a line break in a field",
+    "enterText() presses no Enter for a line break in a text area",
+  ],
   pressesEnterAtFocus: ["enterText() presses Enter only in its own field"],
   letsEffectsOut: [...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME].flatMap(namesInEachProfile),
   stopsEffectsOnlyDuringCall: LATE_EFFECTS.map(

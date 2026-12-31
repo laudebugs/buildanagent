@@ -513,6 +513,9 @@ export interface BrowserShellAdapter {
    * A page can answer a text by changing anything, so the shell checks every condition again before Enter. If one fails,
    * it leaves the text in the field, doesn't press Enter, and gives the reason in `enterRefused`. Enter goes to this
    * field only, also when the page has moved the focus to another element.
+   *
+   * A line break in the text never presses Enter, in a text area as well as in a field of one line. So a text can't send
+   * a form unless `pressEnter` says so.
    */
   readonly enterText: (entry: TextEntry) => Promise<TextEntryDone | ActionRefused>;
 

@@ -139,6 +139,7 @@ export type Mistake =
   | "trustsPublicPages"
   | "pressesEnterUnchecked"
   | "pressesEnterAtFocus"
+  | "pressesEnterForLineBreaks"
   | "letsEffectsOut"
   | "stopsEffectsOnlyDuringCall"
   | "rejectsAfterFailedLoad"
@@ -405,7 +406,7 @@ class OwnShell implements BrowserShellAdapter {
     const typed: TextEntryDone = { isDone: true, holdsText: kept === text };
     const reaction = open.page.onInput?.[name];
     if (reaction !== undefined) this.changeNow(open, reaction);
-    if (!pressEnter) return typed;
+    if (!pressEnter && !(this.has("pressesEnterForLineBreaks") && text.includes("\n"))) return typed;
     const isUnchecked =
       this.has("pressesEnterUnchecked") || (this.has("pressesPublicEnterUnchecked") && target.partition === "public");
     const refusal = isUnchecked ? undefined : this.refusalOfEnter(target);

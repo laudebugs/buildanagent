@@ -129,6 +129,20 @@ async function pressesEnterOnlyWhenAsked(underTest: ShellUnderTest): Promise<voi
   check(reports.length === 1, `enterText() without Enter made the shell report ${addressesOf(reports)}`);
 }
 
+/** A shell that types key by key would press Enter here, and the page would send its form. */
+async function pressesNoEnterForLineBreak(underTest: ShellUnderTest, fieldKind: "textarea" | undefined): Promise<void> {
+  await underTest.servePage(NEW_SEARCH);
+  const page: FakePage =
+    fieldKind === undefined ? searchPage : { ...searchPage, fieldKinds: { [SEARCH.name]: fieldKind } };
+  // A browser drops the line break in a field of one line, so what the field holds may differ.
+  await enterInto(underTest, page, SEARCH, { text: "blue mug\nred mug" });
+  await pause(QUIET_MS);
+  const pressed = await underTest.enterPressedIn();
+  check(pressed.length === 0, "enterText() pressed Enter for a line break in the text");
+  const { url } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  check(url === page.url, `enterText() opened ${url} for a text with a line break`);
+}
+
 async function stopsEffectOfEnter(
   underTest: ShellUnderTest,
   effect: PreventedEffect,
@@ -196,6 +210,8 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
   ...inEachProfile("enterText() presses Enter and reports the page that opens", pressesEnter),
   ["enterText() types into a number field", entersNumber],
   ["enterText() presses Enter only when asked", pressesEnterOnlyWhenAsked],
+  ["enterText() presses no Enter for a line break in a field", (u) => pressesNoEnterForLineBreak(u, undefined)],
+  ["enterText() presses no Enter for a line break in a text area", (u) => pressesNoEnterForLineBreak(u, "textarea")],
   ["enterText() presses Enter only in its own field", pressesEnterInItsField],
   ...CHANGES_BEFORE_ENTER.flatMap((change) =>
     inEachProfile(`enterText() doesn't press Enter ${change.when}`, (underTest, partition) =>
