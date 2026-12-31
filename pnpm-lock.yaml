@@ -12,9 +12,6 @@ overrides:
   '@anthropic-ai/sandbox-runtime@0.0.83>zod': 4.6.7
   '@oclif/core@4.11.4>minimatch': 11.0.20
   '@vercel/queue@0.11.0>minimatch': 11.0.20
-  '@earendil-works/pi-coding-agent@1.7.0>cross-spawn': 7.1.2
-  '@earendil-works/pi-mcp@1.7.0>cross-spawn': 7.1.2
-  '@earendil-works/pi-coding-agent@1.7.0>minimatch': 11.0.20
   miniflare@5.20261103.0-beta>ws: 8.23.0
   miniflare@5.20261110.1-beta>ws: 8.23.0
   miniflare@5.20261119.0-beta>ws: 8.23.0
