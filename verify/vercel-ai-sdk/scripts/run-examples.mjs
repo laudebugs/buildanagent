@@ -75,8 +75,8 @@ async function runOne(t) {
   const code = await readFile(t.file, "utf8");
   // Our own examples are offline by construction (in-process MCP server included).
   const ext = ownExamples ? null : needsExternal(code);
-  const file = relative(repoRoot, t.file);
-  if (ext) return { ...t, file, outcome: "skipped", reason: ext };
+  const repoRelativeFile = relative(repoRoot, t.file);
+  if (ext) return { ...t, file: repoRelativeFile, outcome: "skipped", reason: ext };
   const cwd = await mkdtemp(join(tmpdir(), "vai-ex-"));
   if (existsSync(join(root, "fixtures"))) await cp(join(root, "fixtures"), cwd, { recursive: true });
   const log = join(await mkdtemp(join(tmpdir(), "vai-log-")), "model-calls");
@@ -130,7 +130,7 @@ async function runOne(t) {
         : "ran-no-model";
   return {
     ...t,
-    file,
+    file: repoRelativeFile,
     outcome,
     exit: result.exit,
     ms: Date.now() - started,

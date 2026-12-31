@@ -2,7 +2,10 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-/** The text of `entry` and of every file it imports by a relative path. Since ai 7.1.14, dist/index.js only re-exports. */
+/**
+ * The text of `entry` and of every file it imports by a relative path, as in `import { a as b } from "./core-C1.js"`.
+ * The entry files of `ai` only re-export: the type declarations since 7.0.178, the code since 7.1.14.
+ */
 export async function withChunks(entry, extension) {
   const files = new Map();
   const add = async (file) => {
@@ -36,7 +39,7 @@ export const diff = (documented, actual, deprecatedNames = []) => {
 };
 
 /** Where `marker` starts. A missing one means the source changed shape, so it stops the check instead of counting 0. */
-export const found = (src, marker) => {
+export const requireIndexOf = (src, marker) => {
   const i = src.indexOf(marker);
   if (i < 0) throw new Error(`factcheck-api: "${marker}" is not in the source; update this script`);
   return i;
@@ -55,7 +58,7 @@ const balanced = (src, from, open = "{", close = "}") => {
 
 /** Top-level `name:` entries of the first <PropertiesTable> after `heading`. */
 export const tableNames = (md, heading) => {
-  const start = found(md, heading);
+  const start = requireIndexOf(md, heading);
   const body = balanced(md, md.indexOf("content={", start), "[", "]");
   const names = (text) => {
     const indent = text.match(/^( *)name: /m)?.[1] ?? "";
@@ -88,7 +91,7 @@ export const destructured = (signature) => {
 
 /** Top-level members of a type literal (2-space indent), and which carry @deprecated. */
 export const typeMembers = (src, marker) => {
-  const i = found(src, marker);
+  const i = requireIndexOf(src, marker);
   // The type literal opens with the last "{" on the marker's line (`= {` or `& {`).
   const body = balanced(src, src.lastIndexOf("{", src.indexOf("\n", i)));
   const names = [];

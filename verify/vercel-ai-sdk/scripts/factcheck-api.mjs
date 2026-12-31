@@ -4,11 +4,21 @@
 // the docs and the package disagree or a value could not be read.
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { destructured, diff, found, problemsIn, tableNames, typeMembers, uniq, withChunks } from "./api-surface.mjs";
+import {
+  destructured,
+  diff,
+  problemsIn,
+  requireIndexOf,
+  tableNames,
+  typeMembers,
+  uniq,
+  withChunks,
+} from "./api-surface.mjs";
 
 const REF = "../../docs/reference/vercel-ai-sdk/source/content/docs/07-reference/01-ai-sdk-core";
 const page = (f) => readFile(join(REF, f), "utf8");
 
+// The public exports. The chunks export minified names, so check 5 reads only this file.
 const indexJs = await readFile("node_modules/ai/dist/index.js", "utf8");
 const js = await withChunks("node_modules/ai/dist/index.js", ".js");
 const dts = await withChunks("node_modules/ai/dist/index.d.ts", ".d.ts");
@@ -40,7 +50,7 @@ for (const [name, file, fn] of [
   ["generateText", "01-generate-text.mdx", "async function generateTextInternal("],
   ["streamText", "02-stream-text.mdx", "function streamTextInternal("],
 ]) {
-  const sig = js.slice(found(js, fn));
+  const sig = js.slice(requireIndexOf(js, fn));
   const actual = [...destructured(sig), ...callOptions.names, "experimental_steering"];
   const deprecated = uniq([
     ...generateDeprecated,
@@ -89,7 +99,7 @@ for (const [name, file, fn] of [
 
 // 5. Stop-condition helpers named in the reference pages exist as exports.
 {
-  const exportsLine = indexJs.slice(found(indexJs, "export {"));
+  const exportsLine = indexJs.slice(requireIndexOf(indexJs, "export {"));
   const exported = (n) => new RegExp(`\\b${n}\\b`).test(exportsLine);
   const helpers = ["isStepCount", "hasToolCall", "isLoopFinished", "stepCountIs"];
   checks.stopHelpers = Object.fromEntries(helpers.map((h) => [h, exported(h)]));
