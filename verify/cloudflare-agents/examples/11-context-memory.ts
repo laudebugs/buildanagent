@@ -46,21 +46,19 @@ export class Notebook extends Think<Env> {
     const { status } = await this.runTurn({ input: question });
     const requests = this.script.requests;
     const [firstRequest] = requests;
-    const toolOutputs = requests.flatMap((request) =>
-      request.prompt
-        .slice(firstRequest.prompt.length)
-        .flatMap((message) =>
-          message.role === "tool"
-            ? message.content.flatMap((part) =>
-                part.type === "tool-result" && part.output.type === "text" ? [part.output.value] : [],
-              )
-            : [],
-        ),
-    );
+    // The last request repeats the history, then holds this turn's tool results.
+    const lastRequest = requests.at(-1) ?? firstRequest;
+    const toolOutputs: string[] = [];
+    for (const message of lastRequest.prompt.slice(firstRequest.prompt.length)) {
+      if (message.role !== "tool") continue;
+      for (const part of message.content) {
+        if (part.type === "tool-result" && part.output.type === "text") toolOutputs.push(part.output.value);
+      }
+    }
     return {
       status,
       system: firstRequest.prompt.flatMap((m) => (m.role === "system" ? [m.content] : [])).join("\n"),
-      conversation: JSON.stringify(firstRequest.prompt.filter((m) => m.role !== "system")),
+      messagesJson: JSON.stringify(firstRequest.prompt.filter((m) => m.role !== "system")),
       offered: (firstRequest.tools ?? []).map((t) => t.name).sort(),
       toolOutputs,
       turnsOnThisInstance: this.turnsOnThisInstance,
@@ -123,10 +121,8 @@ const QUESTION = "When does staging deploy, and what does Ada prefer?";
 export async function test(env: Env, h: Harness) {
   const notebook = async (name: string) => rpc<Notebook>(await getAgentByName(env.Notebook, name));
 
-  const taught = await (await notebook("desk")).ask(
-    "Remember that Ada prefers metric units, and when staging deploys.",
-    teach,
-  );
+  const desk = await notebook("desk");
+  const taught = await desk.ask("Remember that Ada prefers metric units, and when staging deploys.", teach);
   check(taught.status === "completed", `the first turn completed (${taught.status})`);
   check(taught.offered.join() === "search_context,set_context", "the model is offered only the two context tools");
   check(
@@ -137,7 +133,7 @@ export async function test(env: Env, h: Harness) {
     taught.toolOutputs[1] === 'Indexed "deploy-day" in notes.',
     `the search block indexed the note: ${taught.toolOutputs[1]}`,
   );
-  const stored = await (await notebook("desk")).rows();
+  const stored = await desk.rows();
   const memoryRow = stored.blocks.find((block) => block.label === "memory");
   check(memoryRow?.content === FACT, "the fact is a row in cf_agents_context_blocks");
   check(
@@ -145,28 +141,29 @@ export async function test(env: Env, h: Harness) {
     "the note is a row of an FTS5 table, which workerd ran",
   );
 
-  const nextTurn = await (await notebook("desk")).ask("Did you save it?", ["Yes."]);
+  const nextTurn = await desk.ask("Did you save it?", ["Yes."]);
   check(
     taught.system.includes("MEMORY (Facts about the user)") && !taught.system.includes(FACT),
     "the first prompt was rendered before the write, so it lacks the fact",
   );
   check(nextTurn.system === taught.system, "the next turn opens with exactly the same prompt");
-  check(nextTurn.conversation.includes(FACT), "the model still sees the fact, in the conversation's set_context call");
+  check(nextTurn.messagesJson.includes(FACT), "the model still sees the fact, in the conversation's set_context call");
 
   // #region clear-and-recall
   await h.evict("Notebook", "desk");
-  const sameConversation = await (await notebook("desk")).ask("Still there?", ["Yes."]);
+  const restartedDesk = await notebook("desk");
+  const sameConversation = await restartedDesk.ask("Still there?", ["Yes."]);
 
-  await (await notebook("desk")).clearMessages();
-  const newConversation = await (await notebook("desk")).ask(QUESTION, recall);
+  await restartedDesk.clearMessages();
+  const newConversation = await restartedDesk.ask(QUESTION, recall);
   // #endregion clear-and-recall
   check(sameConversation.turnsOnThisInstance === 1, "the eviction started a new instance");
   check(sameConversation.system === taught.system, "after eviction the same conversation keeps its recorded prompt");
-  check(sameConversation.conversation.includes(FACT), "and its messages, with the write in them");
+  check(sameConversation.messagesJson.includes(FACT), "and its messages, with the write in them");
 
   check(newConversation.system.includes(FACT), "after the messages are cleared, the rebuilt prompt holds the fact");
   check(newConversation.system.includes("1 entries indexed."), "and the search block's count of entries");
-  check(!newConversation.conversation.includes(FACT), "the new conversation's messages don't hold the fact");
+  check(!newConversation.messagesJson.includes(FACT), "the new conversation's messages don't hold the fact");
   check(
     newConversation.toolOutputs.join() === `[deploy-day]\n${NOTE}`,
     "the search found the note, though the query used other word forms",
