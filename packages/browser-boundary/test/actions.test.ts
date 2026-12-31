@@ -5,13 +5,23 @@ import type {
   ActionRefused,
   BrowserShellAdapter,
   ClickDone,
+  ElementClick,
   ElementTarget,
+  PageScroll,
   PageSnapshot,
   SnapshotNode,
 } from "@buildanagent/browser-boundary";
 import { type FakeShell, shellConformanceCases } from "@buildanagent/browser-boundary/testing";
 import { describe, test, vi } from "vitest";
-import { ACTION_METHODS, casesOf, factoryOf, runOnFakeClock, USING_METHODS } from "./broken-shells.js";
+import {
+  ACTION_METHODS,
+  casesOf,
+  factoryOf,
+  inEachProfile,
+  runOnFakeClock,
+  USING_METHODS,
+  withoutSignal,
+} from "./broken-shells.js";
 import { MISTAKES } from "./mistakes.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -95,6 +105,28 @@ const actsAfterStop = (shell: FakeShell): Partial<BrowserShellAdapter> => {
 };
 
 const TICKED = ["checkbox", "radio"];
+
+type ChangeOfClick = (target: ElementClick, node: SnapshotNode | undefined) => ElementClick | ActionRefused;
+
+/** A `clickElement()` that changes or refuses a request, once it has seen the element. */
+const withClick =
+  (change: ChangeOfClick) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    clickElement: async (target) => {
+      const changed = change(target, (await nodeOf(shell, target)).node);
+      return "reason" in changed ? changed : shell.clickElement(changed);
+    },
+  });
+
+/** A `scrollPage()` that refuses some requests. */
+const refusesScroll =
+  (isRefused: (scroll: PageScroll) => boolean) =>
+  (shell: FakeShell): Partial<BrowserShellAdapter> => ({
+    scrollPage: async (scroll) =>
+      isRefused(scroll) ? { isDone: false, reason: "site_changed" } : shell.scrollPage(scroll),
+  });
+
+const withoutExpectedValue = ({ expectedValue: _ignored, ...target }: ElementClick): ElementClick => target;
 
 const BROKEN_ACTIONS: readonly BrokenActions[] = [
   {
@@ -201,7 +233,7 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
       "clickElement() stops the effect file_picker and says so",
       "clickElement() stops the effect other_app and says so",
       "clickElement() stops the effect new_window and says so",
-      "enterText() stops what Enter sets off and says so",
+      "enterText() stops the effect dialog of Enter and says so",
     ],
   },
   {
@@ -266,6 +298,98 @@ const BROKEN_ACTIONS: readonly BrokenActions[] = [
       },
     }),
     failsCases: ["scrollPage() scrolls no page of another site"],
+  },
+  {
+    mistake: "types and presses Enter after it has rejected",
+    breakShell: (shell) => ({
+      enterText: async (entry) =>
+        (entry.pressEnter ? actsAfterStop(shell).enterText?.(entry) : undefined) ?? shell.enterText(entry),
+    }),
+    failsCases: [
+      ...inEachProfile("enterText() stops with Enter when its signal aborts"),
+      ...inEachProfile("enterText() opens nothing more once it has rejected"),
+    ],
+  },
+  {
+    mistake: "scrolls by a window although its signal has aborted",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => shell.scrollPage("direction" in scroll ? withoutSignal(scroll) : scroll),
+    }),
+    failsCases: inEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
+  },
+  {
+    mistake: "goes on with a scroll by a window after it has rejected",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => {
+        const later = "direction" in scroll ? actsAfterStop(shell).scrollPage : undefined;
+        return later === undefined ? shell.scrollPage(scroll) : later(scroll);
+      },
+    }),
+    failsCases: inEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
+  },
+  {
+    mistake: "compares the value of an element although the call names none",
+    breakShell: withClick((target, node) =>
+      node?.value === undefined || target.expectedValue !== undefined
+        ? target
+        : { isDone: false, reason: "element_changed" },
+    ),
+    failsCases: ["clickElement() compares no value when the call names none"],
+  },
+  {
+    mistake: "ignores the state of a switch",
+    breakShell: withClick((target, node) => (node?.role === "switch" ? withoutExpectedValue(target) : target)),
+    failsCases: inEachProfile("clickElement() does nothing to a switch that the page has ticked meanwhile"),
+  },
+  {
+    mistake: "clicks no switch",
+    breakShell: withClick((target, node) =>
+      node?.role === "switch" ? { isDone: false, reason: "not_usable" } : target,
+    ),
+    failsCases: ["clickElement() turns on a switch"],
+  },
+  {
+    mistake: "compares no box that was half ticked",
+    breakShell: withClick((target) => (target.expectedValue === "mixed" ? withoutExpectedValue(target) : target)),
+    failsCases: inEachProfile("clickElement() does nothing to a half ticked box that the page has ticked meanwhile"),
+  },
+  {
+    mistake: "names effects of a text without Enter",
+    breakShell: (shell) => ({
+      enterText: async (entry) => {
+        const answer = await shell.enterText(entry);
+        const isPlainText = answer.isDone && !entry.pressEnter;
+        return isPlainText ? { ...answer, prevented: ["download"], hasLoadFailed: true } : answer;
+      },
+    }),
+    failsCases: ["enterText() names no effect when it stopped none"],
+  },
+  {
+    mistake: "says that nothing moved when it scrolled to an element",
+    breakShell: (shell) => ({
+      scrollPage: async (scroll) => {
+        const answer = await shell.scrollPage(scroll);
+        return answer.isDone && !("direction" in scroll) ? { ...answer, hasMoved: false } : answer;
+      },
+    }),
+    failsCases: ["scrollPage() says whether it moved to an element"],
+  },
+  {
+    mistake: "scrolls to no element in a frame",
+    breakShell: refusesScroll((scroll) => !("direction" in scroll) && scroll.sitesAround.length > 0),
+    failsCases: inEachProfile("scrollPage() goes to an element in a frame inside another"),
+  },
+  {
+    mistake: "scrolls to no element of an http page",
+    breakShell: refusesScroll(
+      (scroll) => !("direction" in scroll) && scroll.partition === "public" && scroll.site.startsWith("http:"),
+    ),
+    failsCases: ["scrollPage() works on an http page in the public profile"],
+  },
+  {
+    mistake: "scrolls by no window in the public profile",
+    breakShell: refusesScroll((scroll) => "direction" in scroll && scroll.partition === "public"),
+    failsCases: ["scrollPage() goes down by one window on an http page in the public profile"],
   },
   {
     mistake: "leaves the choices of a list out",

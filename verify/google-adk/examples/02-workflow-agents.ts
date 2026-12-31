@@ -1,6 +1,6 @@
 // The workflow agents: SequentialAgent runs sub-agents in order and passes data through session state
 // (outputKey plus {key} templating), ParallelAgent runs every sub-agent on its own branch, and LoopAgent
-// repeats until maxIterations or until a tool sets `escalate`. All three are deprecated in 2.5.0 in favour
+// repeats until maxIterations or until a tool sets `escalate`. All three are deprecated in 2.7.0 in favour
 // of Workflow and say so at construction.
 // Docs: docs/agents/workflow-agents/{sequential,parallel,loop}-agents.md; the deprecation note at line 17.
 import type { Logger } from "@google/adk";

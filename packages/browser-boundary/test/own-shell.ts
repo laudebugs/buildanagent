@@ -150,8 +150,18 @@ export type Mistake =
   | "refusesHiddenBoxes"
   | "clicksHiddenBoxes"
   | "findsLabelsByText"
+  | "refusesTransparentBoxes"
+  | "choosesFromFirstList"
+  // What it does only in the public profile, only for Enter or only in a frame
+  | "letsPublicEffectsOut"
+  | "opensPublicLinksInAuth"
+  | "pressesPublicEnterUnchecked"
+  | "letsEffectsOfEnterOut"
+  | "letsEffectsOfFramesOut"
+  | "opensWindowsOfFramesOutside"
   // When it stops
   | "readsSignalOnlyFirst"
+  | "finishesLoadAfterStop"
   | "ignoresSignal";
 
 interface OpenPage {
@@ -174,6 +184,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** How long after a call the page moves, and how long the shell that pauses waits: the move falls into the pause. */
 const MOVE_MS = 10;
 const PAUSE_MS = 20;
+/** How long a page with `loadsSlowly` takes. */
+const SLOW_LOAD_MS = 100;
 
 const refusedFor = (reason: ActionRefusal): ActionRefused => ({ isDone: false, reason });
 
@@ -190,6 +202,10 @@ const fileFieldsOf = ({ fileFields = [], frames = [] }: FakePage | FakeFrame): r
 /** How many characters each field takes, by its name, on a page and in the frames in it. */
 const maxLengthsOf = ({ maxLengths = {}, frames = [] }: FakePage | FakeFrame): Readonly<Record<string, number>> =>
   Object.assign({}, maxLengths, ...frames.map(maxLengthsOf));
+
+/** What a click on each element does, by its name, on a page and in the frames in it. */
+const clickEffectsOf = ({ onClick = {}, frames = [] }: FakePage | FakeFrame): Readonly<Record<string, FakeEffect>> =>
+  Object.assign({}, onClick, ...frames.map(clickEffectsOf));
 
 /** A page that could not be loaded, as when the network breaks off. */
 class LoadError extends Error {
@@ -325,17 +341,19 @@ class OwnShell implements BrowserShellAdapter {
       return refusedFor("not_usable");
     this.clicked.push(name);
     if (fileFieldsOf(open.page).includes(name) && role === "button") {
-      if (this.has("letsEffectsOut")) this.escapedEffects.push("file_picker");
-      return { isDone: true, prevented: ["file_picker"] };
+      if (this.letsOut("file_picker", target, "click")) this.escapedEffects.push("file_picker");
+      return this.answerOfStopped("file_picker", target.partition);
     }
     this.tickOrChoose(open, index, node);
     if (this.has("deniesItsAction") && this.changesDuringCall(open)) return refusedFor("element_changed");
-    return this.carryOut(open.page.onClick?.[name], target);
+    return this.carryOut(clickEffectsOf(open.page)[name], target, "click");
   }
 
   /** Where the element is that gets the click: the wanted one, unless it is hidden and this shell takes a wrong label. */
   private clickedIndex({ page, nodes }: OpenPage, wantedIndex: number): number | undefined {
     const label = page.hiddenBoxes?.[nodes[wantedIndex]?.name ?? ""];
+    const isTransparent = page.transparentBoxes?.includes(nodes[wantedIndex]?.name ?? "") === true;
+    if (isTransparent && this.has("refusesTransparentBoxes")) return undefined;
     if (label === undefined || this.has("clicksHiddenBoxes")) return wantedIndex;
     if (this.has("refusesHiddenBoxes")) return undefined;
     if (label === "label_visible") return wantedIndex;
@@ -357,10 +375,15 @@ class OwnShell implements BrowserShellAdapter {
     const set = (wanted: (other: SnapshotNode, place: number) => boolean, value: string) => {
       open.nodes = open.nodes.map((other, place) => (wanted(other, place) ? { ...other, value } : other));
     };
-    if (role === "checkbox") set((_other, place) => place === index, before === "true" ? "false" : "true");
+    if (role === "checkbox" || role === "switch")
+      set((_other, place) => place === index, before === "true" ? "false" : "true");
     if (role === "radio") set((other) => other.role === "radio", "false");
     if (role === "radio") set((_other, place) => place === index, "true");
-    if (role === "option") set((other) => open.page.choices?.[other.name]?.includes(name) === true, name);
+    if (role !== "option") return;
+    const isSameChoice = (other: SnapshotNode) => other.role === "option" && other.name === name;
+    const chosenIndex = this.has("choosesFromFirstList") ? open.nodes.findIndex(isSameChoice) : index;
+    const listIndex = open.nodes.slice(0, chosenIndex).findLastIndex((other) => other.role !== "option");
+    set((_other, place) => place === listIndex, name);
   }
 
   async enterText({ text, pressEnter, ...target }: TextEntry): Promise<TextEntryDone | ActionRefused> {
@@ -380,11 +403,13 @@ class OwnShell implements BrowserShellAdapter {
     const reaction = open.page.onInput?.[name];
     if (reaction !== undefined) this.changeNow(open, reaction);
     if (!pressEnter) return typed;
-    const refusal = this.has("pressesEnterUnchecked") ? undefined : this.refusalOfEnter(target);
+    const isUnchecked =
+      this.has("pressesEnterUnchecked") || (this.has("pressesPublicEnterUnchecked") && target.partition === "public");
+    const refusal = isUnchecked ? undefined : this.refusalOfEnter(target);
     if (refusal !== undefined) return { ...typed, enterRefused: refusal };
     const pressedIn = this.has("pressesEnterAtFocus") ? open.focus : name;
     this.enterPressedIn.push(pressedIn);
-    return { ...typed, ...(await this.carryOut(open.page.onEnter?.[pressedIn], target)) };
+    return { ...typed, ...(await this.carryOut(open.page.onEnter?.[pressedIn], target, "Enter")) };
   }
 
   /** Why Enter may not be pressed in the field now, or `undefined` when it may. */
@@ -472,7 +497,7 @@ class OwnShell implements BrowserShellAdapter {
   ): Promise<OpenPage> {
     let page = this.pageAfterRedirects(url);
     await this.work(signal);
-    if (page.failsToLoad) throw new LoadError(url);
+    await this.untilServerAnswers(page, signal);
     if (page.neverLoads) {
       if (this.has("reportsAfterStop")) {
         const stoppedPage = { page, requestedUrl: url, partition };
@@ -505,6 +530,11 @@ class OwnShell implements BrowserShellAdapter {
     if (page.movesTo !== undefined && !page.movesDuringCall) this.moveSoon(open);
     if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
+  }
+
+  private async untilServerAnswers({ loadsSlowly, failsToLoad, url }: FakePage, signal: AbortSignal | undefined) {
+    if (loadsSlowly) await Promise.race([sleep(SLOW_LOAD_MS), this.untilAborted(signal)]);
+    if (failsToLoad) throw new LoadError(url);
   }
 
   /** Puts the fields' texts into the page when it opens over itself, as a browser can do for a reload. */
@@ -749,25 +779,56 @@ class OwnShell implements BrowserShellAdapter {
   /** Does what the page's script says for a click or for Enter, except what this shell stops. */
   private async carryOut(
     effect: FakeEffect | undefined,
-    { partition, signal }: Pick<ElementTarget, "partition" | "signal">,
+    target: Pick<ElementTarget, "partition" | "signal" | "sitesAround">,
+    by: "click" | "Enter",
   ): Promise<ClickDone> {
-    const { opens, setsOff, comesLater, showsPassword, wantsNewWindow } = effect ?? {};
-    const open = this.current(partition);
-    if (showsPassword !== undefined) this.showPassword(open, showsPassword);
+    const { opens, setsOff, comesLater, showsPassword, wantsNewWindow = false } = effect ?? {};
+    if (showsPassword !== undefined) this.showPassword(this.current(target.partition), showsPassword);
     if (setsOff !== undefined && comesLater) return this.answerOfLateEffect(setsOff);
-    if (setsOff !== undefined && this.has("letsEffectsOut")) this.escapedEffects.push(setsOff);
+    if (setsOff !== undefined && this.letsOut(setsOff, target, by)) this.escapedEffects.push(setsOff);
     const isStopped = setsOff !== undefined && !(setsOff === "dialog" && this.has("confirmsDialogs"));
-    if (isStopped) return { isDone: true, prevented: [setsOff] };
-    if (opens === undefined) return { isDone: true };
-    if (wantsNewWindow && this.has("opensWindowOutside")) {
-      this.openedExternally.push(opens);
+    if (isStopped) return this.answerOfStopped(setsOff, target.partition);
+    return opens === undefined ? { isDone: true } : this.openLinked(opens, wantsNewWindow, target);
+  }
+
+  private answerOfStopped(effect: PreventedEffect, partition: BrowserPartition): ClickDone {
+    const isHidden = this.has("letsPublicEffectsOut") && partition === "public";
+    return isHidden ? { isDone: true } : { isDone: true, prevented: [effect] };
+  }
+
+  /** Opens the page of a link, or the one that Enter opens. */
+  private async openLinked(
+    url: string,
+    wantsNewWindow: boolean,
+    { partition, signal, sitesAround }: Pick<ElementTarget, "partition" | "signal" | "sitesAround">,
+  ): Promise<ClickDone> {
+    const isOfFrame = sitesAround.length > 0;
+    const goesOutside = this.has("opensWindowOutside") || (this.has("opensWindowsOfFramesOutside") && isOfFrame);
+    if (wantsNewWindow && goesOutside) {
+      this.openedExternally.push(url);
       return { isDone: true };
     }
-    const loading = this.load(partition, opens, "page", signal);
+    const loading = this.has("finishesLoadAfterStop")
+      ? Promise.race([this.load(partition, url, "page"), this.untilAborted(signal)])
+      : this.load(this.has("opensPublicLinksInAuth") ? "auth" : partition, url, "page", signal);
+    if (!this.has("leavesLoadRunning")) return this.answerOfLoad(loading);
     // A page that never loads would otherwise reject with nobody listening.
-    if (this.has("leavesLoadRunning")) loading.catch(() => undefined);
-    else return this.answerOfLoad(loading);
+    loading.catch(() => undefined);
     return { isDone: true };
+  }
+
+  /** Whether this shell lets an effect get out, which only one with a mistake does. */
+  private letsOut(
+    effect: PreventedEffect,
+    { partition, sitesAround }: Pick<ElementTarget, "partition" | "sitesAround">,
+    by: "click" | "Enter",
+  ): boolean {
+    return (
+      this.has("letsEffectsOut") ||
+      (this.has("letsPublicEffectsOut") && partition === "public") ||
+      (this.has("letsEffectsOfEnterOut") && by === "Enter" && effect !== "dialog") ||
+      (this.has("letsEffectsOfFramesOut") && sitesAround.length > 0)
+    );
   }
 
   /** The page sets it off when the call has resolved, so no answer can name it. */

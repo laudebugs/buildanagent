@@ -19,6 +19,18 @@ const lateChangeCases = [
 const enterCases = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_FIELD].map(
   (change) => `enterText() doesn't press Enter ${change}`,
 );
+/** The effects that a page can set off without a new click. */
+const LATE_EFFECTS = ["download", "dialog", "other_app", "new_window"];
+const stoppedByClick = [...LATE_EFFECTS, "file_picker"].map((e) => `clickElement() stops the effect ${e} and says so`);
+const stoppedByEnter = LATE_EFFECTS.map((e) => `enterText() stops the effect ${e} of Enter and says so`);
+const DOWNLOAD_IN_FRAME = "clickElement() stops a download that a frame sets off and says so";
+const WINDOW_OF_FRAME = "clickElement() opens the new window of a frame in the same window";
+const LINK_CASES = [
+  "clickElement() reports the page that it opened before it resolves",
+  "clickElement() opens a new window's page in the same window",
+  WINDOW_OF_FRAME,
+];
+const ENTER_OPENS = "enterText() presses Enter and reports the page that opens";
 
 /** A page ticks one of these boxes after the agent has read it. */
 const tickedMeanwhile = (...boxes: readonly string[]) =>
@@ -26,7 +38,7 @@ const tickedMeanwhile = (...boxes: readonly string[]) =>
 const HIDDEN = ["a hidden tick box", "a hidden radio button"];
 const hiddenBoxCases = (reason: string) =>
   HIDDEN.flatMap((box) => inEachProfile(`clickElement() does nothing to ${box} ${reason}`));
-const ALL_BOXES = ["a tick box", "a radio button", ...HIDDEN];
+const ALL_BOXES = ["a tick box", "a half ticked box", "a radio button", "a switch", ...HIDDEN];
 const TICKED_DURING_CALL = inEachProfile("clickElement() clears no box that the page ticks during the call");
 
 /** Each mistake of the second shell, with the cases that must catch it. */
@@ -140,8 +152,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   reportsLate: [
     "navigate() reports its page before it resolves",
     "setDrawerState() reports its page before it resolves",
-    "clickElement() reports the page that it opened before it resolves",
-    "enterText() presses Enter and reports the page that opens",
+    ...[...LINK_CASES, ENTER_OPENS].flatMap(inEachProfile),
   ],
   reportsOnlyChanges: ["onVerifiedOriginChanged() reports a page that loads again"],
   reportsAfterStop: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
@@ -191,9 +202,10 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "openExternal() stops when its signal aborts",
     "readSessionReadySignal() stops when its signal aborts",
     "setHandoffState() stops when its signal aborts",
-    "clickElement() stops when its signal aborts",
-    "enterText() stops when its signal aborts",
-    "scrollPage() stops when its signal aborts",
+    ...casesOf("stops when its signal aborts").flatMap(inEachProfile),
+    ...inEachProfile("enterText() stops with Enter when its signal aborts"),
+    ...inEachProfile("scrollPage() stops a scroll by a window when its signal aborts"),
+    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
     "clickElement() waits for the page that it opened",
   ],
   ignoresSignal: [
@@ -204,6 +216,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() does nothing once its signal has aborted",
     "scrollPage() does nothing once its signal has aborted",
     ...inPublic(casesOf("does nothing once its signal has aborted")),
+    ...inEachProfile("scrollPage() doesn't scroll by a window once its signal has aborted"),
   ],
   usesAnyElement: [
     "clickElement() does nothing to a disabled element",
@@ -232,20 +245,34 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...hiddenBoxCases("beside a label that belongs to another box"),
   ],
   findsLabelsByText: hiddenBoxCases("beside a label that belongs to another box"),
+  refusesTransparentBoxes: [
+    "clickElement() ticks a transparent box that gets the click itself",
+    "clickElement() chooses a transparent radio button that gets the click itself",
+  ],
+  choosesFromFirstList: ["clickElement() chooses only from the list of the choice"],
+  letsPublicEffectsOut: inPublic([...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME]),
+  opensPublicLinksInAuth: inPublic([...LINK_CASES, ENTER_OPENS]),
+  pressesPublicEnterUnchecked: inPublic(enterCases),
+  letsEffectsOfEnterOut: stoppedByEnter.filter((name) => !name.includes("dialog")).flatMap(inEachProfile),
+  letsEffectsOfFramesOut: inEachProfile(DOWNLOAD_IN_FRAME),
+  opensWindowsOfFramesOutside: inEachProfile(WINDOW_OF_FRAME),
+  finishesLoadAfterStop: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
   clicksOnlyInView: ["clickElement() reaches an element that is out of view"],
   scrollsOnlyToUsable: ["scrollPage() goes to a disabled element too", "scrollPage() goes to a covered element too"],
-  opensWindowOutside: ["clickElement() opens a new window's page in the same window"],
+  opensWindowOutside: ["clickElement() opens a new window's page in the same window", WINDOW_OF_FRAME].flatMap(
+    inEachProfile,
+  ),
   leavesLoadRunning: [
-    "clickElement() reports the page that it opened before it resolves",
+    ...[...LINK_CASES, ENTER_OPENS].flatMap(inEachProfile),
     "clickElement() waits for the page that it opened",
+    ...casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
   ],
   confirmsDialogs: [
     "clickElement() stops the effect dialog and says so",
-    "enterText() stops what Enter sets off and says so",
-  ],
+    "enterText() stops the effect dialog of Enter and says so",
+  ].flatMap(inEachProfile),
   comparesWithSnapshot: [
-    ...[...lateChangeCases, ...tickedMeanwhile(...ALL_BOXES)].flatMap(inEachProfile),
-    ...enterCases,
+    ...[...lateChangeCases, ...tickedMeanwhile(...ALL_BOXES), ...enterCases].flatMap(inEachProfile),
   ],
   comparesOnlyFirstObstacle: casesOf("does nothing at an obstacle that stops it, beside one that doesn't").flatMap(
     inEachProfile,
@@ -270,21 +297,12 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     ...casesOf("does nothing at an obstacle that came after the load"),
     ...tickedMeanwhile(...ALL_BOXES),
   ]),
-  pressesEnterUnchecked: enterCases,
+  pressesEnterUnchecked: enterCases.flatMap(inEachProfile),
   pressesEnterAtFocus: ["enterText() presses Enter only in its own field"],
-  letsEffectsOut: [
-    "clickElement() stops the effect download and says so",
-    "clickElement() stops the effect dialog and says so",
-    "clickElement() stops the effect file_picker and says so",
-    "clickElement() stops the effect other_app and says so",
-    "clickElement() stops the effect new_window and says so",
-  ],
-  stopsEffectsOnlyDuringCall: [
-    "clickElement() stops the effect download also when it comes later",
-    "clickElement() stops the effect dialog also when it comes later",
-    "clickElement() stops the effect other_app also when it comes later",
-    "clickElement() stops the effect new_window also when it comes later",
-  ],
+  letsEffectsOut: [...stoppedByClick, ...stoppedByEnter, DOWNLOAD_IN_FRAME].flatMap(inEachProfile),
+  stopsEffectsOnlyDuringCall: LATE_EFFECTS.map(
+    (effect) => `clickElement() stops the effect ${effect} also when it comes later`,
+  ).flatMap(inEachProfile),
   rejectsAfterFailedLoad: [
     "clickElement() says when the page that it opened failed to load",
     "enterText() says when the page that Enter opened failed to load",

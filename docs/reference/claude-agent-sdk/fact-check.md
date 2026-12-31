@@ -47,7 +47,7 @@ A script compares `typescript.md` with `sdk.d.ts` and `sdk-tools.d.ts` (`scripts
 | Hook events | 34 | 35 | The reference omits `PreSkillShellCommand`, which fires before a skill or command runs a shell command written in its text |
 | `SDKMessage` members | 40 | 40 | None |
 | `Options` fields | 68 | 72 | The reference omits 5 fields (below). The docs list `outputStyle` but correctly mark it "Not an `Options` field" |
-| Exported functions | 17 | 25 | The reference omits 8 functions (below). `results/factcheck-api.json` counts only 13 as documented, because the script reads headings and the reference lists four alpha functions in a table |
+| Exported functions | 17 | 25 | The reference omits 8 functions (below) |
 | Built-in tool input schemas | 40 | 42 | Names differ by convention: docs `Edit`, `Read` and `Write` map to `FileEdit*`, `FileRead*` and `FileWrite*` types. The docs keep entries for the removed `REPL` and `TaskOutput` tools, with removal notes that match the package. The reference omits 4 schemas: `OfferChromeSetup`, `ProposeGoal`, `ProposeSkills` and `ReadNotifications` |
 
 **The five omitted `Options` serve niche or multi-client setups.** The package documents each one in JSDoc:

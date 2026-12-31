@@ -19,8 +19,9 @@ export interface HandoffTarget {
   readonly partition: BrowserPartition;
   /**
    * Which obstacle of the page the person clears. You can pass one from a snapshot as it is. Of several with the same
-   * `kind`, `stepNumber` names the right one, and without it the first counts. Left out, the person gets the first
-   * obstacle of the page that may be handed over in this profile.
+   * `kind`, `stepNumber` names the right one. Without a number, it is the one that has none in the snapshot, and the
+   * first of them when each has a number. Left out, the person gets the first obstacle of the page that may be handed
+   * over in this profile.
    */
   readonly obstacle?: { readonly kind: ObstacleKind; readonly stepNumber?: number };
   /** What `ctx.handoffId()` gives the tool that hands over. The signed request and the ending carry the same id. */
@@ -95,6 +96,16 @@ export interface NumberedObstacle {
   readonly stepNumber: number | undefined;
 }
 
+/** The obstacle that a tool asked for, or `undefined` when the page doesn't have it. */
+function findWanted(
+  found: readonly NumberedObstacle[],
+  wanted: NonNullable<HandoffTarget["obstacle"]>,
+): NumberedObstacle | undefined {
+  const ofKind = found.filter(({ obstacle }) => obstacle.kind === wanted.kind);
+  const withSameNumber = ofKind.find(({ stepNumber }) => stepNumber === wanted.stepNumber);
+  return withSameNumber ?? (wanted.stepNumber === undefined ? ofKind[0] : undefined);
+}
+
 /**
  * The obstacle that a person takes over: the one that the tool asked for, or the first that this profile may hand over.
  * Throws when the page doesn't have it, and when it belongs in the other profile.
@@ -107,11 +118,9 @@ export function chooseObstacle(
   if (found.length === 0) {
     throw notPossible("The page asks for nothing that only a person can do, so there is nothing to hand over.");
   }
-  const isWanted = ({ obstacle, stepNumber }: NumberedObstacle) =>
-    obstacle.kind === wanted?.kind && (wanted.stepNumber === undefined || wanted.stepNumber === stepNumber);
   const mayGo = ({ obstacle }: NumberedObstacle) => mayBeHandedOver(obstacle.kind, partition);
   // Without one that may go, the first says why nothing does.
-  const chosen = wanted === undefined ? (found.find(mayGo) ?? found[0]) : found.find(isWanted);
+  const chosen = wanted === undefined ? (found.find(mayGo) ?? found[0]) : findWanted(found, wanted);
   if (chosen === undefined) {
     throw notPossible("The page doesn't ask for this step now. Take a snapshot to see what it asks for.");
   }
