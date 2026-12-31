@@ -243,13 +243,15 @@ The chapter's Key points section restates claims the sections above already back
 | 154 | A second agent name shows both block headers with no content, and the same query finds nothing | § Memory | ✏️ | Corrects the evidence of row 82, whose model-3 is now the turn after the eviction. The second agent is model-5 in `verify/cloudflare-agents/results/transcripts/11-context-memory.json`; the claim holds |
 | 155 | Think rebuilds the prompt after the messages are cleared because the provider's cached prefix is gone then, and the blocks survive the clearing | § Memory | ✏️ | The draft gave the removed tool call as the reason. Context, "What the model is sent": a rebuild "costs one prompt-cache miss, so Think does it where the cache is already gone: after a compaction and after the history is cleared". The example's new conversation has the fact in its prompt |
 | 156 | To share memory between a user's chats, store it on the directory and offer it through your own RPC methods | § Memory | ✅ | [Multi-chat applications, at `@cloudflare/think@0.26.1`](https://github.com/cloudflare/agents/blob/@cloudflare/think@0.26.1/docs/think/multi-chat.md): "Think does not ship a cross-Durable-Object context provider; to share memory, store it on the directory and expose it through your own RPC." Read, not run |
-| 157 | A plain agent can keep the same blocks with `ContextBlocks`, but must keep the prompt stable itself | § Memory | ✅ | The `BareBlocks` agent in `verify/cloudflare-agents/examples/11-context-memory.ts` keeps its first rendering, and its checks pass. The [guide](https://github.com/laudebugs/buildanagent/blob/main/docs/reference/cloudflare-agents/guide.md), section 8, has the same code |
+| 157 | A plain agent can keep the same blocks with `ContextBlocks`, but must keep the prompt stable itself | § Memory | ✅ | The `BareBlocks` agent in `verify/cloudflare-agents/examples/11-context-memory.ts` keeps its first rendering, and its checks pass. The [guide](https://github.com/laudebugs/buildanagent/blob/main/docs/reference/cloudflare-agents/guide.md#8-aichatagent-and-think-both-run-the-vercel-ai-sdk-loop-and-they-differ-in-who-calls-it), section 8, has the same code |
+| 158 | The replay shows the turn after the eviction with only a count of earlier messages, and its last two turns run the plain agent | § Memory | ✏️ | The draft said that the turn opens with the recorded prompt, which the replay doesn't print there. Read in the built page: "7 earlier messages sent again" before "Still there?", and the `BareBlocks` turns at the end. The example's check compares the two prompts |
+| 159 | Think's own text in the prompt mentions file tools although the model is offered only the two memory tools | § Memory, note | ✅ | `verify/cloudflare-agents/results/transcripts/11-context-memory.json`: the system prompt says "You can inspect and edit the agent workspace using the available file tools", and `tools` lists `set_context` and `search_context` |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
-| ✏️ corrected | 10 (rows 11, 27, 36, 127, 145, 146, 149, 150, 154 and 155) |
+| ✅ confirmed | 138 |
+| ✏️ corrected | 11 (rows 11, 27, 36, 127, 145, 146, 149, 150, 154, 155 and 158) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 157 |
+| Total | 159 |
