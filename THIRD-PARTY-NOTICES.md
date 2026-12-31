@@ -9,7 +9,7 @@ The rows below come from each mirror's `_manifest.json` (repository, tag, commit
 | Mirror | Upstream repository | Tag (commit) | Licence |
 |---|---|---|---|
 | [`docs/reference/pi/source/`](docs/reference/pi/source/) | [earendil-works/pi](https://github.com/earendil-works/pi) | `v1.5.2` (`b4afdddf44e0`) | MIT ([LICENSE](docs/reference/pi/source/LICENSE)) |
-| [`docs/reference/openai-agents-sdk/source/`](docs/reference/openai-agents-sdk/source/) | [openai/openai-agents-js](https://github.com/openai/openai-agents-js) | `v0.21.0` (`304e436185ad`) | MIT ([LICENSE](docs/reference/openai-agents-sdk/source/LICENSE)) |
+| [`docs/reference/openai-agents-sdk/source/`](docs/reference/openai-agents-sdk/source/) | [openai/openai-agents-js](https://github.com/openai/openai-agents-js) | `v0.25.0` (`95101bece1ba`) | MIT ([LICENSE](docs/reference/openai-agents-sdk/source/LICENSE)) |
 | [`docs/reference/vercel-ai-sdk/source/`](docs/reference/vercel-ai-sdk/source/) | [vercel/ai](https://github.com/vercel/ai) | `ai@7.0.162` (`2feaeecbd6a9`) | Apache-2.0 ([LICENSE](docs/reference/vercel-ai-sdk/source/LICENSE)) |
 | [`docs/reference/langchain/source/`](docs/reference/langchain/source/) | [langchain-ai/docs](https://github.com/langchain-ai/docs) | commit `9d9747d0cf24` (no tag) | MIT ([LICENSE](docs/reference/langchain/source/LICENSE)) |
 | [`docs/reference/copilot-sdk/source/`](docs/reference/copilot-sdk/source/) | [github/copilot-sdk](https://github.com/github/copilot-sdk) | `v1.0.31` (`15de061c7c87`) | MIT ([LICENSE](docs/reference/copilot-sdk/source/LICENSE)) |

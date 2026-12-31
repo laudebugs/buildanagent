@@ -277,11 +277,18 @@ The chapter's Key points section restates claims the sections above already back
 | 171 | Exercise 2: with "user:customer_id" set to "cust-42" in `createSession`, a first call of `{ orderId: "B-7", customerId: "cust-999" }` and `execute(args, context?: Context)` reading `context.state.get("user:customer_id")`, `execute` receives only the key `orderId`, the model reads the returned error, and the first of the file's own checks to fail is "arguments that fail the zod schema come back to the model as {error}, not as an exception", because the new first call passes the schema; the checks above it, including ours, are listed first | § Exercises, 2 | ✅ | A scratch edit of `verify/google-adk/examples/01-function-tool.ts` run on `@google/adk@2.5.0` on 2026-11-30, then restored: our check "execute receives only orderId" printed `ok`, the logged responses were `{"error":"No order B-7 belongs to cust-42. …"}` and `{"result":"order A-1 shipped"}`, and the run stopped at the named check. The harness run reported `error` and left `results/transcripts/01-function-tool.json` as it was, which is why the closing line says the failed check stops the run. Rows 56 and 65 hold the rest |
 | 172 | In the playground an exercise's file is editable in full, Reset puts it back, Run lists each check as Failed or Held with its line, marks one the reader wrote as "your check", and shows the console under "Console (N lines)"; a failed check ends the run with an error after it is listed | § Exercises, 1 and 2 | ✅ | Read in source on 2026-11-30, not run in a browser: `apps/manual/src/scripts/playground-editor-tab.ts` (`wholeFile`: "Edit any line. Reset puts the book's example back."), `playground-dom.ts` `renderRun` (verdicts "Held" and "Failed", `playground__where`, `playground__yours`, the Console summary) and `playground/shims/frame-check.ts` (the check reports to the frame, then throws) |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 173 | The OpenAI Agents SDK parses the arguments with the Zod schema and rejects any that do not match; `strict` mode, which a Zod schema requires, asks the model to follow the schema exactly | § The model learns a tool | ✏️ | Corrects row 12, which gave `strict` the credit for the rejection. [Tools](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/tools.mdx) at v0.25.0, line 178: "Ask the model to follow the schema exactly (default `true`)". The page dropped the sentence that row 12 quoted. `@openai/agents-core@0.25.0` `dist/tool.mjs:804` still throws "Strict mode is required for Zod parameters" |
+| 174 | The two exceptions of row 85 and the fixed error sentence of row 146 hold on 0.25.0 | § A failed call, [[tbl:tool-errors]] | ✅ | `@openai/agents-core@0.25.0` `dist/tool.mjs:612` returns the sentence, and `:876` marks a failed asynchronous check fatal. In a scratch run, a tool with an `outputSchema` whose `execute` threw ended the run with `ToolCallError`. The [context page](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/context.mdx) is unchanged since v0.22.0 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 147 |
-| ✏️ corrected | 18 (rows 1, 26, 35, 36, 59, 63, 68, 76, 108, 119, 120, 125, 134, 139, 146, 147, 148 and 156) |
+| ✅ confirmed | 148 |
+| ✏️ corrected | 19 (rows 1, 26, 35, 36, 59, 63, 68, 76, 108, 119, 120, 125, 134, 139, 146, 147, 148, 156 and 173) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 2 (rows 16 and 45) |
-| Total | 167 |
+| Total | 169 |
