@@ -9,11 +9,13 @@ test("a yes for one step lets no second step start while the first one runs", ()
   const step = { action: "click", targetRef: "e1" } as const;
   const wanted = { sessionId, sites, step, element };
   const allowances = new ActionAllowances();
-  allowances.noteQuestion(sessionId, "e1", { element, shown: element });
+  const asked = allowances.tryStart(wanted);
+  assert.ok("question" in asked);
+  asked.question.shown = element;
   allowances.allowStep({ sessionId, sites, only: { ...step, element }, read: element });
   const first = allowances.tryStart(wanted);
   assert.ok("end" in first);
-  assert.deepEqual(allowances.tryStart(wanted), { sitesWithoutYes: sites });
+  assert.ok("question" in allowances.tryStart(wanted));
   first.end(true);
   assert.ok("end" in allowances.tryStart(wanted));
 });

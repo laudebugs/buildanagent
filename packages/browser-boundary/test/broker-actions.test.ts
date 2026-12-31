@@ -891,6 +891,70 @@ describe("a yes for one step", () => {
     assert.deepEqual(shell.clicked, [name]);
   });
 
+  /** A shell that gives the elements of every page the same refs. */
+  const fixedRefs = {
+    changeShell: (fake: FakeShell) => ({
+      snapshotAccessibility: (options: SnapshotOptions) => withFixedRefs(fake, options),
+    }),
+  };
+
+  test("a secret that the app learned since the snapshot is cleaned from the question", async () => {
+    const secrets: string[] = [];
+    const nodes = [{ role: "button", name: "Open order 4711-secret" }];
+    const options = { secrets: () => secrets };
+    const { broker, click, refOf, shell } = await setUp({ page: mugs({ nodes }), yes: undefined, options });
+    const name = "Open order 4711-secret";
+    secrets.push("4711-secret");
+    const { sites, element } = await questionOf(click(name));
+    assert.deepEqual(element, { role: "button", name: "Open order [REDACTED]" });
+    broker.allowActions({ sessionId: SESSION, sites, only: { action: "click", targetRef: refOf(name), element } });
+    await click(name);
+    assert.deepEqual(shell.clicked, [name]);
+  });
+
+  test("without the app's secrets, nobody can be asked, and nothing is done", async () => {
+    let isBroken = false;
+    const options = { secrets: () => (isBroken ? Promise.reject(new Error("locked")) : []) };
+    const { broker, click, refOf, shell } = await setUp({ yes: undefined, options });
+    isBroken = true;
+    assert.match((await rejects(click(), "snapshot_not_cleaned")).message, /can't be asked.*Nothing was done/);
+    const only = { action: "click", targetRef: refOf("Add to cart"), element: ADD } as const;
+    assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP], only }), {
+      code: "element_not_found",
+    });
+    assertUntouched(shell);
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP] });
+    await click();
+  });
+
+  test("a question whose page loads or whose session ends while the secrets are read takes no yes", async () => {
+    for (const end of ["load", "session"] as const) {
+      const read = Promise.withResolvers<void>();
+      let isSlow = false;
+      const { broker, click, look, refOf } = await setUp({
+        yes: undefined,
+        options: {
+          secrets: async () => {
+            if (isSlow) await read.promise;
+            return [];
+          },
+        },
+        ...fixedRefs,
+      });
+      isSlow = true;
+      const asked = questionOf(click());
+      await flush();
+      isSlow = false;
+      if (end === "load") await broker.navigate({ partition: "auth", url: mugs().url });
+      else broker.withdrawActions({ sessionId: SESSION });
+      await look();
+      read.resolve();
+      const { sites, element } = await asked;
+      const only = { action: "click", targetRef: refOf("Add to cart"), element } as const;
+      assert.throws(() => broker.allowActions({ sessionId: SESSION, sites, only }), { code: "element_not_found" });
+    }
+  });
+
   test("a password that was filled in since the question leaves its yes as it was", async () => {
     const password = "made-up-password";
     const nodes = [...NODES, { role: "button", name: `Copy ${password}` }];
@@ -928,13 +992,6 @@ describe("a yes for one step", () => {
     await click();
     assert.deepEqual(shell.clicked, [`Send all to ${bob}`]);
   });
-
-  /** A shell that gives the elements of every page the same refs. */
-  const fixedRefs = {
-    changeShell: (fake: FakeShell) => ({
-      snapshotAccessibility: (options: SnapshotOptions) => withFixedRefs(fake, options),
-    }),
-  };
 
   test("a yes to a question from before the page loaded is refused, also when a shell uses its refs twice", async () => {
     const { broker, click, look, refOf } = await setUp({ yes: undefined, ...fixedRefs });

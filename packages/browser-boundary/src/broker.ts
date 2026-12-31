@@ -12,12 +12,12 @@ import {
   ActionAllowances,
   type ActionApproval,
   type ActionWithdrawal,
-  type EndStep,
   type NamedElement,
   requireExactAction,
   requireSessionId,
   requireSites,
-  type WantedStep,
+  type StartedStep,
+  type UnallowedStep,
 } from "./action-allowances.js";
 import type {
   ActionRefused,
@@ -117,9 +117,10 @@ export interface BrowserBrokerOptions {
   /**
    * The passwords, keys and other secrets the app knows now, as plain texts. The broker asks before every snapshot,
    * before it opens a step or reads the names of cookies, and after `navigate()` has opened a page, so a new secret
-   * counts at once. An empty text is ignored. When the function throws, returns anything but a list of texts or takes
-   * longer than `secretsTimeoutMs`, the agent reads nothing of the page: a snapshot fails, no step opens, no cookie is
-   * named, and `navigate()` returns a `WithheldPage`.
+   * counts at once. It also asks before a question to a person, for the name of the element in it. An empty text is
+   * ignored. When the function throws, returns anything but a list of texts or takes longer than `secretsTimeoutMs`,
+   * the agent reads nothing of the page: a snapshot fails, no step opens, no cookie is named, `navigate()` returns a
+   * `WithheldPage`, and an action without a yes fails with `snapshot_not_cleaned`.
    */
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**
@@ -280,9 +281,10 @@ export interface BrowserBroker {
    *   After a handoff, the snapshots of a page show no states until it loads anew.
    *
    * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. With
-   * `snapshot_not_cleaned`, the shell gave no readable page before the click, and nothing was done. A click can open a
-   * page of any site. If that site isn't listed, it has got the request, and the agent reads nothing of the page.
-   * Fills, texts, clicks and scrolls in one profile run one after another.
+   * `snapshot_not_cleaned`, the shell gave no readable page before the click, or the app's secrets can't be read for
+   * the question to a person. Nothing was done then. A click can open a page of any site. If that site isn't listed, it
+   * has got the request, and the agent reads nothing of the page. Fills, texts, clicks and scrolls in one profile run
+   * one after another.
    */
   readonly click: (action: ClickAction) => Promise<ClickResult>;
   /**
@@ -505,6 +507,9 @@ const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocke
 const notCleaned = (message: string, cause: unknown) =>
   new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
 
+/** A step that needs nobody's yes. */
+const WITHOUT_QUESTION: StartedStep = { end: () => {} };
+
 /** Throws unless a shell may scroll to an element on these sites. The contract asks for more than the lists do. */
 function requireScrollable(sites: readonly string[], partition: BrowserPartition): void {
   if (sites.every((site) => site !== "null" && (partition === "public" || isHttpsOrigin(site)))) return;
@@ -625,11 +630,10 @@ interface ElementUse<Done> {
   /** The obstacles that stop it. */
   readonly refuseAt: readonly ObstacleKind[];
   /**
-   * Throws unless the agent may do this with the element now. `sites` are those of the page and of the frames that the
-   * element is in, outermost first. `shown` is the element as the agent read it. The step has then started, and must be
-   * told its end.
+   * Starts the step if a person has allowed it, and throws when nobody may allow it. `sites` are those of the page and
+   * of the frames that the element is in, outermost first. A step that has started must be told its end.
    */
-  readonly permit: (element: SnapshotNode, sites: readonly string[], shown: ShownElement) => EndStep;
+  readonly permit: (element: SnapshotNode, sites: readonly string[]) => StartedStep;
   readonly act: (target: ElementTarget, element: NamedElement) => Promise<unknown>;
   readonly readAnswer: (answer: unknown) => Done | ActionRefused;
 }
@@ -834,10 +838,12 @@ class ListedSitesBroker implements BrowserBroker {
       signal,
       comparesState: true,
       refuseAt: PERSON_STEPS,
-      permit: (element, sites, shown) => {
+      permit: (element, sites) => {
         this.#requireAllListed(sites, partition);
         const step = { action: "click", targetRef } as const;
-        return this.#requireYes(partition, { sessionId, sites, step, element: namedElementOf(element) }, shown);
+        return partition === "public"
+          ? WITHOUT_QUESTION
+          : this.#allowances.tryStart({ sessionId, sites, step, element: namedElementOf(element) });
       },
       act: (target, { state }) =>
         this.#shell.clickElement(state === undefined ? target : { ...target, expectedValue: state }),
@@ -857,11 +863,13 @@ class ListedSitesBroker implements BrowserBroker {
       signal,
       comparesState: false,
       refuseAt: PERSON_STEPS,
-      permit: (element, sites, shown) => {
+      permit: (element, sites) => {
         this.#requireAllListed(sites, partition);
         if (element.isPassword === true) throw passwordFieldRefused();
         const step = { action: "typeText", targetRef, text, pressEnter } as const;
-        return this.#requireYes(partition, { sessionId, sites, step, element: namedElementOf(element) }, shown);
+        return partition === "public"
+          ? WITHOUT_QUESTION
+          : this.#allowances.tryStart({ sessionId, sites, step, element: namedElementOf(element) });
       },
       act: (target) => this.#shell.enterText({ ...target, text, pressEnter }),
       readAnswer: readTextAnswer,
@@ -898,7 +906,7 @@ class ListedSitesBroker implements BrowserBroker {
       refuseAt: [],
       permit: (_element, sites) => {
         requireScrollable(sites, partition);
-        return () => {};
+        return WITHOUT_QUESTION;
       },
       act,
       readAnswer: readScrollAnswer,
@@ -1268,7 +1276,8 @@ class ListedSitesBroker implements BrowserBroker {
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
       // Nothing may wait from here until the shell acts.
-      const endStep = permit(element, sites, shown);
+      const started = permit(element, sites);
+      if ("question" in started) throw await this.#askPerson(started, shown, stop);
       let hasNothingHappened = false;
       begin();
       const target = {
@@ -1289,7 +1298,7 @@ class ListedSitesBroker implements BrowserBroker {
         if (!done.isDone) throw errorOfRefusal(done.reason, partition);
         return { hasNewPage: profile.pageCount !== pageCount, done };
       } finally {
-        endStep(hasNothingHappened);
+        started.end(hasNothingHappened);
       }
     });
   }
@@ -1326,23 +1335,23 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Throws `approval_required` unless a person has allowed the step. In `public`, nobody is signed in, so no yes is
-   * needed.
+   * The error with the question to a person. It shows the element as the agent read it, also without every secret that
+   * became known since.
    */
-  #requireYes(partition: BrowserPartition, wanted: WantedStep, shown: ShownElement): EndStep {
-    if (partition === "public") return () => {};
-    const started = this.#allowances.tryStart(wanted);
-    if ("end" in started) return started.end;
-    const { sessionId, step, element } = wanted;
-    const question = { element, shown: this.#cleanedElement(shown) };
-    this.#allowances.noteQuestion(sessionId, step.targetRef, question);
-    throw approvalRequired(started.sitesWithoutYes, question.shown);
-  }
-
-  /** An element as the agent read it, also without the passwords that became known since. */
-  #cleanedElement({ role, name, state }: ShownElement): ShownElement {
-    const clean = (text: string) => scrubString(text, this.#withPasswords([]));
-    return { role: clean(role), name: clean(name), ...(state === undefined ? {} : { state: clean(state) }) };
+  async #askPerson(
+    { question, sitesWithoutYes }: UnallowedStep,
+    { role, name, state }: ShownElement,
+    stop: AbortSignal,
+  ): Promise<BrowserBoundaryError> {
+    const secrets = await this.#readSecrets(stop).catch(({ cause }: BrowserBoundaryError) => {
+      const message =
+        "The app's secrets can't be read, so a person can't be asked about this action. Nothing was done.";
+      throw notCleaned(message, cause);
+    });
+    const clean = (text: string) => scrubString(text, this.#withPasswords(secrets));
+    const shown = { role: clean(role), name: clean(name), ...(state === undefined ? {} : { state: clean(state) }) };
+    question.shown = shown;
+    return approvalRequired(sitesWithoutYes, shown);
   }
 
   #profileOf(partition: BrowserPartition): Profile {

@@ -127,8 +127,8 @@ export interface WantedStep {
 interface Question {
   /** The element as the page names it. */
   readonly element: NamedElement;
-  /** The same as the question showed it. */
-  readonly shown: ShownElement;
+  /** The same as the question shows it. Unset until that is known, and no yes counts before. */
+  shown?: ShownElement;
 }
 
 /** How many questions are remembered, for all sessions together. An agent can ask without end. */
@@ -158,8 +158,15 @@ const elementChangedSinceQuestion = () =>
 /** Tells the end of a step that was allowed. When nothing happened, a yes for this step alone counts again. */
 export type EndStep = (hasNothingHappened: boolean) => void;
 
-/** Whether a step may start: the sites that lack a yes, or how to tell the step's end. */
-export type StartedStep = { readonly sitesWithoutYes: readonly string[] } | { readonly end: EndStep };
+/** A step that a person must allow first. */
+export interface UnallowedStep {
+  readonly sitesWithoutYes: readonly string[];
+  /** What the person is asked. The broker already remembers it, so that a page load in the meantime ends it. */
+  readonly question: Question;
+}
+
+/** Whether a step may start: how to tell its end, or what to ask a person. */
+export type StartedStep = { readonly end: EndStep } | UnallowedStep;
 
 /** The yeses of every session that uses one broker. */
 export class ActionAllowances {
@@ -176,12 +183,14 @@ export class ActionAllowances {
   }
 
   /** Remembers what a person is asked about an element. It replaces the session's question before about the same one. */
-  noteQuestion(sessionId: string, targetRef: string, question: Question): void {
+  #noteQuestion({ sessionId, step: { targetRef }, element }: WantedStep): Question {
+    const question = { sessionId, element };
     const key = questionKey(sessionId, targetRef);
     this.#questions.delete(key);
-    this.#questions.set(key, { ...question, sessionId });
+    this.#questions.set(key, question);
     const [oldest] = this.#questions.keys();
     if (this.#questions.size > MAX_QUESTIONS && oldest !== undefined) this.#questions.delete(oldest);
+    return question;
   }
 
   /**
@@ -190,7 +199,7 @@ export class ActionAllowances {
    */
   allowStep({ sessionId, sites, only, read }: StepApproval): void {
     const question = this.#questions.get(questionKey(sessionId, only.targetRef));
-    if (question === undefined) throw questionGone();
+    if (question?.shown === undefined) throw questionGone();
     // The real elements count, because a person can't see that a hidden secret has changed.
     const isUnchanged = isSameElement(only.element, question.shown) && isSameElement(question.element, read);
     if (!isUnchanged) throw elementChangedSinceQuestion();
@@ -218,9 +227,11 @@ export class ActionAllowances {
 
   /**
    * Starts a step if every site has a yes. A yes for this step alone is used only when the session's don't cover the
-   * sites. It is dropped at the step's end, unless nothing has happened.
+   * sites. It is dropped at the step's end, unless nothing has happened. Without a yes, a question about the element is
+   * remembered.
    */
-  tryStart({ sessionId, sites, step, element }: WantedStep): StartedStep {
+  tryStart(wanted: WantedStep): StartedStep {
+    const { sessionId, sites, step, element } = wanted;
     const allowed = this.#sitesOfSession.get(sessionId);
     const sitesWithoutYes = [...new Set(sites)].filter((site) => allowed?.has(site) !== true);
     if (sitesWithoutYes.length === 0) return { end: () => {} };
@@ -232,7 +243,7 @@ export class ActionAllowances {
         candidate.key === key &&
         sitesWithoutYes.every((site) => candidate.sites.includes(site)),
     );
-    if (match === undefined) return { sitesWithoutYes };
+    if (match === undefined) return { sitesWithoutYes, question: this.#noteQuestion(wanted) };
     match.isRunning = true;
     const end = (hasNothingHappened: boolean) => {
       match.isRunning = false;

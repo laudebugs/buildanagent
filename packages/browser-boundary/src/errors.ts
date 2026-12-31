@@ -5,10 +5,10 @@ import type { ShownElement } from "./shown-element.js";
  * Why a `BrowserBoundaryError` was thrown. `egress_host_blocked`: an address isn't on the list of sites that applies,
  * or its scheme isn't allowed there. `page_refused`: a page answered 403 and named no obstacle. `step_gone`: no page
  * asks for a step with this number now, or no step ever had it. `snapshot_not_cleaned`: the app's secrets can't be read
- * for a snapshot, a handoff, a step or the names of cookies, or the shell's snapshot breaks the contract, so nothing of
- * the page is returned. `auth_partition_required`: a password, or a handoff of a sign-in or a payment, was meant for
- * the `public` profile. `password_field_not_found`: the page has no password field with this `ref` now.
- * `secret_not_found`: no password is stored under this handle, or the app gave the broker no store.
+ * for a snapshot, a handoff, a step, the names of cookies or a question to a person, or the shell's snapshot breaks the
+ * contract, so nothing of the page is returned. `auth_partition_required`: a password, or a handoff of a sign-in or a
+ * payment, was meant for the `public` profile. `password_field_not_found`: the page has no password field with this
+ * `ref` now. `secret_not_found`: no password is stored under this handle, or the app gave the broker no store.
  * `secret_host_mismatch`: the form belongs to another site than the password. `secret_store_failed`: the password store
  * failed, took too long, or gave an answer that can't be used. `invalid_login_signal`: the shell's answer about a
  * sign-in is anything but a list of cookie names. `shell_failed`: the shell rejected a call, took too long for a step
