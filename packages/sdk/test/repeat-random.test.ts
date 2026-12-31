@@ -27,6 +27,7 @@ type Settled = OpenWrite["settled"];
 const operation = "send_email";
 const next = "Check the outbox.";
 const LIMIT = 100;
+const GATE_REASON = "Emails need a yes.";
 const PEOPLE = ["ada", "bob", "carol"];
 
 /** Random choices that are the same for one seed (mulberry32). */
@@ -41,6 +42,11 @@ function dice(seed: number) {
   const chance = (share: number) => roll() < share;
   const pick = <T>(options: readonly T[]): T => options[Math.floor(roll() * options.length)] as T;
   return { chance, pick };
+}
+
+interface Asked {
+  readonly callId: string;
+  readonly repeatOf?: readonly { readonly callId: string }[];
 }
 
 /** The model of the rule: the writes that nobody has settled, and what a person has allowed. */
@@ -64,9 +70,18 @@ class Rule {
     if (repeated.length >= LIMIT) for (const id of repeated) this.#cleared.add(id);
   }
 
-  /** Whether a call without a yes of its own runs beside one whose yes cleared a full list. */
-  isCovered(callId: string): boolean {
-    return this.#cleared.size > 0 && !this.allowed.has(callId);
+  /** Whether a call without a yes of its own runs only because the yes to another call cleared a full list. */
+  isCovered(ownCallId: string, keyCallId: string): boolean {
+    const isRetry = keyCallId !== ownCallId;
+    return this.#cleared.size > 0 && !this.allowed.has(ownCallId) && !isRetry;
+  }
+
+  /** Checks a question: none is asked about a call that repeats no write when a yes to another call cleared the list. */
+  asked({ callId, repeatOf = [] }: Asked, { to }: Input): void {
+    const mayRepeatAny = [...this.writes.values()].some((write) => write.to === to);
+    const showsCleared = repeatOf.some((write) => this.#cleared.has(write.callId));
+    if (!showsCleared || mayRepeatAny || this.allowed.has(callId)) return;
+    this.#violations.push(new Error(`${callId} is covered, but a person is asked about it`));
   }
 
   /** Checks that the call may start under this key, and settles what a person allowed it to repeat. */
@@ -253,6 +268,19 @@ class Service {
   }
 }
 
+/** Checks what a run left in its context against the rule, and returns the open writes in it. */
+function checkEnd(rule: Rule, { messages, pending = [], pendingInputs = {}, openWrites = [] }: Context) {
+  const inputOf = ({ id }: { readonly id: string }) => pendingInputs[id] as Input;
+  // The gate's own question holds a call whatever another call's yes covers.
+  const heldByWrites = pending.filter(({ reason }) => !reason?.startsWith(GATE_REASON));
+  for (const request of heldByWrites) rule.asked(request, inputOf(request));
+  rule.throwViolation();
+  rule.stepEnded(messages, pending.map(inputOf));
+  const listed = openWrites.map(({ callId, retry, settled }) => ({ callId, retry, settled }));
+  assert.deepEqual(listed, rule.list(), "the open writes that the run leaves");
+  return listed;
+}
+
 /** Runs one conversation of several runs, each of which goes on from the one before. */
 async function converse(seed: number, isAtLimit: boolean) {
   const random = dice(seed);
@@ -261,7 +289,18 @@ async function converse(seed: number, isAtLimit: boolean) {
   const rule = new Rule(comparesInputs);
   const aborts = new Aborts(random);
   const service = new Service(random, rule);
-  const seen = { ran: 0, asked: 0, pauses: 0, aborts: 0, firstKeys: 0, keptSettled: 0, covered: 0 };
+  const seen = {
+    ran: 0,
+    asked: 0,
+    pauses: 0,
+    aborts: 0,
+    firstKeys: 0,
+    keptSettled: 0,
+    coveredInRun: 0,
+    coveredAfterPause: 0,
+  };
+  /** The calls that waited when the current run started. */
+  let waitedBefore: ReadonlySet<string> = new Set();
 
   const lookUp = (_input: Input, { callId }: ToolContext) => {
     aborts.maybe(isAtLimit ? 0.0005 : 0.03);
@@ -274,21 +313,25 @@ async function converse(seed: number, isAtLimit: boolean) {
     inputSchema: { type: "object", properties: { to: { type: "string" } }, required: ["to"] },
     effect: {
       kind: "write",
-      ...(chance(0.5) ? { lookUp } : {}),
+      // At the limit, a look-up of a hundred writes nearly always makes room.
+      ...(chance(isAtLimit ? 0.2 : 0.5) ? { lookUp } : {}),
       ...(comparesInputs ? { safeToRepeat: (first: Input, second: Input) => first.to !== second.to } : {}),
     },
     ...(chance(0.5) ? { executionMode: "sequential" as const } : { resourceKey: () => "outbox" }),
     execute: async (input, ctx) => {
       rule.start(ctx.ownCallId, ctx.callId, input);
       seen.ran += 1;
-      if (rule.isCovered(ctx.ownCallId)) seen.covered += 1;
+      if (rule.isCovered(ctx.ownCallId, ctx.callId)) {
+        if (waitedBefore.has(ctx.ownCallId)) seen.coveredAfterPause += 1;
+        else seen.coveredInRun += 1;
+      }
       if (ctx.callId !== ctx.ownCallId) seen.firstKeys += 1;
       aborts.maybe(0.03);
       return service.send(input, ctx);
     },
   });
 
-  const allow = (request: { callId: string; repeatOf?: readonly { callId: string }[] }) => {
+  const allow = (request: Asked) => {
     seen.asked += 1;
     if (!chance(0.6)) return false;
     rule.allow(request.callId, request.repeatOf?.map(({ callId }) => callId) ?? []);
@@ -297,10 +340,11 @@ async function converse(seed: number, isAtLimit: boolean) {
   const gate: Interceptors = {
     beforeToolCall: () => {
       const recheck = async () => (chance(0.8) ? ("allow" as const) : { deny: "Closed." });
-      return chance(0.15) ? { decision: "ask", reason: "Emails need a yes.", recheck } : { decision: "allow" };
+      return chance(0.15) ? { decision: "ask", reason: GATE_REASON, recheck } : { decision: "allow" };
     },
   };
-  const answering = blockingApprovals(async (request, { signal }) => {
+  const answering = blockingApprovals(async (request, { input, signal }) => {
+    rule.asked(request, input as Input);
     aborts.maybe(0.05);
     if (signal.aborted) return new Promise<never>(() => {});
     return { requestId: request.id, decision: allow(request) ? "allow" : "deny" };
@@ -310,7 +354,7 @@ async function converse(seed: number, isAtLimit: boolean) {
   const idGenerator = sequentialIds("id");
 
   let callCount = 0;
-  const addressees = isAtLimit ? [...PEOPLE, "person 0", "person 1", "person 2"] : PEOPLE;
+  const addressees = isAtLimit ? [...PEOPLE, "dan", "eve", "person 0", "person 1", "person 2"] : PEOPLE;
   /** Some messages with one to three emails each. The rule hears when the model reads the results before each one. */
   const script = (): ScriptStep[] => {
     const messages = Array.from({ length: pick([1, 2, 3]) }, () =>
@@ -344,6 +388,7 @@ async function converse(seed: number, isAtLimit: boolean) {
     for (let count = 0; count < 4; count += 1) {
       const context = roundTrip(result.context);
       const pending = context.pending ?? [];
+      waitedBefore = new Set(pending.map(({ callId }) => callId));
       if (pending.length === 0 && chance(0.5)) {
         const { system, messages, openWrites } = context;
         result = yield run({
@@ -355,7 +400,7 @@ async function converse(seed: number, isAtLimit: boolean) {
         });
       } else {
         // Some requests stay unanswered, so the run pauses again.
-        const answered = pending.filter(() => chance(0.85));
+        const answered = pending.filter(() => chance(isAtLimit ? 0.5 : 0.85));
         const resolutions = answered.map((request) => ({
           requestId: request.id,
           decision: allow(request) ? ("allow" as const) : ("deny" as const),
@@ -366,7 +411,7 @@ async function converse(seed: number, isAtLimit: boolean) {
     }
   }
 
-  const first = isAtLimit ? filled(pick([98, 99, 100, 101])) : [];
+  const first = isAtLimit ? filled(pick([98, 99, 100, 100, 101])) : [];
   for (const { callId, retry, input } of first) {
     rule.writes.set(callId, { ...(input as Input), retry, settled: undefined });
     service.maybeDeliver(callId);
@@ -375,16 +420,8 @@ async function converse(seed: number, isAtLimit: boolean) {
   let started = runs.next();
   while (!started.done) {
     const { result } = await drive(started.value);
-    rule.throwViolation();
-    const { messages, pending = [], pendingInputs = {} } = result.context;
-    const isPaused = pending.length > 0;
-    rule.stepEnded(
-      messages,
-      pending.map(({ id }) => pendingInputs[id] as Input),
-    );
-    const listed = (result.context.openWrites ?? []).map(({ callId, retry, settled }) => ({ callId, retry, settled }));
-    assert.deepEqual(listed, rule.list(), "the open writes that the run leaves");
-    if (isPaused) seen.pauses += 1;
+    const listed = checkEnd(rule, result.context);
+    if (result.context.pending !== undefined) seen.pauses += 1;
     if (result.stopReason === "aborted") seen.aborts += 1;
     seen.keptSettled += listed.filter(({ settled }) => settled !== undefined).length;
     started = runs.next(result);
@@ -405,7 +442,7 @@ const filled = (count: number): OpenWrite[] =>
 describe("in random conversations, no call repeats an open write unasked, and none gets lost", () => {
   for (const [name, isAtLimit, seeds] of [
     ["with a few open writes", false, 300],
-    ["around the limit of 100 open writes", true, 50],
+    ["around the limit of 100 open writes", true, 200],
   ] as const) {
     test(name, { timeout: 60_000 }, async () => {
       const total: Record<string, number> = {};
@@ -416,7 +453,10 @@ describe("in random conversations, no call repeats an open write unasked, and no
         for (const [key, count] of Object.entries(seen)) total[key] = (total[key] ?? 0) + count;
       }
       // Only a full list has a yes that covers other calls.
-      if (!isAtLimit) delete total.covered;
+      if (!isAtLimit) {
+        delete total.coveredInRun;
+        delete total.coveredAfterPause;
+      }
       for (const [key, count] of Object.entries(total)) assert.ok(count > 0, `no conversation covers "${key}"`);
     });
   }

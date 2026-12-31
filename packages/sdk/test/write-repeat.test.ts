@@ -548,6 +548,17 @@ describe("a tool has 100 open writes", () => {
     assert.equal(result.context.openWrites, undefined);
   });
 
+  test("a write that a yes has settled takes no room, although it still holds the message's other calls", async () => {
+    const { tool, ran } = mailer([lost], allDifferent, { executionMode: "sequential" });
+    const { interceptors, asked } = answering("allow");
+    const [first, ...others] = openWrites.slice(0, 99);
+    // "c1" repeats the first write and is lost too, so 99 writes are open when "c2" starts.
+    const planned = calls([operation, first?.input, "c1"], [operation, ADA, "c2"]);
+    const { result } = await start(tool, [planned], { openWrites: openWrites.slice(0, 99), interceptors });
+    assert.deepEqual([asked.map(firstIdsIn), idsOf(ran)], [[["m0"]], ["c1", "c2"]]);
+    assert.equal(result.context.openWrites?.length, others.length + 1);
+  });
+
   describe("a yes at the limit", () => {
     const [first] = openWrites;
     assert.ok(first);
@@ -672,6 +683,43 @@ describe("a tool has 100 open writes", () => {
       const checked = await resumed(tool, allowed.context, { ...yesTo(pendingOf(allowed)[0]), recheck });
       assert.deepEqual(idsOf(ran), ["c1", "c1"]);
       assert.match(textOf(checked.result, "c2"), /Closed\./);
+    });
+
+    test("asks current policy about a covered call also when a person has to be asked about it after all", async () => {
+      // "c2" is lost, and "c3" may repeat it.
+      const { tool, ran } = mailer([sent, lost], allDifferent);
+      const message = calls([operation, ADA, "c1"], [operation, CAROL, "c2"], [operation, CAROL, "c3"]);
+      const { result } = await start(tool, [message], { openWrites, interactive: true });
+      const gate: Interceptors = { beforeToolCall: () => ({ decision: "allow", recheck: async () => "allow" }) };
+      const { interceptors, asked } = answering("allow");
+      const recheck: ContinueOptions["recheck"] = async ({ callId }) =>
+        callId === "c3" ? { deny: "Closed." } : "allow";
+      const again = await resumed(tool, result.context, {
+        ...yesTo(pendingOf(result)[0]),
+        interceptors: composeInterceptors(gate, interceptors),
+        recheck,
+      });
+      assert.deepEqual([asked.map(firstIdsIn), idsOf(ran)], [[["c2"]], ["c1", "c2"]]);
+      assert.match(textOf(again.result, "c3"), /Closed\./);
+    });
+
+    test("passes a covered call's result through `afterToolCall`", async () => {
+      const { tool } = mailer([], allDifferent);
+      const { result } = await start(tool, [planned], { openWrites, interactive: true });
+      const interceptors: Interceptors = {
+        afterToolCall: ({ callId }) => ({ content: [{ type: "text", text: `Checked ${callId}.` }] }),
+      };
+      const again = await resumed(tool, result.context, { ...yesTo(pendingOf(result)[0]), interceptors });
+      assert.equal(textOf(again.result, "c2"), "Checked c2.");
+    });
+
+    test("ends the run when a covered call's result says so", async () => {
+      const ending: Execute = (input, ctx) => ({ ...(sent(input, ctx) as ToolResult), terminate: true });
+      const { tool, ran } = mailer([sent, ending], allDifferent);
+      const both = calls([operation, ADA, "c1"], [operation, CAROL, "c2"]);
+      const { result } = await start(tool, [both], { openWrites, interactive: true });
+      const again = await resumed(tool, result.context, yesTo(pendingOf(result)[0]));
+      assert.deepEqual([idsOf(ran), again.result.stopReason, again.result.steps], [["c1", "c2"], "done", 0]);
     });
 
     test("leaves a call that the gate asked about waiting, also when the run goes on without that gate", async () => {
