@@ -1,7 +1,9 @@
 // Human-in-the-loop: a tool that needs approval pauses the run; the state is serialised,
-// restored, approved or rejected, and the run resumes.
-// Docs: guides/human-in-the-loop.mdx, examples/docs/human-in-the-loop/index.ts
-import { Agent, RunState, tool } from "@openai/agents";
+// restored, approved or rejected, and the run resumes. A local MCP tool pauses the same way, but a saved approval
+// doesn't count for its call.
+// Docs: guides/human-in-the-loop.mdx, examples/docs/human-in-the-loop/index.ts. The MCP rule is on no docs page: it is
+// in the comments on `mcpConfig.toolNeedsApproval` (agents-core dist/agent.d.ts) and `RunState.fromString`.
+import { Agent, type MCPServer, RunState, tool } from "@openai/agents";
 import { assistantMessage, functionCall, ScriptedModel } from "@openai/agents/testing";
 import { z } from "zod";
 import { check, onBadReply, runner } from "./lib/check.ts";
@@ -65,4 +67,82 @@ function setup() {
   check(pending !== undefined && executed.length === 0, "the run pauses, and after reject() the tool never executes");
   check(typeof answer === "string" && answer.length > 0, "the model receives the rejection and still finishes");
   check(answer === "Done.", "the rejected run's final output is the script's exact text", { script: true });
+}
+
+/** An agent whose refund tool sits on a local MCP server, here a plain object, and whose MCP calls all need approval. */
+function setupMcp() {
+  const executed: unknown[] = [];
+  const server: MCPServer = {
+    name: "billing",
+    cacheToolsList: false,
+    connect: async () => {},
+    close: async () => {},
+    invalidateToolsCache: async () => {},
+    listTools: async () => [
+      {
+        name: "issue_refund",
+        description: "Refund an order",
+        inputSchema: {
+          type: "object",
+          properties: { orderId: { type: "string" } },
+          required: ["orderId"],
+          additionalProperties: false,
+        },
+      },
+    ],
+    callTool: async (_toolName, args) => {
+      executed.push(args?.orderId);
+      return [{ type: "text", text: `refunded ${args?.orderId}` }];
+    },
+  };
+  const model = new ScriptedModel([
+    [functionCall("issue_refund", { orderId: "A-1" }, { callId: "call_refund" })],
+    [assistantMessage("Done.")],
+  ]);
+  const agent = new Agent({ name: "Refunds", model, mcpServers: [server], mcpConfig: { toolNeedsApproval: true } });
+  return { agent, executed };
+}
+
+// c) MCP: an approval given before saving is lost, and one given after restoring counts.
+{
+  const { agent, executed } = setupMcp();
+  const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
+  const pending = first?.interruptions[0];
+  check(pending !== undefined, "a local MCP call pauses under mcpConfig.toolNeedsApproval");
+
+  let savedAgain: string | undefined; // the state at the second pause; it stays undefined when the run doesn't pause again
+  if (first !== undefined && pending !== undefined) {
+    first.state.approve(pending);
+    const approvedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
+    const resumed = await runner.run(agent, approvedBeforeSaving).catch(onBadReply);
+    if (resumed?.interruptions.length === 1) savedAgain = JSON.stringify(resumed.state);
+  }
+  check(
+    savedAgain !== undefined && executed.length === 0,
+    "an approval saved with the run doesn't count: the run pauses again and the MCP tool never ran",
+  );
+
+  let finished = false;
+  if (savedAgain !== undefined) {
+    const restored = await RunState.fromString(agent, savedAgain);
+    for (const call of restored.getInterruptions()) restored.approve(call);
+    finished = (await runner.run(agent, restored).catch(onBadReply))?.interruptions.length === 0;
+  }
+  check(JSON.stringify(executed) === JSON.stringify(["A-1"]), "approved after restoring, the MCP tool executes once");
+  check(finished, "the resumed run finishes");
+}
+// d) MCP: a rejection given before saving survives.
+{
+  const { agent, executed } = setupMcp();
+  const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
+  const pending = first?.interruptions[0];
+  check(pending !== undefined, "the MCP call pauses again in a new run");
+
+  let finished = false;
+  if (first !== undefined && pending !== undefined) {
+    first.state.reject(pending);
+    const rejectedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
+    finished = (await runner.run(agent, rejectedBeforeSaving).catch(onBadReply))?.interruptions.length === 0;
+  }
+  check(finished && executed.length === 0, "a saved rejection counts: the run finishes and the MCP tool never ran");
 }

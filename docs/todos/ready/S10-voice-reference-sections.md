@@ -38,7 +38,7 @@ Add a voice and realtime section to three SDK references: the [OpenAI Agents SDK
 
 ## Tasks
 
-- [ ] OpenAI guide: `RealtimeSession` around a `RealtimeAgent`, what the realtime agent drops from the text agent's configuration, the transports, `needsApproval` in a session, `interrupt()` and truncation to the heard audio on WebSocket, and `ScriptedRealtimeTransport` for offline tests.
+- [ ] OpenAI guide: `RealtimeSession` around a `RealtimeAgent`, what the realtime agent drops from the text agent's configuration, the transports, `needsApproval` in a session, `interrupt()` and truncation on WebSocket at the elapsed playing time, an estimate of what was heard, and `ScriptedRealtimeTransport` for offline tests.
 - [ ] Cloudflare guide: `withVoice(Agent)` and its `onTurn`, the `Transcriber` and `TTSProvider` interfaces, barge-in through `context.signal`, the experimental warning, and the text-only history.
 - [ ] ADK guide: `Runner.runLive()` with a `LiveRequestQueue`, its experimental status, the five reconnection attempts, and the Python-only parts the TypeScript gap report records.
 - [ ] Re-read each claim against the pinned `.d.ts` or mirrored doc, and log it in that reference's fact-check before drafting the next section.

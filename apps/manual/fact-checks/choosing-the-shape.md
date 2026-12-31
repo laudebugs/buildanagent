@@ -189,11 +189,18 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 120 | Cloudflare's chat agent runs a `streamText` call that the developer writes | § Who owns the loop | ✅ | Row 9, checked again at `agents@0.38.0`: [Chat agents](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/chat-agents.md), the `onChatMessage` example and line 128; `04-chat-agent.ts` passes |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 121 | When the model calls a handoff's tool, the specialist becomes the active agent until another handoff or the end of the run | § Handoff | ✏️ | Corrects row 60, which followed the page's older "for the rest of the turn". [Agent Orchestration](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/multi-agent.md) at v0.25.0, line 32: "A handoff makes the specialist the active agent until another handoff or the end of the run." |
+| 122 | The chapter's other claims about this SDK hold on 0.25.0 | § Handoff, § Mechanism, § Tokens | ✅ | The [handoffs](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/handoffs.mdx), [tools](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/tools.mdx) and [results](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/results.mdx) pages were compared between v0.22.0 and v0.25.0. The tool name keeps the agent name's case, `asTool()` still takes one `input`, and the results page now words row 77's sentence as "`result.state.usage` tracks request counts and token totals for the run". `03-handoff.ts` and `12-subagent-as-tool.ts` pass, and their transcripts differ only in the recorded pin |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 100 |
-| ✏️ corrected | 1 (rows 22) |
+| ✅ confirmed | 101 |
+| ✏️ corrected | 2 (rows 22 and 121) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 120 |
+| Total | 122 |

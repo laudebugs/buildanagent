@@ -16,7 +16,7 @@ const triage = new Agent({ name: "Triage agent", instructions: "Route the user."
 const result = await runner.run(triage, "Where is my refund?"); // book:note run
 // #endregion
 
-// handoffs.mdx says "Refund Agent" becomes `transfer_to_refund_agent`; 0.22.0 keeps the case and
+// handoffs.mdx says "Refund Agent" becomes `transfer_to_refund_agent`; 0.25.0 keeps the case and
 // only replaces spaces (`transfer_to_Refund_Agent`). See docs/reference/openai-agents-sdk/fact-check.md.
 const offered = model.firstCall?.request.handoffs.map((h) => h.toolName);
 check(

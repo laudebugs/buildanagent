@@ -77,19 +77,6 @@
     "status": "fragment"
   },
   {
-    "id": "ex:basic/prompt-id.ts",
-    "file": "examples/basic/prompt-id.ts",
-    "kind": "example-file",
-    "pages": [
-      "guides/models.mdx"
-    ],
-    "embedded": true,
-    "importsSdk": true,
-    "complete": true,
-    "errors": [],
-    "status": "pass"
-  },
-  {
     "id": "ex:docs/agents/agentCloning.ts",
     "file": "examples/docs/agents/agentCloning.ts",
     "kind": "example-file",
@@ -144,19 +131,6 @@
   {
     "id": "ex:docs/agents/agentWithDynamicInstructions.ts",
     "file": "examples/docs/agents/agentWithDynamicInstructions.ts",
-    "kind": "example-file",
-    "pages": [
-      "guides/agents.mdx"
-    ],
-    "embedded": true,
-    "importsSdk": true,
-    "complete": false,
-    "errors": [],
-    "status": "pass"
-  },
-  {
-    "id": "ex:docs/agents/agentWithDynamicPrompt.ts",
-    "file": "examples/docs/agents/agentWithDynamicPrompt.ts",
     "kind": "example-file",
     "pages": [
       "guides/agents.mdx"
@@ -378,6 +352,19 @@
     "status": "pass"
   },
   {
+    "id": "ex:docs/extensions/ai-sdk-handoff.ts",
+    "file": "examples/docs/extensions/ai-sdk-handoff.ts",
+    "kind": "example-file",
+    "pages": [
+      "extensions/ai-sdk.mdx"
+    ],
+    "embedded": true,
+    "importsSdk": true,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
     "id": "ex:docs/extensions/ai-sdk-imports.ts",
     "file": "examples/docs/extensions/ai-sdk-imports.ts",
     "kind": "example-file",
@@ -491,6 +478,19 @@
     "embedded": true,
     "importsSdk": true,
     "complete": true,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "ex:docs/extensions/ai-sdk-without-strict.ts",
+    "file": "examples/docs/extensions/ai-sdk-without-strict.ts",
+    "kind": "example-file",
+    "pages": [
+      "extensions/ai-sdk.mdx"
+    ],
+    "embedded": true,
+    "importsSdk": true,
+    "complete": false,
     "errors": [],
     "status": "pass"
   },
@@ -1152,6 +1152,19 @@
   {
     "id": "ex:docs/results/usage.ts",
     "file": "examples/docs/results/usage.ts",
+    "kind": "example-file",
+    "pages": [
+      "guides/results.mdx"
+    ],
+    "embedded": true,
+    "importsSdk": true,
+    "complete": true,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "ex:docs/results/visibleChat.ts",
+    "file": "examples/docs/results/visibleChat.ts",
     "kind": "example-file",
     "pages": [
       "guides/results.mdx"
@@ -1931,6 +1944,19 @@
   {
     "id": "ex:docs/tools/nonStrictSchemaTools.ts",
     "file": "examples/docs/tools/nonStrictSchemaTools.ts",
+    "kind": "example-file",
+    "pages": [
+      "guides/tools.mdx"
+    ],
+    "embedded": true,
+    "importsSdk": true,
+    "complete": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "ex:docs/tools/optionalToolParameters.ts",
+    "file": "examples/docs/tools/optionalToolParameters.ts",
     "kind": "example-file",
     "pages": [
       "guides/tools.mdx"

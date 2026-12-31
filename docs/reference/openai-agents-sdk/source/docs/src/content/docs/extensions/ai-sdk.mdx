@@ -4,12 +4,14 @@ description: Connect your Agents SDK agents to any model through Vercel's AI SDK
 ---
 
 import { Steps, Code } from '@astrojs/starlight/components';
+import aiSdkHandoffExample from '../../../../../examples/docs/extensions/ai-sdk-handoff.ts?raw';
 import aiSdkImportsExample from '../../../../../examples/docs/extensions/ai-sdk-imports.ts?raw';
 import aiSdkModelExample from '../../../../../examples/docs/extensions/ai-sdk-model.ts?raw';
 import aiSdkProviderDataExample from '../../../../../examples/docs/extensions/ai-sdk-providerData.ts?raw';
 import aiSdkProviderMetadataExample from '../../../../../examples/docs/extensions/ai-sdk-providerMetadata.ts?raw';
 import aiSdkSetupExample from '../../../../../examples/docs/extensions/ai-sdk-setup.ts?raw';
 import aiSdkTransformOutputTextExample from '../../../../../examples/docs/extensions/ai-sdk-transform-output-text.ts?raw';
+import aiSdkWithoutStrictExample from '../../../../../examples/docs/extensions/ai-sdk-without-strict.ts?raw';
 import aiSdkUiMessageStreamExample from '../../../../../examples/docs/extensions/ai-sdk-ui-message-stream.ts?raw';
 import aiSdkUiMessageStreamResponseExample from '../../../../../examples/docs/extensions/ai-sdk-ui-message-stream-response.ts?raw';
 import aiSdkTextStreamResponseExample from '../../../../../examples/docs/extensions/ai-sdk-text-stream-response.ts?raw';
@@ -49,6 +51,26 @@ Out of the box the Agents SDK works with OpenAI models through the Responses API
 ## Code examples
 
 <Code lang="typescript" code={aiSdkSetupExample} title="AI SDK Setup" />
+
+## Hand off from a Responses agent
+
+A Responses agent can include a reasoning item with no summary when it hands off. The AI SDK adapter can then raise `Unknown item type: reasoning` before it calls the receiving model.
+
+Use this example only for a trusted two-agent handoff. It assumes that only the Responses agent produces empty reasoning items, that those items have no raw content field, and that you want to share the rest of the history with the receiver.
+
+The [model input filter](/openai-agents-js/guides/running-agents#call-model-input-filter) leaves the empty item out of each request to the receiver. The receiver still gets the handoff call and result, its own tool calls, and any signed reasoning.
+
+<Code
+  lang="typescript"
+  code={aiSdkHandoffExample}
+  title="Filter only the receiver's input"
+/>
+
+Create the runner with `const runner = createHandoffRunner(receiver)`, using the same `receiver` you put in `source.handoffs`. Call `await runner.run(source, input)` to start the run. Reuse `runner` for later calls with that history.
+
+In this flow, the source item stays in `result.history` and in `MemorySession` if you use one.
+
+The filter passes every other item and its provider data through unchanged. For histories with other sources or private provider data, choose what to share before sending the history to the receiver.
 
 ## Passing provider metadata
 
@@ -99,6 +121,25 @@ Some providers return structured output as plain text with extra wrapping, such 
 />
 
 `transformOutputText` runs on finalized assistant text for non-streamed responses and on the final `response_done` event for streamed responses. It does not modify incremental `output_text_delta` events.
+
+## When a provider rejects strict tools
+
+The adapter asks the provider to enforce each function tool's schema by default. If the provider rejects `strict`, choose how to handle it based on the tool's parameters.
+
+- Plain JSON Schema allows `strict: false` in `tool()`. The SDK does not validate those arguments against the schema locally. Always validate them before use.
+- For supported Zod and Standard Schema tools, keep local validation and omit `strict` using AI SDK 7 [middleware](https://ai-sdk.dev/docs/ai-sdk-core/middleware).
+
+Install `ai` 7. The example changes only function tools named `string_length` on the supplied model. Other names keep their settings.
+
+<Code
+  lang="typescript"
+  code={aiSdkWithoutStrictExample}
+  title="Omit strict for one tool name on one model"
+/>
+
+Pass the provider model object to `createLengthAgent()`. The function calls `aisdk()` for you. Import `run` from `@openai/agents`, then call `await run(createLengthAgent(model), 'How long is abc?')`.
+
+Some providers require every function tool to use the same setting. Check other tools and handoffs before using the example. Keep approval checks for tools that change data.
 
 ## Retries
 

@@ -131,11 +131,17 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 84 | `agents/voice` is experimental at `agents` 0.38.0 as of December 2026, and the docs say it "will break between releases" | § A voice agent | ✅ | Row 48, checked again: [Voice](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/voice.md), line 26, and `13-voice-pipeline.ts` passes. The listing lost its test-only `modelFinished` count and `onFinish` callback; a test class below it now does that job. The voice code that a reader copies is unchanged |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 85 | On 0.25.0, `reject()` still gives the model a fallback one-pixel image and the message "Tool execution was not approved.", an action that throws gives it an empty screenshot, and the tool is named `computer_use_preview` | § A person can watch | ✅ | Rows 27 and 28, checked again. `verify/openai-agents-sdk/examples/13-computer-use-approval.ts` passes. In a scratch run on 0.25.0, a `click` that threw gave the next model call a `computer_call_result` whose screenshot `data` was `""`, and `computerTool({ … }).name` was `computer_use_preview`. A failure while the computer is being set up is different: it ends the run (`@openai/agents-core@0.25.0` `dist/runner/toolExecution.mjs:1846-1868`) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 66 |
+| ✅ confirmed | 67 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our design or a claim not re-checked here, marked as ours or as the report's in the text | 18 |
-| Total | 84 |
+| Total | 85 |

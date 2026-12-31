@@ -305,11 +305,17 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 169 | A capped run returns without an error; `stoppedBy` is `"stop-condition"` for a cap and for a done tool alike; only the `ToolLoopAgent`'s default cap logs a warning | § Two stop reasons, key points | ✏️ | Corrects row 34. The same page lists four values, `model`, `stop-condition`, `tool-without-execute` and `approval`, and none names the condition. `hasToolCall` is a stop condition too. Example 07 checks the warning (row 21). It also checks the test that the chapter gives: a done tool that ran leaves its result in `staticToolResults`, and a call to it with invalid input ends the run with `"stop-condition"` and no result |
 | 170 | At 7.1.17, `ToolLoopAgent` still stops after 20 steps, `generateText` after one, there are still seven finish reasons, and the quotes from Loop Control and Generating Structured Data still stand | Opening, § Two stop reasons, § A schema | ✅ | `verify/vercel-ai-sdk/results/factcheck-api.json` for the 20; `01-generate-text.mdx`, "Default: isStepCount(1)."; the quotes were searched for in the mirror at tag `ai@7.1.17` |
 
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 171 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 147 |
+| ✅ confirmed | 148 |
 | ✏️ corrected | 16 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163, 165, 168 and 169) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 170 |
+| Total | 171 |
