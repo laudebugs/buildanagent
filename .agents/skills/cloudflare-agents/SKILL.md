@@ -74,8 +74,8 @@ export default {
 ## Gotchas (from the fact-check)
 
 - **F1. `runTurn({ input, body })` drops `body`,** so a `beforeTurn` gated on `ctx.body` never fires for a programmatic turn. Gate on an instance field, as above.
-- **Upgrade the packages together.** `@cloudflare/think` 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10. An older Think accepts the newer `agents` as a peer and then fails to bundle.
-- **`ContextBlocks` does not freeze the prompt.** `renderSystemPrompt()` renders the blocks as they stand. Keep the first result to protect the prefix cache, as `11-context-memory.ts` does, or use Think's `configureContext()`, which keeps it for you.
+- **Upgrade the packages together.** `@cloudflare/think` 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10. Think 0.23 and 0.24 accept the newer `agents` as a peer and then fail to bundle.
+- **`ContextBlocks` does not freeze the prompt.** `renderSystemPrompt()` renders the blocks as they stand. Keep the first result to protect the prefix cache, as `11-context-memory.ts` does in a class field, which lasts until eviction. Or use Think's `configureContext()`, which keeps the prompt until a compaction, a cleared history or `refreshSystemPrompt()` rebuilds it.
 - **F2. The first read of `initialState` fires `onStateChanged` once,** with nothing changed. Make notifying hooks tolerate it.
 - **F3. `sendIdentityOnConnect` defaults to `true`,** sending the instance name (often a user id) to every WebSocket client. With it off, `addMcpServer` needs an explicit `callbackPath`.
 - **F4. Think offers seven workspace tools on every turn:** `read`, `ls`, `find` and `grep`, plus the mutating `write`, `edit` and `delete`, all on its virtual `/workspace`. An `activeTools` allowlist from `beforeTurn` removes the rest (verified by the K4 fresh-agent build), or block them in `beforeToolCall`.

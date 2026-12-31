@@ -98,7 +98,7 @@ Two traps sit in this short listing, and the example's checks cover both. The `I
 Recall has two halves. A short index loads with every session, so the agent knows what it knows, and search finds the rest when a step needs it. Claude Code loads "the first 200 lines or 25KB of `MEMORY.md`, whichever comes first" at session start and reads its topic files "on demand using its standard file tools" [@claude-code-memory]. Cloudflare's Agents SDK puts both halves in the agent's own SQLite, as [[lst:context-blocks]] shows.
 
 :::listing[Two context blocks: a writable memory the prompt shows in full, and a search block the prompt only counts]{#context-blocks file="verify/cloudflare-agents/examples/11-context-memory.ts" region="context-blocks"}
-::note[The blocks render as they stand on each call, so the agent keeps the first rendering. A write during a run therefore reaches the prompt only on the next instance, and the frozen prompt keeps the provider's prefix cache warm.]{#frozen}
+::note[The blocks render afresh on each call. The agent keeps the first rendering, so the prompt stays the same and the provider's prefix cache stays warm. A write during a run reaches the prompt only on the next instance.]{#frozen}
 ::note[The blocks supply their own tools: `set_context` because a block is writable, and `search_context` because one has a search provider.]{#tools}
 :::
 

@@ -21,8 +21,8 @@ I compiled every TypeScript block against the pinned packages with `tsc` 7 in st
 |---|---|---|---|---|---|---|---|
 | Repo `docs/agents` (55 pages) | 777 | 80 | 522 | 148 | 5 | 0 | 22 |
 | Repo `docs/think` (13 pages) | 188 | 21 | 101 | 63 | 0 | 0 | 3 |
-| Repo and package READMEs | 72 | 15 | 40 | 14 | 0 | 0 | 3 |
-| cloudflare-docs pages | 982 | 241 | 610 | 96 | 10 | 2 | 23 |
+| Repo and package READMEs | 71 | 15 | 39 | 14 | 0 | 0 | 3 |
+| cloudflare-docs pages | 983 | 241 | 611 | 96 | 10 | 2 | 23 |
 | **Total** | **2,019** | **357** | **1,273** | **321** | **15** | **2** | **51** |
 
 The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments that import packages outside the pinned set, such as `hono`, `chat` and `web-push`. The syntax blocks are deliberate snippets, such as option excerpts and bare method bodies. The 15 "other" blocks call undefined helpers, need modules outside the pin set such as `postal-mime` and `cloudflare:test`, or trip strict checks such as a missing return.
@@ -49,7 +49,7 @@ The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments t
 
 ## Tier 2: 181 of 225 complete doc blocks ran in workerd, and none failed
 
-The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips a block that needs a service or binding the harness lacks: 39 of the 225, listed below. Every other block goes into workerd unmodified. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
+The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks, and runs every other block unmodified in workerd. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
 
 | Outcome | Doc blocks | Linked examples | Notes |
 |---|---|---|---|
@@ -106,7 +106,7 @@ Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claim
 
 ### SDK behavior and types
 
-**F1. Think's `runTurn({ input, body })` drops `body`.** `RunTurnWait` declares `body?: Record<string, unknown>` (`@cloudflare/think/dist/manager-D7pry5qG.d.ts:2350–2355`), but `runTurn` in `think.js` (from `:5786`) passes it on neither path of a waiting turn. Up to 0.23.0, the `continuation: true` path still forwarded it. `beforeTurn` therefore sees `ctx.body` as `undefined`. The lifecycle page's structured-output pattern gates on "a body flag set by the caller" (`think/lifecycle-hooks.md:369–373`), so that gate never fires for a programmatic turn. Example 05 asserts the drop for a new turn; gating on an instance field works instead. Either the SDK should forward `body`, or the docs should say it applies only to client turns.
+**F1. Think's `runTurn({ input, body })` drops `body`.** `RunTurnWait` declares `body?: Record<string, unknown>` (`@cloudflare/think/dist/manager-D7pry5qG.d.ts:2350–2355`), but `runTurn` in `think.js` (from `:5786`) never passes it on when the caller waits for the turn, whether the turn is new or a continuation. Up to 0.24.0, the `continuation: true` path still forwarded it. `beforeTurn` therefore sees `ctx.body` as `undefined`. The lifecycle page's structured-output pattern gates on "a body flag set by the caller" (`think/lifecycle-hooks.md:369–373`), so that gate never fires for a programmatic turn. Example 05 asserts the drop for a new turn; gating on an instance field works instead. Either the SDK should forward `body`, or the docs should say it applies only to client turns.
 
 **F2. Materializing `initialState` fires `onStateChanged`.** On a new agent, the first read of `this.state` persists `initialState` through the same path as `setState` (`_state.set(this.initialState, "server")`, `agents/dist/src-DwQ4gJcy.js:2577`), and `onStateChanged(initialState, "server")` fires once. The docs say only "`initialState` is used and persisted" (`agents/state.md:88`), and they list the hook as a step of `setState()` (`state.md:137–139`). A hook that notifies people fires once per new agent with nothing changed. Example 01 asserts it, and the deprecated `onStateUpdate` behaves the same way.
 
@@ -126,7 +126,7 @@ Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claim
 
 **F9. The `AIChatAgent` guardrail middleware uses AI SDK v3 provider types.** `cf/agent-class/communication-channels/chat/chat-agents.mdx:1741` (and `agents/chat-agents.md:1641`) types the middleware as `LanguageModelV3Middleware` and destructures `text` from `doGenerate()`. The `agents` package peers on `@ai-sdk/provider` ^4, where the current type is `LanguageModelV4Middleware` with a required `specificationVersion: 'v4'` (`ai` re-exports it as `LanguageModelMiddleware` with that field optional), and generate results carry `content`, not `text`. The block fails with TS2741, TS2339 and TS2322.
 
-**F10. The repo's routing page documents a `hibernate` option that does not exist.** `agents/routing.md:881` lists `hibernate` with the default `true`. `AgentStaticOptions` in 0.38.0 has no such field (`agents/dist/agent-options-U5A2BeHS.d.ts:92`), and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:414`). Two cloudflare-docs pages made the same claim in November and have dropped it.
+**F10. Three pages document a `hibernate` option that does not exist.** `agents/routing.md:881` and `cf/agent-class/internals.mdx:502` list `hibernate` with the default `true`, and `cf/agent-class/routing.mdx:108` says that `false` keeps the agent in memory while clients are connected. `AgentStaticOptions` in 0.38.0 has no such field (`agents/dist/agent-options-U5A2BeHS.d.ts:92`), and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:414`).
 
 **F11. Five smaller slips.**
 - *Override return type:* the `formatAgentToolInput` override returns `{ role: "user", … }` from a method, which gets no contextual type from the base class, so `role` widens to `string` and fails TS2416. It appears three times: `agents/agent-tools.md:90`, `packages/ai-chat/README.md:209` and `cf/agent-class/agent-tools.mdx:68`. Annotate the return type as `UIMessage` or write `"user" as const`.
@@ -149,7 +149,7 @@ Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claim
 
 **F16. `needsApproval` on `tool()` is deprecated in ai 7, and the approval docs build on it.** `agents/human-in-the-loop.md:202–242`, `agents/chat-agents.md:1171` and `think/tools.md:162` all use it. The ai 7 declaration is `@deprecated` ("Tool approval is handled on a `generateText` / `streamText` level now", `@ai-sdk/provider-utils`). It still works in 0.38.0: examples 06 and 09 show approval running the tool once and denial skipping it.
 
-**F17. `McpAgent` is deprecated in favor of `createMcpHandler`, and several pages still teach it.** `agents/mcp-servers.md:279` states the deprecation, adding that MCP SDK v1, which `McpAgent` needs, is now an optional peer dependency, so npm no longer installs it. In addition, `cf/model-context-protocol/apis/agent-api.mdx` carries a deprecation banner. Old servers still work: four `McpAgent` doc blocks on that page and the `webmcp` example initialized through `serve("/mcp")` in the probe. Example 07 verifies the replacement, a `createMcpHandler` server and an `addMcpServer` client.
+**F17. `McpAgent` is deprecated in favor of `createMcpHandler`, and several pages still teach it.** `agents/mcp-servers.md:279` states the deprecation, adding that MCP SDK v1, which `McpAgent` needs, is now an optional peer dependency, so npm no longer installs it. The Cloudflare docs page `cf/model-context-protocol/apis/agent-api.mdx` carries a deprecation banner too. Old servers still work: four `McpAgent` doc blocks on that page and the `webmcp` example initialized through `serve("/mcp")` in the probe. Example 07 verifies the replacement, a `createMcpHandler` server and an `addMcpServer` client.
 
 **F18. `workers-ai-provider` is deprecated on npm, yet Think depends on it and the docs import it.** Version 4.0.1, the latest, reads "Deprecated. Use createAI from agents/models/ai-sdk" on the npm registry. `@cloudflare/think@0.26.1` lists `workers-ai-provider ^4.0.0` as a dependency, `think/getting-started.md:32` says "Think bundles workers-ai-provider", and 16 import sites in 13 mirrored files use `createWorkersAI`.
 
@@ -197,7 +197,7 @@ The weekly update moved the harness to `agents@0.38.0`, `@cloudflare/think@0.26.
 Three changes break code that worked on 0.33.0:
 - **Think and `agents` move together.** Think 0.23.0 accepts `agents@0.38.0` as a peer, yet it imports names that `agents/chat` no longer exports, so a bundle of the two fails. Think 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10.
 - **`ContextBlocks` no longer freezes the prompt.** `freezeSystemPrompt()`, `refreshSystemPrompt()` and `reminder()` moved to `Context`, Think's context bound to a session (`think/context.md`, "What changed"). `ContextBlocks` keeps `renderSystemPrompt()`, which renders the blocks as they stand, so example 11 now keeps the first rendering itself.
-- **A model stream can stay open behind the voice pipeline.** `withVoice` stops reading a reply at the end of its text until the speech has drained. `ai` 7.0 read ahead and closed the model's stream anyway, and `ai` 7.1 does not. Example 13 relied on the old timing for one of its checks, so it now reads the stream to its end itself.
+- **A model stream can stay open behind the voice pipeline.** `withVoice` stops reading a reply at the end of its text until the speech has drained. Up to 7.1.13, `ai` read ahead and closed the model's stream anyway; since 7.1.14 it does not. Example 13 relied on the old timing for one of its checks, so its test now reads the stream to its end itself.
 
 Think also tells the model when a conversation's tools change: it adds a note to the next user message, such as "The tools you can call changed since earlier in this conversation." The transcripts of examples 05 and 09 show it.
 
