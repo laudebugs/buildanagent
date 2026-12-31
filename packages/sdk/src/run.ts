@@ -263,6 +263,8 @@ export interface ContinueOptions<S = unknown, A = unknown> extends RunOptions<S,
    * approval, `{ requestId, answer }` for a question, `{ requestId, report: "finished" | "cancelled" }` for a handoff.
    * Each is checked against its request and the input `context.pendingInputs` holds for it, with the run's `signer`,
    * before anything runs. A request no resolution names still waits, and the run ends paused again without a model call.
+   * The one exception is a call that only the limit of 100 open writes holds: a yes to another call of its message covers
+   * it, unless the call may repeat one of those writes.
    */
   readonly resolutions?: readonly Resolution[];
   /**
@@ -810,7 +812,8 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  *   the call's result;
  * - a verified `cancelled` report, or what `checkHandoff` found after a `finished` one, reaches the model as the call's
  *   result, and the call never runs again;
- * - a request no resolution names still waits;
+ * - a request no resolution names still waits, except that a yes to a request with 100 open writes also covers the
+ *   other calls of its message that may repeat none of them: `beforeToolCall` and `recheck` decide each one, and it runs;
  * - a handoff whose answer doesn't fit still waits, and one that changed ends the run with the error
  *   `request_unverified`, before any call runs;
  * - any other request or resolution that fails its check runs nothing, emits `resolution_rejected`, and the call asks

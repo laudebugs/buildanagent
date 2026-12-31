@@ -1170,10 +1170,9 @@ function runCovered(
 /**
  * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
  * input their requests sign; requests that still wait stay pending, unless a yes to a full list of open writes covers
- * their calls; and approvals and questions whose checks failed ask
- * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. Just before an
- * approved call runs, `recheck` looks at it, and its card is built again. A call whose card has changed asks again too,
- * while the calls that ran keep their results.
+ * their calls; and approvals and questions whose checks failed ask again, through the gate but never running. A handoff
+ * whose check failed ends the run or keeps waiting. Just before an approved call runs, `recheck` looks at it, and its
+ * card is built again. A call whose card has changed asks again too, while the calls that ran keep their results.
  */
 async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | undefined> {
   const { signer, app, approvalCard, checkHandoff, onHandoffEnd, signal } = state.setup;

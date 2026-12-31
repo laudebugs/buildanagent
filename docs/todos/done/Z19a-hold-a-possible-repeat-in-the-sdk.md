@@ -53,6 +53,13 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 - **An open write keeps the input that the tool ran with,** and the README warns apps to pass secrets in `app`.
 - **Names:** `lookUp`, `lookUpTimeoutMs`, `safeToRepeat`, `ownCallId`, `repeatOf`, the event `write_repeat`, the capability `repeat_protection_v1`, `Context.openWrites`, `RepeatedCall`, and the reasons `POSSIBLE_REPEAT` and `FIRST_WRITE_FOUND`. A request signs its `repeatOf`, and requests without it stay valid.
 
+**What the owner decided on 2026-12-31:**
+
+- **At the limit, one yes also covers the message's other safe calls:** those that may repeat none of the 100 open writes. A call that may repeat one still needs its own yes.
+- **That yes clears the whole list,** and the question says so clearly.
+- **A found write:** the agent is told at once when a look-up finds that a write went out.
+- **The stored field** stays named `settled`.
+
 ## Scope
 
 **In scope:**
@@ -128,7 +135,11 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | `safeToRepeat` is a function that throws | The call counts as a possible repeat |
 | A blocking approval is aborted while it waits | The call doesn't run, and the write stays open |
 | A person allows the call, and it never starts: a stop, a denial by `recheck` or `confirm`, a changed card | The first write stays open, and the next call asks |
-| At the limit, a look-up finds a write that this call doesn't repeat | The call runs, and the write stays open as `found`, so the next call that repeats it is stopped |
+| At the limit, a look-up finds a write that this call doesn't repeat | The call's result names the write first, also when the call is refused or denied. Another call of the message that repeats it is stopped |
+| At the limit, a message holds several calls | One yes covers those that repeat no open write; one that does asks for itself |
+| At the limit, the run pauses, and only one of the message's requests gets a yes | The safe calls run too, once the gate and `recheck` allow them; one that would run with another input keeps waiting |
+| At the limit, the yes is refused because the card changed, or the person denies a covered call | A refused yes covers nothing; a denied call stays denied |
+| At the limit, the allowed call never starts | The list stays open, and the next message asks again |
 | Two identical `same_key` retries of one message run one after another, also over a pause | Both get the first key |
 | The run pauses, and another call of the message found the write meanwhile | The allowed call doesn't run |
 | A `same_key` retry ends unknown while another call's look-up of the same write runs | What the retry learned counts, whatever the look-up answers |
@@ -194,8 +205,9 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 - **Open writes:** `src/open-writes.ts` holds them, and `src/repeat-guard.ts` decides what happens to a call. A tool that throws, that returns `isError: true` without an outcome, or that reports `unknown` or `partial` leaves an open write. A tool declares a write with `effect: { kind: "write" }`, and one without `effect` counts as read-only.
 - **Two checks:** one after the gate's decision, and one right before the call runs. The second one holds a call of the same message that starts after the first one's outcome is known. It doesn't make the step run one call at a time.
 - **The question:** `repeatOf` on the signed request lists the open writes. A yes settles only the writes that its request showed, and only once the call starts. A second question about the same call shows those writes again.
-- **A found write** stays open until a stopped call's result has named it and every call of that message has its result. `settled` in the open write keeps this over a pause and in later runs: `found` (no result named it yet), `told` (one did) or `retried` (a retry under its key went through). A stored list without the field counts as not settled.
+- **A found write** is named by the tool's next result, whether that call ran, was refused or was denied. It stays listed until every call of that message has its result. `settled` in the open write keeps this over a pause and in later runs: `found` (no result named it yet, because the call that asked still waits), `told` (one did) or `retried` (a retry under its key went through). A stored list without the field counts as not settled.
 - **The limit:** the look-ups run at the same time, so they hold the call for one time limit at most. One that settles a write makes room, and the call then follows the tool's own rule again. A found write stops the call only if the rule says that the call may repeat it.
+- **A yes at the limit** covers the message's other safe calls. Inside a run they aren't asked about. After a pause, each has a request of its own, and `continueRun()` runs it without an answer once another request of the message at the limit gets a yes. The gate decides such a call anew, because no person has answered for it.
 - **An input without a JSON form** is left out of the open write. The person who is asked reads the arguments that the model sent.
 - **First key:** `ctx.callId` is the first call's id for an identical `same_key` retry, and `ctx.ownCallId` is always the call's own. `nestedRunDepth()` names a nested run after the call's own id.
 - **Context:** `context.openWrites` keeps the open writes of every result, and `continueRun()` checks their shape. A changed `repeatOf` no longer verifies, and the call asks again.
@@ -219,7 +231,7 @@ Within a run, the SDK keeps the calls whose write may have gone out, and checks 
 - A run that a tool starts keeps its open writes in its own result.
 - A renamed tool's open writes hold nothing.
 - Calls that run at the same time can take a tool a little past 100 open writes, because none of their outcomes is known when they start.
-- Found writes that no later call repeats stay in the list without counting towards the limit.
+- With `blockingApprovals()`, two calls that reach the limit at the same moment, while they already run, each ask their own question.
 - The look-ups of several calls of one message add up, because the gate checks one call after another.
 - `context.openWrites` isn't signed, so an app has to protect it like the messages.
 - The sentence for `same_key` is true within a run of the SDK. In the harness it becomes true with `Z19d`.
