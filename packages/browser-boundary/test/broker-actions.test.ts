@@ -914,6 +914,39 @@ describe("a tick box, a radio button or a switch", () => {
     assert.equal(await stateOf(shell), "true");
   });
 
+  test.each(["checkbox", "radio", "switch"])(
+    "a %s whose state was hidden after a handoff is left alone",
+    async (role) => {
+      const { broker, click, typeText, look, shell, refOf } = await setUp({
+        page: boxes(role, { obstacles: [{ kind: "login" }] }),
+      });
+      await broker.handOver({ partition: "auth", handoffId: "handoff-1" });
+      shell.changePage("auth", TICKED);
+      await broker.onHandoffEnd({ handoffId: "handoff-1", ending: "confirmed" });
+      const box = (await look()).nodes.find(({ name }) => name === BOX);
+      assert.deepEqual(box, { ref: refOf(BOX), role, name: BOX });
+      assert.match(
+        (await rejects(click(BOX), "element_not_usable")).message,
+        /haven't been shown .* page again, or hand it/,
+      );
+      assertUntouched(shell);
+      await broker.scroll({ sessionId: SESSION, partition: "auth", targetRef: refOf(BOX) });
+      await typeText();
+      assert.equal(await stateOf(shell), "true");
+      await broker.navigate({ partition: "auth", url: mugs().url });
+      const targetRef = (await look()).nodes.find(({ name }) => name === BOX)?.ref ?? "";
+      await click(BOX, { targetRef });
+      assert.deepEqual(shell.clicked, [BOX]);
+    },
+  );
+
+  test("one without a state from the shell is left alone, and nobody is asked", async () => {
+    const page = mugs({ nodes: [{ role: "checkbox", name: BOX }] });
+    const { click, shell } = await setUp({ page, yes: undefined });
+    await rejects(click(BOX), "element_not_usable");
+    assertUntouched(shell);
+  });
+
   test("the agent can scroll to one whose state has changed", async () => {
     const { broker, shell, refOf } = await setUp({ page: boxes() });
     shell.changePage("auth", TICKED);

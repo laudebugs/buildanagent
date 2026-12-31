@@ -123,6 +123,15 @@ const elementNotFound = () =>
     "The page has no element with this ref that you have read, so nothing was done. Take a new snapshot.",
   );
 
+/** The error for a click on a box whose state the agent wasn't shown. */
+const stateNotShown = () =>
+  new BrowserBoundaryError(
+    "element_not_usable",
+    "You haven't been shown whether this box is ticked, so a click could turn it the wrong way. Nothing was done. " +
+      "After a person has worked on a page, you read no states there until it loads anew. Open the page again, or hand " +
+      "it over.",
+  );
+
 const elementChanged = () =>
   new BrowserBoundaryError(
     "element_changed",
@@ -170,9 +179,15 @@ export function errorOfRefusal(reason: ActionRefusal, partition: BrowserPartitio
 /** The roles of elements that a click turns or chooses, so that their state decides what a click does. */
 const ROLES_WITH_STATE: readonly string[] = ["checkbox", "radio", "switch"];
 
-/** What the broker remembers and compares of an element. What a text field or a list holds isn't a part of it. */
+/** What the broker compares of an element. What a text field or a list holds isn't a part of it. */
 export const namedElementOf = ({ role, name, value }: SnapshotNode): NamedElement =>
   ROLES_WITH_STATE.includes(role) ? { role, name, state: value } : { role, name };
+
+/** An element that a session's agent has read. */
+interface ReadElement extends NamedElement {
+  /** The same as the agent got it: without known secrets, and without a state that was kept from it. */
+  readonly shown: NamedElement;
+}
 
 /** How many elements of a page are remembered for each session. A page can add new ones without end. */
 export const MAX_READ_ELEMENTS = 10_000;
@@ -185,20 +200,24 @@ export const MAX_READING_SESSIONS = 20;
  */
 export class ReadElements {
   /** The elements by their `ref`, by session. The session that read last comes last. */
-  readonly #bySession = new Map<string, Map<string, NamedElement>>();
+  readonly #bySession = new Map<string, Map<string, ReadElement>>();
 
-  /** Takes the elements of a snapshot that the session's agent gets. */
-  remember(sessionId: string, nodes: readonly SnapshotNode[]): void {
-    const elements = this.#bySession.get(sessionId) ?? new Map<string, NamedElement>();
+  /** Takes the elements of a snapshot, and the same elements in the same order as the session's agent gets them. */
+  remember(sessionId: string, nodes: readonly SnapshotNode[], shownNodes: readonly SnapshotNode[]): void {
+    const elements = this.#bySession.get(sessionId) ?? new Map<string, ReadElement>();
     this.#bySession.delete(sessionId);
     this.#bySession.set(sessionId, elements);
     if (elements.size + nodes.length > MAX_READ_ELEMENTS) elements.clear();
-    for (const node of nodes) elements.set(node.ref, namedElementOf(node));
+    for (const [index, node] of nodes.entries()) {
+      const shownNode = shownNodes[index];
+      if (shownNode !== undefined)
+        elements.set(node.ref, { ...namedElementOf(node), shown: namedElementOf(shownNode) });
+    }
     const [longestAgo] = this.#bySession.keys();
     if (this.#bySession.size > MAX_READING_SESSIONS && longestAgo !== undefined) this.forgetSession(longestAgo);
   }
 
-  get(sessionId: string, targetRef: string): NamedElement | undefined {
+  get(sessionId: string, targetRef: string): ReadElement | undefined {
     return this.#bySession.get(sessionId)?.get(targetRef);
   }
 
@@ -216,7 +235,7 @@ export class ReadElements {
 interface WantedElement {
   readonly targetRef: string;
   /** How the session had read it when the agent asked for the action. The agent decided on this one. */
-  readonly asked: NamedElement | undefined;
+  readonly asked: ReadElement | undefined;
   /** How the session has read it by now, when the action's turn has come. */
   readonly current: NamedElement | undefined;
   /** Whether the state of a box counts. It does for a click, and says nothing about a text or a scroll. */
@@ -236,6 +255,8 @@ export function findWantedElement(
   if (element === undefined || others.length > 0) throw elementNotFound();
   const isAsAsked = ({ role, name, state }: NamedElement) =>
     role === asked.role && name === asked.name && (!comparesState || state === asked.state);
+  const isStateShown = asked.state !== undefined && asked.shown.state === asked.state;
+  if (comparesState && ROLES_WITH_STATE.includes(asked.role) && !isStateShown) throw stateNotShown();
   if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
   return element;
 }

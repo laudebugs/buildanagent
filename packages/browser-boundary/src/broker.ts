@@ -269,7 +269,8 @@ export interface BrowserBroker {
    *   agent must look again before the next one.
    * - `approval_required`: in the `auth` profile, a person hasn't allowed this session to act on the page's site, or on
    *   the site of a frame that the element is in. The error names them in `sites`. In `public`, no yes is needed.
-   * - `element_not_usable`: the element is disabled or covered.
+   * - `element_not_usable`: the element is disabled or covered, or it is such a box and the agent wasn't shown its state.
+   *   After a handoff, the snapshots of a page show no states until it loads anew.
    *
    * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. A
    * click can open a page of any site. If that site isn't listed, it has got the request, and the agent reads nothing
@@ -749,10 +750,11 @@ class ListedSitesBroker implements BrowserBroker {
       const { snapshot, view, blocked, found, hasMoved } = await this.#look(request, stop);
       this.#requireReadable(blocked, partition, secrets);
       this.#requireNotLeft(view);
-      // After a move, nobody knows which page the elements belong to.
-      if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes);
       const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
-      return withStepNumbers(redactSnapshot(readable, this.#withPasswords(secrets)), found);
+      const shown = redactSnapshot(readable, this.#withPasswords(secrets));
+      // After a move, nobody knows which page the elements belong to.
+      if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
+      return withStepNumbers(shown, found);
     });
   };
 

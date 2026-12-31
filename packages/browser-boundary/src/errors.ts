@@ -20,7 +20,7 @@
  * `person_required`: the page asks for a payment, a second code, a human check or a sign-in through another company, and
  * only a person acts there. `element_not_found`: the page has no element with this `ref` now, or the agent hasn't read
  * it. `element_changed`: the element or its page is no longer as the agent read it. `element_not_usable`: a person could
- * not do this with the element either. `password_field_refused`: an ordinary text was meant for a password field.
+ * not do this with the element either, or the agent wasn't shown the state of the box that it wants to click. `password_field_refused`: an ordinary text was meant for a password field.
  * `invalid_action`: a click, a text or a scroll lacks something. `invalid_approval`: a yes given to `allowActions()`, or
  * what to take back with `withdrawActions()`, can't be used.
  * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:

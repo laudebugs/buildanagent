@@ -208,6 +208,8 @@ The broker notes how the session has read the element at the moment when the age
 
 For a click on a tick box, a radio button or a switch, the state must be the same too. If the page has ticked a box since, a click would clear it. The agent's own click also changes the state, so it must look again before it clicks the box a second time.
 
+After a handoff, the agent reads the page without what its fields hold, and without the state of its boxes. A click on such a box fails with `element_not_usable`, because the agent could undo what the person ticked. It can open the page again, or hand it over.
+
 What the sessions have read is kept only in memory. It ends in these cases, and the agent then needs a new snapshot:
 
 - **A page loads in the profile**, whichever session or person caused it. A new address without a load changes nothing.
@@ -406,7 +408,7 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `person_required` | The page asks for a payment, a second code, a human check or a sign-in through another company |
 | `element_not_found` | The page has no element with this `ref` now, or the agent hasn't read it |
 | `element_changed` | The element or its page is no longer as the agent read it |
-| `element_not_usable` | The element is disabled or covered, or takes no text |
+| `element_not_usable` | The element is disabled or covered, takes no text, or is a box whose state the agent wasn't shown |
 | `password_field_refused` | An ordinary text was meant for a password field |
 | `invalid_action` | A click, a text or a scroll lacks something |
 | `invalid_approval` | What you gave to `allowActions` or `withdrawActions` can't be used |
