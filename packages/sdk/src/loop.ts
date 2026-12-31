@@ -548,8 +548,10 @@ function toolMessage(entry: ToolCallResult): Message {
 }
 
 /** Records one call's result: the tool message the model reads, the output tool's answer and `tool_call_end`. */
-function recordResult(state: LoopState, entry: ToolCallResult): void {
+function recordResult(state: LoopState, checked: ToolCallResult): void {
   const { output } = state.setup;
+  const { call, result } = checked;
+  const entry = { ...checked, result: state.repeats?.withFoundNews(call, result) ?? result };
   state.append(toolMessage(entry));
   if (output !== undefined && entry.call.name === output.name && entry.result.isError !== true) {
     state.output = entry.result.structured;

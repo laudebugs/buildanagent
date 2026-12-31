@@ -109,7 +109,9 @@ class Rule {
   /** Follows the end of a step: the model has read `messages`, unless a call still waits. */
   stepEnded(messages: Context["messages"], isPaused: boolean): void {
     const told = Object.values(toolTexts(messages)).flatMap((result) =>
-      [...result.matchAll(/In effect: ([^.]*)\./g)].flatMap((match) => (match[1] ?? "").split(", ")),
+      [...result.matchAll(/(?:In effect|did take effect): ([^.]*)\./g)].flatMap((match) =>
+        (match[1] ?? "").split(", "),
+      ),
     );
     for (const id of told) {
       const write = this.writes.get(id);

@@ -32,8 +32,8 @@ export interface OpenWrite {
   readonly at: string;
   /**
    * Set when something has settled this write, and it is kept for the calls that the model planned without knowing.
-   * `found`: a look-up found it in effect, but no result has told the model, so the next call that may repeat it is
-   * stopped. `told`: a result has told the model of that. `retried`: a retry under this write's effect key went through,
+   * `found`: a look-up found it in effect, but no result has told the model, because the call that asked still waits for
+   * a person. The next call that may repeat the write is stopped. `told`: a result has told the model of that. `retried`: a retry under this write's effect key went through,
    * so an identical call gets the same key. A write that is `told` or `retried` leaves the list once every call of the
    * message has its result. Absent for a write that nothing has settled.
    */

@@ -433,6 +433,19 @@ export class RepeatGuard {
     return (result) => this.#open.note({ ...run, ended: runEndOf(result) });
   }
 
+  /**
+   * `result` with the news of the tool's writes that a look-up found in effect and that no result has named yet. The
+   * agent is told with the next result of the tool, whether that call ran or not. Marks them as told, so the result
+   * must reach the transcript.
+   */
+  withFoundNews({ name: tool }: ToolCall, result: ToolResult): ToolResult {
+    const untold = this.list().filter((write) => write.tool === tool && write.settled === "found");
+    if (untold.length === 0) return result;
+    this.#open.markTold(idsOf(untold));
+    const text = fillTemplate(REPEATS.alsoFound, { tool, calls: idsOf(untold).join(", ") });
+    return { ...result, content: [{ type: "text", text }, ...result.content] };
+  }
+
   /** `result` with the news that a look-up let `call` run, if one did. */
   withLookUpNews(call: ToolCall, result: ToolResult): ToolResult {
     if (!this.#ranAfterLookUp.has(call)) return result;

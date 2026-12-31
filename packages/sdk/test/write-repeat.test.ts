@@ -394,19 +394,48 @@ describe("a tool has 100 open writes", () => {
     assert.deepEqual([idsOf(ran), allowed.result.context.openWrites], [["c1", "c2"], undefined]);
   });
 
-  test("a retry of a write that another call's look-up found is stopped, although that call ran", async () => {
+  describe("a look-up finds a write that the call doesn't repeat", () => {
+    const [first] = openWrites;
+    assert.ok(first);
     const lookUp: NonNullable<ToolEffect<Input>["lookUp"]> = async (input) =>
-      writeOutcome({ kind: input.to === openWrites[0]?.input.to ? "applied" : "unknown", operation, next });
-    const { tool, ran } = mailer([], { ...allDifferent, lookUp });
-    const retry = (callId: string) => email(callId, openWrites[0]?.input);
-    const { events, result } = await start(tool, [email("c1"), retry("c2"), retry("c3")], { openWrites });
-    assert.equal(reasonOf(events, "c2"), "FIRST_WRITE_FOUND");
-    assert.deepEqual(idsOf(ran), ["c1", "c3"]);
-    assert.equal(result.context.openWrites?.length, 99);
+      writeOutcome({ kind: input.to === first.input.to ? "applied" : "unknown", operation, next });
+    const news = /^A look-up showed that these earlier send_email calls did take effect: m0\./;
+
+    test("so the call's own result tells the agent at once, and the write leaves the list", async () => {
+      const { tool, ran } = mailer([], { ...allDifferent, lookUp });
+      const { result } = await start(tool, [email("c1"), email("c2", first.input)], { openWrites });
+      assert.match(textOf(result, "c1"), news);
+      assert.match(textOf(result, "c1"), /Sent to ada\.$/);
+      // The agent has read of the first email, so it may send that one anew.
+      assert.doesNotMatch(textOf(result, "c2"), news);
+      assert.deepEqual([idsOf(ran), result.context.openWrites?.length], [["c1", "c2"], 99]);
+    });
+
+    test("and another call of the same message, planned before the agent knew, is still stopped", async () => {
+      const { tool, ran } = mailer([], { ...allDifferent, lookUp });
+      const planned = calls([operation, ADA, "c1"], [operation, first.input, "c2"]);
+      const { events } = await start(tool, [planned], { openWrites });
+      assert.deepEqual([idsOf(ran), reasonOf(events, "c2")], [["c1"], "FIRST_WRITE_FOUND"]);
+    });
+
+    test("also when the call is refused, and when a person answers it after a pause", async () => {
+      const oneMore = [...openWrites, { ...first, callId: "m100", input: { to: "one more" } }];
+      const { tool } = mailer([], { ...allDifferent, lookUp });
+      const refused = await start(tool, [email("c1")], { openWrites: oneMore });
+      assert.match(textOf(refused.result, "c1"), news);
+      assert.equal(reasonOf(refused.events, "c1"), "POSSIBLE_REPEAT");
+
+      const { result } = await start(tool, [email("c1")], { openWrites: oneMore, interactive: true });
+      assert.equal(result.context.openWrites?.[0]?.settled, "found");
+      const resolutions = [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "deny" as const }];
+      const denied = await resumed(tool, result.context, { resolutions });
+      assert.match(textOf(denied.result, "c1"), news);
+      assert.equal(denied.result.context.openWrites?.length, 100);
+    });
   });
 
   test("a yes doesn't settle a write that was found while the person decided", async () => {
-    const [first, ...others] = openWrites;
+    const [first] = openWrites;
     assert.ok(first);
     let answers = 0;
     // The first look-up of each write gives no answer, so a person is asked. The later ones find it.
@@ -418,16 +447,14 @@ describe("a tool has 100 open writes", () => {
     const gate: Interceptors = { beforeToolCall: () => ({ decision: "allow" }) };
     const { interceptors } = answering("allow");
     const planned = calls([operation, ADA, "c1"], [operation, first.input, "c2"]);
-    const { events, result } = await start(tool, [planned, email("c3", others[0]?.input)], {
+    const { events, result } = await start(tool, [planned], {
       openWrites,
       interceptors: composeInterceptors(gate, interceptors),
     });
-    assert.deepEqual(
-      ["c2", "c3"].map((id) => reasonOf(events, id)),
-      ["FIRST_WRITE_FOUND", "FIRST_WRITE_FOUND"],
-    );
-    assert.deepEqual(idsOf(ran), ["c1"]);
-    assert.equal(result.context.openWrites?.length, 98);
+    assert.deepEqual([idsOf(ran), reasonOf(events, "c2")], [["c1"], "FIRST_WRITE_FOUND"]);
+    // The first call's result names the writes that the second one doesn't repeat.
+    assert.match(textOf(result, "c1"), /did take effect: m1, m2, .*, m99\./);
+    assert.equal(result.context.openWrites, undefined);
   });
 
   test("a look-up that never answers holds the call for one time limit, not for a hundred", async () => {

@@ -142,6 +142,8 @@ export const SDK_DEFAULTS = deepFreeze({
       next: "Decide anew. Call {tool} again only for what has not happened yet, or if a further one is wanted.",
       avoid: "Only the new call did not run. The earlier calls did take effect: {calls}.",
     },
+    /** What stands before the next result of the tool when a look-up found writes that no result has named yet. */
+    alsoFound: "A look-up showed that these earlier {tool} calls did take effect: {calls}.",
     /** What stands before the result of a call that ran after a look-up. */
     notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
     /** What follows the denial of a call that a person did not let repeat an earlier one. */
@@ -211,7 +213,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "65b1856222867b6b312b9af1bafd77bf2c6fe2e91b38f417f57cfe284ea73e21";
+export const DEFAULTS_HASH = "04eb0f03301d4eb4b60edb6dc7d65c12722699bf5e05668989d04c5c6bc510d0";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.
