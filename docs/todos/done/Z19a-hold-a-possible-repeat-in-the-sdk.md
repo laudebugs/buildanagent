@@ -160,7 +160,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 ## Tests
 
-One test for each edge case, with a scripted model. `test/repeat-random.test.ts` also follows 350 random conversations with a small model of the rule, over pauses, aborts, `same_key` retries and the limit. The main `same_key` and look-up cases use a real `guardedWrite()` that counts what goes out.
+One test for each edge case, with a scripted model. `test/repeat-random.test.ts` also follows 500 random conversations with a small model of the rule, over pauses, aborts, `same_key` retries and the limit. The main `same_key` and look-up cases use a real `guardedWrite()` that counts what goes out.
 
 ## Verification
 
