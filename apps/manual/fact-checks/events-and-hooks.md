@@ -183,7 +183,7 @@ The chapter's Key points section restates claims the sections above already back
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 114 | LangChain's middleware has six hooks, a wrap hook blocks a tool by answering for it, and `stream()` yields updates | § Six interceptors, § Observers only watch | ✅ | Rows 21, 28 and 80, checked again: `verify/langchain/results/factcheck-api.json` finds six hooks in the docs and in the package, and `verify/langchain/examples/07-middleware.ts` and `08-streaming.ts` pass. LangGraph 1.8.0 deprecated `streamEvents()` with `version: "v3"`, which the chapter doesn't use |
+| 114 | LangChain's middleware has six hooks, a wrap hook blocks a tool by answering for it, and `stream()` yields updates | § Six interceptors, § Observers only watch | ✅ | Rows 21, 28 and 80, checked again: `verify/langchain/results/factcheck-api.json` finds six hooks in the docs and in the package, and `verify/langchain/examples/07-middleware.ts` and `08-streaming.ts` pass. LangChain 1.6.8 deprecated `streamEvents()` with `version: "v3"` on agents and LangGraph 1.8.0 on graphs, which the chapter doesn't use |
 
 ## Tally
 

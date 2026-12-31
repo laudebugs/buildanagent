@@ -9,7 +9,7 @@ description: Use when writing, reviewing or testing TypeScript that imports `lan
 
 ## When to use it
 
-Choose it for the most ready-made middleware (approval, summarisation, call limits, PII) and durable threads with interrupts. Choose the Vercel AI SDK for the thinnest loop, and the OpenAI Agents SDK for guardrails and handoffs ([comparison](../../../docs/comparison/deep-comparison.md)).
+Choose it for ready-made middleware (approval, summarisation, call limits, PII) and durable threads with interrupts. Choose the Vercel AI SDK for the thinnest loop, and the OpenAI Agents SDK for guardrails and handoffs ([comparison](../../../docs/comparison/deep-comparison.md)).
 
 ## Minimal setup
 
@@ -33,7 +33,7 @@ const Triage = z
   .meta({ title: "Triage" });                         // the title names the structured-output tool
 
 const agent = createAgent({
-  model: "anthropic:claude-sonnet-4-6",               // always "provider:model"; newer Claude models: see Gotchas
+  model: "anthropic:claude-sonnet-4-6",               // always "provider:model"; accepts the plain schema below, newer Claude models don't: see Gotchas
   tools: [lookupCustomer, escalate],
   systemPrompt: "Look up the customer, escalate a checkout failure to on-call once, then classify it either way.",
   middleware: [humanInTheLoopMiddleware({ interruptOn: { escalate: { allowedDecisions: ["approve", "reject"] } } })],
@@ -58,13 +58,13 @@ if (first.__interrupt__) {
 - **`responseFormat`** yields a typed `result.structuredResponse`. With a model whose profile supports native structured output it uses JSON mode; otherwise the schema becomes a tool named after its title.
 - **Threads:** a checkpointer keeps history per `configurable.thread_id`; a new id starts empty.
 - **Recursion limit:** 25 graph super-steps by default (≈13 model calls with tools), then `GraphRecursionError`. Set `recursionLimit` at the top level of the config, not in `configurable`.
-- **Streaming:** `agent.stream(input, { streamMode: "updates" })` yields `{ model_request }`, `{ tools }`, …; `"values"` yields full states. Don't use `streamEvents(…, { version: "v3" })` on an agent or graph: LangGraph 1.8.0 deprecated it.
+- **Streaming:** `agent.stream(input, { streamMode: "updates" })` yields `{ model_request }`, `{ tools }`, …; `"values"` yields full states. Don't use `streamEvents(…, { version: "v3" })` on an agent or graph: LangChain 1.6.8 deprecated it on agents and LangGraph 1.8.0 on graphs, and LangGraph 2.0 will remove it.
 
 ## Gotchas (from the fact-check)
 
 - **Bare model ids must match a known prefix** (`gpt-3/4/5`, `o1/o3/o4`, `claude`, `gemini`, …). The docs' `"gpt-6.1-sol"` throws "Unable to infer model provider". Always write `"openai:…"` or `"anthropic:…"`.
-- **A plain `responseFormat` schema forces a tool call (`tool_choice: "any"`)** unless the model's profile lists native structured output. Claude Sonnet 5.5 and 5.6 and Opus 5.5 and 5.6 answer a forced call with a 400 error. On those models write `responseFormat: providerStrategy(Triage)`, with `providerStrategy` from `langchain`.
-- **Model ids retire.** Anthropic retired `claude-sonnet-4-5` on 2026-11-30, and requests to it fail. Check the id against the provider's list.
+- **On newer Claude models, write `responseFormat: providerStrategy(Triage)`**, with `providerStrategy` from `langchain`. A plain schema forces a tool call (`tool_choice: "any"`) unless the model's profile lists native structured output. Sonnet 5.5 and 5.6, Opus 5.5 and 5.6, and Mythos 5.1 answer a forced call with a 400 error, and so does any other Claude model with manual extended thinking (`thinking: { type: "enabled" }`). From `@langchain/anthropic` 1.6.11 on, a plain schema works on Sonnet 5.6 and Opus 5.6 too.
+- **Model ids retire.** Anthropic retired `claude-sonnet-4-5` on 2026-11-30, and requests to it fail. It will retire `claude-sonnet-4-6` no sooner than 2027-02-17. Check the id against the provider's list.
 - **A checkpointed agent throws without a `thread_id`.** Pass one on every call.
 - **`runtime.store` is LangGraph's store at run time** (`get`, `put`), but `ToolRuntime` from `@langchain/core/tools` types it as core's `BaseStore` (`mget`/`mset`). Cast it: `runtime.store as unknown as InMemoryStore`.
 - **`message.content` is `string | ContentBlock[]`.** Narrow it before string use; read `tool_calls` only from an `AIMessage`.
