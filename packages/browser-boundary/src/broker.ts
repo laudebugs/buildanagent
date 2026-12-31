@@ -74,7 +74,6 @@ import {
   personRequired,
   ReadElements,
   readScroll,
-  requireRead,
   requireSameAsShown,
   requireSession,
   requireText,
@@ -785,10 +784,10 @@ class ListedSitesBroker implements BrowserBroker {
       this.#requireNotLeft(view);
       const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
       const shown = redactSnapshot(readable, this.#withPasswords(secrets));
+      const isWanted = !stop.aborted && !running.isSessionEnded;
       // After a move, nobody knows which page the elements belong to.
-      if (!hasMoved && !stop.aborted && !running.isSessionEnded) {
-        profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
-      }
+      if (isWanted && hasMoved) profile.readElements.noteLost(sessionId);
+      if (isWanted && !hasMoved) profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
       const isPartlyRemembered = snapshot.nodes.length > MAX_READ_ELEMENTS;
       return { ...withStepNumbers(shown, found), ...(isPartlyRemembered ? { isPartlyRemembered } : {}) };
     }).finally(() => this.#runningSnapshots.delete(running));
@@ -913,7 +912,7 @@ class ListedSitesBroker implements BrowserBroker {
       return;
     }
     requireExactAction(only);
-    const element = requireRead(this.#profiles.auth.readElements.get(sessionId, only.targetRef));
+    const element = this.#profiles.auth.readElements.require(sessionId, only.targetRef);
     // Both are cleaned, because a password can have become known since the person was asked.
     requireSameAsShown(this.#cleanedElement(only.element), this.#cleanedElement(element.shown));
     this.#allowances.allowStep({ sessionId, sites, step: only, element });
@@ -1257,7 +1256,7 @@ class ListedSitesBroker implements BrowserBroker {
       const snapshot = await this.#lookBeforeAction(partition, stop);
       const obstacle = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
       if (obstacle !== undefined) throw personRequired(partition, obstacle.kind);
-      const current = profile.readElements.get(sessionId, targetRef);
+      const current = profile.readElements.require(sessionId, targetRef);
       const { element, shown } = findWantedElement(snapshot, { targetRef, asked, current, comparesState });
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);

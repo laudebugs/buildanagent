@@ -123,6 +123,14 @@ const elementNotFound = () =>
     "The page has no element with this ref that you have read, so nothing was done. Take a new snapshot.",
   );
 
+/** The error for a session whose last snapshot doesn't count, because the page moved during it. */
+const readingLost = () =>
+  new BrowserBoundaryError(
+    "element_not_found",
+    "The page moved on or changed its address while you read it, so your last snapshot doesn't count. Nothing was " +
+      "done. Take a new snapshot. If that keeps happening, you can't act on this page.",
+  );
+
 /** The error for a click on a box whose state the agent wasn't shown. */
 const stateNotShown = () =>
   new BrowserBoundaryError(
@@ -207,19 +215,25 @@ export const MAX_READ_ELEMENTS = 10_000;
 /** How many sessions have what they read remembered. An app can start new ones without ending the old. */
 export const MAX_READING_SESSIONS = 20;
 
+/** What one session has read of the shown page. */
+interface Reading {
+  /** By their `ref`. The one that was read longest ago comes first. */
+  readonly elements: Map<string, ReadElement>;
+  /** Whether the page moved during the session's last snapshot, so that it doesn't count. */
+  isLastLost: boolean;
+}
+
 /**
  * The role, the name and the state of each element of the shown page, as each session's agent last read them. A session acts only
  * on what it has read itself, because another one can have read a newer name that this one doesn't know.
  */
 export class ReadElements {
-  /** The elements by their `ref`, by session. The session that read last comes last. */
-  readonly #bySession = new Map<string, Map<string, ReadElement>>();
+  /** The session that read last comes last. */
+  readonly #bySession = new Map<string, Reading>();
 
   /** Takes the elements of a snapshot, and the same elements in the same order as the session's agent gets them. */
   remember(sessionId: string, nodes: readonly SnapshotNode[], shownNodes: readonly SnapshotNode[]): void {
-    const elements = this.#bySession.get(sessionId) ?? new Map<string, ReadElement>();
-    this.#bySession.delete(sessionId);
-    this.#bySession.set(sessionId, elements);
+    const { elements } = this.#noteReading(sessionId, false);
     for (const [index, node] of nodes.slice(0, MAX_READ_ELEMENTS).entries()) {
       const shownNode = shownNodes[index];
       if (shownNode === undefined) continue;
@@ -229,12 +243,32 @@ export class ReadElements {
     }
     const oldestRefs = [...elements.keys()].slice(0, Math.max(0, elements.size - MAX_READ_ELEMENTS));
     for (const ref of oldestRefs) elements.delete(ref);
+  }
+
+  /** Notes that a session's snapshot doesn't count. What it had read of the page before stays. */
+  noteLost(sessionId: string): void {
+    this.#noteReading(sessionId, true);
+  }
+
+  #noteReading(sessionId: string, isLastLost: boolean): Reading {
+    const reading = this.#bySession.get(sessionId) ?? { elements: new Map<string, ReadElement>(), isLastLost };
+    reading.isLastLost = isLastLost;
+    this.#bySession.delete(sessionId);
+    this.#bySession.set(sessionId, reading);
     const [longestAgo] = this.#bySession.keys();
     if (this.#bySession.size > MAX_READING_SESSIONS && longestAgo !== undefined) this.forgetSession(longestAgo);
+    return reading;
   }
 
   get(sessionId: string, targetRef: string): ReadElement | undefined {
-    return this.#bySession.get(sessionId)?.get(targetRef);
+    return this.#bySession.get(sessionId)?.elements.get(targetRef);
+  }
+
+  /** The same, but it throws `element_not_found` when the session hasn't read the element. */
+  require(sessionId: string, targetRef: string): ReadElement {
+    const element = this.get(sessionId, targetRef);
+    if (element !== undefined) return element;
+    throw this.#bySession.get(sessionId)?.isLastLost === true ? readingLost() : elementNotFound();
   }
 
   forgetSession(sessionId: string): void {
@@ -253,7 +287,7 @@ interface WantedElement {
   /** How the session had read it when the agent asked for the action. The agent decided on this one. */
   readonly asked: ReadElement | undefined;
   /** How the session has read it by now, when the action's turn has come. */
-  readonly current: NamedElement | undefined;
+  readonly current: NamedElement;
   /** Whether the state of a box counts. It does for a click, and says nothing about a text or a scroll. */
   readonly comparesState: boolean;
 }
@@ -267,20 +301,13 @@ export function findWantedElement(
   { targetRef, asked, current, comparesState }: WantedElement,
 ): { readonly element: SnapshotNode; readonly shown: ShownElement } {
   const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
-  if (asked === undefined || current === undefined) throw elementNotFound();
-  if (element === undefined || others.length > 0) throw elementNotFound();
+  if (asked === undefined || element === undefined || others.length > 0) throw elementNotFound();
   const isAsAsked = ({ role, name, state }: NamedElement) =>
     role === asked.role && name === asked.name && (!comparesState || state === asked.state);
   const isStateShown = asked.state !== undefined && asked.shown.state === asked.state;
   if (comparesState && ROLES_WITH_STATE.includes(asked.role) && !isStateShown) throw stateNotShown();
   if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
   return { element, shown: asked.shown };
-}
-
-/** Throws `element_not_found` when the session's agent hasn't read the element. */
-export function requireRead(element: ReadElement | undefined): ReadElement {
-  if (element === undefined) throw elementNotFound();
-  return element;
 }
 
 /** Throws `element_changed` unless a person saw the element as the session's agent has read it by now. */

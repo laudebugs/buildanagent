@@ -399,6 +399,48 @@ describe("what a session has read", () => {
     assert.equal(shell.clicked.length, 2);
   });
 
+  test("a page that changes its address during each snapshot can't be acted on, and the error says why", async () => {
+    let count = 0;
+    let isRestless = true;
+    const { broker, click, look, shell } = await setUp({
+      changeShell: (fake) => {
+        let report: Parameters<BrowserShellAdapter["onVerifiedOriginChanged"]>[0] = () => {};
+        return {
+          onVerifiedOriginChanged: (listener) => {
+            report = listener;
+            return fake.onVerifiedOriginChanged(listener);
+          },
+          snapshotAccessibility: async (options) => {
+            count += 1;
+            const url = `${SHOP}/mugs#${count}`;
+            if (isRestless)
+              report({ url, host: "shop.example", isHttps: true, partition: "auth", change: "address_changed" });
+            return fake.snapshotAccessibility(options);
+          },
+        };
+      },
+    });
+    const targetRef = (await look()).nodes[2]?.ref ?? "";
+    assert.match(
+      (await rejects(click(), "element_not_found")).message,
+      /changed its address while you read it, .* If that keeps happening/,
+    );
+    const only = { action: "click", targetRef, element: ADD } as const;
+    assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP], only }), /changed its address/);
+    assertUntouched(shell);
+    isRestless = false;
+    assert.doesNotMatch(
+      (await rejects(click("Add to cart", { sessionId: "s" }), "element_not_found")).message,
+      /address/,
+    );
+    await look();
+    await click();
+    assert.doesNotMatch(
+      (await rejects(click("Add to cart", { targetRef: "e999" }), "element_not_found")).message,
+      /address/,
+    );
+  });
+
   test("stays when only the yes for a site is taken back", async () => {
     const { broker, click } = await setUpTwo();
     broker.withdrawActions({ sessionId: SESSION, sites: [SHOP] });
