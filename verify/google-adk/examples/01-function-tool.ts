@@ -1,6 +1,6 @@
 // An LlmAgent with a FunctionTool: the zod schema becomes the function declaration, ADK validates the
 // model's arguments before the tool runs, a non-object result is wrapped as {result}, and the tool result
-// goes back to the model before the final answer. Several calls in one model turn run sequentially.
+// goes back to the model before the final answer. Several calls in one model turn run concurrently.
 // Docs: docs/tools-custom/function-tools.md (return values, lines 350-355); docs/agents/llm-agents.md.
 import { FunctionTool, InMemoryRunner, isFinalResponse, LlmAgent } from "@google/adk";
 import { z } from "zod";
@@ -61,19 +61,20 @@ check(
   "ADK prepends an identity preamble to the instruction",
 );
 
-// Two function calls in one model turn run one after the other in 2.5.0: the second starts after the
-// first ends. Python ADK runs them concurrently since 1.10.0 (docs/tools-custom/performance.md).
+// Two function calls in one model turn run concurrently since 2.6.0 (adk-js #1416), so their runs overlap.
+// Up to 2.5.0 the second waited for the first.
 {
-  const spans: Array<[string, number, number]> = [];
+  const SLOW_MS = 100; // long enough that both starts fall inside it
+  const spans: Array<{ name: string; startedAt: number; endedAt: number }> = [];
   const slow = (name: string) =>
     new FunctionTool({
       name,
       description: `Slow lookup ${name}.`,
       parameters: z.object({}),
       execute: async () => {
-        const start = performance.now();
-        await new Promise((r) => setTimeout(r, 100));
-        spans.push([name, start, performance.now()]);
+        const startedAt = performance.now();
+        await new Promise((r) => setTimeout(r, SLOW_MS));
+        spans.push({ name, startedAt, endedAt: performance.now() });
         return { ok: name };
       },
     });
@@ -100,6 +101,8 @@ check(
   const s = await r.sessionService.createSession({ appName: "par", userId: "u1" });
   const ev = await turn(r, s.id, "look up both");
   check(responses(ev).length === 2, "both calls from one model turn get a functionResponse");
-  const [a, b] = spans;
-  check(a && b && b[1] >= a[2], "the second call starts only after the first finishes (sequential, not parallel)");
+  check(spans.length === 2, "both tools ran");
+  const lastStart = Math.max(...spans.map((span) => span.startedAt));
+  const firstEnd = Math.min(...spans.map((span) => span.endedAt));
+  check(lastStart < firstEnd, "both calls are running at the same time (concurrent, not one after the other)");
 }

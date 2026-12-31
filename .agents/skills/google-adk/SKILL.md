@@ -1,15 +1,15 @@
 ---
 name: google-adk
-description: Use when writing, reviewing or testing TypeScript that imports `@google/adk` (LlmAgent, Runner, InMemoryRunner, FunctionTool, session state and its user:/app:/temp: prefixes, callbacks, BasePlugin, outputSchema, outputKey, requireConfirmation, the graph Workflow, a BaseLlm test subclass). Gives the verified 2.5.0 setup, the confirm-and-resume flow, the gotchas from our fact-check, and how to test offline with a scripted BaseLlm.
+description: Use when writing, reviewing or testing TypeScript that imports `@google/adk` (LlmAgent, Runner, InMemoryRunner, FunctionTool, session state and its user:/app:/temp: prefixes, callbacks, BasePlugin, outputSchema, outputKey, requireConfirmation, the graph Workflow, a BaseLlm test subclass). Gives the verified 2.7.0 setup, the confirm-and-resume flow, the gotchas from our fact-check, and how to test offline with a scripted BaseLlm.
 ---
 
-# Google ADK for TypeScript (`@google/adk@2.5.0`, `@google/genai@2.32.0`)
+# Google ADK for TypeScript (`@google/adk@2.7.0`, `@google/genai@2.32.0`)
 
 An `LlmAgent` holds the model, instruction, tools and callbacks; a `Runner` drives it over a session and yields every event. ADK is Python-first, so its docs undersell the TypeScript port (they deny it `requireConfirmation`) and oversell it (they promise `outputSchema` enforcement it lacks). Full reference: [`docs/reference/google-adk/guide.md`](../../../docs/reference/google-adk/guide.md); findings: [`fact-check.md`](../../../docs/reference/google-adk/fact-check.md); verified examples: [`verify/google-adk/examples/`](../../../verify/google-adk/examples/).
 
 ## When to use it
 
-Choose ADK for Gemini-first agents and graph workflows in Node.js, if you will re-validate structured output and check each "Python only" docs tag against the `.d.ts`. Choose the Vercel AI SDK for the thinnest loop across providers, the OpenAI Agents SDK for guardrails, handoffs and approvals that survive a restart, and LangChain.js for ready-made middleware ([feature table](../../../docs/comparison/feature-table.md#choose-by-the-safety-work-you-want-to-own)). TypeScript 2.5.0 lacks 14 Python features, among them LiteLLM (so no Ollama or vLLM), context caching and session rewind ([gaps](../../../docs/comparison/typescript-gaps.md#google-adk-the-port-trails-python-by-14-features-but-the-docs-undersell-it-by-15)).
+Choose ADK for Gemini-first agents and graph workflows in Node.js, if you will re-validate structured output and check each "Python only" docs tag against the `.d.ts`. Choose the Vercel AI SDK for the thinnest loop across providers, the OpenAI Agents SDK for guardrails, handoffs and approvals that survive a restart, and LangChain.js for ready-made middleware ([feature table](../../../docs/comparison/feature-table.md#choose-by-the-safety-work-you-want-to-own)). Of the 167 docs sections tagged Python-only, 48 cover an API that TypeScript 2.7.0 lacks, among them LiteLLM (so no Ollama or vLLM), YAML agents and the Bash tool ([gaps](../../../docs/comparison/typescript-gaps.md#google-adk-the-docs-tag-167-sections-python-only-and-the-port-has-the-whole-api-for-60)).
 
 ## Minimal setup
 
@@ -80,8 +80,8 @@ The setup trims the capstone [`08-triage-agent.ts`](../../../verify/google-adk/e
 - **`outputSchema` is only logged.** Non-JSON or invalid JSON lands in `outputKey` with no error event, and an agent without `outputKey` never checks at all. Parse the stored value with your own zod schema (F10).
 - **`Workflow` is experimental:** constructing one logs a warning, but the `.d.ts` has no tag, so your editor stays silent (F8). `SequentialAgent`, `ParallelAgent` and `LoopAgent` are deprecated, and a `Workflow` cannot yet be an `LlmAgent` sub-agent (F13). Pin the minor version either way.
 - **Callback and plugin parameter names differ.** Agent callbacks take `({ tool, args, context })` and `({ context, request })`; plugin hooks take `({ tool, toolArgs, toolContext })` and `({ callbackContext, llmRequest })` (F12). Hooks take one object: the docs' positional `beforeAgentCallback(agent, context)` gets `context === undefined` (F1).
-- **"Python only" tags are often wrong for TypeScript.** 152 of the docs' 261 support tags list Python but not TypeScript, yet 2.5.0 ships 15 of those features, including `App` plugins (F9), `runLive`, resumability and `DatabaseSessionService`. Check the `.d.ts` before you rule a feature out.
-- **Tool calls from one model turn run in sequence,** unlike Python. Merge slow, independent lookups into one tool (F11).
+- **"Python only" tags are often wrong for TypeScript.** 167 of the docs' 288 support tags list Python but not TypeScript, yet the 2.7.0 typings declare the whole API behind 60 of them, including `runLive`, context caching, session rewind and `DatabaseSessionService`. The docs also deny `App` plugins in prose (F9). Check the `.d.ts` before you rule a feature out.
+- **Tool calls from one model turn run concurrently** since 2.6.0. Make each tool safe to run beside the others, and put steps that need an order inside one tool (F11).
 - **Copied doc code breaks in three ways:** `import type` on a runtime helper such as `createEvent` (F3), `Event`/`createEvent` imported from `@google/genai` instead of `@google/adk` (F4), and a plain function in `tools` instead of a `FunctionTool` (F6).
 
 ## Test offline

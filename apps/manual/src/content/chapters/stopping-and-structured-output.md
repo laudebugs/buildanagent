@@ -177,7 +177,7 @@ As of November 2026, every SDK in this book has a route to structured output, an
 | Google ADK `outputSchema`{checked=row-52}, TypeScript | Logs the error and stores the answer anyway, as raw text when it is not JSON and as the invalid object when it breaks the schema |
 :::
 
-Watch the ADK row. Its TypeScript port (version 2.5.0, as of November 2026) logs the error but does not throw, so the stored value can be anything. Validate it again yourself before you use it.
+Watch the ADK row. Its TypeScript port (version 2.7.0, as of December 2026) logs the error but does not throw, so the stored value can be anything. Validate it again yourself before you use it.
 
 ## Constrained decoding still lets a refusal, a cut-off answer and a wrong-case value through
 
