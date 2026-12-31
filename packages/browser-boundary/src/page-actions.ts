@@ -16,7 +16,7 @@ import { isSignIn } from "./handoff.js";
 
 /** What an agent wants to read, for the broker's `snapshotAccessibility()`. */
 export interface AgentSnapshotOptions extends SnapshotOptions {
-  /** The session whose agent reads the page. It can then act on the elements that it gets, and no other session can. */
+  /** The session whose agent reads the page. Only this session can act on what the snapshot shows. */
   readonly sessionId: string;
 }
 

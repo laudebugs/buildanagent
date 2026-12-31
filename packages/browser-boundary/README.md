@@ -207,7 +207,7 @@ In `public`, nobody is signed in, so the agent acts there without a question.
 
 #### Some steps always go to the person
 
-On a page that asks for a payment, a second code, a human check or a sign-in through another company, also beside something else, a click or a text fails with `person_required`, also with a yes. The agent can still read and scroll there, and hand the page over. On a plain sign-in page, it may press the button itself.
+Some pages ask for a payment, a second code, a human check or a sign-in through another company. A click or a text there fails with `person_required`, even with a yes, and even if the page also asks for something else. The agent can still read and scroll there, and hand the page over. On a plain sign-in page, it may press the button itself.
 
 **The broker is only as good as the shell's detection of a payment.** If the shell doesn't name the obstacle, the broker can't know that a button buys something, and a click with a yes goes through.
 
@@ -223,7 +223,7 @@ For a click on a tick box, a radio button or a switch, the state must be the sam
 
 After a handoff, the agent reads the page without what its fields hold, and without the state of its boxes. A click on such a box fails with `element_not_usable`, because the agent could undo what the person ticked. It can open the page again, or hand it over.
 
-What the sessions have read is kept only in memory. It ends in these cases, and the agent then needs a new snapshot:
+What the sessions have read is kept only in memory. The broker forgets it in these cases, and the agent then needs a new snapshot:
 
 - **A page loads in the profile**, whichever session or person caused it. A new address without a load changes nothing.
 - **A person takes the page over**, because they may have changed what a button stands for. That holds for every session, also when the page is the same afterwards.

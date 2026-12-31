@@ -37,6 +37,11 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 - Each snapshot names its session, and a session acts only on what it has read itself. So every tool passes its run's `sessionId` to the broker. After a load, a handoff or a restart, the agent takes a new snapshot first.
 - A tool of its own asks for the yes. Its input holds the sites and, for one step, the action itself. It always needs an approval, and then calls `allowActions()`. The harness covers a repeated call with the same input, so a yes for the session also counts after a restart.
 
+**What `Z4b8` leaves to this todo:**
+
+- `approval_required` names the element in `element`. For a yes that covers one step, the question shows it, and the tool passes it to `allowActions()` in `only`. If the agent has read another element there since, that call throws `element_changed`, and the person is asked again.
+- `sites` can hold a known secret, because a page chooses its subdomain under an entry such as `*.shop.example`. A tool's input goes into the log, so the tool must check the sites first.
+
 ## Scope
 
 **In scope:**
@@ -121,6 +126,7 @@ The owner decides each question below.
 - **Before the start: how much of a page does the model read at once?** A page can hold thousands of elements, and each one costs tokens. A: a fixed limit that the app can change. B: no limit unless the app sets one. Recommendation: A. The owner also decides the number.
 - **Before the start: which risk does each tool declare?** Opening and looking change nothing on most sites, but an address alone can place an order on a careless one. The answer decides which calls ask for an approval by default.
 - **Before the start: does "sign in" ask for an approval?** The broker asks nobody before it fills in a password. A: yes by default, and "allow for this session" covers one handle. B: no, the site of the password and the lists of sites are enough. Recommendation: A, because a sign-in opens the person's account to the agent.
+- **Before the start: may the same yes for one step be recorded twice?** Each call to `allowActions()` with `only` allows one more step, so two calls allow two clicks. That can happen when the asking tool runs again after a restart, or under an earlier yes. A: the tool records a yes once for each approval. B: the broker counts equal yeses as one, and a person can't allow the same step twice in advance. Recommendation: A, because only the tool knows which approval a call belongs to.
 - **Before the start: how does the model learn which passwords exist?** A: the app lists the handles in the tool's description. B: `SecretStore` gets a method that lists them, which every store must then support. Recommendation: A, because the app then decides what the model sees.
 - **Before the start: may the agent open a step, or a listed address, in the person's own browser by itself?** A: only after an approval. B: yes, within the broker's rules. Recommendation: A, because a window that opens by itself startles people.
 

@@ -27,13 +27,13 @@ Let an agent act on a page without acting behind a person's back. The broker che
 
 **What the owner decided on 2026-12-29:**
 
-- If the state of a tick box or a radio button has changed since the agent read it, nothing is clicked, and the agent looks again.
 - In the `auth` profile, the agent asks before its first action on a site, and the person can allow that site for the session. In `public`, it acts without a question.
 - A step on a payment page always goes to the person. A payment page is every page that asks for payment details, and every page where one click places a paid order, also with a saved card.
 - Typing ordinary text follows the same rule as clicking, and one yes covers both on that site.
 - Ordinary text for a password field is always refused. The agent reads that it should use the password fill or hand the page over.
 - The agent may act inside a frame only if the frame's own site, the page and every frame around the element are on the profile's list.
 - If an element's role or name has changed since the agent read it, nothing is clicked, and the agent looks again.
+- If the state of a tick box or a radio button has changed since the agent read it, nothing is clicked, and the agent looks again.
 - A click that wants a new window opens the page in the same window, in place of the current page.
 - A download, a file picker, another app or a dialog box that a click sets off is stopped, and a box is answered with Cancel. The agent reads what happened, and can hand the page over.
 - Enter after typing, choices from lists, tick boxes and radio buttons are in, under the same yes as clicks.
@@ -99,6 +99,11 @@ Let an agent act on a page without acting behind a person's back. The broker che
 | A click or a text for an element in a frame from a site off the list, or with one around it | Refused |
 | An element that only another session has read | Nothing is clicked or typed, and the call fails |
 | An element that changed, and only another session has read the change | `element_changed` |
+| A snapshot that shows another name while a click waits or runs beside it | `element_changed` for the click |
+| A yes for one step, after the session has read another element there | `allowActions()` throws `element_changed` |
+| A click on a box after a handoff, before the page loads anew | `element_not_usable`, because the agent wasn't shown the state |
+| A page with more than 10,000 elements | The first 10,000 can be used, and the agent reads that there are more |
+| A page that changes its address during each snapshot | `element_not_found`, and the agent reads why |
 | A session that acts after a handoff, a load or a restart without a new snapshot | `element_not_found` |
 | A click whose page fails to load | The agent reads that the click was done and that the load failed |
 | A text that the page answers with a payment form | The text stays, and the agent reads that Enter wasn't pressed |
@@ -144,13 +149,15 @@ pnpm test
 
 The agent can click, scroll and type ordinary text through `click()`, `scroll()` and `typeText()`. In `auth`, the broker refuses each click and each text until `allowActions()` has recorded a person's yes for the exact site.
 
-**The order of the checks.** The broker checks the handoff lock and waits for earlier actions and fills in the profile. Then it looks at the page and checks the list, every obstacle, the element, the sites of the frames, the state of a box and the yes. The shell gets the action right after that, and checks the page once more itself.
+**The order of the checks.** The broker checks the handoff lock and waits for earlier actions and fills in the profile. It has noted by then how the agent had read the element when it asked. Then it looks at the page and checks the list, every obstacle, the element with the state of a box, the sites of the frames and the yes. The shell gets the action right after that, and checks the page once more itself.
 
 **Proposals by the builder, which the owner was not asked about:**
 
 - The new codes are `element_not_found`, `element_changed`, `element_not_usable`, `password_field_refused`, `invalid_action` and `invalid_approval`. The error for `approval_required` lists in `sites` only the sites that lack a yes.
 - A yes for one step is used up when nobody knows whether the step happened, and when a text is in but Enter was refused. A page that loads ends it.
-- Such a yes holds for the element as the agent last read it, with its role, its name and the state of a box.
+- Such a yes holds for the element as the person saw it, with its role, its name and the state of a box. `approval_required` names that element in `element`, and the app passes it on in `only`. Known secrets are replaced in it, and compared that way. So when only a secret in the name has changed, the person's yes still counts, because both look the same to them.
+- An action counts for the element as the agent had read it when it asked. If the session has read another one there since, nothing is done.
+- After a handoff, a click on a tick box, a radio button or a switch fails with `element_not_usable` until the page loads anew. So does one on a box to which the shell gives no state.
 - After its own click on a box, the agent must look again before it clicks the box a second time, because the state is another one then.
 - What a text field or a list holds is no state. An action goes ahead although it has changed.
 - Scrolling to a box doesn't compare its state.
@@ -158,15 +165,22 @@ The agent can click, scroll and type ordinary text through `click()`, `scroll()`
 - What the sessions have read ends for all of them when a page loads in the profile, whoever caused it. A new address without a load ends nothing.
 - It also ends for all of them when a person takes the profile over, although the page may be the same afterwards. The person can have changed what a button stands for.
 - It is never stored. After a restart, the agent reads the page again. An app can't record a yes for one step before that, so the person is asked again.
-- A session ends with `withdrawActions()` without `sites`, which also forgets what it has read. An app that forgets the call loses nothing, because a page load ends the memory too.
-- The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. The session that read longest ago is forgotten first. When one session's elements exceed the limit, only its newest snapshot counts.
+- A session ends with `withdrawActions()` without `sites`, which also forgets what it has read. When an app forgets the call, a page load still ends what was read. A yes for sites stays as long as the broker lives, also for a session that uses the same id again.
+- The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. What was read longest ago is forgotten first. Of a longer snapshot, the first 10,000 count, and `isPartlyRemembered` is true.
 - `click()` and `typeText()` pass on `hasLoadFailed` and `enterRefused` from the shell under the same names.
 - `hasNewPage` is true after a load, and false when a page changes only its address.
-- On a page without a site of its own, every action fails with `egress_host_blocked`.
+- On a page without a site of its own, every action fails with `egress_host_blocked`. So does a scroll to an element in a frame without one, and in `auth` to one in a frame without `https`.
+- A line break in a text never presses Enter, whatever the kind of field. A shell must guarantee that.
 
-**Names that nobody has approved yet:** the error codes above, `sessionId`, `sites`, `only`, `targetRef`, `pressEnter`, `direction`, `hasNewPage`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused` and `hasMoved`. The types are `AgentSnapshotOptions`, `ClickAction`, `TextAction`, `ScrollAction`, `ClickResult`, `TextResult`, `ScrollResult`, `ExactAction`, `ActionApproval` and `ActionWithdrawal`.
+**Still open, for the owner.** Nothing is built for these:
 
-**Checks.** Each check of the broker was removed once by hand, and a test failed each time. Three cases of the suite run the new methods behind the broker.
+- Should the agent see the states of boxes after a handoff? Today it reads none until the page loads anew, and a click on a box is refused. Seeing them would let it go on, but it would also learn what the person ticked.
+- Should a yes for one step end at a handoff? Today it still counts for the same element once the agent has read the page again. The person can have changed what a button stands for.
+- Should other elements with a state be compared too, such as a menu entry with a tick or a button that stays pressed? Today only a tick box, a radio button and a switch are.
+
+**Names that nobody has approved yet:** the error codes above, `sessionId`, `sites`, `only`, `targetRef`, `pressEnter`, `direction`, `element`, `isPartlyRemembered`, `hasNewPage`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused` and `hasMoved`. The types are `AgentSnapshotOptions`, `ClickAction`, `TextAction`, `ScrollAction`, `ClickResult`, `TextResult`, `ScrollResult`, `ShownElement` with `role`, `name` and `state`, `ExactAction`, `ActionApproval` and `ActionWithdrawal`.
+
+**Checks.** The first review broke 35 rules of the broker one at a time, and seven of these changes went unnoticed. Each of the seven now makes a test fail. Three cases of the suite run the new methods behind the broker.
 
 ## Definition of done
 
