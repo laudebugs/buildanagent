@@ -284,11 +284,19 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 164 | Pi 1.11.0 sets no cap on turns, and a run ends after a batch of tool calls whose results all set `terminate: true` | Opening, [[tbl:default-caps]], § A schema | ✅ | Rows 7 and 49, checked again: `packages/agent/src/agent-loop.ts` at `v1.11.0` has no turn limit, and `verify/pi/examples/08-triage-agent.ts` passes |
 
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 165 | Since 7.0.181 the AI SDK's result has a second field, `stoppedBy`, and it is `"stop-condition"` for the capped run, while `finishReason` stays `"tool-calls"` | § Two stop reasons, key points | ✏️ | Corrects rows 28, 72, 128 and 133, which found no such field in 7.0.173. Loop Control at tag `ai@7.1.17` (`04-loop-control.mdx`): "`finishReason` only describes the last model call". `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` checks both values on the run of the listing |
+| 166 | A capped run returns without an error; `stoppedBy` is `"stop-condition"` for a cap and for a done tool alike; only the `ToolLoopAgent`'s default cap logs a warning | § Two stop reasons, key points | ✏️ | Corrects row 34. The same page lists four values, `model`, `stop-condition`, `tool-without-execute` and `approval`, and none names the condition. `hasToolCall` is a stop condition too. Example 07 checks the warning (row 21) |
+| 167 | At 7.1.17, `ToolLoopAgent` still stops after 20 steps, `generateText` after one, there are still seven finish reasons, and the quotes from Loop Control and Generating Structured Data still stand | Opening, § Two stop reasons, § A schema | ✅ | `verify/vercel-ai-sdk/results/factcheck-api.json` for the 20; `01-generate-text.mdx`, "Default: isStepCount(1)."; the quotes were searched for in the mirror at tag `ai@7.1.17` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 144 |
-| ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 163) |
+| ✅ confirmed | 145 |
+| ✏️ corrected | 15 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163, 165 and 166) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 164 |
+| Total | 167 |

@@ -238,11 +238,18 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 164 | Pi's `transformMessages` drops thinking from a different model, with the quoted comment, in `@earendil-works/pi-ai@1.11.0` | § Reasoning | ✅ | Row 71, checked again: `packages/ai/src/api/transform-messages.ts` is identical at `v1.5.2` and `v1.11.0` |
 
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 165 | The AI SDK still honors a retry hint between 0 and 60 seconds and otherwise uses its own backoff | § Retries | ✅ | Rows 34 and 110, checked again in `ai@7.1.17`: `getRetryDelayInMs` uses the hint only when it is at least 0 and either below 60,000 ms or below the backoff |
+| 166 | Some Claude models reject a forced tool call, and the AI SDK then lets the model choose and adds a warning | § Caching, `prepareStep` | ✅ | Anthropic's tool-use docs, read 2026-12-31, name the models, among them Sonnet 5.5 and 5.6. `@ai-sdk/anthropic@4.0.127` `dist/index.js`, `rejectsForcedToolUse`: it sends `auto` and adds a warning. Read, not run |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 138 |
+| ✅ confirmed | 140 |
 | ✏️ corrected | 15 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 164 |
+| Total | 166 |

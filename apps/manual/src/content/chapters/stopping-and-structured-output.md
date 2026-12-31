@@ -87,14 +87,14 @@ Our SDK's `budgetUsd`{checked=row-101} checks before the call instead. Before ea
 
 ## Every run has two stop reasons: one from the model and one from the loop
 
-Ask the capped run in [[lst:cap-ai]] why it ended, and the AI SDK answers `"tool-calls"`. That answer is true but also misleading. The model's last response ended by asking for a tool, so that is why the model stopped writing. However, the loop stopped because the cap ran out, and the result has no field that says so. A run therefore has two stop reasons, and you need both: one for each model response and one for the run as a whole.
+Ask the capped run in [[lst:cap-ai]] why it ended, and the AI SDK answers `"tool-calls"`. That answer is true but also misleading. The model's last response ended by asking for a tool, so that is why the model stopped writing. However, the loop stopped because the cap ran out. Since version 7.0.181, a second field of the result says so: `stoppedBy`{checked=row-165} is `"stop-condition"` here. A run therefore has two stop reasons, and you need both: one for each model response and one for the run as a whole.
 
 The model's stop reason comes back with every response. The AI SDK calls it a finish reason and defines seven, including `"stop"`, `"length"` and `"tool-calls"`. The result's `finishReason`{checked=row-30} is "taken from the final step". The Claude Agent SDK passes on Anthropic's names: `"end_turn"` when the model finished, `"max_tokens"` when it hit the output limit and `"refusal"` when it declined [@claude-agent-sdk-agent-loop]. The loop uses this reason to decide whether to go on. In the AI SDK, any finish reason other than `"tool-calls"` ends the loop [@ai-sdk-loop-control].
 
 The run's stop reason says why the loop ended. The SDKs report it in four ways:
 
 - **Our SDK:** a cap returns a `max_steps` result and emits a `warning` event, as the capped run in [[lst:cap-ours]] does.
-- **AI SDK:** a cap you set yourself reports nothing, and only the `ToolLoopAgent`'s default cap logs a warning. A capped run looks like a finished one unless your code checks the last finish reason or counts the steps against its cap.
+- **AI SDK:** a capped run returns like a finished one, without an error, so your code has to read `stoppedBy`{checked=row-166}. It says that a stop condition ended the loop, but not which one: a cap and a done tool both report `"stop-condition"`. Only the `ToolLoopAgent`'s default cap also logs a warning.
 - **OpenAI Agents SDK, LangChain and ADK:** a cap throws an error. OpenAI's `errorHandlers`{checked=row-33} option can turn a `maxTurns` error into a final output instead [@openai-agents-running-agents].
 - **Claude Agent SDK:** one result message holds both reasons. Its `subtype`{checked=row-32} is the run's reason, such as `"success"`, `"error_max_turns"` or `"error_max_budget_usd"`. Its `stop_reason`{checked=row-32} is the model's reason for its last response. Error results "still carry session_id and cost", so you can resume a capped run with a higher limit.
 
@@ -209,7 +209,7 @@ Set the cap yourself, in the unit your SDK counts, because a default cap is size
 - A cap ends the run wherever it is, and the SDKs that have one count in different units: model calls, steps, turns or graph super-steps. The same number means different things.
 - Set your own cap from the longest run the task legitimately needs, counted in model calls and converted to your SDK's unit.
 - A run has two stop reasons: the model's, for each response, and the run's, for the loop as a whole.
-- Our SDK returns the run's stop reason in the result, and the AI SDK reports nothing for a cap you set.
+- Our SDK returns the run's stop reason in the result. The AI SDK's `stoppedBy`{checked=row-166} says that a stop condition ended the run, but not which one.
 - The OpenAI Agents SDK, LangChain and ADK throw when a cap fires, and the Claude Agent SDK yields a result, then throws.
 - Read why a run ended before you read its answer. A run that a cap cut off is not finished, and a finished run may still have failed.
 - A budget cap stops a run on cost. Our SDK checks before each call, and the Claude Agent SDK checks after each response.

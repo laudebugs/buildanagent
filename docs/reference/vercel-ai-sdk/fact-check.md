@@ -1,40 +1,40 @@
-# The Vercel AI SDK docs match `ai@7.0.173` in their API tables, but a dozen examples lag the release
+# The Vercel AI SDK docs match `ai@7.1.17` in their API tables, but a dozen examples lag the release
 
-A developer who copies an example from the AI SDK docs needs it to compile and run against the release npm installed. To test that promise, I checked the agent-relevant pages at git tag `ai@7.0.173` against `ai@7.0.173`, the release the weekly SDK sweep pinned on 2026-11-22 (it picks releases at least a week old). The first round, on 2026-11-18, used `ai@7.0.162`; the [update section](#update-to-ai70173-2026-11-22) below says what the move changed. The pages are 74 MDX files, the scope the owner chose: AI SDK Core, agents, harnesses, the core reference, the OpenAI and Anthropic provider pages and the Node cookbook. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/vercel-ai-sdk/`](../../../verify/vercel-ai-sdk/), with raw output in `verify/vercel-ai-sdk/results/`. The reference tables passed cleanly: every documented option of `generateText`, `streamText`, `ToolLoopAgent` and `tool()` exists, and the 20-step default matches. The examples fared worse. Twelve of the 765 blocks fail to compile against the release, because they use names from older majors, omit required arguments or misuse types, and one more compiles but throws at runtime.
+A developer who copies an example from the AI SDK docs needs it to compile and run against the release npm installed. To test that promise, I checked the agent-relevant pages at git tag `ai@7.1.17` against `ai@7.1.17`, the release that the weekly SDK update pinned in December 2026 (it picks releases at least a week old). The first round, on 2026-11-18, used `ai@7.0.162`. The sections on the updates [to 7.0.173](#update-to-ai70173-2026-11-22) and [to 7.1.17](#update-to-ai7117-2026-12-31) say what each move changed. The pages are 87 MDX files, 76 of them with TypeScript blocks, the scope the owner chose: AI SDK Core, agents, harnesses, the core reference, the OpenAI and Anthropic provider pages and the Node cookbook. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/vercel-ai-sdk/`](../../../verify/vercel-ai-sdk/), with raw output in `verify/vercel-ai-sdk/results/`. The reference tables passed cleanly: every documented option of `generateText`, `streamText`, `ToolLoopAgent` and `tool()` exists, and the 20-step default matches. The examples fared worse. Of the 790 blocks, 13 disagree with the installed packages. Twelve of those use names from older majors, omit required arguments or misuse types. The thirteenth needs types for a browser API that its page tells you to install. One more block compiles but throws at runtime.
 
 ## Reproduce the checks in three commands
 
 ```bash
 pnpm install              # at the repo root: installs every harness
 cd verify/vercel-ai-sdk
-pnpm run fetch-docs       # mirror the pages from tag ai@7.0.173 (committed; Apache-2.0)
+pnpm run fetch-docs       # mirror the pages from tag ai@7.1.17 (committed; Apache-2.0)
 pnpm run verify           # extract -> type-check -> run docs examples -> API diff -> our tests
 ```
 
-## Tier 1: 200 of 765 blocks compile as written, and 12 disagree with the package
+## Tier 1: 212 of 790 blocks compile as written, and 13 disagree with the package
 
-I compiled every TypeScript block against the pinned packages with `tsc` 7 in strict mode (`scripts/typecheck-examples.mjs`). The extractor first fills the docs' `__MODEL__` and `__PROVIDER_IMPORT__` placeholders the way ai-sdk.dev renders them by default: the gateway string `"anthropic/claude-sonnet-5.5"` and no provider import. To make more blocks checkable, the harness also installs the companions released with `ai@7.0.173`: `@ai-sdk/mcp`, `@ai-sdk/harness`, `@ai-sdk/otel`, `@ai-sdk/provider` and `@ai-sdk/provider-utils`.
+I compiled every TypeScript block against the pinned packages with `tsc` 7 in strict mode (`scripts/typecheck-examples.mjs`). The extractor first fills the docs' `__MODEL__` and `__PROVIDER_IMPORT__` placeholders the way ai-sdk.dev renders them by default: the gateway string `"anthropic/claude-sonnet-5.5"` and no provider import. To make more blocks checkable, the harness also installs the companions released with `ai@7.1.17`: `@ai-sdk/mcp`, `@ai-sdk/harness`, `@ai-sdk/otel`, `@ai-sdk/provider` and `@ai-sdk/provider-utils`.
 
 | Source | Blocks | pass | fragment | syntax | other | api-mismatch |
 |---|---|---|---|---|---|---|
-| Docs (core, agents, harnesses) | 444 | 90 | 331 | 20 | 0 | 3 |
+| Docs (core, agents, harnesses) | 458 | 95 | 338 | 20 | 1 | 4 |
 | Core reference | 91 | 22 | 62 | 4 | 1 | 2 |
-| Provider pages (OpenAI, Anthropic) | 186 | 79 | 88 | 13 | 1 | 5 |
+| Provider pages (OpenAI, Anthropic) | 197 | 86 | 92 | 13 | 1 | 5 |
 | Node cookbook | 44 | 9 | 32 | 1 | 0 | 2 |
-| **Total** | **765** | **200** | **513** | **38** | **2** | **12** |
+| **Total** | **790** | **212** | **524** | **38** | **3** | **13** |
 
-Most blocks are fragments by design. They use a `model`, `tools` or `messages` defined elsewhere on the page, elide arguments with `// ...`, or import packages outside the pinned set, such as `@ai-sdk/workflow` and `@vercel/sandbox`. The 38 syntax blocks are deliberate snippets: object literals, option excerpts and bare `return` statements. The classifier makes three judgment calls, each recorded in the script. A block that elides arguments counts as a fragment when its only error is the call's shape. An undeclared `prompt` or `event` that resolves to a DOM global counts as context. And one block whose agent comes from an unresolvable `@/` import is a fragment. I reviewed every remaining API-coded error by hand, and findings F1 and F3–F7 cover all of them.
+Most blocks are fragments by design. They use a `model`, `tools` or `messages` defined elsewhere on the page, elide arguments with `// ...`, or import packages outside the pinned set, such as `@ai-sdk/workflow` and `@vercel/sandbox`. The 38 syntax blocks are deliberate snippets: object literals, option excerpts and bare `return` statements. The classifier makes three judgment calls, each recorded in the script. A block that elides arguments counts as a fragment when its only error is the call's shape. An undeclared `prompt` or `event` that resolves to a DOM global counts as context. And one block whose agent comes from an unresolvable `@/` import is a fragment. I reviewed every remaining API-coded error by hand, and findings F1 and F3–F7 cover all but one of them. The exception is the WebMCP block at `ai-sdk-core/16-mcp-tools.mdx:228`. It reads `document.modelContext`, an experimental browser API, and the page tells you to add typings such as `webmcp-types`, so we don't count it as a docs error. Of the three `other` blocks, F7 covers two. The third, at `ai-sdk-harnesses/09-migrating-from-v1-to-v2.mdx:78`, shows alternatives one after another and so declares the same names twice.
 
-## Tier 2: 121 of 137 complete examples ran offline on a mock model
+## Tier 2: 126 of 144 complete examples ran offline on a mock model
 
-I ran every block that imports the SDK, calls a generation or agent API, and passed Tier 1, 137 in all (`scripts/run-examples.mjs`). Each ran unmodified under a preload (`scripts/mock-preload.mjs`). A module hook points `@ai-sdk/openai` and `@ai-sdk/anthropic` at shims that return `MockLanguageModelV4` instances, and `globalThis.AI_SDK_DEFAULT_PROVIDER` sends model strings to the same mock instead of the AI Gateway. Each run also got a temp working directory, an allowlisted environment and a network guard that rejects any non-local `fetch`:
+I ran every block that imports the SDK, calls a generation or agent API, and passed Tier 1, 144 in all (`scripts/run-examples.mjs`). Each ran unmodified under a preload (`scripts/mock-preload.mjs`). A module hook points `@ai-sdk/openai` and `@ai-sdk/anthropic` at shims that return `MockLanguageModelV4` instances, and `globalThis.AI_SDK_DEFAULT_PROVIDER` sends model strings to the same mock instead of the AI Gateway. Each run also got a temp working directory, an allowlisted environment and a network guard that rejects any non-local `fetch`:
 
 | Outcome | Count | Notes |
 |---|---|---|
-| ran, model answered | 121 | Includes tool loops, structured output, streaming, `ToolLoopAgent` and provider-tool configurations |
+| ran, model answered | 126 | Includes tool loops, structured output, streaming, `ToolLoopAgent` and provider-tool configurations |
 | ran, no model call | 10 | Five workflow-pattern blocks and one typed-tool block define functions they never call; four `testing` blocks drive their own mock |
-| skipped | 5 | External MCP servers (2), the Anthropic Files API (1), an embedding model (1), a vitest test file that needs its runner (1) |
-| error | 1 | `openai.mdx:2881` passes a system message in `messages` and throws `InvalidPromptError` (F2) |
+| skipped | 7 | External MCP servers (2), the OpenAI and Anthropic Files APIs (3), an embedding model (1), a vitest test file that needs its runner (1) |
+| error | 1 | `openai.mdx:3196` passes a system message in `messages` and throws `InvalidPromptError` (F2) |
 
 The mock model calls only function tools you define, never provider-defined tools, and it refuses function tools whose names suggest host access, such as `writeFile`. A pass therefore shows that a configuration loads and the loop completes. It doesn't show that provider tools, such as Anthropic's bash tool or OpenAI's web search, behave as described.
 
@@ -44,16 +44,16 @@ A script compares the reference pages' parameter tables with the options the pac
 
 | Surface | Docs | Package | Differences |
 |---|---|---|---|
-| `generateText` parameters | 51 | 60 | `experimental_toolApprovalSecret` unlisted (the tool-approvals page covers it); 8 deprecated aliases unlisted |
-| `streamText` parameters | 57 | 66 | The same |
-| `ToolLoopAgent` settings | 45 | 54 | `onLanguageModelCallStart`, `onLanguageModelCallEnd`, `reasoning`, `timeout` and `experimental_toolApprovalSecret` unlisted; 4 aliases unlisted |
-| `tool()` options | 21 | 21 | None |
+| `generateText` parameters | 52 | 61 | `experimental_toolApprovalSecret` unlisted (the tool-approvals page covers it); 8 deprecated aliases unlisted |
+| `streamText` parameters | 58 | 67 | The same |
+| `ToolLoopAgent` settings | 46 | 55 | `onLanguageModelCallStart`, `onLanguageModelCallEnd`, `reasoning`, `timeout` and `experimental_toolApprovalSecret` unlisted; 4 aliases unlisted |
+| `tool()` options | 22 | 22 | None |
 | Stop helpers `isStepCount`, `hasToolCall`, `isLoopFinished` | 3 | 3 | None; the older alias `stepCountIs` is also exported |
 | `ToolLoopAgent` default step cap | 20 | 20 | None |
 
 No documented option is missing from the package. The tables lag only in the other direction, by a few options per function.
 
-## Tier 4: all fourteen documented claims held
+## Tier 4: all fifteen documented claims held
 
 Nine programs in `verify/vercel-ai-sdk/examples/` assert documented behavior on `MockLanguageModelV4`, and all nine pass:
 
@@ -70,6 +70,7 @@ Nine programs in `verify/vercel-ai-sdk/examples/` assert documented behavior on 
 | A schema failure rejects with `NoObjectGeneratedError`; reading output after a tool-call finish throws `NoOutputGeneratedError` (generating-structured-data) | 05 | ✅ |
 | `textStream`, typed stream parts and `onEnd` behave as described (generating-text) | 06 | ✅ |
 | `ToolLoopAgent` stops after 20 steps by default and logs a warning; an explicit `stopWhen` logs none (loop-control) | 07 | ✅ |
+| `stoppedBy` is `"stop-condition"` when a cap ends the loop, while `finishReason` stays `"tool-calls"` (loop-control) | 07 | ✅ |
 | `hasToolCall` stops after that tool's step; condition arrays stop when any holds (loop-control, has-tool-call) | 07 | ✅ |
 | MCP tools become AI SDK tools, and a custom transport works (mcp-tools) | 08 | ✅ |
 | `MockLanguageModelV4` keeps tests offline (testing) | 01–09 | ✅ |
@@ -78,25 +79,25 @@ One test of my own was wrong at first. Example 05 expected `NoOutputGeneratedErr
 
 ## Eight findings: seven doc errors, one gap in the tables
 
-**F1. Three examples read `textDelta` from stream parts.** In 7.0, a `text-delta` part carries its text in `text`, and reasoning arrives as `reasoning-delta` parts. Yet `foundations/06-provider-options.mdx:95`, `ai-sdk-core/26-reasoning.mdx:39` and `openai.mdx:651` still read `part.textDelta`, and the reasoning page tests `part.type === 'reasoning'`, a type that no longer exists. Neither condition can match, so these examples print nothing. Example 06 shows the current shape.
+**F1. Three examples read `textDelta` from stream parts.** In 7.0, a `text-delta` part carries its text in `text`, and reasoning arrives as `reasoning-delta` parts. Yet `foundations/06-provider-options.mdx:95`, `ai-sdk-core/26-reasoning.mdx:39` and `openai.mdx:680` still read `part.textDelta`, and the reasoning page tests `part.type === 'reasoning'`, a type that no longer exists. Neither condition can match, so these examples print nothing. Example 06 shows the current shape.
 
-**F2. The OpenAI provider page passes a system message in `messages` without the opt-in.** The `systemMessageMode` example at `openai.mdx:2881` sends `{ role: 'system', … }` inside `messages`. In 7.0, that call throws `InvalidPromptError`: "System messages are not allowed in the prompt or messages fields." The same page says at line 550 that you "must set `allowSystemInMessages: true`", but this example omits it. It is the only Tier 2 error.
+**F2. The OpenAI provider page passes a system message in `messages` without the opt-in.** The `systemMessageMode` example at `openai.mdx:3196` sends `{ role: 'system', … }` inside `messages`. In 7.0, that call throws `InvalidPromptError`: "System messages are not allowed in the prompt or messages fields." The same page says at line 579 that you "**must** set `allowSystemInMessages: true`", but this example omits it. It is the only Tier 2 error.
 
-**F3. `Output.object` takes `name` and `description`, not `schemaName`.** The OpenAI page's `strictJsonSchema` example at `openai.mdx:2915` passes `schemaName` and `schemaDescription` to `Output.object`. Those are options of the deprecated `generateObject`, and with them the example fails to compile.
+**F3. `Output.object` takes `name` and `description`, not `schemaName`.** The OpenAI page's `strictJsonSchema` example at `openai.mdx:3230` passes `schemaName` and `schemaDescription` to `Output.object`. Those are options of the deprecated `generateObject`, and with them the example fails to compile.
 
 **F4. The middleware metadata example reads the wrong field and breaks with the default model.** `ai-sdk-core/40-middleware.mdx:582` logs `params.providerMetadata`, but language-model call options carry `providerOptions`, which is the field the page's own text names. The example also wraps `__MODEL__` in `wrapLanguageModel`, which needs a model object. Because the site renders `__MODEL__` as a gateway string by default, the example a reader sees fails to compile.
 
-**F5. The Anthropic bash-tool example passes a partial sandbox.** `anthropic.mdx:1563` gives `experimental_sandbox` only `description` and `run`. The declared `Experimental_SandboxSession` type also requires `readFile`, `writeFile` and eight more members, so the example fails to compile. The bash tool is experimental, but readers who copy this example need the full session shape.
+**F5. The Anthropic bash-tool example passes a partial sandbox.** `anthropic.mdx:1676` gives `experimental_sandbox` only `description` and `run`. The declared `Experimental_SandboxSession` type also requires ten more members, `readFile` and `writeFile` among them, so the example fails to compile. The bash tool is experimental, but readers who copy this example need the full session shape.
 
 **F6. Two cookbook recipes narrow tool calls by name, which leaves their inputs untyped.** `55-manual-agent-loop.mdx` checks `toolCall.toolName === 'getWeather'` on `result.toolCalls`, and `56-web-search-agent.mdx` does the same on `toolResults`. Those arrays also hold dynamic tools, whose `toolName` is any string, so the check can't narrow `input` or `output` from `unknown`. `staticToolCalls` and `staticToolResults` narrow correctly, as example 09 shows.
 
-**F7. Three small example errors.** First, the reference examples for `isStepCount` and `hasToolCall`, and the metadata block at `openai.mdx:360`, call `generateText` without a prompt. Second, `openai.mdx` puts its `file_search` case on the wrong switch. The text-annotation switch at line 2285 lists `file_search`, which that union lacks, while the source-document switch at line 2420 omits it from an exhaustive `never` check. Third, the custom `Agent` sketch in `15-agent.mdx` returns partial results that don't satisfy the interface.
+**F7. Three small example errors.** First, the reference examples for `isStepCount` and `hasToolCall`, and the metadata block at `openai.mdx:367`, call `generateText` without a prompt. Second, `openai.mdx` puts its `file_search` case on the wrong switch. The text-annotation switch at line 2601 lists `file_search`, which that union lacks, while the source-document switch at line 2734 omits it from an exhaustive `never` check. Third, the custom `Agent` sketch in `15-agent.mdx` returns partial results that don't satisfy the interface.
 
 **F8. A handful of options are missing from the reference tables.** `experimental_toolApprovalSecret` is missing from the `generateText`, `streamText` and `ToolLoopAgent` tables, although `agents/06-tool-approvals.mdx` documents it. The `ToolLoopAgent` table omits `onLanguageModelCallStart`, `onLanguageModelCallEnd`, `reasoning` and `timeout`, although the settings type accepts all four. The package still exports `stepCountIs`, the older name of `isStepCount`, which the pages no longer mention.
 
 ## Verdict: trust the reference tables, and compile examples before you copy them
 
-The AI SDK's reference tables are exact. Every documented option exists, the defaults match, and all fourteen behaviors we tested work as written, including tool approval, stop conditions, structured output and MCP. The examples lag the release in a few places: names from older majors (F1, F3), one missing opt-in (F2), and type-level slips in the provider pages and cookbook (F4–F7). A team can build from the docs if it compiles each copied example against its pinned version, uses `staticToolCalls` for typed tool handling, and reruns `pnpm run verify` at each upgrade.
+The AI SDK's reference tables are exact. Every documented option exists, the defaults match, and all fifteen behaviors we tested work as written, including tool approval, stop conditions, structured output and MCP. The examples lag the release in a few places: names from older majors (F1, F3), one missing opt-in (F2), and type-level slips in the provider pages and cookbook (F4–F7). A team can build from the docs if it compiles each copied example against its pinned version, uses `staticToolCalls` for typed tool handling, and reruns `pnpm run verify` at each upgrade.
 
 ## Update to `ai@7.0.173` (2026-11-22)
 
@@ -120,3 +121,29 @@ The docs moved on these points, none of which changes a finding:
 - **`WorkflowAgent` accepts `toolApproval`.** The tool-approvals page used to say `needsApproval` belongs to `WorkflowAgent` alone. It now says `WorkflowAgent` takes both, and that `toolApproval` wins. The loop-control page adds that `WorkflowAgent.generate()` stops after 20 steps by default while `stream()` has no limit. Neither claim is run by our examples.
 - **New in the code, not run by our examples.** The stream-part union gains `steering-message` and `ping` parts, and `toUIMessageStream` gains `redactToolErrors`. The docs add `createDownload({ fetch, maxBytes })` and a `guarded-fetch` transport for model-supplied URLs, and the MCP page adds OAuth resource binding and a rule that OAuth discovery on server runtimes fails with a `DownloadError` unless you pass a connect-time-validating `fetch`.
 - **Default model strings in examples changed.** The Google examples now use `gemini-4-hydrogen`, and the Anthropic provider page lists `claude-fable-5-2` next to the other models. The new provider options arrive as the passes and fragments counted above.
+
+## Update to `ai@7.1.17` (2026-12-31)
+
+The weekly SDK update moved the pin from `ai@7.0.180` to `ai@7.1.17`. The mirror and this page still stood at `ai@7.0.173`, because the move to 7.0.180 didn't touch them. I re-fetched the mirror at tag `ai@7.1.17` (commit `767773c`), reran `pnpm run verify` and compared every result with the 7.0.173 round's. The companions moved to `@ai-sdk/anthropic` 4.0.127, `@ai-sdk/harness` 2.0.11, `@ai-sdk/mcp` 2.0.121, `@ai-sdk/openai` 4.0.143, `@ai-sdk/otel` 1.0.208, `@ai-sdk/provider` 4.0.43 and `@ai-sdk/provider-utils` 5.0.98.
+
+| Check | `ai@7.0.173` | `ai@7.1.17` |
+|---|---|---|
+| Blocks, and how many compile (Tier 1) | 765, 200 | 790, 212 |
+| Blocks that disagree with the package (`api-mismatch`) | 12 | 13, the same twelve and the WebMCP block |
+| Complete examples run, and how many ran (Tier 2) | 137, 121 | 144, 126 |
+| Documented options missing from the package (Tier 3) | 0 | 0 |
+| Behavioral claims that held (Tier 4) | 14 of 14 | 15 of 15, one of them new |
+
+- **F1 to F8 stand.** Upstream fixed none of them. Only the line numbers moved, and the findings above carry the new ones.
+- **The page count was wrong.** Earlier versions of this page said 74 pages. The mirror held 85 files at 7.0.173, and 74 was the number of pages with TypeScript blocks. It now holds 87 files, 76 of them with blocks. The two new pages cover durability and the move to harness V2.
+- **The API check had stopped working.** Since 7.0.178 the package splits its type declarations over several files, and since 7.1.14 its code too. `scripts/factcheck-api.mjs` read only the entry files. It therefore counted 0 settings for `ToolLoopAgent` at 7.0.180 without failing. It now follows the imports, and it stops when it can't find what it looks for.
+- **Our own examples pass.** All 17 do, and no transcript changed until I added the check of `stoppedBy` to example 07.
+
+These changes in the docs matter to someone who builds an agent:
+- **`stoppedBy` names what ended the loop** (7.0.181), on the results of `generateText` and `streamText`. Until then, no field said that a cap had ended a run. `WorkflowAgent` and `HarnessAgent` don't report it yet, according to the loop-control page. The harness overview lists `result.stoppedBy` all the same.
+- **Automatic denials aren't signed** (7.0.178). With `experimental_toolApprovalSecret` set, a client can't send a call that the policy denied back as approved. A denial that an older version signed stays valid until you change the secret.
+- **The approvals page covers crashes.** A new section says where to save an approved tool's result, and that an approval without a result has an unknown outcome.
+- **Steering can interrupt** (7.0.177). `interrupt: true` cuts short a model call that has produced no output yet. Without it, a message still waits for the step boundary.
+- **Stream errors are retried** (7.1.5). `maxRetries` now also covers a retryable error inside a stream, as long as no output has arrived.
+- **Harness 2.0 breaks with 1.x.** `HarnessAgent` sessions are durable, a 1.x session can't be resumed, and `@ai-sdk/workflow-harness` is deprecated. Our harness only type-checks these pages.
+- **Forced tool calls depend on the model.** Anthropic's API rejects them on some Claude models, and `@ai-sdk/anthropic` 4.0.127 then sends `auto` with a warning. Read in the provider's code and in Anthropic's docs, not run.

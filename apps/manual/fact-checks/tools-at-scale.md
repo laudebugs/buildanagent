@@ -266,11 +266,17 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 197 | The chapter's claims about Pi's MCP tool names, tool selection, exposure levels, server descriptions and skills hold on 1.11.0 | § One registry, § Deferring, § Skills | ✅ | Rows 4, 5, 33, 34, 77, 78, 79 and 99, checked again in `mcp.md`, `sdk.md` and `skills.md` at `v1.11.0`: every quoted sentence is there. `verify/pi/examples/03-tool-selection.ts` passes. Read at the tag: [`coding-agent/docs/mcp.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/mcp.md), [`coding-agent/docs/sdk.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/sdk.md), [`coding-agent/docs/skills.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/skills.md) |
 
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 198 | The AI SDK's MCP client still supports the legacy protocol versions and the stateless 2026-07-28; its stdio transport probes with `server/discover` and falls back to `initialize`, and a custom transport opts in with `supportsProtocolVersionDiscovery: true` | § MCP | ✅ | Row 60, checked again: [AI SDK, MCP](https://github.com/vercel/ai/blob/ai%407.1.17/content/docs/03-ai-sdk-core/16-mcp-tools.mdx) at tag `ai@7.1.17`; `verify/vercel-ai-sdk/examples/08-mcp-tools.ts` passes |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 162 |
+| ✅ confirmed | 163 |
 | ✏️ corrected | 24 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195 and 196) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 197 |
+| Total | 198 |

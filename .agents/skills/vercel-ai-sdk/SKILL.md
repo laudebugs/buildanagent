@@ -1,9 +1,9 @@
 ---
 name: vercel-ai-sdk
-description: Use when writing, reviewing or testing TypeScript that imports `ai` or `@ai-sdk/*` for agents (generateText, streamText, tool, stopWhen, ToolLoopAgent, toolApproval, prepareStep, Output.object, @ai-sdk/mcp, MockLanguageModelV4). Gives the verified 7.0 setup, the approval flow, the gotchas from our fact-check, and how to test offline with ai/test.
+description: Use when writing, reviewing or testing TypeScript that imports `ai` or `@ai-sdk/*` for agents (generateText, streamText, tool, stopWhen, ToolLoopAgent, toolApproval, prepareStep, Output.object, @ai-sdk/mcp, MockLanguageModelV4). Gives the verified 7.1 setup, the approval flow, the gotchas from our fact-check, and how to test offline with ai/test.
 ---
 
-# Vercel AI SDK (`ai@7.0.173`)
+# Vercel AI SDK (`ai@7.1.17`)
 
 AI SDK Core is a model-call library with a thin tool loop: `generateText` or `streamText` with tools and a stop condition, packaged as `ToolLoopAgent`. It has no built-in tools and no session store; the `messages` you keep are the state. Full reference: [`docs/reference/vercel-ai-sdk/guide.md`](../../../docs/reference/vercel-ai-sdk/guide.md); verified examples: [`verify/vercel-ai-sdk/examples/`](../../../verify/vercel-ai-sdk/examples/).
 
@@ -31,7 +31,7 @@ const issueRefund = tool({
   execute: async ({ orderId }) => ({ refunded: orderId }),
 });
 const agent = new ToolLoopAgent({
-  model: anthropic("claude-sonnet-4-5"),
+  model: anthropic("claude-sonnet-5-6"),
   // wording only gets a real model to the approval path; `toolApproval` is what enforces it
   instructions: "You triage support tickets. Look up the order first. Refund with issueRefund; a person approves it.",
   tools: { lookupOrder, issueRefund },
@@ -56,9 +56,10 @@ if (ask) {
 
 - **`generateText` defaults to one step** (`stopWhen: isStepCount(1)`): tools run, but the model isn't called again. Set `stopWhen` whenever you pass tools.
 - **`ToolLoopAgent` defaults to 20 steps** and logs a warning when it hits them; an explicit `stopWhen` logs nothing. Helpers: `isStepCount`, `hasToolCall`, `isLoopFinished`; an array stops when any holds.
+- **`stoppedBy` says why the loop ended** (since 7.0.181): `"model"`, `"stop-condition"`, `"tool-without-execute"` or `"approval"`. `finishReason` describes only the last model call, so a capped run still reports `"tool-calls"`. `WorkflowAgent` and `HarnessAgent` don't report `stoppedBy` yet. Our examples check only the capped run.
 - **`toolApproval`** is call-level: `'user-approval'` ends the call with a `tool-approval-request`; append a `tool-approval-response` and call again. `'denied'` skips the tool without asking. Per-tool `needsApproval` is deprecated; `WorkflowAgent` accepts both it and `toolApproval`, and `toolApproval` wins (not run by our examples).
 - **Where the model calls fall.** In the first `generate()`, earlier steps run normally (lookup → a model call that requests the refund), then the loop stops. The second `generate()` runs the approved tool without a model call, then makes one model call for the answer.
-- **Signing is automatic.** With `experimental_toolApprovalSecret` set, the signature travels on the request inside `responseMessages`; push those back and send the response unsigned.
+- **Signing is automatic.** With `experimental_toolApprovalSecret` set, the signature travels on the request inside `responseMessages`; push those back and send the response unsigned. Calls that the policy denied automatically aren't signed.
 - **Invalid tool input** never reaches `execute()`; the step records a `tool-error` and the loop continues.
 - **`prepareStep`** returns per-step `activeTools`, `toolChoice`, `model`, `instructions` or `messages`.
 - **`Output.object({ schema, name, description })`** types `result.output`. A schema failure rejects with `NoObjectGeneratedError`; reading `output` after a tool-call finish throws `NoOutputGeneratedError`.
@@ -69,6 +70,8 @@ if (ask) {
 
 - **System messages in `prompt` or `messages` throw `InvalidPromptError`** unless `allowSystemInMessages: true`. Put trusted instructions in `instructions`.
 - **Model strings such as `"openai/gpt-5"` route through Vercel's AI Gateway** (`AI_GATEWAY_API_KEY`). Use provider instances, or set `globalThis.AI_SDK_DEFAULT_PROVIDER`.
+- **Some Claude models reject a forced tool call** (Sonnet 5.5 and 5.6, Opus 5.5 and 5.6, Fable 5.1 and 5.2, among others). `@ai-sdk/anthropic` then sends `toolChoice: "auto"` with a warning, so check that the tool ran. `Output.object` isn't affected.
+- **A crash can lose an approved tool's result.** Record it in `onToolExecutionEnd`. An approval without a result means the outcome is unknown, so check the external service before running the tool again.
 - **Unsigned approvals can be forged** by a client; set `experimental_toolApprovalSecret`.
 - **Old names in docs:** stream parts use `text`, not `textDelta`; reasoning arrives as `reasoning-delta`; `Output.object` takes `name`/`description`, not `schemaName`.
 - **Narrow tool calls with `staticToolCalls` / `staticToolResults`.** Checking `toolName` on `toolCalls` leaves `input` as `unknown`, because dynamic tools share the array.
