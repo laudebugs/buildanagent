@@ -151,7 +151,7 @@ The prefix is easy to break from the loop's side. In [[lst:prepare-step-ours]] a
 ::note[Step 1 offers no tools. The second request's tool list is empty, so its front differs from the first's.]{#second-step}
 :::
 :::listing[AI SDK]{#prepare-step file="verify/vercel-ai-sdk/examples/04-prepare-step.ts" region="prepare-step" replay}
-::note[Step 0 offers only `search` and forces it. The first request carries one tool. As of December 2026, some Claude models reject a forced tool [@anthropic-define-tools]. The AI SDK then lets the model choose, but it throws an error if the model answers without the tool.]{#first-step}
+::note[Step 0 offers only `search` and forces it. The first request carries one tool. As of December 2026, some Claude models reject a forced tool [@anthropic-define-tools]. For most of them, the AI SDK lets the model choose, but it throws an error if the model answers without the tool.]{#first-step}
 ::note[Step 1 offers no tools. The second request's tool list is empty, so its front differs from the first's.]{#second-step}
 :::
 ::::
