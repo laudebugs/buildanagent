@@ -1,6 +1,6 @@
 // Mirror the Cloudflare Agents docs from two sources:
-//   1. github.com/cloudflare/agents (MIT) at the release tags of the pinned packages: docs/agents
-//      and the root README from agents@0.33.0, docs/think from @cloudflare/think@0.23.0, the
+//   1. github.com/cloudflare/agents (MIT) at the release tags of the pinned packages (AGENTS_TAGS):
+//      docs/agents and the root README from the agents tag, docs/think from the Think tag, the
 //      package READMEs from their own tags, and the server-side sources (src/**/*.ts, no .tsx)
 //      plus wrangler config of every example the docs link to.
 //   2. github.com/cloudflare/cloudflare-docs (content CC-BY-4.0, code MIT), the source of
@@ -16,16 +16,17 @@ import { dirname, join, relative, resolve } from "node:path";
 const OUT = resolve("../../docs/reference/cloudflare-agents/source");
 const AGENTS_REPO = "https://github.com/cloudflare/agents.git";
 const DOCS_REPO = "https://github.com/cloudflare/cloudflare-docs.git";
-const DOCS_COMMIT = "6897a9fa0c115280ad9cea7b3a7fab9580258083"; // production on 2026-11-18
+const DOCS_COMMIT = "e9e3246cee8f73e249af1599d5ad4ddf43ace8b5"; // the Agents section on production, 2026-12-24
 
+const AGENTS_TAG = "agents@0.38.0";
 // Paths copied from the agents repo, per release tag. Each tag's files land under agents/.
 const AGENTS_TAGS = [
   {
-    tag: "agents@0.33.0",
+    tag: AGENTS_TAG,
     paths: ["LICENSE", "README.md", "docs/index.md", "docs/agents/", "packages/agents/README.md"],
   },
-  { tag: "@cloudflare/think@0.23.0", paths: ["docs/think/", "packages/think/README.md"] },
-  { tag: "@cloudflare/ai-chat@0.12.2", paths: ["packages/ai-chat/README.md"] },
+  { tag: "@cloudflare/think@0.26.1", paths: ["docs/think/", "packages/think/README.md"] },
+  { tag: "@cloudflare/ai-chat@0.13.0", paths: ["packages/ai-chat/README.md"] },
 ];
 // Linked examples that are voice, payments, Next.js or React-only apps are outside the S6 scope.
 const SKIP_EXAMPLES = new Set([
@@ -113,10 +114,10 @@ try {
     committedAt: docs.committedAt,
     paths: docsPaths,
     license: "Content CC-BY-4.0 (LICENSE), code MIT (LICENSE-CODE). © Cloudflare, Inc. and contributors.",
-    note: "Renders developers.cloudflare.com/agents/ from a branch, not a release tag; pages may run ahead of agents@0.33.0.",
+    note: `Renders developers.cloudflare.com/agents/ from a branch, not a release tag; pages may run ahead of ${AGENTS_TAG}.`,
   });
 
-  // 3. Examples the mirrored docs link to, from the agents@0.33.0 tag (server-side sources only).
+  // 3. Examples the mirrored docs link to, from AGENTS_TAG (server-side sources only).
   for (const f of await files(OUT)) {
     if (!/\.mdx?$/.test(f)) continue;
     const text = await readFile(join(OUT, f), "utf8");
@@ -128,7 +129,7 @@ try {
   const wanted = [...linked].filter((e) => !SKIP_EXAMPLES.has(e)).sort();
   const ex = await sparse(
     AGENTS_REPO,
-    "refs/tags/agents@0.33.0",
+    `refs/tags/${AGENTS_TAG}`,
     wanted.flatMap((e) => [`/examples/${e}/src/`, `/examples/${e}/wrangler.jsonc`, `/examples/${e}/README.md`]),
   );
   temps.push(ex.dir);

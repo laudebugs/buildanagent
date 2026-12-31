@@ -1,6 +1,8 @@
 # T48: Example: A2A 1.0 delegation, once a pinned SDK ships 1.0 support
 
 > **On hold (owner, 2026-11-19): do not start until an SDK we pin releases A2A 1.0 support.** Two releases would lift the hold: Google ADK with pull request [google/adk-js#1365](https://github.com/google/adk-js/pull/1365) merged, which moves it to `@a2a-js/sdk` `^1.3.0`, or `@openai/agents` with `@openai/agents/a2a`, which exists only on a branch as of November 2026. Our weekly SDK-update job opens the upgrade pull request when either ships ([CI plan §3c](../../plans/ci.md#3c-weekly-sdk-updates-added-2026-11-19)). The owner lifts the hold once that pull request merges.
+>
+> **The condition is met (2026-12-31), and the hold is still the owner's to lift.** The update to `@openai/agents` 0.25.0 ([PR #592](https://github.com/laudebugs/buildanagent/pull/592)) ships A2A 1.0 as `@openai/agents-extensions/a2a`, with `A2AClient` and `A2AExecutor`, and not as `@openai/agents/a2a`. An example would go in `verify/openai-agents-sdk/examples/` and needs `@a2a-js/sdk` `^1.3.0`, an optional peer that the harness doesn't install yet. The client refuses a card without a 1.0 interface, so this example can't call T45's 0.3 server.
 
 | Field | Value |
 | --- | --- |

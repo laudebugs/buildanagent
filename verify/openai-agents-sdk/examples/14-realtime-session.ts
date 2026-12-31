@@ -7,12 +7,12 @@
 // runs only after `session.approve()`; and `session.interrupt()` reaches the transport, while a scripted
 // `audio_interrupted` reaches the session's own listener. On this transport neither causes the other: the session adds
 // no `audio_interrupted` of its own, and the scripted transport adds none when it records an interrupt.
-// Limits, as of `@openai/agents-realtime` 0.22.0 (November 2026). The testing guide's examples cover the history, tool
+// Limits, as of `@openai/agents-realtime` 0.25.0 (December 2026). The testing guide's examples cover the history, tool
 // and interruption checks, but none of them approves a tool call, so the approval check is our own. The scripted
 // transport's `interrupt()` only records the call. The real WebSocket transport also emits `audio_interrupted` itself
-// and sends a `conversation.item.truncate` event that cuts the reply to the audio the caller heard (unless the whole
-// reply has already played), so this example cannot show truncation, and it says nothing about what a real model
-// chooses to say.
+// and sends a `conversation.item.truncate` event that cuts the reply at the elapsed playing time, an estimate of what
+// the caller heard (unless the whole reply appears to have played), so this example cannot show truncation, and it says
+// nothing about what a real model chooses to say.
 // Docs: guides/testing.mdx "Test a Voice agent tool workflow" and "Test interruption";
 // guides/voice-agents/build.mdx "Approval before tool execution"
 import type { RunToolApprovalItem } from "@openai/agents-core";

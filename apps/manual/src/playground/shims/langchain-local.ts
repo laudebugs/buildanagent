@@ -2,10 +2,10 @@
 // the model on the reader's device. The model is the pinned @langchain/openai's `ChatOpenAI` with
 // `configuration: { baseURL, fetch }`, whose every call goes through the frame's local fetch shim to that model.
 //
-// ChatOpenAI posts to `{baseURL}/chat/completions` unless `useResponsesApi` is set, a built-in tool or a Responses-only
-// field is bound, or the model's name prefers Responses (`_useResponsesApi` in chat_models/index.js). The fetch shim
-// answers only chat completions, so none of those may apply. test/agents-langchain-local.test.ts records each request's
-// method and URL and fails on any other endpoint.
+// ChatOpenAI posts to `{baseURL}/chat/completions` unless `useResponsesApi` is true, a built-in or custom tool or a
+// Responses-only field is bound, or `useResponsesApi` is unset and the model's name prefers Responses
+// (`_useResponsesApi` in chat_models/index.js). The fetch shim answers only chat completions, so none of those may
+// apply. test/agents-langchain-local.test.ts records each request's method and URL and fails on any other endpoint.
 //
 // The swap follows the Node harness's live mode (examples/lib/live.ts): the examples build their model with
 // fakeModel() and bind tools to it, so the class's `_generate` is replaced by a call to the local model. The model's

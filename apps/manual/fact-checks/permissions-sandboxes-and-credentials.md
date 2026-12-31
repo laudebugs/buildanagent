@@ -117,11 +117,17 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 65 | The Claude Agent SDK is pinned at 0.3.355 as of December 2026, and its docs still list the six steps in the same order: hooks, deny rules, ask rules, the permission mode, allow rules and the `canUseTool` callback | § A permission pipeline | ✅ | `verify/claude-agent-sdk/package.json`; the permissions page, "How permissions are evaluated", fetched 2026-12-29; `verify/claude-agent-sdk/examples/03-permission-order.ts` and `10-refusals-are-recorded.ts` pass on 0.3.355 |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 66 | Pi's safety page still says that Pi does not ask for approval before every tool call, and still ranks running the whole agent in a container, virtual machine or sandbox first | § A permission pipeline, § A sandbox | ✅ | `security.md` is identical at `v1.5.2` and `v1.11.0`; `verify/pi/examples/07-extension-gate.ts` passes on 1.11.0. Read at the tag: [`coding-agent/docs/security.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/security.md) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 62 |
+| ✅ confirmed | 63 |
 | ✏️ corrected | 2 (rows 11 and 49) |
 | ⚠️ unverified, our reading, marked as ours in the text | 1 (row 42) |
-| Total | 65 |
+| Total | 66 |

@@ -278,11 +278,44 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 163 | With the Claude Agent SDK's `maxBudgetUsd`, running subagents can push spend further past the cap before they stop | § A cap | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter quoted only the first half of the sentence (row 25) |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 164 | Pi 1.11.0 sets no cap on turns, and a run ends after a batch of tool calls whose results all set `terminate: true` | Opening, [[tbl:default-caps]], § A schema | ✅ | Rows 7 and 49, checked again: `packages/agent/src/agent-loop.ts` at `v1.11.0` has no turn limit, and `verify/pi/examples/08-triage-agent.ts` passes |
+
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 165 | When a workflow step asks for structured output, Cloudflare Think adds a done tool and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0. `:7825` prepares it only when the step has an output schema |
+| 166 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
+
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 167 | LangChain's default limit of 25 super-steps allowed 13 model calls, a limit of 5 allowed 3, and the run throws `GraphRecursionError` | [[lst:cap-langchain]], [[tbl:default-caps]] | ✅ | `verify/langchain/examples/06-recursion-limit.ts` passes, and `factcheck-api.json` reads a default of 25 in the package |
+
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 168 | Since 7.0.181 the AI SDK's result has a second field, `stoppedBy`, and it is `"stop-condition"` for the capped run, while `finishReason` stays `"tool-calls"` | § Two stop reasons, key points | ✏️ | Corrects rows 28, 72, 128 and 133, which found no such field in 7.0.173. Loop Control at tag `ai@7.1.17` (`04-loop-control.mdx`): "`finishReason` only describes the last model call". `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` checks both values on the run of the listing |
+| 169 | A capped run returns without an error; `stoppedBy` is `"stop-condition"` for a cap and for a done tool alike; only the `ToolLoopAgent`'s default cap logs a warning | § Two stop reasons, key points | ✏️ | Corrects row 34. The same page lists four values, `model`, `stop-condition`, `tool-without-execute` and `approval`, and none names the condition. `hasToolCall` is a stop condition too. Example 07 checks the warning (row 21). It also checks the test that the chapter gives: a done tool that ran leaves its result in `staticToolResults`, and a call to it with invalid input ends the run with `"stop-condition"` and no result |
+| 170 | At 7.1.17, `ToolLoopAgent` still stops after 20 steps, `generateText` after one, there are still seven finish reasons, and the quotes from Loop Control and Generating Structured Data still stand | Opening, § Two stop reasons, § A schema | ✅ | `verify/vercel-ai-sdk/results/factcheck-api.json` for the 20; `01-generate-text.mdx`, "Default: isStepCount(1)."; the quotes were searched for in the mirror at tag `ai@7.1.17` |
+
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 171 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 143 |
-| ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 163) |
+| ✅ confirmed | 148 |
+| ✏️ corrected | 16 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163, 165, 168 and 169) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 163 |
+| Total | 171 |

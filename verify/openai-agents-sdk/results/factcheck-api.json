@@ -1,26 +1,31 @@
 {
-  "package": "@openai/agents@0.22.0",
-  "checkedAt": "2026-11-30T17:25:07.307Z",
+  "package": "@openai/agents@0.25.0",
+  "checkedAt": "2026-12-31T08:13:24.905Z",
   "checks": {
     "agentConfiguration": {
-      "documented": 16,
+      "documented": 15,
       "actual": 16,
-      "undocumented": [],
+      "undocumented": [
+        "prompt"
+      ],
       "notInPackage": []
     },
     "runOptions": {
       "documented": 17,
-      "actual": 18,
+      "actual": 20,
       "undocumented": [
-        "outputGuardrailBlockedMessage"
+        "cooperativeCancellation",
+        "outputGuardrailBlockedMessage",
+        "runHandoffInputGuardrails"
       ],
       "notInPackage": []
     },
     "runConfig": {
       "documented": 21,
-      "actual": 22,
+      "actual": 23,
       "undocumented": [
-        "outputGuardrailBlockedMessage"
+        "outputGuardrailBlockedMessage",
+        "runHandoffInputGuardrails"
       ],
       "notInPackage": []
     },

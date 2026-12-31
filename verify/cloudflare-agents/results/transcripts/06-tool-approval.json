@@ -3,8 +3,8 @@
   "example": "06-tool-approval",
   "file": "verify/cloudflare-agents/examples/06-tool-approval.ts",
   "harness": "verify/cloudflare-agents",
-  "pin": "agents@0.34.0",
-  "mock": "ai@7.0.180",
+  "pin": "agents@0.38.0",
+  "mock": "ai@7.1.17",
   "events": [
     {
       "kind": "request",
@@ -98,6 +98,11 @@
     },
     {
       "kind": "check",
+      "message": "the continued turn ended with the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
       "message": "approved: true moves the part to 'output-available'",
       "pass": true
     },
@@ -165,11 +170,6 @@
       "pass": true
     },
     {
-      "kind": "check",
-      "message": "approved: false moves the part to 'output-denied'",
-      "pass": true
-    },
-    {
       "kind": "request",
       "model": "model-2",
       "repeated": 2,
@@ -204,6 +204,16 @@
         ]
       },
       "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "message": "the continued turn ended with the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "message": "approved: false moves the part to 'output-denied'",
+      "pass": true
     },
     {
       "kind": "check",

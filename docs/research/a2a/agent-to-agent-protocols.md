@@ -51,6 +51,8 @@ An **agent** here is a program that runs a model in a loop with tools. An **A2A 
 
 **As of November 2026, Google ADK is the only one of our eight SDKs with A2A in its released TypeScript package, and it speaks protocol 0.3.** The table reads the pinned versions in `verify/` and their installed files on 19 November 2026, and checks each SDK's newest npm release as well. The details, with file paths and line numbers, are in the [SDK notes](notes/sdk-support.md). Four SDKs have A2A work outside their released packages: an example, an unreleased branch, a hosted server or a community provider. None of that work can stand in for released SDK support, and the book should say so.
 
+**Update, 2026-12-31: the OpenAI Agents SDK now ships A2A too, on 1.0.** `@openai/agents-extensions/a2a` got `A2AClient` in 0.24.0 and `A2AExecutor` in 0.25.0, the version we now pin. It isn't the `@openai/agents/a2a` that the branch held, and its client takes only cards with a 1.0 interface, so it can't call ADK's 0.3 server. The rest of this report, its table included, stays as read in November 2026 ([OpenAI guide §5](../../reference/openai-agents-sdk/guide.md#5-function-tools-run-your-code-hosted-tools-run-on-openai)).
+
 | SDK (pin, as of November 2026) | Calls an A2A agent | Exposes an A2A agent | Protocol | Where the support lives |
 | --- | --- | --- | --- | --- |
 | Google ADK 2.5.0 (latest) | Yes: `RemoteA2AAgent` | Yes: `toA2a()` returns an Express app; `A2AAgentExecutor` | 0.3, through `@a2a-js/sdk` `^0.3.10` (0.3.14 installed) | In the package, `@google/adk/a2a` |

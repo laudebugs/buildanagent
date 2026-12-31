@@ -1,4 +1,20 @@
 {
+  "call-shape": {
+    "errors": 13,
+    "files": [
+      "cf__agent-class__run-workflows__24",
+      "cf__concepts__agentic-patterns__human-in-the-loop__09",
+      "cf__model-context-protocol__guides__build-codemode-mcp-server__05",
+      "cf__model-context-protocol__guides__oauth-mcp-client__08",
+      "cf__models__index__07",
+      "repo__agents__codemode__10",
+      "repo__agents__configuration__08",
+      "repo__agents__scheduling__30",
+      "repo__agents__state__18",
+      "repo__pkg-agents__16"
+    ],
+    "example": "agents/docs/agents/codemode.md:277 Type '{ getPageTitle: { description: string; inputSchema: { type: string; properties: {}; required: never[]; }; execute: () => Promise<{ title: string; }>; }; g"
+  },
   "helper-not-shown": {
     "errors": 12,
     "files": [
@@ -10,25 +26,10 @@
     ],
     "example": "agents/docs/agents/callable-methods.md:230 Property 'llm' does not exist on type 'AIAgent'."
   },
-  "call-shape": {
-    "errors": 12,
-    "files": [
-      "cf__agent-class__run-workflows__24",
-      "cf__concepts__agentic-patterns__human-in-the-loop__08",
-      "cf__model-context-protocol__guides__build-codemode-mcp-server__05",
-      "cf__model-context-protocol__guides__oauth-mcp-client__07",
-      "repo__agents__codemode__10",
-      "repo__agents__configuration__08",
-      "repo__agents__scheduling__30",
-      "repo__agents__state__18",
-      "repo__pkg-agents__16"
-    ],
-    "example": "agents/docs/agents/codemode.md:277 Type '{ getPageTitle: { description: string; inputSchema: { type: string; properties: {}; required: never[]; }; execute: () => Promise<{ title: string; }>; }; g"
-  },
   "untyped-client-or-row-state": {
     "errors": 11,
     "files": [
-      "cf__concepts__agentic-patterns__human-in-the-loop__08",
+      "cf__concepts__agentic-patterns__human-in-the-loop__09",
       "repo__agents__client-sdk__01",
       "repo__agents__getting-started__04",
       "repo__agents__state__13",
@@ -38,64 +39,40 @@
     ],
     "example": "agents/docs/agents/client-sdk.md:41 Property 'messageCount' does not exist on type '{}'."
   },
-  "wrong-import-path": {
-    "errors": 11,
-    "files": [
-      "cf__concepts__conversation-state-and-memory__01",
-      "cf__concepts__conversation-state-and-memory__03",
-      "cf__concepts__conversation-state-and-memory__06",
-      "cf__concepts__conversation-state-and-memory__10",
-      "cf__concepts__conversation-state-and-memory__11",
-      "repo__agents__codemode__12",
-      "repo__agents__human-in-the-loop__01",
-      "repo__pkg-agents__17",
-      "repo__think__multi-chat__01"
-    ],
-    "example": "agents/docs/agents/codemode.md:390 Module '\"@cloudflare/codemode\"' has no exported member 'generateTypes'."
-  },
-  "override-signature-mismatch": {
+  "service-worker-globals": {
     "errors": 9,
     "files": [
-      "cf__agent-class__agent-tools__02",
-      "cf__agent-class__communication-channels__chat__chat-agents__03",
-      "cf__agent-class__index__04",
-      "cf__harnesses__think__channels__01",
-      "cf__tools__codemode__openapi__03",
-      "repo__agents__agent-tools__03",
-      "repo__agents__chat-agents__03",
-      "repo__pkg-ai-chat__08",
-      "repo__think__channels__01"
-    ],
-    "example": "agents/docs/agents/agent-tools.md:89 Property 'formatAgentToolInput' in type 'Summarizer' is not assignable to the same property in base type 'AIChatAgent<Env, unknown, object>'."
-  },
-  "unknown-payload": {
-    "errors": 8,
-    "files": [
-      "cf__concepts__agentic-patterns__long-running-agents__06",
-      "cf__concepts__agentic-patterns__long-running-agents__07",
-      "cf__model-context-protocol__guides__oauth-mcp-client__06",
-      "cf__tools__payments__x402__pay-with-tool-plugins__02",
-      "repo__agents__long-running-agents__06",
-      "repo__agents__long-running-agents__07",
-      "repo__agents__mcp-client__28"
-    ],
-    "example": "agents/docs/agents/long-running-agents.md:281 Property 'pipelineId' does not exist on type 'unknown'."
-  },
-  "service-worker-globals": {
-    "errors": 6,
-    "files": [
       "cf__agent-class__communication-channels__webhooks__push-notifications__02",
+      "cf__examples__chatgpt-app__04",
+      "cf__examples__chatgpt-app__10",
       "repo__agents__push-notifications__03"
     ],
     "example": "agents/docs/agents/push-notifications.md:212 Property 'registration' does not exist on type 'Window & typeof globalThis'."
   },
-  "workflow-cascade": {
-    "errors": 4,
+  "override-signature-mismatch": {
+    "errors": 7,
     "files": [
-      "repo__agents__human-in-the-loop__01",
-      "repo__pkg-agents__17"
+      "cf__agent-class__agent-tools__02",
+      "cf__agent-class__communication-channels__chat__chat-agents__03",
+      "cf__agent-class__index__04",
+      "cf__tools__codemode__openapi__03",
+      "repo__agents__agent-tools__03",
+      "repo__agents__chat-agents__03",
+      "repo__pkg-ai-chat__08"
     ],
-    "example": "agents/docs/agents/human-in-the-loop.md:73 Property 'reportProgress' does not exist on type 'ExpenseWorkflow'."
+    "example": "agents/docs/agents/agent-tools.md:89 Property 'formatAgentToolInput' in type 'Summarizer' is not assignable to the same property in base type 'AIChatAgent<Env, unknown, object>'."
+  },
+  "unknown-payload": {
+    "errors": 7,
+    "files": [
+      "cf__concepts__agentic-patterns__long-running-agents__06",
+      "cf__concepts__agentic-patterns__long-running-agents__07",
+      "cf__tools__payments__x402__pay-with-tool-plugins__02",
+      "repo__agents__long-running-agents__06",
+      "repo__agents__long-running-agents__07",
+      "repo__agents__mcp-client__30"
+    ],
+    "example": "agents/docs/agents/long-running-agents.md:281 Property 'pipelineId' does not exist on type 'unknown'."
   },
   "migration-before-code": {
     "errors": 4,
@@ -105,12 +82,29 @@
     ],
     "example": "agents/docs/agents/migration-to-ai-sdk-v5.md:28 '\"ai\"' has no exported member named 'Message'. Did you mean 'UIMessage'?"
   },
+  "other": {
+    "errors": 3,
+    "files": [
+      "cf__agent-class__run-workflows__23",
+      "cf__model-context-protocol__apis__client-api__31",
+      "repo__think__tools__22"
+    ],
+    "example": "agents/docs/think/tools.md:591 Module '\"@cloudflare/think/extensions\"' has no exported member 'createBridgeProvider'."
+  },
   "ai-sdk-v3-provider-types": {
     "errors": 3,
     "files": [
-      "cf__agent-class__communication-channels__chat__chat-agents__51"
+      "cf__agent-class__communication-channels__chat__chat-agents__55"
     ],
-    "example": "cloudflare-docs/src/content/docs/agents/agent-class/communication-channels/chat/chat-agents.mdx:1526 Property 'specificationVersion' is missing in type '{ wrapGenerate: ({ doGenerate }: { doGenerate: () => PromiseLike<LanguageModelV3GenerateResult>; doStream: ("
+    "example": "cloudflare-docs/src/content/docs/agents/agent-class/communication-channels/chat/chat-agents.mdx:1742 Property 'specificationVersion' is missing in type '{ wrapGenerate: ({ doGenerate }: { doGenerate: () => PromiseLike<LanguageModelV3GenerateResult>; doStream: ("
+  },
+  "wrong-import-path": {
+    "errors": 2,
+    "files": [
+      "repo__agents__codemode__12",
+      "repo__pkg-agents__17"
+    ],
+    "example": "agents/docs/agents/codemode.md:390 Module '\"@cloudflare/codemode\"' has no exported member 'generateTypes'."
   },
   "typed-array-generics": {
     "errors": 2,
@@ -128,27 +122,18 @@
     ],
     "example": "agents/docs/agents/webhooks.md:448 Argument of type 'Request<CfHostMetadata, Cf>' is not assignable to parameter of type 'Request<unknown, CfProperties<unknown>>'."
   },
-  "other": {
+  "workflow-cascade": {
     "errors": 2,
     "files": [
-      "cf__agent-class__run-workflows__23",
-      "cf__model-context-protocol__apis__client-api__28"
+      "repo__pkg-agents__17"
     ],
-    "example": "cloudflare-docs/src/content/docs/agents/agent-class/run-workflows.mdx:625 Type 'MyAgent' is missing the following properties from type 'Agent<Env, unknown, object>': lifecycle, _state, _webSockets, onStart, and 298 more."
-  },
-  "api-not-in-any-release": {
-    "errors": 2,
-    "files": [
-      "cf__harnesses__think__messengers__01",
-      "cf__harnesses__think__scheduled-tasks__01"
-    ],
-    "example": "cloudflare-docs/src/content/docs/agents/harnesses/think/messengers.mdx:31 Module '\"@cloudflare/think/messengers\"' has no exported member 'defineMessengers'."
+    "example": "agents/packages/agents/README.md:419 Property 'reportProgress' does not exist on type 'OrderWorkflow'."
   },
   "route-handler-returns-null": {
     "errors": 1,
     "files": [
       "cf__agent-class__index__05"
     ],
-    "example": "cloudflare-docs/src/content/docs/agents/agent-class/index.mdx:199 Type '(request: Request<unknown, CfProperties<unknown>>, env: Env) => Promise<Response | null>' is not assignable to type 'ExportedHandlerFetchHandler<Env, unkn"
+    "example": "cloudflare-docs/src/content/docs/agents/agent-class/index.mdx:200 Type '(request: Request<unknown, CfProperties<unknown>>, env: Env) => Promise<Response | null>' is not assignable to type 'ExportedHandlerFetchHandler<Env, unkn"
   }
 }
