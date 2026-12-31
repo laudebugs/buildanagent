@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { transcriptRun } from "../../../scripts/transcripts/write.mjs";
 
 const dir = resolve(process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "extracted");
@@ -21,6 +21,9 @@ const only = process.argv.includes("--only")
 const TIMEOUT_MS = Number(process.env.EXAMPLE_TIMEOUT_MS ?? 60000);
 const CONCURRENCY = Number(process.env.EXAMPLE_CONCURRENCY ?? 4);
 const root = resolve(".");
+const repoRoot = resolve(root, "../..");
+// Results are committed, so they name files from the repo root and never by this machine's checkout path.
+const stripRepoRoot = (text) => text.replaceAll(`${repoRoot}/`, "");
 // Resolve tsx from the workspace (pnpm keeps shared dev tools at the repo root).
 const TSX = import.meta.resolve("tsx");
 
@@ -97,7 +100,8 @@ async function runOne(t, state = {}) {
   const code = await readFile(t.file, "utf8");
   // Our own examples are offline by construction.
   const ext = ownExamples ? null : needsExternal(code);
-  if (ext) return { ...t, outcome: "skipped", reason: ext };
+  const file = relative(repoRoot, t.file);
+  if (ext) return { ...t, file, outcome: "skipped", reason: ext };
   const cwd = await mkdtemp(join(tmpdir(), "adk-ex-"));
   if (existsSync(join(root, "fixtures"))) await cp(join(root, "fixtures"), cwd, { recursive: true });
   const log = join(await mkdtemp(join(tmpdir(), "adk-log-")), "model-calls");
@@ -163,6 +167,7 @@ async function runOne(t, state = {}) {
         : "ran-no-model";
   return {
     ...t,
+    file,
     outcome,
     exit: result.exit,
     ms: Date.now() - started,
@@ -170,7 +175,7 @@ async function runOne(t, state = {}) {
     toolCalls: stats.toolCalls?.length ? stats.toolCalls : undefined,
     blockedHost: blocked,
     probeState: Object.keys(state).length ? Object.keys(state) : undefined,
-    tail: result.out.trim().split("\n").slice(-8).join("\n").slice(-1200),
+    tail: stripRepoRoot(result.out).trim().split("\n").slice(-8).join("\n").slice(-1200),
   };
 }
 

@@ -1614,68 +1614,95 @@ describe("sdk-updates.yml", () => {
   });
 });
 
-// Runs the plan job's own step with the repository's harnesses, against a stand-in fetch.
+// sdk-updates.mjs and the scripts it imports, for a temp folder that stands for the repository.
+const UPDATE_SCRIPTS = [
+  "sdk-updates.mjs",
+  "planned-bumps.mjs",
+  "version-pr.mjs",
+  "changeset-gate.mjs",
+  "release-plan.mjs",
+];
+
+// Runs the plan job's own step in a small repository with two harnesses, against a stand-in fetch. The repository's own
+// harnesses would not do: their pins change with every update, and so would the plan.
 describe("sdk-updates.yml's plan step, run for real", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "sdk-updates-plan-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
-
-  // Every version the harnesses pin, by package, as a registry that holds no newer release.
-  const pinned = {};
-  for (const harness of readdirSync(path.join(root, "verify"))) {
-    const { dependencies } = JSON.parse(readFileSync(path.join(root, "verify", harness, "package.json"), "utf8"));
-    for (const [name, version] of Object.entries(dependencies)) {
-      pinned[name] ??= { versions: {}, time: {} };
-      pinned[name].versions[version] = {};
-      pinned[name].time[version] = OLD_TIME;
-    }
+  const write = (file, text) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), text);
+  };
+  for (const script of UPDATE_SCRIPTS) {
+    write(`scripts/ci/${script}`, readFileSync(path.join(root, "scripts/ci", script), "utf8"));
+  }
+  const mains = { "verify/alpha": "@sdk/alpha", "verify/beta": "beta-sdk" };
+  write("apps/manual/src/data/harnesses.json", JSON.stringify(mains));
+  for (const [harness, main] of Object.entries(mains)) {
+    write(`${harness}/package.json`, JSON.stringify({ dependencies: { [main]: "1.0.0", shared: "1.0.0" } }));
   }
 
   /**
    * Runs the step while the registry fails the first `failures` requests for each package whose name matches `down`.
-   * Returns its run and outputs.
+   * The registry holds release 1.0.0 of every package, and 1.1.0 of the one that `updated` names. Returns the step's
+   * run and outputs.
    */
-  function runPlan(down, failures = Number.MAX_SAFE_INTEGER) {
+  function runPlan({ down = /^$/, failures = Number.MAX_SAFE_INTEGER, updated } = {}) {
     const fakeFetch = path.join(dir, "fetch.mjs");
     writeFileSync(
       fakeFetch,
       `${NO_WAITS}
-      const pinned = ${JSON.stringify(pinned)};
       const tries = {};
       globalThis.fetch = async (url) => {
         const name = decodeURIComponent(new URL(url).pathname.slice(1));
         tries[name] = (tries[name] ?? 0) + 1;
         if (${down}.test(name) && tries[name] <= ${failures}) return { ok: false, status: 503 };
-        return { ok: true, json: async () => pinned[name] };
+        const releases = name === ${JSON.stringify(updated ?? null)} ? ["1.0.0", "1.1.0"] : ["1.0.0"];
+        const each = (value) => Object.fromEntries(releases.map((release) => [release, value]));
+        return { ok: true, json: async () => ({ versions: each({}), time: each("${OLD_TIME}") }) };
       };`,
     );
     const output = path.join(dir, "output");
     writeFileSync(output, "");
     const step = jobs.plan.steps.find((s) => s.id === "plan");
     const env = { PATH: process.env.PATH, NODE_OPTIONS: `--import=${fakeFetch}`, GITHUB_OUTPUT: output };
-    const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: root, env, encoding: "utf8" });
+    const run = spawnSync("bash", ["-e", "-c", step.run], { cwd: dir, env, encoding: "utf8" });
     return { run, outputs: readFileSync(output, "utf8").trim().split("\n") };
   }
 
   test("says that the plan is complete when the registry answers for every harness", () => {
-    const { run, outputs } = runPlan(/^$/);
+    const { run, outputs } = runPlan();
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(outputs, ["complete=true", 'matrix={"include":[]}', "any=false"]);
   });
 
+  test("plans the harness whose package has a newer release", () => {
+    const { run, outputs } = runPlan({ updated: "@sdk/alpha" });
+    assert.equal(run.status, 0, run.stderr);
+    const matrix = 'matrix={"include":[{"harness":"alpha","bumps":"@sdk/alpha@1.1.0"}]}';
+    assert.deepEqual(outputs, ["complete=true", matrix, "any=true"]);
+  });
+
+  test("plans every harness that shares a package with a newer release", () => {
+    const { run, outputs } = runPlan({ updated: "shared" });
+    assert.equal(run.status, 0, run.stderr);
+    const include = ["alpha", "beta"].map((harness) => ({ harness, bumps: "shared@1.1.0" }));
+    assert.deepEqual(outputs, ["complete=true", `matrix=${JSON.stringify({ include })}`, "any=true"]);
+  });
+
   test("asks the registry three times before it gives a package up", () => {
-    assert.equal(runPlan(/./, 2).outputs[0], "complete=true");
-    assert.equal(runPlan(/@google\/adk$/, 3).outputs[0], "complete=false");
+    assert.equal(runPlan({ down: /./, failures: 2 }).outputs[0], "complete=true");
+    assert.equal(runPlan({ down: /@sdk\/alpha$/, failures: 3 }).outputs[0], "complete=false");
   });
 
   test("passes and says that the plan is incomplete when one harness fails", () => {
-    const { run, outputs } = runPlan(/@google\/adk$/);
+    const { run, outputs } = runPlan({ down: /@sdk\/alpha$/ });
     assert.equal(run.status, 0, run.stderr);
-    assert.match(run.stderr, /::error::verify\/google-adk: /);
+    assert.match(run.stderr, /::error::verify\/alpha: /);
     assert.deepEqual(outputs, ["complete=false", 'matrix={"include":[]}', "any=false"]);
   });
 
   test("fails when no harness could be planned", () => {
-    assert.equal(runPlan(/./).run.status, 1);
+    assert.equal(runPlan({ down: /./ }).run.status, 1);
   });
 });
 
@@ -1725,13 +1752,7 @@ describe("sdk-updates.yml's open-pr steps, run for real", () => {
     write("verify/pi/results/run-docs.json", '{"pass":1}\n');
     write("verify/pi/results/old.json", "{}\n");
     write("pnpm-lock.yaml", LOCK);
-    for (const script of [
-      "sdk-updates.mjs",
-      "planned-bumps.mjs",
-      "version-pr.mjs",
-      "changeset-gate.mjs",
-      "release-plan.mjs",
-    ]) {
+    for (const script of UPDATE_SCRIPTS) {
       write(`scripts/ci/${script}`, readFileSync(path.join(root, "scripts/ci", script), "utf8"));
     }
     write("scripts/ci/version-commit.mjs", readFileSync(path.join(root, "scripts/ci/version-commit.mjs"), "utf8"));

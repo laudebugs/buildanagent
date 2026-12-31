@@ -166,7 +166,7 @@ The check and the fill are two steps in the browser, so the shell must bind the 
 - The codes `password_field_not_found`, `secret_not_found` and `secret_store_failed`. The todo named `secret_host_mismatch` and `auth_partition_required`.
 - The limit of 60 seconds starts with the first question to the store. The wait for an earlier fill doesn't count, and neither do the looks at the page or the typing.
 - The form's own site doesn't have to be on the `auth` list when the form is in a frame. The owner's rule names the page and the frames around the form.
-- The option for the shell's limit is `fillStepTimeoutMs`, and the error is `shell_failed`. Each look and the typing get the whole time. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
+- The option for the shell's limit is `shellStepTimeoutMs`, which `Z4b7` renamed from `fillStepTimeoutMs` so that it covers handoffs too, and the error is `shell_failed`. Each look and the typing get the whole time. The shell's signal aborts then. If the shell types later all the same, it still compares every site.
 - When a page changes the password, the agent reads the same sentence as for every other call that the shell rejects.
 - `maxLengths` in `FakePage` and `FakeFrame` scripts a page that cuts a text. A shell passes that case too if it gets the whole password into the field.
 - A host with a dot at the end is another site. The contract already compared origins exactly.
