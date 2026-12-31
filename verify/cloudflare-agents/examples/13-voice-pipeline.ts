@@ -9,9 +9,8 @@
 // `onTurn` and the TTS provider, and the scripted model receives whatever signal `streamText` was given. What they do not
 // prove: that a real model call stops early, because the scripted model ignores its signal. Without `abortSignal` in the
 // `streamText` call, every check except the model-signal one still passes, since the mixin aborts its own signal either
-// way. The model's request in
-// turn 2 holds no tool result from turn 1: the mixin keeps only `{ role, content }` text history, so a tool result
-// reaches a later turn only if the agent stores it itself.
+// way. The model's request in turn 2 holds no tool result from turn 1: the mixin keeps only `{ role, content }` text
+// history, so a tool result reaches a later turn only if the agent stores it itself.
 // `agents/voice` is experimental at `agents` 0.38.0 as of December 2026: the docs say it "will break between releases".
 // Local workerd has no Workers AI speech models, so the speech stages are fakes; Flux, Nova 3 and the Workers AI TTS
 // have no local simulation.
@@ -28,7 +27,7 @@ import { stepCountIs, streamText, tool } from "ai";
 import { z } from "zod";
 import { check, type Harness, rpc, scripted, type Turn } from "./lib/check.ts";
 
-type Env = { Concierge: DurableObjectNamespace<Concierge> };
+type Env = { TestedConcierge: DurableObjectNamespace<TestedConcierge> };
 
 /** What the fake speech stages hear, say and return. The first byte of an audio frame picks the utterance. */
 const UTTERANCES = ["what is the weather in Paris", "and what about tomorrow"];
@@ -88,7 +87,6 @@ export class Concierge extends VoiceAgent<Env> {
   events: string[] = []; // onTurn, tool and TTS calls in the order they happened
   override tts = new FakeTTS(this.events);
   turnSignals: AbortSignal[] = [];
-  modelFinished = 0; // test only, not part of the voice pattern: the test waits on it (see consumeStream below)
   interrupts = 0;
 
   override async onTurn(heard: string, context: VoiceTurnContext) {
@@ -112,17 +110,28 @@ export class Concierge extends VoiceAgent<Env> {
       stopWhen: stepCountIs(3),
       abortSignal: context.signal,
     });
-    // Test only: reads the model stream to its end while the mixin still waits for speech, and counts it for the test.
-    result.consumeStream().then(() => {
-      this.modelFinished++;
-    });
     return result.fullStream; // book:note stream
   }
 
   override onInterrupt() {
     this.interrupts++;
   }
-  // #endregion voice-agent
+}
+// #endregion voice-agent
+
+/** The agent the test talks to: a Concierge that also counts finished model streams and reports what happened. */
+export class TestedConcierge extends Concierge {
+  modelFinished = 0;
+
+  /** Reads a copy of each reply to its end, because the mixin stops reading while it waits for speech. */
+  override async onTurn(heard: string, context: VoiceTurnContext) {
+    const reply = await super.onTurn(heard, context);
+    const [forMixin, forTest] = reply.tee();
+    forTest.pipeTo(new WritableStream()).then(() => {
+      this.modelFinished++;
+    });
+    return forMixin;
+  }
 
   /** Synchronous reads for the test, as plain data a Durable Object RPC can return. */
   snapshot() {
@@ -150,7 +159,7 @@ export class Concierge extends VoiceAgent<Env> {
 type Message = { type: string; [key: string]: unknown };
 
 export async function test(env: Env, h: Harness) {
-  const agent = rpc<Concierge>(await getAgentByName(env.Concierge, "line-1"));
+  const agent = rpc<TestedConcierge>(await getAgentByName(env.TestedConcierge, "line-1"));
   const res = await agent.fetch("http://localhost/", { headers: { Upgrade: "websocket" } });
   const ws = (res as unknown as { webSocket: WebSocket }).webSocket;
   check(ws, "a client connects to the voice agent over WebSocket");
@@ -234,7 +243,7 @@ export async function test(env: Env, h: Harness) {
   ws.send(new Uint8Array([1, 0, 0, 0]).buffer);
   // The mixin can speak the first sentence before the model stream has closed, and the transcript records the model's
   // response when the stream closes. This wait fixes the order. The mixin itself stops reading at the end of the text
-  // until the held sentence is spoken, so onTurn reads the stream to its end with consumeStream.
+  // until the held sentence is spoken, so TestedConcierge reads the stream to its end.
   check(
     await h.until(async () => (await agent.snapshot()).modelFinished === 2, 5000),
     "turn 2's model stream finished before the held sentence is checked",
