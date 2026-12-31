@@ -58,13 +58,13 @@ Each SDK gets a reference folder under `docs/reference/<sdk>/` (guide, fact-chec
 
 | SDK | Pinned version | Reference | Status |
 |---|---|---|---|
-| Claude Agent SDK | `@anthropic-ai/claude-agent-sdk@0.3.327` | [docs/reference/claude-agent-sdk/](docs/reference/claude-agent-sdk/) | Done: 385 doc blocks type-checked, 87 run, 7 verified examples |
+| Claude Agent SDK | `@anthropic-ai/claude-agent-sdk@0.3.355` | [docs/reference/claude-agent-sdk/](docs/reference/claude-agent-sdk/) | Done: 391 doc blocks type-checked, 88 run, 10 verified examples |
 | Pi (agent harness) | `@earendil-works/pi-coding-agent@1.5.2` | [docs/reference/pi/](docs/reference/pi/) | Done: 334 sources type-checked, 20 run, 8 verified examples |
 | OpenAI Agents SDK | `@openai/agents@0.21.0` | [docs/reference/openai-agents-sdk/](docs/reference/openai-agents-sdk/) | Done: 182 sources type-checked, 66 run, 9 verified examples |
 | Vercel AI SDK | `ai@7.0.162` | [docs/reference/vercel-ai-sdk/](docs/reference/vercel-ai-sdk/) | Done: 741 doc blocks type-checked, 116 run, 9 verified examples (agent-relevant core) |
 | LangChain.js | `langchain@1.6.6` | [docs/reference/langchain/](docs/reference/langchain/) | Done: 713 doc blocks type-checked, 34 run (+12 with a provider prefix), 11 verified examples |
 | Cloudflare Agents | `agents@0.38.0` | [docs/reference/cloudflare-agents/](docs/reference/cloudflare-agents/) | Done: 2,019 doc blocks type-checked, 181 run in workerd, 13 verified examples |
-| Google ADK | `@google/adk@2.5.0` | [docs/reference/google-adk/](docs/reference/google-adk/) | Done: [guide](docs/reference/google-adk/guide.md) and [fact-check](docs/reference/google-adk/fact-check.md); 304 sources type-checked, 109 run offline, 19 of 22 documented behaviors held |
+| Google ADK | `@google/adk@2.7.0` | [docs/reference/google-adk/](docs/reference/google-adk/) | Done: [guide](docs/reference/google-adk/guide.md) and [fact-check](docs/reference/google-adk/fact-check.md); 333 sources type-checked, 116 run offline, 19 of 22 documented behaviors held |
 | GitHub Copilot SDK | `@github/copilot-sdk@1.0.31` | [docs/reference/copilot-sdk/](docs/reference/copilot-sdk/) | Done: [guide](docs/reference/copilot-sdk/guide.md) and [fact-check](docs/reference/copilot-sdk/fact-check.md); 455 sources type-checked, 50 run against the real runtime with a mock model, 22 of 23 documented behaviors held |
 
 ## Development

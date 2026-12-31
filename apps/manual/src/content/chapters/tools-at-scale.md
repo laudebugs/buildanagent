@@ -196,7 +196,7 @@ If your caller runs 1.x and the agent speaks 0.3, send the `A2A-Version`{checked
 [[lst:a2a-serve]] serves a "billing" agent, whose two tools look up an invoice and ask a human to approve a refund. Everything runs offline on the loopback address, with a mock model behind each agent.
 
 :::listing[Serving the billing agent over A2A, behind a bearer token]{#a2a-serve file="verify/google-adk/examples/09-a2a-delegation.ts" region="serve"}
-::note[Set `basePath` yourself: ADK's typings say the default is "a2a", but the code mounts at the root when it is empty.]{#base-path}
+::note[`basePath` is the path that the card and both endpoints mount under. Leave it out, and they mount at the root.]{#base-path}
 ::note[`toA2a` refuses to mount without authentication, unless you pass `allowUnauthenticated: true`{checked=row-126}.]{#auth}
 :::
 
@@ -209,7 +209,7 @@ The server publishes its card at `/.well-known/agent-card.json`, with JSON-RPC a
 ::note[The remote agent sits in `subAgents` beside any local one.]{#same-as-local}
 :::
 
-The run found three details that the typings and the documentation do not say, and one that ADK documents but that still surprises. First, the card string resolves like a relative URL, so a server under the base path `/a2a` needs `http://host/a2a/` with its trailing slash, or the card request fails with a 404. Second, ADK's default client sends no bearer token, so a protected server needs a `clientFactory` that authenticates both the JSON-RPC and the HTTP+JSON transport, a factory that also drops ADK's trace-propagating fetch. Third, the transfer tool's argument is `agent_name`, not `agentName`{checked=row-131}. The documented surprise is that a refused request comes back as `HTTP 500`{checked=row-130} and not 401, and never reaches the agent.
+The run found four details that are easy to miss, and ADK documents only some of them. First, the card string resolves like a relative URL, so a server under the base path `/a2a` needs `http://host/a2a/` with its trailing slash. ADK's quickstart shows the slash, but it does not say that the card request fails with a 404 without it. Second, ADK's default client sends no bearer token, so a protected server needs a `clientFactory`{checked=row-196} that authenticates both the JSON-RPC and the HTTP+JSON transport. Such a factory also replaces ADK's own fetch for message requests, and with it the trace propagation and the request timeout, as ADK's guide says, and the refusal of redirects, which the guide leaves out. Third, the transfer tool's argument is `agent_name`, not `agentName`{checked=row-131}. Fourth, and documented in the typings, a refused request comes back as `HTTP 500`{checked=row-130} and not 401, and never reaches the agent.
 
 When the billing agent calls a long-running tool, its A2A task ends in `input-required`, and the pending call reaches the parent's events marked long-running, so your loop can ask a person, as [[ch:approvals-guardrails-and-injection]] describes.
 

@@ -253,17 +253,24 @@ The chapter's Key points section restates claims the sections above already back
 | 193 | Exercises 2 and 3 keep their text and split into paragraphs; they state no new fact | § Exercises, 2 and 3 | ✅ | Rows 95 and 96 and their sources: rows 13, 14, 16 and 49 to 52 |
 | 194 | `verify/claude-agent-sdk` has no playground bundle, so exercise 1 gets "Run locally" and its step keeps `pnpm test`, which runs `tsc -p tsconfig.json` and then `scripts/run-examples.mjs examples`; `git checkout -- examples results` restores the example and its transcript | § Exercises, 1 | ✅ | `apps/manual/README.md`, "An exercise opens the playground on its file": five harnesses are bundled and `verify/claude-agent-sdk` is not one of them. `verify/claude-agent-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`; `git status` was clean after each scratch run |
 
+## Re-checked on ADK 2.7.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 195 | `basePath` is the path that the card and both endpoints mount under, and they mount at the root without it | § A2A, note `base-path` | ✏️ | Corrects row 127, whose typing error ADK 2.7.0 fixed: `dist/types/a2a/agent_to_a2a.d.ts:43` now says `(default: "")`, and `dist/esm/a2a/agent_to_a2a.js:213` reads `options.basePath \|\| ""`. `verify/google-adk/examples/09-a2a-delegation.ts` passes on 2.7.0 and reads protocol 0.3.0 from the card |
+| 196 | Four details are easy to miss, and ADK documents only some of them: its quickstart shows the trailing slash but not the 404, its guide says that message requests through a supplied `clientFactory` lose the timeout and the trace propagation, but not that they lose the refusal of redirects, and the typings document the HTTP 500 | § A2A | ✏️ | Corrects row 146, which called the first two undocumented. ADK docs at `3debe3fb`, `docs/a2a/quickstart-consuming-typescript.md:104-106`; adk-js at `main-v2.7.0`, `docs/guides/a2a/index.md:185` and `:191`; ADK's own fetch sets `redirect: "error"` in `dist/esm/a2a/a2a_remote_agent.js:77-81`; `dist/types/a2a/auth.d.ts` for the 500. `agent_name` was not found in the A2A pages |
+
 ## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 195 | Cloudflare Agents negotiates the protocol version for each connection, and a call that waits for an elicitation answer is lost in a hibernation | § MCP | ✅ | Row 63 and the chapter's elicitation paragraph, checked again at `agents@0.38.0`: [MCP client](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/mcp-client.md), "Protocol negotiation and elicitation", lines 218-245; `07-mcp.ts` passes |
+| 197 | Cloudflare Agents negotiates the protocol version for each connection, and a call that waits for an elicitation answer is lost in a hibernation | § MCP | ✅ | Row 63 and the chapter's elicitation paragraph, checked again at `agents@0.38.0`: [MCP client](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/mcp-client.md), "Protocol negotiation and elicitation", lines 218-245; `07-mcp.ts` passes |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
 | ✅ confirmed | 162 |
-| ✏️ corrected | 22 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172 and 191) |
+| ✏️ corrected | 24 (rows 22, 81, 91, 97, 98, 114, 143, 144, 145, 146, 147, 149, 150, 155, 156, 157, 158, 159, 160, 161, 172, 191, 195 and 196) |
 | ⚠️ unverified, an analogy, one comparison or an exercise's framing, marked as ours in the text | 11 (rows 39, 70, 87, 88, 96, 118, 120, 139, 140, 152, 153) |
-| Total | 195 |
+| Total | 197 |

@@ -158,11 +158,17 @@ T92a replaced the reads that stopped a local run early with guards. It added fou
 | 83 | Exercise 3 asks the reader to place a mock among the three seams; it states no new fact | § Exercises, 3 | ✅ | It rests on rows 11 and 12 and on [[fig:mock-seams]]. The answer depends on the SDK the reader picks |
 | 84 | In a clone, `pnpm test` in `verify/vercel-ai-sdk` type-checks and runs the examples, and `git checkout -- examples results` restores an edited example and its transcripts; in the playground Reset file puts the file back | § Exercises, 1 and 2 | ✅ | `verify/vercel-ai-sdk/package.json`: `test` is `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`; `git status --short` was clean after each scratch run above. Reset: `tools.md` row 172 |
 
+## Re-checked on ADK 2.7.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 86 | ADK 2.7.0 ships no test model, as of December 2026 | § A mock replaces the provider | ✅ | Rows 5 and 41, checked again: no class in the `dist/types` of `@google/adk@2.7.0` is named Fake, Mock or Scripted |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 73 |
+| ✅ confirmed | 74 |
 | ✏️ corrected | 8 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check; row 78, the count of marked checks) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 85 |
+| Total | 86 |

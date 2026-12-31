@@ -18,6 +18,9 @@ const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 /** On the hooks of a run: what to call with each answer that `blockingApprovals()` got, before it takes effect. */
 const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 
+/** On the hooks of a run: what to wait for right before each call's tool runs. */
+const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
+
 type OnPersonAsked = () => Promise<void>;
 /** What a `recheck` may learn of the answer. It is an object, so that an answer that names nobody differs from none. */
 export interface GivenAnswer {
@@ -75,4 +78,25 @@ export type ApprovalAnswer = Extract<Resolution, { decision: string }>;
  */
 export async function tellAnswer(hooks: Interceptors, answer: ApprovalAnswer): Promise<void> {
   await (hooks as { readonly [ON_ANSWER]?: (answer: ApprovalAnswer) => Promise<void> })[ON_ANSWER]?.(answer);
+}
+
+/** A call whose tool is about to run. The harness's `sdk-links.ts` declares the same shape, so change both together. */
+export interface UpcomingCall {
+  readonly callId: string;
+  /** The input that the tool gets. */
+  readonly input: unknown;
+  /** The `seq` of the last event that the loop has sent. Observers may not have handled that event yet. */
+  readonly lastSeq: number;
+  /** Aborted once the run is stopped. The wait then ends early, and the call doesn't run. */
+  readonly signal: AbortSignal;
+}
+type BeforeExecute = (call: UpcomingCall) => Promise<void>;
+
+/**
+ * What the harness has each call wait for before its last check and again right before its tool runs, so that its log
+ * holds the call first. A log that fails aborts the run, and the tool then doesn't run; the function doesn't reject for
+ * it. A rejection ends the step as a programmer error does, and the tool doesn't run either.
+ */
+export function beforeExecuteOf(hooks: Interceptors): BeforeExecute | undefined {
+  return (hooks as { readonly [BEFORE_EXECUTE]?: BeforeExecute })[BEFORE_EXECUTE];
 }

@@ -2,7 +2,7 @@
 // arguments) pauses the call with an adk_request_confirmation long-running call, the tool body does not run,
 // and the app resumes by sending a functionResponse for that call id with {confirmed}. A rejection never
 // runs the tool. The docs say TypeScript has no such option and must implement confirmation by hand inside
-// execute() (docs/tools-custom/confirmation.md:48-54 and the note at :80); 2.5.0 has it.
+// execute() (docs/tools-custom/confirmation.md:48-54 and the note at :80); 2.7.0 has it.
 
 import { FunctionTool, InMemoryRunner, LlmAgent, REQUEST_CONFIRMATION_FUNCTION_CALL_NAME } from "@google/adk";
 import type { Content } from "@google/genai";
