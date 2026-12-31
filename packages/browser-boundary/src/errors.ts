@@ -12,23 +12,23 @@ import type { ShownElement } from "./action-allowances.js";
  * `secret_host_mismatch`: the form belongs to another site than the password. `secret_store_failed`: the password store
  * failed, took too long, or gave an answer that can't be used. `invalid_login_signal`: the shell's answer about a
  * sign-in is anything but a list of cookie names. `shell_failed`: the shell rejected a call, took too long for a step
- * of a fill, an action or a handoff, or its answer to `navigate()` or an action breaks the contract. `profile_handed_over`: a person works in
- * this profile now, or took it over while the call ran. `handoff_cancelled`: a person took the page over and left it
- * unfinished, so the agent must open a page or hand this one over again. `handoff_not_possible`: the page can't be
- * handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff
- * given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
- * `approval_required`: a person must first allow the agent to act on the sites that the error names in `sites`. It
- * names the element in `element`.
- * `person_required`: the page asks for a payment, a second code, a human check or a sign-in through another company, and
- * only a person acts there. `element_not_found`: the page has no element with this `ref` now, or the agent hasn't read
- * it. `element_changed`: the element or its page is no longer as the agent read it, or as a person saw it in a question. `element_not_usable`: a person could
- * not do this with the element either, or the agent wasn't shown the state of the box that it wants to click. `password_field_refused`: an ordinary text was meant for a password field.
- * `invalid_action`: a click, a text or a scroll lacks something. `invalid_approval`: a yes given to `allowActions()`, or
- * what to take back with `withdrawActions()`, can't be used.
- * `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be read. `invalid_timeout`:
- * `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range. `invalid_option`:
- * `startsWithEmptyWindow` is neither true nor false. `broker_closed`: the broker was closed, before the call or while
- * it ran.
+ * of a fill, an action or a handoff, or its answer to `navigate()` or an action breaks the contract.
+ * `profile_handed_over`: a person works in this profile now, or took it over while the call ran. `handoff_cancelled`: a
+ * person took the page over and left it unfinished, so the agent must open a page or hand this one over again.
+ * `handoff_not_possible`: the page can't be handed over, for example because it has no `https`. `invalid_handoff`: a
+ * call hands a page over twice, or a handoff given to `restoreHandoffs()` can't be used. `invalid_login_cookies`:
+ * `loginCookies` has a broken entry. `approval_required`: a person must first allow the agent to act on the sites that
+ * the error names in `sites`. It names the element in `element`. `person_required`: the page asks for a payment, a
+ * second code, a human check or a sign-in through another company, and only a person acts there. `element_not_found`:
+ * the page has no element with this `ref` now, or the agent hasn't read it. `element_changed`: the element or its page
+ * is no longer as the agent read it, or as a person saw it in a question. `element_not_usable`: a person could not do
+ * this with the element either, or the agent wasn't shown the state of the box that it wants to click.
+ * `password_field_refused`: an ordinary text was meant for a password field. `invalid_action`: a click, a text or a
+ * scroll lacks something. `invalid_approval`: a yes given to `allowActions()`, or what to take back with
+ * `withdrawActions()`, can't be used. `invalid_sites`: the lists of sites given to `createBrowserBroker()` can't be
+ * read. `invalid_timeout`: `secretsTimeoutMs`, `passwordsTimeoutMs` or `shellStepTimeoutMs` is out of its range.
+ * `invalid_option`: `startsWithEmptyWindow` is neither true nor false. `broker_closed`: the broker was closed, before
+ * the call or while it ran.
  */
 export type BrowserBoundaryErrorCode =
   | "egress_host_blocked"

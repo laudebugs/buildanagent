@@ -224,8 +224,8 @@ interface Reading {
 }
 
 /**
- * The role, the name and the state of each element of the shown page, as each session's agent last read them. A session acts only
- * on what it has read itself, because another one can have read a newer name that this one doesn't know.
+ * The role, the name and the state of each element of the shown page, as each session's agent last read them. A session
+ * acts only on what it has read itself, because another one can have read a newer name that this one doesn't know.
  */
 export class ReadElements {
   /** The session that read last comes last. */
@@ -293,8 +293,8 @@ interface WantedElement {
 }
 
 /**
- * The element on the page, and the same as the agent read it. Throws unless it is still the one that the agent decided on, and the session has read no
- * other one there since.
+ * The element on the page, and the same as the agent read it. Throws unless it is still the one that the agent decided
+ * on, and the session has read no other one there since.
  */
 export function findWantedElement(
   snapshot: PageSnapshot,

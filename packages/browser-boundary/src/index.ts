@@ -1,7 +1,6 @@
-/** The contract that every browser shell implements. */
-
 /** What a person allows the agent to do. */
 export type { ActionApproval, ActionWithdrawal, ExactAction, ShownElement } from "./action-allowances.js";
+/** The contract that every browser shell implements. */
 export {
   ACTION_REFUSALS,
   type ActionDone,
@@ -35,6 +34,7 @@ export {
   type VerifiedOrigin,
   type WindowScroll,
 } from "./adapter.js";
+
 /** The broker, which stands between the agent and a shell. */
 export {
   type AgentNavigateResult,

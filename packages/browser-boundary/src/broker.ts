@@ -2,9 +2,8 @@
  * The broker: the part between an agent and a browser shell. It opens only listed sites, gives the agent nothing of any
  * other page, and removes known secrets from what the agent reads. It checks each address before a page opens, after
  * its redirects, whenever the shell reports a new one, and again on the snapshot itself. It fills in a password without
- * showing it, and only on the password's own site. In the signed-in profile, it clicks and types only where a person has
- * allowed it. When a person takes a page over, it keeps the agent out of that
- * profile until the handoff has ended.
+ * showing it, and only on the password's own site. In the signed-in profile, it clicks and types only where a person
+ * has allowed it. When a person takes a page over, it keeps the agent out of that profile until the handoff has ended.
  */
 import { type HandoffDetails, parseHostPattern } from "@buildanagent/agent-safety";
 import { scrubString } from "@buildanagent/agent-safety/secrets";
@@ -138,8 +137,8 @@ export interface BrowserBrokerOptions {
    */
   readonly passwordsTimeoutMs?: number;
   /**
-   * How long the shell may take for each step of a fill, an action or a handoff, as a whole number of milliseconds from 1 to
-   * 2147483647. The default is 30000. After that, the shell's signal tells it to stop, and the call fails with
+   * How long the shell may take for each step of a fill, an action or a handoff, as a whole number of milliseconds from
+   * 1 to 2147483647. The default is 30000. After that, the shell's signal tells it to stop, and the call fails with
    * `shell_failed`. `checkHandoff()` answers `unknown` instead. Two reads fail no call: the one of the cookies before a
    * handoff, and the one of the page while a handoff is restored.
    *
@@ -281,9 +280,9 @@ export interface BrowserBroker {
    *   After a handoff, the snapshots of a page show no states until it loads anew.
    *
    * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. With
-   * `snapshot_not_cleaned`, the shell gave no readable page before the click, and nothing was done. A
-   * click can open a page of any site. If that site isn't listed, it has got the request, and the agent reads nothing
-   * of the page. Fills, texts, clicks and scrolls in one profile run one after another.
+   * `snapshot_not_cleaned`, the shell gave no readable page before the click, and nothing was done. A click can open a
+   * page of any site. If that site isn't listed, it has got the request, and the agent reads nothing of the page.
+   * Fills, texts, clicks and scrolls in one profile run one after another.
    */
   readonly click: (action: ClickAction) => Promise<ClickResult>;
   /**
@@ -295,8 +294,8 @@ export interface BrowserBroker {
   readonly typeText: (action: TextAction) => Promise<TextResult>;
   /**
    * Scrolls the page by the height of the window, or until an element can be seen. Scrolling only looks at the page, so
-   * it needs no yes, works on a payment page, and goes to a disabled element and to one in a frame off the list too.
-   * It rejects with `egress_host_blocked` for an element in a frame without a site of its own, such as a sandboxed one,
+   * it needs no yes, works on a payment page, and goes to a disabled element and to one in a frame off the list too. It
+   * rejects with `egress_host_blocked` for an element in a frame without a site of its own, such as a sandboxed one,
    * and in `auth` also for one in a frame without `https`. The agent can still scroll there by the window.
    */
   readonly scroll: (action: ScrollAction) => Promise<ScrollResult>;
@@ -392,10 +391,10 @@ export interface BrowserBroker {
    *
    * After `cancelled`, the agent can't read the page or act on it. It can open another page or the same address again,
    * and the profile opens only if that call loaded the page that the window shows when it ends. A click never opens it,
-   * also when it leads to another page. If the browser goes
-   * back to a page that nobody had closed, the agent can read that one too. After every other ending, the agent can
-   * read the page and act on it. No snapshot of a page from the handoff holds what a field holds, until the shell
-   * reports that a page has loaded anew. `not_asked` leaves a page closed that an earlier person left unfinished.
+   * also when it leads to another page. If the browser goes back to a page that nobody had closed, the agent can read
+   * that one too. After every other ending, the agent can read the page and act on it. No snapshot of a page from the
+   * handoff holds what a field holds, until the shell reports that a page has loaded anew. `not_asked` leaves a page
+   * closed that an earlier person left unfinished.
    *
    * When the browser brings back a page that the profile had left, the agent can read the least that it could any time
    * the profile left that page, under each address that the page had. It reads no field contents unless the broker was
@@ -1115,9 +1114,9 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Runs a fill or an action in a profile once every earlier one there has ended or was stopped. One that is stopped while it waits
-   * still waits here, so that no later one overtakes the one that runs. Its caller doesn't, because `#run()` has
-   * rejected.
+   * Runs a fill or an action in a profile once every earlier one there has ended or was stopped. One that is stopped
+   * while it waits still waits here, so that no later one overtakes the one that runs. Its caller doesn't, because
+   * `#run()` has rejected.
    */
   async #inTurn<T>(profile: Profile, stop: AbortSignal, turn: () => Promise<T>): Promise<T> {
     const { earlierTurns } = profile;
@@ -1154,7 +1153,10 @@ class ListedSitesBroker implements BrowserBroker {
     return answer;
   }
 
-  /** Runs one step of a fill or a handoff until `shellStepTimeoutMs` have passed. Then the agent reads `outcome`. */
+  /**
+   * Runs one step of a fill, an action or a handoff until `shellStepTimeoutMs` have passed. Then the agent reads
+   * `outcome`.
+   */
   async #shellStep<T>(stop: AbortSignal, step: Work<T>, outcome?: string): Promise<T> {
     try {
       return await withTimeLimit(this.#shellStepTimeoutMs, stop, (signal) => answerUntilAborted(step, signal));
