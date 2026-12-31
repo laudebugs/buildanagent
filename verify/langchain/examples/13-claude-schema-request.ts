@@ -1,7 +1,8 @@
 // What LangChain sends to Anthropic for a typed result. On the three models checked below, a plain schema forces a tool
-// call (tool_choice "any"). Anthropic's docs say that newer Claude models reject such a call, and that the others reject it with manual
-// extended thinking. providerStrategy() sends the schema as Anthropic's own output format and forces nothing. The real
-// ChatAnthropic builds each request, and a stand-in for fetch records and answers it, so nothing reaches the network.
+// call (tool_choice "any"). Anthropic's docs say that newer Claude models reject such a call, and that the others
+// reject it with manual extended thinking. providerStrategy() sends the schema as Anthropic's own output format and
+// forces nothing. The real ChatAnthropic builds each request, and a stand-in for fetch records and answers it, so
+// nothing reaches the network.
 // If a check fails, LangChain changed a request: read finding F10 in docs/reference/langchain/fact-check.md again.
 // Docs: langchain/structured-output.mdx
 import { ChatAnthropic, type ChatAnthropicInput } from "@langchain/anthropic";
