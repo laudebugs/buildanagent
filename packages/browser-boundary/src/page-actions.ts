@@ -174,11 +174,6 @@ const ROLES_WITH_STATE: readonly string[] = ["checkbox", "radio", "switch"];
 export const namedElementOf = ({ role, name, value }: SnapshotNode): NamedElement =>
   ROLES_WITH_STATE.includes(role) ? { role, name, state: value } : { role, name };
 
-/** Throws `element_changed` when a box has another state than the session's agent last read. */
-export function requireSameState(element: SnapshotNode, wanted: WantedElement, read: ReadElements): void {
-  if (namedElementOf(element).state !== requireReadElement(wanted, read).state) throw elementChanged();
-}
-
 /** How many elements of a page are remembered for each session. A page can add new ones without end. */
 export const MAX_READ_ELEMENTS = 10_000;
 /** How many sessions have what they read remembered. An app can start new ones without ending the old. */
@@ -217,26 +212,38 @@ export class ReadElements {
   }
 }
 
-/** One element that a session's agent names. */
+/** An element that an agent wants to act on, as its session has read it. */
 interface WantedElement {
-  readonly sessionId: string;
   readonly targetRef: string;
+  /** How the session had read it when the agent asked for the action. The agent decided on this one. */
+  readonly asked: NamedElement | undefined;
+  /** How the session has read it by now, when the action's turn has come. */
+  readonly current: NamedElement | undefined;
+  /** Whether the state of a box counts. It does for a click, and says nothing about a text or a scroll. */
+  readonly comparesState: boolean;
 }
 
-/** The element that a session names, if the page still shows it as the session's agent last read it. */
-export function findReadElement(snapshot: PageSnapshot, wanted: WantedElement, read: ReadElements): SnapshotNode {
-  const known = requireReadElement(wanted, read);
-  const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === wanted.targetRef);
+/**
+ * The element on the page. Throws unless it is still the one that the agent decided on, and the session has read no
+ * other one there since.
+ */
+export function findWantedElement(
+  snapshot: PageSnapshot,
+  { targetRef, asked, current, comparesState }: WantedElement,
+): SnapshotNode {
+  const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
+  if (asked === undefined || current === undefined) throw elementNotFound();
   if (element === undefined || others.length > 0) throw elementNotFound();
-  if (element.role !== known.role || element.name !== known.name) throw elementChanged();
+  const isAsAsked = ({ role, name, state }: NamedElement) =>
+    role === asked.role && name === asked.name && (!comparesState || state === asked.state);
+  if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
   return element;
 }
 
-/** The element as the session's agent last read it. Throws `element_not_found` when it hasn't. */
-export function requireReadElement({ sessionId, targetRef }: WantedElement, read: ReadElements): NamedElement {
-  const known = read.get(sessionId, targetRef);
-  if (known === undefined) throw elementNotFound();
-  return known;
+/** Throws `element_not_found` when the session's agent hasn't read the element. */
+export function requireRead(element: NamedElement | undefined): NamedElement {
+  if (element === undefined) throw elementNotFound();
+  return element;
 }
 
 /** What the agent learns of a click or an Enter, besides whether another page shows. */

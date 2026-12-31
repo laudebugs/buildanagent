@@ -204,7 +204,7 @@ A password field never takes an ordinary text. `typeText` then fails with `passw
 
 Each snapshot names its session, and a session can act only on the elements that it has read itself. Suppose that a button changes from "Save" to "Delete", and only session A has looked again. A click by session B then fails with `element_changed`, although A knows the new name. An element that B has never read fails with `element_not_found`.
 
-The broker looks at the page right before each action and compares the element's role and name with what the session last read. If they differ, nothing happens, and the agent must look again.
+The broker notes how the session has read the element at the moment when the agent asks for the action. Right before the action, it looks at the page and compares the element's role and name. If the page shows another one, or the session has read another one meanwhile, nothing happens, and the agent must look again. So a snapshot that runs beside a click never changes what the agent decided on.
 
 For a click on a tick box, a radio button or a switch, the state must be the same too. If the page has ticked a box since, a click would clear it. The agent's own click also changes the state, so it must look again before it clicks the box a second time.
 

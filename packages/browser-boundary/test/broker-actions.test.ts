@@ -356,6 +356,78 @@ describe("what a session has read", () => {
   });
 });
 
+describe("what the agent decided on", () => {
+  const boxPage = mugs({
+    nodes: [
+      { role: "checkbox", name: "Gift wrap", value: "false" },
+      { role: "button", name: "Check out" },
+    ],
+  });
+  const LATE_CHANGES = [
+    ["name", mugs(), "Add to cart", { elements: { "Add to cart": { name: "Delete account" } } }],
+    ["state", boxPage, "Gift wrap", { elements: { "Gift wrap": { value: "true" } } }],
+  ] as const;
+
+  test.each(LATE_CHANGES)(
+    "isn't another %s from a snapshot that ran beside the click",
+    async (_what, page, name, change) => {
+      for (const isSnapshotFirst of [true, false]) {
+        const { click, look, shell } = await setUp({ page });
+        shell.changePage("auth", change);
+        const early = isSnapshotFirst ? look() : undefined;
+        const clicked = rejects(click(name), "element_changed");
+        await Promise.all([clicked, early ?? look()]);
+        assertUntouched(shell);
+      }
+    },
+  );
+
+  test.each(LATE_CHANGES)(
+    "isn't another %s from a snapshot while the click waited",
+    async (_what, page, name, change) => {
+      const { changeShell, started, finish } = slowClick();
+      const { click, look, shell } = await setUp({ page, changeShell });
+      const first = click("Check out");
+      await started;
+      const waiting = rejects(click(name), "element_changed");
+      shell.changePage("auth", change);
+      await look();
+      finish();
+      await Promise.all([first, waiting]);
+      assert.deepEqual(shell.clicked, ["Check out"]);
+    },
+  );
+
+  test("isn't an old name either, once the agent has read another one", async () => {
+    const { changeShell, started, finish } = slowClick();
+    const { click, look, shell } = await setUp({ changeShell });
+    const first = click("Check out");
+    await started;
+    const waiting = rejects(click(), "element_changed");
+    shell.changePage("auth", { elements: { "Add to cart": { name: "Delete account" } } });
+    await look();
+    shell.changePage("auth", { elements: { "Delete account": { name: "Add to cart" } } });
+    finish();
+    await Promise.all([first, waiting]);
+    assert.deepEqual(shell.clicked, ["Check out"]);
+  });
+
+  test("counts for a text and a scroll too", async () => {
+    const { changeShell, started, finish } = slowClick();
+    const { broker, click, typeText, look, refOf, shell } = await setUp({ changeShell });
+    const first = click();
+    await started;
+    const targetRef = refOf("Search");
+    const typed = rejects(typeText(), "element_changed");
+    const scrolled = rejects(broker.scroll({ sessionId: SESSION, partition: "auth", targetRef }), "element_changed");
+    shell.changePage("auth", { elements: { Search: { name: "Message to the shop" } } });
+    await look();
+    finish();
+    await Promise.all([first, typed, scrolled]);
+    assert.deepEqual(shell.typed, []);
+  });
+});
+
 describe("a person's yes", () => {
   test("without one, nothing reaches the shell, and the error names the site", async () => {
     const { click, typeText, shell } = await setUp({ yes: undefined });

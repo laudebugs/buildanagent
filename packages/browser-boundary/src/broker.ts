@@ -65,15 +65,14 @@ import {
   type ClickResult,
   effectsOf,
   errorOfRefusal,
-  findReadElement,
+  findWantedElement,
   namedElementOf,
   PERSON_STEPS,
   passwordFieldRefused,
   personRequired,
   ReadElements,
   readScroll,
-  requireReadElement,
-  requireSameState,
+  requireRead,
   requireSession,
   requireText,
   type ScrollAction,
@@ -264,9 +263,10 @@ export interface BrowserBroker {
    *   company. Only a person acts there, also when they have allowed the site.
    * - `element_not_found`: the element is gone, or this session hasn't read it since the page loaded or a person had it.
    *   What another session has read doesn't count.
-   * - `element_changed`: it has another role or name than in the last snapshot that this session read, or it is a tick
-   *   box, a radio button or a switch with another state. A click would then do the opposite of what the agent wants. So
-   *   after a click on such a box, the agent must look again before the next one.
+   * - `element_changed`: it has another role or name than this session had read when the agent asked for the
+   *   click, or the session has read another one since. The same holds for the state of a tick box, a radio button or a
+   *   switch, because a click would then do the opposite of what the agent wants. So after a click on such a box, the
+   *   agent must look again before the next one.
    * - `approval_required`: in the `auth` profile, a person hasn't allowed this session to act on the page's site, or on
    *   the site of a frame that the element is in. The error names them in `sites`. In `public`, no yes is needed.
    * - `element_not_usable`: the element is disabled or covered.
@@ -589,6 +589,8 @@ interface ElementUse<Done> {
   readonly partition: BrowserPartition;
   readonly targetRef: string;
   readonly signal: AbortSignal | undefined;
+  /** Whether a box must have the state that the agent read. */
+  readonly comparesState: boolean;
   /** The obstacles that stop it. */
   readonly refuseAt: readonly ObstacleKind[];
   /**
@@ -790,10 +792,10 @@ class ListedSitesBroker implements BrowserBroker {
       partition,
       targetRef,
       signal,
+      comparesState: true,
       refuseAt: PERSON_STEPS,
       permit: (element, sites) => {
         this.#requireAllListed(sites, partition);
-        requireSameState(element, action, this.#profileOf(partition).readElements);
         const step = { action: "click", targetRef } as const;
         return this.#requireYes(partition, { sessionId, sites, step, element: namedElementOf(element) });
       },
@@ -813,6 +815,7 @@ class ListedSitesBroker implements BrowserBroker {
       partition,
       targetRef,
       signal,
+      comparesState: false,
       refuseAt: PERSON_STEPS,
       permit: (element, sites) => {
         this.#requireAllListed(sites, partition);
@@ -851,6 +854,7 @@ class ListedSitesBroker implements BrowserBroker {
       partition,
       targetRef: where.targetRef,
       signal,
+      comparesState: false,
       refuseAt: [],
       permit: () => () => {},
       act,
@@ -868,7 +872,7 @@ class ListedSitesBroker implements BrowserBroker {
       return;
     }
     requireExactAction(only);
-    const element = requireReadElement({ sessionId, targetRef: only.targetRef }, this.#profiles.auth.readElements);
+    const element = requireRead(this.#profiles.auth.readElements.get(sessionId, only.targetRef));
     this.#allowances.allowStep({ sessionId, sites, step: only, element });
   };
 
@@ -1196,17 +1200,21 @@ class ListedSitesBroker implements BrowserBroker {
     partition,
     targetRef,
     signal,
+    comparesState,
     refuseAt,
     permit,
     act,
     readAnswer,
   }: ElementUse<Done>): Promise<{ readonly hasNewPage: boolean; readonly done: Done }> {
+    // Read at once, because the session can read the page again while this action waits.
+    const asked = this.#profileOf(partition).readElements.get(sessionId, targetRef);
     return this.#act(partition, signal, async (stop, begin) => {
       const profile = this.#profileOf(partition);
       const snapshot = await this.#lookBeforeAction(partition, stop);
-      const asked = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
-      if (asked !== undefined) throw personRequired(partition, asked.kind);
-      const element = findReadElement(snapshot, { sessionId, targetRef }, profile.readElements);
+      const obstacle = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
+      if (obstacle !== undefined) throw personRequired(partition, obstacle.kind);
+      const current = profile.readElements.get(sessionId, targetRef);
+      const element = findWantedElement(snapshot, { targetRef, asked, current, comparesState });
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
       // Nothing may wait from here until the shell acts.
