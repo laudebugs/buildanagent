@@ -279,7 +279,8 @@ export type PageScroll = WindowScroll | ElementTarget;
  * Why a shell neither clicked, typed nor scrolled as asked:
  *
  * - `element_gone`: the page holds no element with this `ref` now.
- * - `element_changed`: the element has another role or name than expected, or a tick box has another state.
+ * - `element_changed`: the element has another role or name than expected, or a tick box has another state. Before
+ *   Enter, it also means that the field holds another text than the shell put in.
  * - `site_changed`: the page, or a frame around the element, has another site than expected, or none.
  * - `obstacle`: the page has an obstacle that stops the action.
  * - `not_usable`: a person could not do this with the element, for example because it is disabled, because another
@@ -334,14 +335,16 @@ export interface ClickDone extends ActionDone {}
 /** The answer of a shell that has put a text into a field. */
 export interface TextEntryDone extends ActionDone {
   /**
-   * Whether the field held exactly the text before Enter was pressed. It is false when the page cut the text or wrote
-   * it another way, as many do with a phone number. The field then keeps what the page made of it.
+   * Whether the field held exactly the text once the page had answered it. It is false when the page cut the text or
+   * wrote it another way, as many do with a phone number. The field then keeps what the page made of it, and the shell
+   * doesn't press Enter.
    */
   readonly holdsText: boolean;
   /**
    * Why the shell didn't press Enter although it was asked to. The text is in the field, but something changed before
-   * Enter, for example because the page answered the text with a payment form. Left out when it pressed Enter, and when
-   * it wasn't asked to.
+   * Enter, for example because the page answered the text with a payment form. When only the text is another one, it is
+   * `element_changed`, so that the agent looks again first. Left out when the shell pressed Enter, and when it wasn't
+   * asked to.
    */
   readonly enterRefused?: ActionRefusal;
 }
@@ -510,9 +513,12 @@ export interface BrowserShellAdapter {
    * types nothing unless a person could type there, nor into a field marked `isPassword`. Loads, new windows and
    * everything that the shell stops are as for `clickElement()`.
    *
-   * A page can answer a text by changing anything, so the shell checks every condition again before Enter. If one fails,
-   * it leaves the text in the field, doesn't press Enter, and gives the reason in `enterRefused`. Enter goes to this
-   * field only, also when the page has moved the focus to another element.
+   * A page can answer a text by changing anything, so the shell checks every condition again before Enter, and that the
+   * field holds exactly `text`. If one fails, it leaves the field as it is, doesn't press Enter, and gives the reason in
+   * `enterRefused`. Enter goes to this field only, also when the page has moved the focus to another element.
+   *
+   * The shell doesn't wait for a page that is slow to answer the text. So Enter can come right before a payment form that
+   * the page shows a moment later.
    */
   readonly enterText: (entry: TextEntry) => Promise<TextEntryDone | ActionRefused>;
 

@@ -139,6 +139,7 @@ export type Mistake =
   | "trustsPublicPages"
   | "pressesEnterUnchecked"
   | "pressesEnterAtFocus"
+  | "pressesEnterForChangedText"
   | "letsEffectsOut"
   | "stopsEffectsOnlyDuringCall"
   | "rejectsAfterFailedLoad"
@@ -402,14 +403,16 @@ class OwnShell implements BrowserShellAdapter {
     open.focus = name;
     this.typed.push({ field: name, text: kept });
     if (this.has("deniesItsAction") && this.changesDuringCall(open)) return refusedFor("element_changed");
-    const typed: TextEntryDone = { isDone: true, holdsText: kept === text };
     const reaction = open.page.onInput?.[name];
     if (reaction !== undefined) this.changeNow(open, reaction);
+    const typed: TextEntryDone = { isDone: true, holdsText: open.nodes[index]?.value === text };
     if (!pressEnter) return typed;
     const isUnchecked =
       this.has("pressesEnterUnchecked") || (this.has("pressesPublicEnterUnchecked") && target.partition === "public");
     const refusal = isUnchecked ? undefined : this.refusalOfEnter(target);
     if (refusal !== undefined) return { ...typed, enterRefused: refusal };
+    const isUnasked = !typed.holdsText && !this.has("pressesEnterForChangedText");
+    if (isUnasked) return { ...typed, enterRefused: "element_changed" };
     const pressedIn = this.has("pressesEnterAtFocus") ? open.focus : name;
     this.enterPressedIn.push(pressedIn);
     return { ...typed, ...(await this.carryOut(open.page.onEnter?.[pressedIn], target, "Enter")) };

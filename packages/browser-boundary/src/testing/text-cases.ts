@@ -102,6 +102,30 @@ async function checksAgainBeforeEnter(
   await checkReachedOnce(underTest, ENTERING);
 }
 
+/** How a page can change a text that it gets. Enter would then send another text than the agent's. */
+const CHANGES_OF_TEXT = {
+  cut: { maxLengths: { [SEARCH.name]: 4 } },
+  rewritten: { onInput: { [SEARCH.name]: { elements: { [SEARCH.name]: { value: TEXT.toUpperCase() } } } } },
+} satisfies Record<string, Partial<FakePage>>;
+
+const pressesNoEnterForText =
+  (change: keyof typeof CHANGES_OF_TEXT) =>
+  async (underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> => {
+    await underTest.servePage(NEW_SEARCH);
+    const page: FakePage = { ...searchPage, ...CHANGES_OF_TEXT[change] };
+    const { holdsText, enterRefused } = await enterInto(underTest, page, SEARCH, { pressEnter: true, partition });
+    // A shell that got past the page's limit has put in the whole text, and may press Enter.
+    if (holdsText && change === "cut") return;
+    await pause(QUIET_MS);
+    const pressed = await underTest.enterPressedIn();
+    check(pressed.length === 0, `enterText() pressed Enter although the page had ${change} the text`);
+    check(!holdsText, `enterText() said that the field holds the text, although the page had ${change} it`);
+    const reason = "element_changed";
+    check(enterRefused === reason, `enterText() gave ${enterRefused} for Enter after a ${change} text, not ${reason}`);
+    const held = await valueHeldBy(underTest, SEARCH, partition);
+    check(held !== "", `the field is empty after the page had ${change} the text`);
+  };
+
 /** The page moves the focus to a button when it gets the text. The shell may press Enter in the field or not at all. */
 async function pressesEnterInItsField(underTest: ShellUnderTest): Promise<void> {
   const page = shopPage({ onInput: { [SEARCH.name]: { movesFocusTo: CHECK_OUT.name } } });
@@ -197,6 +221,11 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
   ["enterText() types into a number field", entersNumber],
   ["enterText() presses Enter only when asked", pressesEnterOnlyWhenAsked],
   ["enterText() presses Enter only in its own field", pressesEnterInItsField],
+  ...inEachProfile("enterText() doesn't press Enter when the page has cut the text", pressesNoEnterForText("cut")),
+  ...inEachProfile(
+    "enterText() doesn't press Enter when the page has rewritten the text",
+    pressesNoEnterForText("rewritten"),
+  ),
   ...CHANGES_BEFORE_ENTER.flatMap((change) =>
     inEachProfile(`enterText() doesn't press Enter ${change.when}`, (underTest, partition) =>
       checksAgainBeforeEnter(underTest, change, partition),

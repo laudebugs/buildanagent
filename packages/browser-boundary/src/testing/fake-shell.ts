@@ -471,11 +471,12 @@ class ScriptedShell implements FakeShell {
     field.node = { ...field.node, value: kept };
     this.typed.push({ field: name, text: kept });
     this.changePage(target.partition, page.onInput?.[name] ?? {});
-    const typed: TextEntryDone = { isDone: true, holdsText: kept === text };
+    const typed: TextEntryDone = { isDone: true, holdsText: field.node.value === text };
     if (!pressEnter) return typed;
     // The page may have answered the text with anything, so the field is checked again.
     const fieldAfterText = this.usableTextField(target);
     if ("reason" in fieldAfterText) return { ...typed, enterRefused: fieldAfterText.reason };
+    if (!typed.holdsText) return { ...typed, enterRefused: "element_changed" };
     this.enterPressedIn.push(name);
     return { ...typed, ...(await this.carryOut(page.onEnter?.[name], target)) };
   }

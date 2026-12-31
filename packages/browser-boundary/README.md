@@ -486,9 +486,11 @@ A page that wants a new window opens in place of the shown one, in the same prof
 
 Name what you stopped while the action ran in `prevented`, so that the agent can hand the page over. A page can also start a download or open a box long after a click, so stop these effects at all times. Only what a person sets off goes through, for example while a handoff shows them the page.
 
-**What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is and answer `holdsText: false`.
+**What a page does with a text.** `enterText` replaces what the field holds. If the page cuts the text or writes it another way, leave the field as it is, answer `holdsText: false` and don't press Enter. When nothing else has changed, the reason in `enterRefused` is `element_changed`. The agent then looks at the page again, because Enter would send another text than its own.
 
 **What must hold before Enter.** The page can answer the text with anything, a payment form included. So check everything again before you press Enter. If something differs, leave the text in the field and name the reason in `enterRefused`. Enter goes to that field only, also when the page has moved the focus.
+
+**What this check can't see.** A page can show a payment form a moment after the text, for example once its server has answered. Don't wait for that, because no fixed time would be long enough for every page. Enter can then come right before the form. So name the payment as soon as it shows, and every later action stops there.
 
 ### A signal stops a call that hangs
 

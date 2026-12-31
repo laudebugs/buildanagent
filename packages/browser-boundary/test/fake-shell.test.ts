@@ -355,14 +355,14 @@ async function openShop(page: Partial<FakePage>) {
   return { shell, target, valueHeldBy };
 }
 
-test("the records tell each click, each ordinary text and each Enter", async () => {
+test("the records tell each click, each ordinary text and each Enter, which a cut text doesn't get", async () => {
   const nodes = [
     { role: "searchbox", name: "Search" },
     { role: "link", name: "Cart" },
   ];
   const { shell, target } = await openShop({ nodes, maxLengths: { Search: 4 } });
   await shell.enterText({ ...target("Search"), text: "mugs and cups", pressEnter: true });
-  await shell.enterText({ ...target("Search"), text: "mug", pressEnter: false });
+  await shell.enterText({ ...target("Search"), text: "mug", pressEnter: true });
   await shell.clickElement(target("Cart"));
   assert.deepEqual(shell.typed, [
     { field: "Search", text: "mugs" },
