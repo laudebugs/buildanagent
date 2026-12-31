@@ -22,7 +22,7 @@ Some examples carry `// #region <name>` and `// #endregion` comments, which chan
 
 Recording only reads what the mock already holds, so it changes no verdict. The writer replaces the run's own directories, and the ids, timestamps and durations the SDK generated, with placeholders. An id the mock's script chose stays as written, and so does everything else an example scripts, such as a tool's input. Two runs on any machine therefore write the same bytes.
 
-Commit the transcripts with the change that alters them, unlike a regenerated `run-examples.json`, which holds local paths and is restored before committing. CI's results-drift check fails when a committed transcript differs from the one a fresh run writes, and the book's replays read these files ([replays](../../apps/manual/README.md#a-replay-steps-through-a-recorded-run)).
+Commit the transcripts with the change that alters them. The other results name files from the repo root. Restore `run-examples.json`, `run-docs.json` and `factcheck-api.json` before committing unless an outcome changed: they hold run times or the time of the check, and `run-docs.json` also holds temp paths. CI's results-drift check fails when a committed transcript differs from the one a fresh run writes, and the book's replays read these files ([replays](../../apps/manual/README.md#a-replay-steps-through-a-recorded-run)).
 
 ## A live run sends one example to a real provider
 

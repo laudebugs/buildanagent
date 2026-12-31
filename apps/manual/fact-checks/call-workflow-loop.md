@@ -243,11 +243,18 @@ The Key points section restates what each section of the chapter already claims,
 | --- | --- | --- | --- | --- |
 | 151 | As of December 2026, ADK 2.7.0 marks `SequentialAgent` deprecated and logs a warning, and it ships no test model | § A workflow, § Without a key | ✅ | Rows 20 and 68, checked again on `@google/adk@2.7.0`: `verify/google-adk/examples/02-workflow-agents.ts` passes, and no class in `dist/types` is named Fake, Mock or Scripted |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 152 | The example wrote no system prompt and defined no tool, yet its one request carries a system prompt that Pi assembled from seven sections, from a preamble to the working directory, and four tools | § A harness | ✏️ | Corrects row 92, which counted six on the older release. `verify/pi/results/transcripts/01-hello-session.json`, recorded on 1.11.0, lists `preamble`, `tools`, `rules`, `docs`, `project_context`, `model` and `cwd`. Pi's `CHANGELOG.md`, 1.9.1: "The system prompt now names the model it is sent to in a `model` section" |
+| 153 | As of December 2026, a Pi session starts with `read`, `bash`, `edit` and `write` by default, and Pi's quoted description of itself, its context, its session and its loop is unchanged | § A harness, § Key points | ✅ | Rows 45, 46, 49, 50, 88, 89, 90 and 91, checked again: the example's check "default active tools are read, bash, edit, write" passes on 1.11.0, and `how-pi-works.md` is identical at `v1.5.2` and `v1.11.0`. Read at the tag: [`coding-agent/docs/how-pi-works.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/how-pi-works.md) |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
-| ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
+| ✅ confirmed | 138 |
+| ✏️ corrected | 11 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135, 137 and 152) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 151 |
+| Total | 153 |

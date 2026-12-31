@@ -3,8 +3,8 @@
   "example": "03-tool-selection",
   "file": "verify/pi/examples/03-tool-selection.ts",
   "harness": "verify/pi",
-  "pin": "@earendil-works/pi-coding-agent@1.7.0",
-  "mock": "@earendil-works/pi-ai@1.7.0",
+  "pin": "@earendil-works/pi-coding-agent@1.11.0",
+  "mock": "@earendil-works/pi-ai@1.11.0",
   "events": [
     {
       "kind": "check",
@@ -46,6 +46,7 @@
                 "rules",
                 "docs",
                 "project_context",
+                "model",
                 "cwd"
               ]
             }

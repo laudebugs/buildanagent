@@ -164,17 +164,23 @@ T92a replaced the reads that stopped a local run early with guards. It added fou
 | --- | --- | --- | --- | --- |
 | 86 | ADK 2.7.0 ships no test model, as of December 2026 | § A mock replaces the provider | ✅ | Rows 5 and 41, checked again: no class in the `dist/types` of `@google/adk@2.7.0` is named Fake, Mock or Scripted |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 87 | Pi's faux provider is an in-memory provider with scripted responses, and Pi 1.11.0 has no turn cap you can set | § A mock replaces the provider, § A complete agent | ✅ | Row 7, checked again in the pi-ai README, "Faux Provider for Tests", at `v1.11.0`. No option in the 1.11.0 `packages/agent` or `packages/coding-agent` sources is named `maxTurns` or `maxSteps`. `verify/pi/examples/08-triage-agent.ts` passes. Read at the tag: [`ai/README.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/ai/README.md) |
+
 ## Re-checked on LangChain 1.6.13 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 87 | LangChain's `fakeModel()` scripts a tool turn and a text turn, and its capstone uses `humanInTheLoopMiddleware`, `responseFormat` and a `recursionLimit` of 12 | [[lst:mock-langchain]], [[lst:gate-langchain]] | ✅ | `verify/langchain/examples/03-human-in-the-loop.ts` and `10-triage-agent.ts` pass on 1.6.13 |
+| 88 | LangChain's `fakeModel()` scripts a tool turn and a text turn, and its capstone uses `humanInTheLoopMiddleware`, `responseFormat` and a `recursionLimit` of 12 | [[lst:mock-langchain]], [[lst:gate-langchain]] | ✅ | `verify/langchain/examples/03-human-in-the-loop.ts` and `10-triage-agent.ts` pass on 1.6.13 |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 75 |
+| ✅ confirmed | 76 |
 | ✏️ corrected | 8 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check; row 78, the count of marked checks) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 87 |
+| Total | 88 |

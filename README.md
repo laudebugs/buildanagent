@@ -59,7 +59,7 @@ Each SDK gets a reference folder under `docs/reference/<sdk>/` (guide, fact-chec
 | SDK | Pinned version | Reference | Status |
 |---|---|---|---|
 | Claude Agent SDK | `@anthropic-ai/claude-agent-sdk@0.3.355` | [docs/reference/claude-agent-sdk/](docs/reference/claude-agent-sdk/) | Done: 391 doc blocks type-checked, 88 run, 10 verified examples |
-| Pi (agent harness) | `@earendil-works/pi-coding-agent@1.5.2` | [docs/reference/pi/](docs/reference/pi/) | Done: 334 sources type-checked, 20 run, 8 verified examples |
+| Pi (agent harness) | `@earendil-works/pi-coding-agent@1.11.0` | [docs/reference/pi/](docs/reference/pi/) | Done: 342 sources type-checked, 16 of 20 complete examples run offline, 8 verified examples |
 | OpenAI Agents SDK | `@openai/agents@0.21.0` | [docs/reference/openai-agents-sdk/](docs/reference/openai-agents-sdk/) | Done: 182 sources type-checked, 66 run, 9 verified examples |
 | Vercel AI SDK | `ai@7.0.162` | [docs/reference/vercel-ai-sdk/](docs/reference/vercel-ai-sdk/) | Done: 741 doc blocks type-checked, 116 run, 9 verified examples (agent-relevant core) |
 | LangChain.js | `langchain@1.6.13` | [docs/reference/langchain/](docs/reference/langchain/) | Done: 713 doc blocks type-checked, 34 run (+13 with a provider prefix), 12 verified examples |

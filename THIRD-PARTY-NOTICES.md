@@ -8,7 +8,7 @@ The rows below come from each mirror's `_manifest.json` (repository, tag, commit
 
 | Mirror | Upstream repository | Tag (commit) | Licence |
 |---|---|---|---|
-| [`docs/reference/pi/source/`](docs/reference/pi/source/) | [earendil-works/pi](https://github.com/earendil-works/pi) | `v1.5.2` (`b4afdddf44e0`) | MIT ([LICENSE](docs/reference/pi/source/LICENSE)) |
+| [`docs/reference/pi/source/`](docs/reference/pi/source/) | [earendil-works/pi](https://github.com/earendil-works/pi) | `v1.11.0` (`968e93846bea`) | MIT ([LICENSE](docs/reference/pi/source/LICENSE)) |
 | [`docs/reference/openai-agents-sdk/source/`](docs/reference/openai-agents-sdk/source/) | [openai/openai-agents-js](https://github.com/openai/openai-agents-js) | `v0.21.0` (`304e436185ad`) | MIT ([LICENSE](docs/reference/openai-agents-sdk/source/LICENSE)) |
 | [`docs/reference/vercel-ai-sdk/source/`](docs/reference/vercel-ai-sdk/source/) | [vercel/ai](https://github.com/vercel/ai) | `ai@7.0.162` (`2feaeecbd6a9`) | Apache-2.0 ([LICENSE](docs/reference/vercel-ai-sdk/source/LICENSE)) |
 | [`docs/reference/langchain/source/`](docs/reference/langchain/source/) | [langchain-ai/docs](https://github.com/langchain-ai/docs) | commit `9d9747d0cf24` (no tag) | MIT ([LICENSE](docs/reference/langchain/source/LICENSE)) |
@@ -20,7 +20,7 @@ The rows below come from each mirror's `_manifest.json` (repository, tag, commit
 
 ## The summary template copies Pi's compaction prompt, under its MIT licence
 
-[`packages/harness/src/context/summary-template.ts`](packages/harness/src/context/summary-template.ts) holds the system prompt and the section template that [earendil-works/pi](https://github.com/earendil-works/pi) `v1.5.2` sends in its compaction call, copied from the text a recorded run of that release sent ([`verify/pi/results/transcripts/06-compaction.json`](verify/pi/results/transcripts/06-compaction.json)). Pi's licence is MIT, copyright 2025 Mario Zechner. The file's header comment keeps that notice, and Pi's unchanged [LICENSE](docs/reference/pi/source/LICENSE) is mirrored under `docs/reference/pi/`. The file adds the conversation wrapper, the focus line and our own message rendering.
+[`packages/harness/src/context/summary-template.ts`](packages/harness/src/context/summary-template.ts) holds the system prompt and the section template that [earendil-works/pi](https://github.com/earendil-works/pi) `v1.5.2` sends in its compaction call, copied from the text a recorded run of that release sent. The run is recorded again at each update ([`verify/pi/results/transcripts/06-compaction.json`](verify/pi/results/transcripts/06-compaction.json)), and 1.11.0 still sends the same text. Pi's licence is MIT, copyright 2025 Mario Zechner at that release. The file's header comment keeps that notice in full. The mirrored [LICENSE](docs/reference/pi/source/LICENSE) comes from v1.11.0, whose copyright line reads "2026 Earendil Inc.". The file adds the conversation wrapper, the focus line and our own message rendering.
 
 ## Approval cards carry Unicode character data, under the Unicode License V3
 

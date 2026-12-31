@@ -173,17 +173,23 @@ The chapter's Key points section restates claims the sections above already back
 | 111 | Exercise 2: with the `if` block removed from `wrapToolCall`, the first failing check is "wrapToolCall can block a tool by returning its own ToolMessage" | Exercise 2 | ✅ | `verify/langchain/examples/07-middleware.ts`, edited and run with `tsx` on 2026-11-30: `ASSERTION FAILED: wrapToolCall can block a tool by returning its own ToolMessage`. Restored with `git checkout`. Row 71 agrees |
 | 112 | Exercise 3: after the prompt returns, `console.log(events)` prints `agent_start turn_start message_start message_end message_start message_end message_start message_update message_update message_update message_end turn_end agent_end agent_settled`, so `agent_settled` is last and `message_end` closes the model's message; the file's own checks still pass | Exercise 3 | ✅ | `verify/pi/examples/01-hello-session.ts`, edited and run with `tsx` on 2026-11-30: the printed list above, then every `ok` line. Restored with `git checkout`. Row 72 agrees |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 113 | The chapter's claims about Pi's stream, extension hooks, handler order, steering and listeners hold on 1.11.0, and exercise 3 prints the same list of events | § stream, § six, § combining, § failure, § pairing, § steering, § observers, Exercise 3 | ✅ | Rows 4, 5, 11, 12, 24, 41, 44, 48, 49, 50, 53, 65, 78 and 112, checked again. `json.md` is identical at `v1.5.2` and `v1.11.0`; every quoted sentence of `extensions.md`, `sdk.md` and the agent core README is in the later tag. `verify/pi/examples/01-hello-session.ts` and `04-steering.ts` pass, and an edited copy of the first printed the list in row 112. Read at the tag: [`agent/README.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/agent/README.md), [`coding-agent/docs/extensions.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/extensions.md), [`coding-agent/docs/json.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/json.md), [`coding-agent/docs/sdk.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/sdk.md) |
+
 ## Re-checked on LangChain 1.6.13 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 113 | LangChain's middleware has six hooks, a wrap hook blocks a tool by answering for it, and `stream()` yields updates | § Six interceptors, § Observers only watch | ✅ | Rows 21, 28 and 80, checked again: `verify/langchain/results/factcheck-api.json` finds six hooks in the docs and in the package, and `verify/langchain/examples/07-middleware.ts` and `08-streaming.ts` pass. LangGraph 1.8.0 deprecated `streamEvents()` with `version: "v3"`, which the chapter doesn't use |
+| 114 | LangChain's middleware has six hooks, a wrap hook blocks a tool by answering for it, and `stream()` yields updates | § Six interceptors, § Observers only watch | ✅ | Rows 21, 28 and 80, checked again: `verify/langchain/results/factcheck-api.json` finds six hooks in the docs and in the package, and `verify/langchain/examples/07-middleware.ts` and `08-streaming.ts` pass. LangGraph 1.8.0 deprecated `streamEvents()` with `version: "v3"`, which the chapter doesn't use |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 103 |
+| ✅ confirmed | 104 |
 | ✏️ corrected | 6 (rows 30, 42, 74, 75, 76 and 84) |
 | ⚠️ unverified, an illustration marked as ours in the text | 4 (rows 1, 3, 52 and 69) |
-| Total | 113 |
+| Total | 114 |
