@@ -106,5 +106,14 @@
     "ms": 2207,
     "modelCalls": 0,
     "tail": "ok - Bob's call with Ada's thread id is refused\nok - Bob's call with an id nobody created is refused\nok - Bob's two calls get the same response, so neither tells him that Ada's thread exists\nok - only Ada's two calls reached the model; Bob's never did\nok - Ada's next call resumes her thread\nok - Ada's second reply is the script's exact text\nok - Ada's second request carries her first exchange and the new question\nok - Ada's thread holds only her own four messages"
+  },
+  {
+    "id": "13-claude-schema-request",
+    "file": "/home/runner/work/buildanagent/buildanagent/verify/langchain/examples/13-claude-schema-request.ts",
+    "outcome": "ran",
+    "exit": 0,
+    "ms": 891,
+    "modelCalls": 0,
+    "tail": "ok - the request keeps the model's thinking setting\nok - a plain schema forces a tool call\nok - the schema is the only tool\nok - a plain schema sends no output format\nok - claude-sonnet-4-6, providerStrategy: one request gives the typed result\nok - providerStrategy() sends no tool and forces none\nok - providerStrategy() sends an output format\nok - the format holds the schema's fields"
   }
 ]
