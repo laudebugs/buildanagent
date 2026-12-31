@@ -108,8 +108,9 @@ export type AgentEventBody =
     }
   /**
    * The call `callId` may repeat the earlier calls `firstCallIds` of the same tool, whose outcome is unknown or partial.
-   * `action` says what the run did. A call can have two of these: `looked_up` for the earlier calls that a look-up
-   * settled, its own or that of another call of the message, then `asked` or `refused` for the others.
+   * `action` says what the run did. A call can have several of these: `looked_up` for the earlier calls that a look-up
+   * settled, its own or that of another call of the message, then `asked` or `refused` for the others, and `asked` again
+   * when another open write turns up after the answer.
    */
   | {
       readonly type: "write_repeat";

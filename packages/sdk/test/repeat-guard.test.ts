@@ -376,8 +376,8 @@ describe("the person reads", () => {
     const writes = Array.from({ length: 100 }, () => first);
     assert.equal(
       repeatReason(writes),
-      '100 earlier "send_email" calls may already have taken effect, in whole or in part. A run keeps no more than 100 ' +
-        "open for one tool, so it asks before any further call. Allowing this one settles them all.",
+      '100 earlier "send_email" calls may already have taken effect, in whole or in part. Once 100 are open, the run ' +
+        "asks before any further call. Allowing this one settles them all.",
     );
   });
 
@@ -421,8 +421,8 @@ describe("the agent reads", () => {
       "The send_email call did not take effect, and nothing changed. Current state: This new call did not run. Earlier " +
         "send_email calls were looked up first. In effect: c1. Not in effect: c2. Still not settled: c3. Next: Decide " +
         "anew. Call send_email again only for what has not happened yet, or if a further one is wanted. Try again only " +
-        "as a new request, and only if the user still wants it. Do not say that it happened. That is only about the " +
-        "new call. What the earlier call did has happened: c1.",
+        "as a new request, and only if the user still wants it. Do not say that it happened. Only the new call did " +
+        "not run. The earlier calls did take effect: c1.",
     );
   });
 

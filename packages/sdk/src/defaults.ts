@@ -122,8 +122,8 @@ export const SDK_DEFAULTS = deepFreeze({
         "repeat them.",
       /** For a tool that has as many open writes as a run keeps. */
       full:
-        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. A run keeps no more than ' +
-        "{limit} open for one tool, so it asks before any further call. Allowing this one settles them all.",
+        '{count} earlier "{tool}" calls may already have taken effect, in whole or in part. Once {limit} are open, the ' +
+        "run asks before any further call. Allowing this one settles them all.",
     },
     /** The outcome of a call that was refused, because nobody can be asked. */
     refused: {
@@ -140,7 +140,7 @@ export const SDK_DEFAULTS = deepFreeze({
       notInEffect: "Not in effect: {calls}.",
       unresolved: "Still not settled: {calls}.",
       next: "Decide anew. Call {tool} again only for what has not happened yet, or if a further one is wanted.",
-      avoid: "That is only about the new call. What the earlier call did has happened: {calls}.",
+      avoid: "Only the new call did not run. The earlier calls did take effect: {calls}.",
     },
     /** What stands before the result of a call that ran after a look-up. */
     notInEffect: "An earlier {tool} call was looked up, and it is not in effect. This call ran.",
@@ -211,7 +211,7 @@ export const SDK_DEFAULTS = deepFreeze({
  * default does, and each such change is named in the changelog, so a stored run shows whether new behaviour came with
  * new defaults or from the model.
  */
-export const DEFAULTS_HASH = "b9f1d4be9c57212ab016eedc3de69ea73af5d8a282b49223a7cdd92a6d47a7be";
+export const DEFAULTS_HASH = "65b1856222867b6b312b9af1bafd77bf2c6fe2e91b38f417f57cfe284ea73e21";
 
 /**
  * Fills a template's `{name}` slots in one pass, so a value that itself holds `{name}` is copied, not filled again.

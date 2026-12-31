@@ -73,7 +73,10 @@ export interface ToolEffect<I, A = unknown> {
    * nothing. When it throws, returns `unknown` or `partial`, or takes too long, a person decides.
    */
   lookUp?(input: I, ctx: ToolContext<A>): Promise<WriteOutcome | "not_found">;
-  /** How long `lookUp` may take, in milliseconds, before a person is asked. Defaults to 30 seconds. */
+  /**
+   * How long `lookUp` may take, in milliseconds, before a person is asked. Defaults to 30 seconds. The look-ups for one
+   * call run together, and those for several calls of a message one after another.
+   */
   readonly lookUpTimeoutMs?: number;
   /**
    * Says that a repeated call does no harm, such as one that sets a status to "done". `true` holds for every call. A

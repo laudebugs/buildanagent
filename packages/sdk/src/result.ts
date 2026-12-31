@@ -35,10 +35,11 @@ export interface Context {
    */
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
   /**
-   * The writes whose outcome is unknown or partial, and that neither a person nor a look-up has settled, whatever the
-   * run's stop reason. `continueRun()` holds the next call of the same tool because of them, as the run itself would
-   * have. Store them with the messages, and pass them to `run()` as `openWrites`
-   * when you go on with `history`: a run without them doesn't know of these writes. Absent when there are none.
+   * The writes whose outcome is unknown or partial and that nothing has settled, whatever the run's stop reason. A few
+   * settled ones stay for a while, each with `settled` set. `continueRun()` holds the next call of the same tool because
+   * of them, as the run itself would have. Store them with the messages, protected in the same way, and pass them to
+   * `run()` as `openWrites` when you go on with `history`: a run without them doesn't know of these writes. Absent when
+   * there are none.
    */
   readonly openWrites?: readonly OpenWrite[];
 }
