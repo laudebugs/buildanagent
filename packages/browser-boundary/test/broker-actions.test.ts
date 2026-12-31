@@ -549,6 +549,15 @@ describe("what the agent decided on", () => {
     },
   );
 
+  test("isn't an element that the agent reads only after it asked for the click", async () => {
+    const { click, look, shell } = await setUp();
+    const sessionId = "session-2";
+    const reading = look(sessionId);
+    const early = rejects(click("Add to cart", { sessionId }), "element_not_found");
+    await Promise.all([reading, early]);
+    assertUntouched(shell);
+  });
+
   test("isn't an old name either, once the agent has read another one", async () => {
     const { changeShell, started, finish } = slowClick();
     const { click, look, shell } = await setUp({ changeShell });
