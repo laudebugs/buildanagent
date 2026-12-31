@@ -598,8 +598,137 @@
       "pass": true
     },
     {
+      "kind": "request",
+      "model": "model-6",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "══════════════════════════════════════════════\nMEMORY (Facts about the user) [writable]\n══════════════════════════════════════════════\n"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Remember that Ada prefers metric units."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "set_context"
+      ]
+    },
+    {
+      "kind": "response",
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "call_5",
+            "name": "set_context",
+            "input": {
+              "label": "memory",
+              "content": "Ada prefers metric units"
+            }
+          }
+        ]
+      },
+      "finish": "tool-calls"
+    },
+    {
+      "kind": "request",
+      "model": "model-6",
+      "repeated": 3,
+      "messages": [
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "type": "tool-result",
+              "id": "call_5",
+              "name": "set_context",
+              "output": "Written to memory. Usage: 6 tokens"
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "set_context"
+      ]
+    },
+    {
+      "kind": "response",
+      "model": "model-6",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Saved."
+          }
+        ]
+      },
+      "finish": "stop"
+    },
+    {
+      "kind": "request",
+      "model": "model-7",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "type": "text",
+              "text": "══════════════════════════════════════════════\nMEMORY (Facts about the user) [writable]\n══════════════════════════════════════════════\n"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Did you save it?"
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "set_context"
+      ]
+    },
+    {
+      "kind": "response",
+      "model": "model-7",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Yes."
+          }
+        ]
+      },
+      "finish": "stop"
+    },
+    {
       "kind": "check",
-      "message": "without Think, ContextBlocks renders the write at once, so keeping a stable prompt is up to the agent",
+      "message": "without Think, a fresh rendering holds the model's write at once",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "message": "so the agent keeps its first rendering, and the next turn opens with the same prompt",
       "pass": true
     }
   ]

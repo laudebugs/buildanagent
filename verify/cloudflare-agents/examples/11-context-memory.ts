@@ -3,17 +3,23 @@
 // first turn, so later turns open with the same text, also after the Durable Object is evicted: the written fact is in
 // the database and in the conversation, but not in the prompt. Clearing the messages makes Think render the blocks
 // again, so the new conversation's prompt holds the fact, and the model finds the note through search_context. A
-// second agent name has its own database and sees neither. Without Think, `ContextBlocks` records no prompt: the
-// BareBlocks agent shows that each rendering holds the latest write. FTS5 ran in local workerd with
+// second agent name has its own database and sees neither. Without Think, `ContextBlocks` records no prompt: each
+// rendering holds the latest write, so the BareBlocks agent keeps its first one. FTS5 ran in local workerd with
 // `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is experimental as of
 // December 2026.
 // Docs: agents/docs/think/context.md ("Declare blocks", "What the model is sent", "What changed").
+import type { LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { Think, type TurnConfig } from "@cloudflare/think";
 import { Agent, getAgentByName } from "agents";
 import { AgentContextProvider, AgentSearchProvider, ContextBlocks, type ContextConfig } from "agents/context";
+import { generateText, isStepCount } from "ai";
 import { check, type Harness, rpc, scripted, type Turn } from "./lib/check.ts";
 
 type Env = { Notebook: DurableObjectNamespace<Notebook>; BareBlocks: DurableObjectNamespace<BareBlocks> };
+
+/** Text of every system message in a request. */
+const systemText = (request: LanguageModelV4CallOptions) =>
+  request.prompt.flatMap((message) => (message.role === "system" ? [message.content] : [])).join("\n");
 
 export class Notebook extends Think<Env> {
   private script = scripted([]);
@@ -57,7 +63,7 @@ export class Notebook extends Think<Env> {
     }
     return {
       status,
-      system: firstRequest.prompt.flatMap((m) => (m.role === "system" ? [m.content] : [])).join("\n"),
+      system: systemText(firstRequest),
       messagesJson: JSON.stringify(firstRequest.prompt.filter((m) => m.role !== "system")),
       offered: (firstRequest.tools ?? []).map((t) => t.name).sort(),
       toolOutputs,
@@ -81,17 +87,29 @@ export class Notebook extends Think<Env> {
   }
 }
 
-/** The same kind of block without Think: nothing records the prompt, so the agent renders it itself. */
+/** The same kind of block without Think: nothing records the prompt, so the agent keeps its first rendering itself. */
 export class BareBlocks extends Agent<Env> {
-  private blocks = new ContextBlocks([
+  private context = new ContextBlocks([
     { label: "memory", description: "Facts about the user", provider: new AgentContextProvider(this) },
   ]);
+  private keptPrompt: string | undefined;
 
-  /** Two renderings, before and after `fact` is written. */
-  async renderAroundWrite(fact: string) {
-    const before = await this.blocks.renderSystemPrompt();
-    await this.blocks.setBlock("memory", fact);
-    return { before, after: await this.blocks.renderSystemPrompt() };
+  async systemPrompt() {
+    this.keptPrompt ??= await this.context.renderSystemPrompt();
+    return this.keptPrompt;
+  }
+
+  /** One turn with a model that plays `turns`: the system prompt it was sent, and the blocks rendered afresh after it. */
+  async ask(question: string, turns: Turn[]) {
+    const { model, requests } = scripted(turns);
+    await generateText({
+      model,
+      instructions: await this.systemPrompt(),
+      tools: await this.context.tools(),
+      stopWhen: isStepCount(5),
+      prompt: question,
+    });
+    return { system: systemText(requests[0]), freshRendering: await this.context.renderSystemPrompt() };
   }
 }
 
@@ -182,9 +200,18 @@ export async function test(env: Env, h: Harness) {
   const otherRows = await other.rows();
   check(otherRows.blocks.length === 0 && otherRows.notes.length === 0, "its database holds no block row and no note");
 
-  const bare = await rpc<BareBlocks>(await getAgentByName(env.BareBlocks, "desk")).renderAroundWrite(FACT);
+  const bare = rpc<BareBlocks>(await getAgentByName(env.BareBlocks, "desk"));
+  const bareTaught = await bare.ask("Remember that Ada prefers metric units.", [
+    { tools: [{ name: "set_context", input: { label: "memory", content: FACT } }] },
+    "Saved.",
+  ]);
+  const bareNextTurn = await bare.ask("Did you save it?", ["Yes."]);
   check(
-    !bare.before.includes(FACT) && bare.after.includes(FACT),
-    "without Think, ContextBlocks renders the write at once, so keeping a stable prompt is up to the agent",
+    !bareTaught.system.includes(FACT) && bareTaught.freshRendering.includes(FACT),
+    "without Think, a fresh rendering holds the model's write at once",
+  );
+  check(
+    bareTaught.system.includes("MEMORY (Facts about the user)") && bareNextTurn.system === bareTaught.system,
+    "so the agent keeps its first rendering, and the next turn opens with the same prompt",
   );
 }
