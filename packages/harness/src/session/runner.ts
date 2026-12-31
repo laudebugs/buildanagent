@@ -44,7 +44,7 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -170,6 +170,13 @@ function answerOf(messages: readonly Message[]): string | undefined {
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DistributiveOmit<EntryInput, "id" | "parentId" | "timestamp" | "origin">;
 
+/** A write that came after its turn had ended. Its entry would move the head under the next turn. */
+class TurnEndedError extends Error {
+  constructor() {
+    super("the turn has ended, so nothing more of it is logged");
+  }
+}
+
 /** Writes entries one at a time, each after the one before, so every entry's parent is the entry before it. */
 class EntryWriter {
   readonly #session: Session;
@@ -193,9 +200,20 @@ class EntryWriter {
     return this.#failed ? { error: this.#failure } : undefined;
   }
 
+  /**
+   * Stops the run and every later write, because of `error`. Only the first failure counts, and a write that came after
+   * the turn's end is none.
+   */
+  fail(error: unknown): void {
+    if (this.#failed || error instanceof TurnEndedError) return;
+    this.#failed = true;
+    this.#failure = error;
+    this.#onFailure();
+  }
+
   /** Queues an entry. It rejects once the turn has ended. */
   write(origin: Origin, body: Body): Promise<SessionEntry> {
-    if (this.#isClosed) return Promise.reject(new Error("the turn has ended, so nothing more of it is logged"));
+    if (this.#isClosed) return Promise.reject(new TurnEndedError());
     // Draw the id and the timestamp now, when the write is queued, not when its turn in the chain comes. The recorder's
     // message ids and the SDK's own clock reads use the same generators while earlier appends run, so a slow store
     // would decide which entry got which value. The parent is read in the chain, because it is the head the previous
@@ -215,15 +233,18 @@ class EntryWriter {
 
   /**
    * Runs `work` after every write queued so far and before any later one, and gives it a way to write. Unlike with
-   * `write()`, an entry that the store refuses stops the run only when `work` doesn't handle the error.
+   * `write()`, an entry that the store refuses stops the run only when `work` doesn't handle the error. It rejects once
+   * the turn has ended.
    */
-  writeInOneGo: WriteInOneGo = (work) =>
-    this.#enqueue(() =>
+  writeInOneGo: WriteInOneGo = (work) => {
+    if (this.#isClosed) return Promise.reject(new TurnEndedError());
+    return this.#enqueue(() =>
       // How many entries it takes is known only now, so their ids and times are drawn now too.
       work(async (origin, body) =>
         this.#append(origin, body, { id: this.#newId(), timestamp: this.#now().toISOString() }),
       ),
     );
+  };
 
   async #append(origin: Origin, body: Body, drawn: { id: string; timestamp: string }): Promise<SessionEntry> {
     const entry = { ...body, id: drawn.id, parentId: this.#session.head(), timestamp: drawn.timestamp, origin };
@@ -236,14 +257,8 @@ class EntryWriter {
       if (this.#failed) throw this.#failure;
       return work();
     });
-    this.#chain = next.catch((error) => {
-      if (!this.#failed) {
-        this.#failed = true;
-        this.#failure = error;
-        // A log that can't be written can't be trusted to hold the turn, so the run stops.
-        this.#onFailure();
-      }
-    });
+    // A log that can't be written can't be trusted to hold the turn, so the run stops.
+    this.#chain = next.catch((error) => this.fail(error));
     return next;
   }
 
@@ -514,6 +529,9 @@ class EventRecorder {
   readonly #mode: RecorderOptions["mode"];
   readonly #saver: RecorderOptions["saver"];
   readonly #spillOf: RecorderOptions["spillOf"];
+  /** The `seq` of the last event handled. */
+  #handledSeq = -1;
+  #waiting: { readonly seq: number; readonly resolve: () => void }[] = [];
 
   constructor(
     writer: EntryWriter,
@@ -565,7 +583,15 @@ class EventRecorder {
     const message = this.#pending;
     if (message === undefined) return;
     this.#pending = undefined;
-    const messageId = this.#newId();
+    let messageId: string;
+    try {
+      messageId = this.#newId();
+    } catch (error) {
+      // Without its id the message can't be logged, so its calls must not run. Caught here and not only in `handle()`,
+      // because the gate calls this too.
+      this.#writer.fail(error);
+      return;
+    }
     for (const [index, block] of message.content.entries()) {
       this.#queue("model", { type: "message_block", messageId, role: "assistant", index, block });
     }
@@ -581,6 +607,32 @@ class EventRecorder {
 
   /** Handles an event without waiting for the store, so the observer is never behind and the SDK never drops it. */
   handle(event: AgentEvent): void {
+    try {
+      this.#recordAfterPending(event);
+    } catch (error) {
+      // The log now lacks what the event said, as after a write that failed.
+      this.#writer.fail(error);
+    } finally {
+      this.#handledSeq = event.seq;
+      this.#waiting = this.#waiting.filter(({ seq, resolve }) => {
+        if (seq > event.seq) return true;
+        resolve();
+        return false;
+      });
+    }
+  }
+
+  /**
+   * Resolves once the recorder has handled the run's event `seq` and every one before it, even when that failed. The run
+   * delivers its events later than it sends them, so a caller that needs their entries waits for this first.
+   */
+  handled(seq: number): Promise<void> {
+    if (seq <= this.#handledSeq) return Promise.resolve();
+    return new Promise((resolve) => this.#waiting.push({ seq, resolve }));
+  }
+
+  /** Records the held-back message, unless this event says that a retry replaced it, and then the event. */
+  #recordAfterPending(event: AgentEvent): void {
     if (event.type === "retry" && event.layer === "turn" && this.#pending !== undefined) {
       // The call's message is superseded and not in the transcript, but the provider billed it.
       const superseded = this.#pending;
@@ -761,12 +813,33 @@ function savingBeforeGate(
   };
 }
 
-/** `hooks` with each answer that `blockingApprovals()` gets written to the log before it takes effect. */
-const loggingAnswers = (hooks: Interceptors, writer: EntryWriter): Interceptors =>
-  withOnAnswer(hooks, async (resolution) => {
+/**
+ * `hooks` with the log written first: each answer that `blockingApprovals()` gets is in it before the answer takes
+ * effect, and each call, with the input that its tool gets, before the tool runs. A write that fails aborts the run, so
+ * the tool then doesn't run.
+ */
+function loggingFirst(
+  hooks: Interceptors,
+  { writer, saver }: Pick<TurnPlumbing, "writer" | "saver">,
+  recorder: EventRecorder,
+): Interceptors {
+  const withLoggedAnswers = withOnAnswer(hooks, async (resolution) => {
     refuseReservedApprover(resolution);
     await writer.write("user", { type: "approval_resolved", resolution });
   });
+  return withBeforeExecute(withLoggedAnswers, async ({ callId, input, lastSeq, signal }) => {
+    // The recorder hears of the call, queues its message, and the store saves it.
+    await recorder.handled(lastSeq);
+    recorder.flush();
+    try {
+      await saver?.saveInput(callId, input, signal);
+    } catch (error) {
+      // An input that can't be saved stops the run as any other failed write does.
+      writer.fail(error);
+    }
+    await writer.settled();
+  });
+}
 
 /**
  * The interceptors of a turn: the harness's, the pipeline's gate, and a guard that refuses a model change inside a turn.
@@ -847,7 +920,7 @@ function interceptorsOf<H>(
       return patch;
     },
   };
-  return loggingAnswers(hooks, writer);
+  return loggingFirst(hooks, { writer, saver }, recorder);
 }
 
 type Ask = Extract<GateDecision, { decision: "ask" }>;

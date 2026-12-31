@@ -1,6 +1,6 @@
 // What a test that uses the fake shell relies on beyond the contract: its script, its records and its refusals.
 import assert from "node:assert/strict";
-import { OBSTACLE_KINDS } from "@buildanagent/browser-boundary";
+import { OBSTACLE_KINDS, type PageChange } from "@buildanagent/browser-boundary";
 import { type FakePage, fakeShell } from "@buildanagent/browser-boundary/testing";
 import { test } from "vitest";
 
@@ -296,4 +296,42 @@ test("the drawer's last state can be read back", async () => {
 
 test("the list of obstacles is login, mfa, payment, captcha and oauth", () => {
   assert.deepEqual([...OBSTACLE_KINDS], ["login", "mfa", "payment", "captcha", "oauth"]);
+});
+
+test("a page that changes its address keeps its elements, and only its load is reported as one", async () => {
+  const shell = fakeShell();
+  const changesAddressTo = `${SHOP}/list/2`;
+  shell.servePage({ url: `${SHOP}/list`, changesAddressTo, nodes: [{ role: "heading", name: "List" }] });
+  const reports: [string, PageChange][] = [];
+  shell.onVerifiedOriginChanged(({ url, change }) => reports.push([url, change]));
+  await shell.navigate({ partition: "auth", url: `${SHOP}/list` });
+  const { url, nodes } = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(url, changesAddressTo);
+  assert.equal(nodes[0]?.name, "List");
+  assert.deepEqual(reports, [
+    [`${SHOP}/list`, "loaded"],
+    [changesAddressTo, "address_changed"],
+  ]);
+});
+
+test("going back brings a page back with what its fields held, and with new refs", async () => {
+  const shell = fakeShell({ pages: [{ ...CART, url: `${SHOP}/pay` }, CART] });
+  const reports: [string, PageChange][] = [];
+  shell.onVerifiedOriginChanged(({ url, change }) => reports.push([url, change]));
+  assert.throws(() => shell.goBack("auth"), /no page before this one/);
+  await shell.navigate({ partition: "auth", url: `${SHOP}/pay` });
+  const readField = async () => (await shell.snapshotAccessibility({ partition: "auth" })).nodes[0];
+  const targetRef = (await readField())?.ref ?? "";
+  await shell.blindInsertText({ partition: "auth", targetRef, site: SHOP, sitesAround: [], text: "made up" });
+  await shell.navigate({ partition: "auth", url: `${SHOP}/cart` });
+  shell.goBack("auth");
+  const field = await readField();
+  assert.equal(field?.value, "made up");
+  assert.notEqual(field?.ref, targetRef);
+  assert.deepEqual(reports.at(-1), [`${SHOP}/pay`, "brought_back"]);
+});
+
+test("a page can't change its address to another site without a load", () => {
+  const page = { url: `${SHOP}/list`, changesAddressTo: "https://shop.example.evil.test/list" };
+  assert.throws(() => fakeShell({ pages: [page] }), { message: /can't change its address to another site/ });
 });

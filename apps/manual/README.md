@@ -871,21 +871,22 @@ A scripted run of these harnesses goes through no `fetch`, because each SDK's te
 
 ### Google ADK runs from its browser entry, which needs no stub
 
-Google ADK 2.5.0's browser entry imports nothing, so its listings run in the frame with no stub for a Node built-in. With `platform: "browser"`, esbuild takes the `browser` export of `@google/adk`, `dist/web/index_web.js`. That file is prebundled: its 1,438,571 bytes already hold `@google/genai` and ADK's other dependencies, and esbuild's metafile lists it as the bundle's only input, with no import of any kind. The file still names Node in five places, and each guards itself at run time:
+Google ADK 2.7.0's browser entry imports nothing outside its own two files, so its listings run in the frame with no stub for a Node built-in. With `platform: "browser"`, esbuild takes the `browser` export of `@google/adk`, `dist/web/index_web.js`. That file and the one chunk it imports are prebundled: their 1,737,854 bytes already hold `@google/genai` and ADK's other dependencies, and esbuild's metafile lists no other ADK input and no external import. The two files still name Node in six places, and each guards itself at run time:
 
 - `getEnvVar()` reads `process.env` only when `process` exists, and the Gemini client reads its keys from the environment only when `window` does not;
 - `base64Encode()` and `base64Decode()` use `window.btoa` and `window.atob` in a browser, and `Buffer` only outside one;
 - lodash reaches `require("util")` inside a `try`, through a `module` object that a browser lacks;
 - `@google/genai`'s file upload calls `globalThis.require("fs")` inside a `try`;
+- one helper asks `process.getBuiltinModule` for `node:fs` through optional chaining, so it gets nothing in a browser;
 - the host check behind ADK's URL fetching loads `node:dns/promises` through a dynamic `require`, which throws "Dynamic require … is not supported" in a browser. No listed example fetches a URL.
 
-The list of stubs is therefore empty, and the research report's "Probably, with stubs" now reads "Yes, without stubs". As of 2026-11-29 the build resolves this version, which matches the caption's pin:
+The list of stubs is therefore empty, and the research report's "Probably, with stubs" now reads "Yes, without stubs". As of 2026-12-29 the build resolves this version, which matches the caption's pin:
 
 | Harness | Main package | Runs in the playground | Replay-only, and why |
 | --- | --- | --- | --- |
-| `verify/google-adk` | `@google/adk` 2.5.0 | 6 examples: `01` to `05` and `08` | `09-a2a-delegation.ts` imports `node:http` to serve its remote agent, and imports A2A server helpers, such as `bearerTokenUserBuilder`, that only ADK's Node entry exports, so esbuild cannot bundle it |
+| `verify/google-adk` | `@google/adk` 2.7.0 | 6 examples: `01` to `05` and `08` | `09-a2a-delegation.ts` imports `node:http` to serve its remote agent, and imports A2A server helpers, such as `bearerTokenUserBuilder`, that only ADK's Node entry exports, so esbuild cannot bundle it |
 
-The book's twelve ADK listings show seven example files and `lib/check.ts`, so `06-structured-output.ts` and `07-tool-confirmation.ts` get no bundle. All six bundles pass `check:playground` in headless Chrome with the checks their Node runs recorded. Their two shared chunks take 1.42 MB and 0.45 MB before compression, and the editor's types pack takes 1.10 MB with Brotli.
+The book's twelve ADK listings show seven example files and `lib/check.ts`, so `06-structured-output.ts` and `07-tool-confirmation.ts` get no bundle. On 2.7.0, all six bundles pass `check:playground` in headless Chrome with the checks their Node runs recorded, and the two shared chunks take about 1.72 MB and 0.45 MB before compression. The editor's types pack took 1.10 MB with Brotli on 2.5.0.
 
 ADK ships no fake model, so each example builds its own as `new ScriptedLlm(script)`, a subclass of ADK's `BaseLlm` that `lib/check.ts` defines and the book lists. The stand-in, `google-adk-check.ts`, copies that class and the message helpers verbatim and drops the transcript recorder. `test/playground.test.ts` fails when a copy differs from the Node module, apart from the one constructor line that swaps in the local model ([below](#google-adk-reaches-the-local-model-through-a-hand-written-basellm)). `src/playground/shims/tsconfig.google-adk-check.json` type-checks the stand-in against the declarations of the harness's ADK browser entry. It extends the harness's own base config, not the packages' stricter one, because the copied class keeps a parameter property and a cast that those flags reject. `tsconfig.google-adk.json` checks `google-adk-local.ts` under the stricter flags, as the other harnesses' configs check their stand-ins.
 

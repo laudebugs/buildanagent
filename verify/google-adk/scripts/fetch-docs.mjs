@@ -3,7 +3,7 @@
 //     under docs/ plus the TypeScript snippet files the pages include with `--8<--`, at a pinned commit.
 //     Pages mix Python, TypeScript, Go, Java and Kotlin tabs; the extractor keeps only TypeScript. The
 //     Python-only pages are mirrored too, because their "Supported in ADK" tags are the parity evidence.
-//   - google/adk-js at tag main-v2.5.0 (the gitHead of @google/adk@2.5.0): samples/, dev/samples/,
+//   - google/adk-js at tag main-v2.7.0 (the gitHead of @google/adk@2.7.0): samples/, dev/samples/,
 //     docs/ (the repo's own guides), the READMEs, core/CHANGELOG.md and the license.
 // Usage: node scripts/fetch-docs.mjs
 import { execFileSync } from "node:child_process";
@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const DOCS_REPO = "https://github.com/google/adk-docs.git";
-const DOCS_COMMIT = "ff7a5f56469a81f3e43a8fc54668d8dc84300192"; // main on 2026-11-18 (committed 2026-11-17)
+const DOCS_COMMIT = "3debe3fbc169364df41766db693d1d5ad675e10c"; // main on 2026-12-29 (committed 2026-12-28)
 const JS_REPO = "https://github.com/google/adk-js.git";
-const JS_TAG = "main-v2.5.0"; // b1b94c0d, the gitHead npm records for @google/adk@2.5.0
+const JS_TAG = "main-v2.7.0"; // 4b9b233b, the gitHead npm records for @google/adk@2.7.0
 const OUT = resolve("../../docs/reference/google-adk/source");
 // Text files only: no images, binaries or archives.
 const TEXT = /\.(md|ts|mts|mjs|js|json|ya?ml|txt)$/;
@@ -85,7 +85,7 @@ try {
       commit: docs.commit,
       committedAt: docs.committedAt,
       license: "Apache-2.0",
-      note: "No docs tag matches @google/adk releases; the site renders main, so pages may describe releases after 2.5.0.",
+      note: "No docs tag matches @google/adk releases; the site renders main, so pages may describe releases after 2.7.0.",
       pages: pages.length,
       typescriptPages: tsPages,
       snippets,

@@ -1,10 +1,10 @@
 // Classify API mismatches whose missing name exists only after the pinned release.
-// @google/adk@2.5.0 is also the latest npm release (as of November 2026), and google.github.io/adk-docs
+// @google/adk@2.7.0 is also the latest npm release (as of December 2026), and google.github.io/adk-docs
 // renders adk-docs main, so "newer" means the google/adk-js main branch. Sparse-clones main's core/src
 // (no install, no scripts) and compares exported names, not any text: an export missing from the pinned
 // package counts only if main exports it, and a missing property only if main declares it as a member
 // (`name:`, `name?:`, `name(`) of a class or interface. A mismatch counts as ahead of release when every
-// API error names something main has and 2.5.0 lacks.
+// API error names something main has and 2.7.0 lacks.
 // Rewrites results/typecheck-docs.json, marking such files status "ahead-of-release".
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -92,8 +92,8 @@ writeFileSync("results/typecheck-docs.json", JSON.stringify(results, null, 2));
 const newOnMain = [...mainExports].filter((n) => !pinnedExports.has(n)).sort();
 writeFileSync(
   "results/latest-releases.json",
-  `${JSON.stringify({ checkedAt: new Date().toISOString(), latest, main: mainCommit, exportsOnMainNotIn250: newOnMain }, null, 2)}\n`,
+  `${JSON.stringify({ checkedAt: new Date().toISOString(), latest, main: mainCommit, exportsOnMainNotIn270: newOnMain }, null, 2)}\n`,
 );
 console.log(
-  `latest: ${JSON.stringify(latest)}, main ${mainCommit.slice(0, 7)} (${newOnMain.length} exported names not in 2.5.0)\n${ahead} api-mismatch files only use names from main`,
+  `latest: ${JSON.stringify(latest)}, main ${mainCommit.slice(0, 7)} (${newOnMain.length} exported names not in 2.7.0)\n${ahead} api-mismatch files only use names from main`,
 );

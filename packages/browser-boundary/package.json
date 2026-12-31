@@ -86,6 +86,8 @@
   },
   "devDependencies": {
     "@buildanagent/gateway": "workspace:*",
+    "@buildanagent/harness": "workspace:*",
+    "@buildanagent/sdk": "workspace:*",
     "@napi-rs/keyring": "2.1.3"
   }
 }

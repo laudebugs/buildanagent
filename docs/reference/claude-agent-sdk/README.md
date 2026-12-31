@@ -1,13 +1,13 @@
 # Claude Agent SDK reference
 
-TypeScript reference for `@anthropic-ai/claude-agent-sdk`, pinned to **0.3.327**, which includes the bundled Claude Code CLI. Docs were fetched 2026-11-18. Its peer dependency `@anthropic-ai/sdk` (`>=0.93.0`) is pinned to 1.8.0 in the harness, as of 2026-11-23; see [the update note](fact-check.md#update-to-anthropic-aisdk-180-2026-11-23).
+TypeScript reference for `@anthropic-ai/claude-agent-sdk`, pinned to **0.3.355**, which includes the bundled Claude Code CLI. Docs were fetched 2026-12-29. Its peer dependency `@anthropic-ai/sdk` (`>=0.93.0`) is pinned to 1.24.0 in the harness. The [update note](fact-check.md#update-to-03355-2026-12-29) says what changed since 0.3.327.
 
 | File | What it is |
 |---|---|
 | [guide.md](guide.md) | Our reference: architecture, install, the loop, options, tools, MCP, permissions, hooks, structured output, sessions, subagents, production checklist, and a step-by-step "build an agent" walkthrough |
-| [fact-check.md](fact-check.md) | How accurate the upstream docs are: type-checks of all 385 TS blocks, mock-model runs, an API-surface diff and behavioral tests |
+| [fact-check.md](fact-check.md) | How accurate the upstream docs are: type-checks of all 391 TS blocks, mock-model runs, an API-surface diff and behavioral tests |
 | `source/` | Mirror of the 32 upstream pages as Markdown. **Not committed:** the docs are © Anthropic and not openly licensed. Regenerate it below |
-| [../../../verify/claude-agent-sdk/](../../../verify/claude-agent-sdk/) | Verification harness, mock Anthropic API, and our 7 verified examples |
+| [../../../verify/claude-agent-sdk/](../../../verify/claude-agent-sdk/) | Verification harness, mock Anthropic API, and our 10 verified examples |
 
 ## Regenerate the mirror and re-verify
 
