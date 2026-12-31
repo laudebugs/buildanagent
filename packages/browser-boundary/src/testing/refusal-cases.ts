@@ -230,8 +230,6 @@ const refusesLateChange =
     const snapshot = await openAndSnapshot(underTest, shopPage(), partition);
     const target = targetIn(snapshot, partition, action.element, { refuseAt: ["payment"] });
     await underTest.changePage(partition, changeOf(action.element.name));
-    // A shell may notice an obstacle a moment after it has come.
-    await pause(QUIET_MS);
     await checkRefused(underTest, action, target, { reason, where: when });
   };
 
