@@ -1,7 +1,5 @@
 # X24: Raise Wrangler in the three sites and miniflare in our packages
 
-> **No release meets this todo's goal yet (2026-12-31).** The latest `miniflare`, 5.20261217.1, which the latest `wrangler`, 4.177.0, brings, pins `ws` 8.23.1. Four high advisories published since cover it, and 8.23.4 is the first fixed `ws`. Start once a `wrangler` that is at least a week old brings a `miniflare` with `ws` 8.23.4 or later.
-
 | Field | Value |
 | --- | --- |
 | ID | `X24` |
@@ -14,9 +12,11 @@
 | Size | S (under 200 changed lines, without the lockfile) |
 | PR | — |
 
+**Dependency note:** start once a `wrangler` that is at least a week old brings a `miniflare` with `ws` 8.23.4 or later. No release does as of 2026-12-31: the latest `wrangler`, 4.177.0, brings the latest `miniflare`, 5.20261217.1, which pins `ws` 8.23.1. Four newer high advisories cover that version, and `ws` 8.23.4 is the first to fix them all.
+
 ## Goal
 
-Raise the two parents that still bring a weak `ws`, and delete the overrides that stand in for the fix. Five high advisories were closed in December 2026 with overrides, the first because raising the parents changes more, and the other four because no parent release fixes them. The owner allows that only if the parents follow, and nothing raises these two by itself: `sdk-updates.yml` covers `verify/` only.
+Raise the two parents that still bring a weak `ws`, and delete the overrides that stand in for the fix. In December 2026, overrides closed five high advisories. For the first, raising the parents would have changed more. For the other four, no parent release has the fix. The owner allows such overrides only if the parents follow, and nothing raises these two by itself: `sdk-updates.yml` covers `verify/` only.
 
 ## Context
 
@@ -35,7 +35,7 @@ Raise the two parents that still bring a weak `ws`, and delete the overrides tha
 
 **Out of scope** (name the todo that covers it):
 
-- `miniflare` in `verify/cloudflare-agents`. The SDK update to `agents` 0.38.0 raised it to 5.20261217.1 and removed its override.
+- `miniflare` in `verify/cloudflare-agents`, and its override for 5.20261217.1. The harness's weekly SDK update moves both.
 
 ## Target files
 

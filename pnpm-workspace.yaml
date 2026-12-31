@@ -60,16 +60,15 @@ overrides:
   # one once @vercel/queue depends on minimatch >=11.0.1.
   "@oclif/core@4.11.4>minimatch": "11.0.20"
   "@vercel/queue@0.11.0>minimatch": "11.0.20"
-  # The next four overrides use the owner's exception above, for alerts from December 2026. Each names the parent's
-  # pinned version, so it stops applying when the parent moves. Delete it if the parent reached the first fixed release
-  # named here, unless its entry says otherwise. Before that release, rewrite it for the parent's new version, which
-  # still brings the hole.
+  # The next four overrides are for alerts from December 2026. Each names the parent's pinned version, so it stops
+  # applying when the parent moves. If the parent then has the fix, delete the entry. Otherwise rewrite it for the new
+  # version, which still brings the hole. Only the tar entry uses the owner's exception above, because no miniflare
+  # release has a fixed ws yet.
   #
   # miniflare pins ws exactly: 8.21.0 in the two betas below, and 8.23.1 from 5.20261201.0-beta to 5.20261217.1, the
   # latest as of 2026-12-31. In ws <8.23.4 a remote peer can fill the memory, crash the process or block the event
   # loop (GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525, all
-  # high). No fixed miniflare exists yet, so these three don't need the exception: when a parent moves, rewrite its entry
-  # for the new version, and delete it only once miniflare pins ws 8.23.4 or later. In the order of the entries:
+  # high). A miniflare release has the fix once it pins ws 8.23.4 or later. In the order of the entries:
   # - 5.20261103.0-beta is pinned by packages/sdk, packages/harness and packages/agent-safety: todo X24.
   # - 5.20261110.1-beta comes with the sites' wrangler 4.160.1: todo X24.
   # - 5.20261217.1 is pinned by verify/cloudflare-agents: its weekly SDK update.
