@@ -112,8 +112,8 @@
     "file": "/home/runner/work/buildanagent/buildanagent/verify/langchain/examples/13-claude-schema-request.ts",
     "outcome": "ran",
     "exit": 0,
-    "ms": 891,
+    "ms": 1721,
     "modelCalls": 0,
-    "tail": "ok - the request keeps the model's thinking setting\nok - a plain schema forces a tool call\nok - the schema is the only tool\nok - a plain schema sends no output format\nok - claude-sonnet-4-6, providerStrategy: one request gives the typed result\nok - providerStrategy() sends no tool and forces none\nok - providerStrategy() sends an output format\nok - the format holds the schema's fields"
+    "tail": "ok - claude-sonnet-4-6: the plain schema is the only tool\nok - claude-sonnet-4-6: a plain schema sends no output format\nok - claude-sonnet-4-6, providerStrategy: one request gives the typed result\nok - claude-sonnet-4-6: providerStrategy() keeps the thinking setting\nok - claude-sonnet-4-6: providerStrategy() forces no tool call\nok - claude-sonnet-4-6: providerStrategy() sends no tool\nok - claude-sonnet-4-6: providerStrategy() sends an output format\nok - claude-sonnet-4-6: the output format holds the schema's fields"
   }
 ]
