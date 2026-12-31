@@ -462,9 +462,9 @@ export interface BrowserShellAdapter {
    * chooses that entry of its list, as a person does who opens the list and picks it.
    *
    * The shell doesn't click and answers with a reason unless all of these hold. It checks the first four in one step
-   * with the click, so that the page can't change them in between. The one exception is the name, which some browsers
-   * work out only in a step of its own. The shell then works it out by the same rules as for a snapshot, and as late as
-   * it can:
+   * with the click, so that the page can't change them in between. The one exception is the role and the name, because
+   * some browsers work out both only in a step of its own. The shell then works them out by the same rules as for a
+   * snapshot, and as late as it can:
    *
    * - `targetRef` names an element that the page still holds, with the `expected` role and name, and with the
    *   `expectedValue` when there is one;
@@ -483,9 +483,9 @@ export interface BrowserShellAdapter {
    * place doesn't reach it. Then the shell clicks the box's own label, as a person does: one that the browser itself
    * ties to this box, that can be seen, and that nothing else covers. A label of another box doesn't count, whatever its
    * text says. The shell clicks no link or other control inside the label, because that click wouldn't reach the box.
-   * Without such a label, it answers `not_usable`. The conditions above hold for the box all the same. A box that nobody
-   * can see but that gets the click at its place, such as a transparent one over a drawn one, isn't hidden. The shell
-   * clicks it directly.
+   * Without such a label, it answers `not_usable`. The other conditions hold for the box all the same, and the label
+   * must not be covered. A box that nobody can see but that gets the click at its place, such as a transparent one over
+   * a drawn one, isn't hidden. The shell clicks it directly.
    *
    * A rejection means that nobody knows whether the click was done. A shell that knows it resolves. A page can act on
    * the press of the button already. So once any event of the click has reached the page, the shell never answers with a

@@ -470,9 +470,9 @@ These answers are certain: nothing was clicked, typed or pressed. The page may h
 
 Other pages lay the real box over the drawn one and make it transparent. Nobody sees that box, but it gets the click. So it isn't hidden, and you click it directly.
 
-**What to check in one step.** Compare the element, its role and name, the state of a box, its sites and whether it is disabled in one step with the action, inside the element's own frame. Some browsers work out a name only in a step of its own. Work it out by the same rules as for your snapshot then, and as late as you can. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
+**What to check in one step.** Compare the element, its role and name, the state of a box, its sites and whether it is disabled in one step with the action, inside the element's own frame. Some browsers work out the role and the name only in a step of its own. Work them out by the same rules as for your snapshot then, and as late as you can. A payment form or a cover can sit in another site's frame, and no browser lets you check that in the same step. Check those as late as you can.
 
-**A mouse click is several events.** When you send one through DevTools, the page gets `pointerdown` and `mousedown` before `click`, and many menus act on the press already. So let a listener in the page compare everything at the first of these events. If something no longer fits, it must stop that event and all others of the click. Then you can answer that nothing was clicked. If the page changes after the press, nobody knows what the click did, so reject.
+**A mouse click is several events.** When you send one through DevTools, the page gets `pointerdown` and `mousedown` before `click`, and many menus act on the press already. Add a capture listener on `window` before any script of the page runs. At the first of these events, let it compare again everything that page code can read. If something no longer fits, it must stop that event and all others of the click. Then you can answer that nothing was clicked. If the page changes after the press, nobody knows what the click did, so reject.
 
 **What nobody checks.** A page can use a "Delete" button for another row of its list. The `ref`, the role and the name then stay the same, so the action goes ahead.
 
@@ -538,7 +538,7 @@ A shell that passes can still break the contract in these ways:
 - **A field whose value your snapshot leaves out.** One case has a page that cuts the password. If your snapshot never shows the value of a password field, the case can't see whether you emptied it.
 - **Other changes to a password.** One case has a page that cuts it. No case has a page that changes it and keeps its length, such as to capitals, so compare the whole text. The suite looks for a length only in the rejection's message, so put none in its `cause` or its other fields.
 - **A field that changes.** No case changes a password field into another field before the fill.
-- **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types, and one ticks a box. They can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
+- **An element that changes during a call.** Two cases for each profile change an element's name while the shell clicks or types. They see only whether the answer matches the page, so they miss a shell that reads the name earlier than it must. Another case ticks a box, and can miss a shell that checks and acts in two steps, as with a page that moves. No case changes its role, an obstacle or a cover during the call.
 - **Labels of hidden boxes.** The cases have a visible label, a hidden one, a covered one and one of another box. No case has a label that is a transparent box's own, a link inside a label, two labels for one box, or a label that goes away during the call.
 - **The press of a mouse click.** The cases see only whether a page got a click. They miss a shell that lets `mousedown` through and then answers that nothing was clicked.
 - **A page that moves before Enter.** No case moves the page or a frame to another site between the text and Enter, so compare the sites again yourself.
@@ -546,7 +546,7 @@ A shell that passes can still break the contract in these ways:
 - **A field that leaves the page.** No case removes a field between the text and Enter, or swaps a password field for a new one.
 - **Your detection of a payment.** The cases serve a page that is a `payment`, and your setup decides what marks it. They can't see whether you recognise the payment pages of real shops.
 - **Effects that got out.** The suite knows only what your `escapedEffects` shows. If that looks at the shell's own answer instead of the computer, the cases prove nothing.
-- **Effects that come much later.** Some cases set one off about 10 milliseconds after the click. None waits longer, and none lets a person set one off.
+- **Effects that come much later.** Some cases set one off about 10 milliseconds after the click. None waits longer, none opens a file picker that late, and none lets a person set one off.
 - **Boxes of other kinds.** Every case for a `dialog` uses one such as "Really delete?". None asks for a permission, prints, or shows a passkey or a payment sheet.
 - **Windows that get their address later.** Some cases open an empty window that never gets an address. No case gives one its address later.
 - **Which button of a dialog box you press.** One case sees that a box wasn't confirmed. No case has one that asks for a text, or that warns before the page closes.
