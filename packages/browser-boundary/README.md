@@ -221,7 +221,13 @@ The broker notes how the session has read the element at the moment when the age
 
 For a click on a tick box, a radio button or a switch, the state must be the same too. If the page has ticked a box since, a click would clear it. The agent's own click also changes the state, so it must look again before it clicks the box a second time.
 
-After a handoff, the agent reads the page without what its fields hold, and without the state of its boxes. A click on such a box fails with `element_not_usable`, because the agent could undo what the person ticked. It can open the page again, or hand it over.
+On some pages, the agent reads neither what the fields hold nor the state of the boxes, because a person can have changed both. A click on such a box fails with `element_not_usable`, since the agent could undo what the person ticked. It can open the page again, or hand it over. There are three such cases, each until the page loads anew:
+
+- A person had the page in a handoff.
+- The browser brings back an earlier page, for example with its Back button.
+- The page was open before your app made the broker.
+
+If neither profile has shown a page when your app makes the broker, pass `startsWithEmptyWindow: true`. Then only the first case is left.
 
 What the sessions have read is kept only in memory. The broker forgets it in these cases, and the agent then needs a new snapshot:
 

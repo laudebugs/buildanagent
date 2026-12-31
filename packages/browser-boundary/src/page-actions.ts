@@ -139,13 +139,20 @@ const readingLost = () =>
       "done. Take a new snapshot. If that keeps happening, you can't act on this page.",
   );
 
-/** The error for a click on a box whose state the agent wasn't shown. */
+/** The error for a click on a box whose state the broker keeps from the agent. */
 const stateNotShown = () =>
   new BrowserBoundaryError(
     "element_not_usable",
-    "You haven't been shown whether this box is ticked, so a click could turn it the wrong way. Nothing was done. " +
-      "After a person has worked on a page, you read no states there until it loads anew. Open the page again, or hand " +
-      "it over.",
+    "You aren't shown the states of boxes on this page until it loads anew. A click could turn this one the wrong " +
+      "way, so nothing was done. Open the page again, or hand it over.",
+  );
+
+/** The error for a click on a box for which the shell gave no state. */
+const stateUnknown = () =>
+  new BrowserBoundaryError(
+    "element_not_usable",
+    "The browser doesn't say whether this box is ticked. A click could turn it the wrong way, so nothing was done. " +
+      "Hand the page over.",
   );
 
 const elementChanged = () =>
@@ -323,8 +330,10 @@ export function findWantedElement(
   if (asked === undefined || element === undefined || others.length > 0) throw elementNotFound();
   const isAsAsked = ({ role, name, state }: NamedElement) =>
     role === asked.role && name === asked.name && (!comparesState || state === asked.state);
-  const isStateShown = asked.state !== undefined && asked.shown.state === asked.state;
-  if (comparesState && ROLES_WITH_STATE.includes(asked.role) && !isStateShown) throw stateNotShown();
+  if (comparesState && ROLES_WITH_STATE.includes(asked.role)) {
+    if (asked.state === undefined) throw stateUnknown();
+    if (asked.shown.state !== asked.state) throw stateNotShown();
+  }
   if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
   return { element, shown: asked.shown };
 }

@@ -278,7 +278,9 @@ export interface BrowserBroker {
    *   the site of a frame that the element is in. The error names them in `sites`, and the element in `element`. In
    *   `public`, no yes is needed.
    * - `element_not_usable`: the element is disabled or covered, or it is such a box and the agent wasn't shown its state.
-   *   After a handoff, the snapshots of a page show no states until it loads anew.
+   *   Until a page loads anew, its snapshots show no states in three cases: after a handoff, when the browser brings the
+   *   page back, and when it was open before the broker was made. `startsWithEmptyWindow` ends the last two, except for
+   *   a page that a person had in a handoff.
    *
    * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. With
    * `snapshot_not_cleaned`, the shell gave no readable page before the click, or the app's secrets can't be read for

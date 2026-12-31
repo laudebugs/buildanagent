@@ -1398,7 +1398,7 @@ describe("a tick box, a radio button or a switch", () => {
       assert.deepEqual(box, { ref: refOf(BOX), role, name: BOX });
       assert.match(
         (await rejects(click(BOX), "element_not_usable")).message,
-        /haven't been shown .* page again, or hand it/,
+        /aren't shown the states of boxes on this page until it loads anew.*page again, or hand it/,
       );
       assertUntouched(shell);
       await broker.scroll({ sessionId: SESSION, partition: "auth", targetRef: refOf(BOX) });
@@ -1414,8 +1414,25 @@ describe("a tick box, a radio button or a switch", () => {
   test("one without a state from the shell is left alone, and nobody is asked", async () => {
     const page = mugs({ nodes: [{ role: "checkbox", name: BOX }] });
     const { click, shell } = await setUp({ page, yes: undefined });
-    await rejects(click(BOX), "element_not_usable");
+    const { message } = await rejects(click(BOX), "element_not_usable");
+    assert.match(message, /The browser doesn't say whether this box is ticked/);
+    assert.doesNotMatch(message, /loads anew/);
     assertUntouched(shell);
+  });
+
+  test("one on a page from before the broker is left alone, unless the app says that the window was empty", async () => {
+    for (const startsWithEmptyWindow of [false, true]) {
+      const shell = fakeShell({ pages: [boxes()] });
+      await shell.navigate({ partition: "auth", url: mugs().url });
+      const sites = { public: [], auth: ["shop.example"] };
+      const broker = createBrowserBroker({ shell, sites, secrets: () => [], startsWithEmptyWindow });
+      broker.allowActions({ sessionId: SESSION, sites: [SHOP] });
+      const { nodes } = await broker.snapshotAccessibility({ sessionId: SESSION, partition: "auth" });
+      const targetRef = nodes.find(({ name }) => name === BOX)?.ref ?? "";
+      const clicked = broker.click({ sessionId: SESSION, partition: "auth", targetRef });
+      if (startsWithEmptyWindow) await clicked;
+      else assert.match((await rejects(clicked, "element_not_usable")).message, /on this page until it loads anew/);
+    }
   });
 
   test("the agent can scroll to one whose state has changed", async () => {
