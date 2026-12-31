@@ -272,11 +272,17 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 162 | At version 2.7.0, as of December 2026, ADK's TypeScript port logs an answer that breaks the schema, does not throw, and stores the value | § A schema | ✅ | Rows 52, 54 and 139, checked again: `dist/esm/agents/llm_agent.js:964` and `:976` in `@google/adk@2.7.0`, and `verify/google-adk/examples/06-structured-output.ts` passes. The default of 500 model calls (row 6) still holds: `dist/types/agents/run_config.d.ts:205` |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 163 | Pi 1.11.0 sets no cap on turns, and a run ends after a batch of tool calls whose results all set `terminate: true` | Opening, [[tbl:default-caps]], § A schema | ✅ | Rows 7 and 49, checked again: `packages/agent/src/agent-loop.ts` at `v1.11.0` has no turn limit, and `verify/pi/examples/08-triage-agent.ts` passes |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 143 |
+| ✅ confirmed | 144 |
 | ✏️ corrected | 12 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117 and 123) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 162 |
+| Total | 163 |

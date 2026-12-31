@@ -309,11 +309,17 @@ The chapter's new Key points section restates claims its sections already back, 
 | 171 | Exercise 2: with `persistSession: false` in the first query's options, the example fails; with the lines after `// #endregion` replaced by a `console.log` of `second.result`, it runs | Exercise 2 | ✅ | `verify/claude-agent-sdk/examples/06-resume-session.ts`, edited and run with `node scripts/run-examples.mjs examples --only 06-resume-session` on 2026-11-30: `error` with the option alone, `ran` with the lines replaced. Which check fails first and the resumed result's error text rest on row 83, not re-read. Restored with `git checkout` |
 | 172 | Exercise 3: after the three checks on Alice's first session, a check that `get("bob", s1.id)` is `undefined` and one that `get("alice", s1.id)` returns the session both hold | Exercise 3 | ✅ | `verify/google-adk/examples/04-sessions-state.ts`, two checks added after line 37 and run with `tsx` on 2026-11-30: both `ok`, then the file's other checks `ok`. Restored with `git checkout`. Row 85 agrees |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 173 | Pi 1.11.0 still keeps sessions under `~/.pi/agent/sessions/` by default, names them with a time-ordered UUID unless you pass an id, and opens one by its file path | § State lives in eight places, [[tbl:state-table]] | ✅ | Row 63, checked again in `dist/core/session-manager.js` of `@earendil-works/pi-coding-agent@1.11.0`: `createSessionId()` returns `uuidv7()`, `newSession` uses `options?.id ?? createSessionId()`, and `SessionManager.open(path)` takes a file path. Since 1.8.0 a session opened by path saves new sessions in the default folder of its working directory unless `sessionDir` is set, which the chapter doesn't discuss |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 143 |
+| ✅ confirmed | 144 |
 | ✏️ corrected | 23 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159 and 170) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 6 (rows 45, 74, 98, 101, 151 and 152) |
-| Total | 172 |
+| Total | 173 |

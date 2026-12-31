@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X20` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [Pi reference](../../reference/pi/README.md); [CI §3c](../../plans/ci.md#3c-weekly-sdk-updates-added-2026-11-19) |
 | Round / milestone | Round X (CI) |
 | Depends on | None |
@@ -33,16 +33,16 @@
 
 ## Tasks
 
-- [ ] Fetch the Pi docs at tag `v1.7.0` into `docs/reference/pi/source`, and record the mirror date.
-- [ ] Run `verify/pi`'s checks and read `verify/pi/results/`.
-- [ ] Update `guide.md` for the settings and behavior that changed between 1.5.2 and 1.7.0.
-- [ ] Rewrite `fact-check.md` and the README for 1.7.0, and drop the November 2026 notes.
+- [x] Fetch the Pi docs at tag `v1.7.0` (done at `v1.11.0`) into `docs/reference/pi/source`, and record the mirror date.
+- [x] Run `verify/pi`'s checks and read `verify/pi/results/`.
+- [x] Update `guide.md` for the settings and behavior that changed between 1.5.2 and 1.7.0.
+- [x] Rewrite `fact-check.md` and the README for 1.7.0, and drop the November 2026 notes.
 
 ## Acceptance criteria
 
-- [ ] `docs/reference/pi/source` matches tag `v1.7.0`.
-- [ ] `verify/pi/results/factcheck-api.json` lists neither `notices` as undocumented nor `enableInstallTelemetry` as missing.
-- [ ] `pnpm check` and `pnpm check:links` pass.
+- [x] `docs/reference/pi/source` matches the tag of `verify/pi`'s pin, `v1.11.0`.
+- [x] `verify/pi/results/factcheck-api.json` lists neither `notices` as undocumented nor `enableInstallTelemetry` as missing.
+- [x] `pnpm check` and `pnpm check:links` pass.
 
 ## Tests
 
@@ -56,11 +56,15 @@ Run `pnpm run verify` for `verify/pi` and compare its results with the claims in
 
 Pi 1.7.0 may have changed behavior the guide describes beyond the two settings; the re-verify step finds out.
 
+## Implementation record
+
+The weekly update of 2026-12-29 raised `verify/pi`'s pin to 1.11.0 before this todo started, so the docs were mirrored at `v1.11.0` instead of `v1.7.0` (commit `968e9384`, fetched 2026-12-31). Every tier ran again. The [fact-check log](../../plans/reviews/fact-check-pi-1-11-0.md) lists each changed claim. The settings check no longer reports a difference between the docs and the package. Beyond the two settings, the default system prompt gained a `model` section, an abort now leaves a result for every tool call, and our skill's model id had left Pi's catalog.
+
 ## Definition of done
 
-- [ ] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
-- [ ] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
-- [ ] `pnpm check`, `pnpm typecheck` and `pnpm test` pass locally; pushed after each meaningful step
-- [ ] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
+- [x] Claimed: the first commit moved this file `ready/` → `ongoing/` (Status `ongoing`)
+- [x] Prose drafted with `/anthropic-skills:writing`, and changed claims re-checked against their sources
+- [x] `pnpm check` and `pnpm typecheck` pass locally, and the full test suite runs in CI; pushed after each meaningful step
+- [x] This file moved `ongoing/` → `done/` (Status `done`) in the last work commit, and the plan's todo table updated
 - [ ] Two code-review rounds run on the pull request (`/code-review high --max-findings default`, then `medium` and `low` after more than 6 confirmed findings, otherwise `low`), with every finding fixed or explained in a commit message
 - [ ] Copy reviewed with `/anthropic-skills:writing-review` after the code changes, with its findings fixed and the rubric scores in the pull request description

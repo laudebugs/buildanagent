@@ -226,11 +226,17 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 162 | Our budget listing's checks end with `{ script: true }`, because the budget stop needs the script's first call and its token counts | § The budget | ✅ | Corrects row 155's source after T92a. `packages/sdk/examples/12-budget.ts` now records the stop as a marked check, "the run stops on the budget", in place of the line that threw `expected a budget stop`, and reads `spentUsd` and `projectedUsd` only after a budget stop; all eight checks carry the mark |
 
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 163 | Pi's `transformMessages` drops thinking from a different model, with the quoted comment, in `@earendil-works/pi-ai@1.11.0` | § Reasoning | ✅ | Row 71, checked again: `packages/ai/src/api/transform-messages.ts` is identical at `v1.5.2` and `v1.11.0` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 137 |
+| ✅ confirmed | 138 |
 | ✏️ corrected | 14 |
 | ⚠️ unverified, our argument or an inference marked as such | 11 |
-| Total | 162 |
+| Total | 163 |
