@@ -129,7 +129,7 @@ The chapter's Key points section restates claims the sections above already back
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 84 | `agents/voice` is experimental at `agents` 0.38.0 as of December 2026, and the docs say it "will break between releases" | § A voice agent | ✅ | Row 48, checked again: [Voice](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/voice.md), line 26, and `13-voice-pipeline.ts` passes. The listing lost its two test-only parts, the `modelFinished` count and the `onFinish` callback, which moved to a test class below it; the voice code that a reader copies is unchanged |
+| 84 | `agents/voice` is experimental at `agents` 0.38.0 as of December 2026, and the docs say it "will break between releases" | § A voice agent | ✅ | Row 48, checked again: [Voice](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/voice.md), line 26, and `13-voice-pipeline.ts` passes. The listing lost its test-only `modelFinished` count and `onFinish` callback; a test class below it now does that job. The voice code that a reader copies is unchanged |
 
 ## Tally
 

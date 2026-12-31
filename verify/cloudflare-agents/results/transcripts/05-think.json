@@ -238,6 +238,11 @@
     },
     {
       "kind": "check",
+      "message": "Think tells the model, in the next user message, which tools it can no longer call",
+      "pass": true
+    },
+    {
+      "kind": "check",
       "message": "beforeTurn's output asked the model for JSON",
       "pass": true
     },

@@ -49,7 +49,7 @@ The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments t
 
 ## Tier 2: 181 of 225 complete doc blocks ran in workerd, and none failed
 
-The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks, and runs every other block unmodified in workerd. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
+The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks. It bundles every other block, unmodified, with esbuild, binds every Agent class the block exports as a SQLite-backed Durable Object, runs it in workerd and points `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
 
 | Outcome | Doc blocks | Linked examples | Notes |
 |---|---|---|---|
@@ -72,7 +72,7 @@ A script compares the names the docs use with the packages' declarations (`scrip
 | `this.…` members on `Agent`, `AIChatAgent`, Think and `McpAgent` | 153 names used | 163, 206, 292 and 186 members | None missing from the SDK. The 30 names the bases lack are 28 helpers the blocks never define, `this._refreshState`, which its page does define (F8), and `this.x402Client` (F11) |
 | Imports from SDK modules | 217 names in 72 modules | | 4 names not exported: `AgentWorkflow` from `agents` (F7), `isUnauthorized` and `isTransportNotImplemented` (F11), and `createBridgeProvider` from Think, in a deliberate "before" block |
 | Subpath exports | | | None missing (F12 is resolved) |
-| `Agent.options` defaults (`agents/routing.md`) | 3 options | 8 in `AgentStaticOptions` | `sendIdentityOnConnect: true` and `hungScheduleTimeoutSeconds: 30` match. The documented `hibernate` option does not exist (F10) |
+| `Agent.options` defaults (`agents/routing.md`) | 3 options | 12 in `AgentStaticOptions` | `sendIdentityOnConnect: true` and `hungScheduleTimeoutSeconds: 30` match. The documented `hibernate` option does not exist (F10) |
 | Public members no page mentions | | | 1 on `Agent`, 2 on `AIChatAgent`, 14 on Think and 16 on `McpAgent`, such as `onAgentToolStart` and Think's `deleteSubmission` |
 
 ## Tier 4: 18 of 20 documented claims held, and two doc patterns failed
@@ -126,7 +126,7 @@ Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claim
 
 **F9. The `AIChatAgent` guardrail middleware uses AI SDK v3 provider types.** `cf/agent-class/communication-channels/chat/chat-agents.mdx:1741` (and `agents/chat-agents.md:1641`) types the middleware as `LanguageModelV3Middleware` and destructures `text` from `doGenerate()`. The `agents` package peers on `@ai-sdk/provider` ^4, where the current type is `LanguageModelV4Middleware` with a required `specificationVersion: 'v4'` (`ai` re-exports it as `LanguageModelMiddleware` with that field optional), and generate results carry `content`, not `text`. The block fails with TS2741, TS2339 and TS2322.
 
-**F10. Three pages document a `hibernate` option that does not exist.** `agents/routing.md:881` and `cf/agent-class/internals.mdx:502` list `hibernate` with the default `true`, and `cf/agent-class/routing.mdx:108` says that `false` keeps the agent in memory while clients are connected. `AgentStaticOptions` in 0.38.0 has no such field (`agents/dist/agent-options-U5A2BeHS.d.ts:92`), and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:414`).
+**F10. Four pages document a `hibernate` option that does not exist.** `agents/routing.md:881` and `cf/agent-class/internals.mdx:502` list `hibernate` with the default `true`. `cf/agent-class/routing.mdx:108` and `cf/agent-class/websockets.mdx:74` say that `false` keeps the agent in memory. `AgentStaticOptions` in 0.38.0 has no such field (`agents/dist/agent-options-U5A2BeHS.d.ts:92`), and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:414`).
 
 **F11. Five smaller slips.**
 - *Override return type:* the `formatAgentToolInput` override returns `{ role: "user", … }` from a method, which gets no contextual type from the base class, so `role` widens to `string` and fails TS2416. It appears three times: `agents/agent-tools.md:90`, `packages/ai-chat/README.md:209` and `cf/agent-class/agent-tools.mdx:68`. Annotate the return type as `UIMessage` or write `"user" as const`.

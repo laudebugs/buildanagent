@@ -92,7 +92,7 @@ The callback ran with its payload through a Durable Object alarm in workerd, at 
 - **Still connected.** The WebSocket stays open and is still listed by `getConnections()`, and its `connection.state` survives.
 - **Woken by the client.** The client's next message wakes the agent, and `onMessage` runs on the new instance.
 
-Keep anything that must last in `this.state`, SQL or `connection.state`, never in class fields. Three pages document a `hibernate` option that 0.38.0 lacks, so `hibernate: false` can't keep an agent in memory (fact-check F10).
+Keep anything that must last in `this.state`, SQL or `connection.state`, never in class fields. Four pages document a `hibernate` option that 0.38.0 lacks, so `hibernate: false` can't keep an agent in memory (fact-check F10).
 
 ## 8. `AIChatAgent` and Think both run the Vercel AI SDK loop, and they differ in who calls it
 
@@ -119,7 +119,7 @@ On Think, `getSystemPrompt()` reaches the model as the system message, `getTools
 
 > **Gotcha.** `RunTurnWait` accepts a `body`, but `runTurn({ input, body })` never passes it to `beforeTurn`'s `ctx.body` (`think.js`). **[verified: 05]** The lifecycle page gates structured output on "a body flag set by the caller" (`think/lifecycle-hooks.md`), and that gate never fires for a programmatic turn. Gate on an instance field instead, as examples 05 and 09 do (fact-check F1).
 
-> **Gotcha.** Think adds workspace tools "to every turn with no configuration" (`think/tools.md`). With two tools from `getTools()`, the model in example 05 was offered nine: `read`, `ls`, `find`, `grep`, `write`, `edit` and `delete`, plus our two. **[verified: 05]** When the offered tools change during a conversation, Think adds a note about it to the next user message. **[verified: 05, 09]** Keep the tool list the same on every turn, because a change also misses the prompt cache (`think/tools.md`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host, but they still let the model change files without any gate you wrote. Restrict them with `activeTools` in `beforeTurn`, or block them in `beforeToolCall` (fact-check F4).
+> **Gotcha.** Think adds workspace tools "to every turn with no configuration" (`think/tools.md`). With two tools from `getTools()`, the model in example 05 was offered nine: `read`, `ls`, `find`, `grep`, `write`, `edit` and `delete`, plus our two. **[verified: 05]** When the offered tools change during a conversation, Think adds a note about it to the next user message. **[verified: 05]** Keep the tool list the same on every turn, because after a change the next request misses the prompt cache (`think/tools.md`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host, but they still let the model change files without any gate you wrote. Restrict them with `activeTools` in `beforeTurn`, or block them in `beforeToolCall` (fact-check F4).
 
 ## 9. Tool approval reuses the AI SDK's `needsApproval`, and the client answers over the chat protocol
 
