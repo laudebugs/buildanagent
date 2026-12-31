@@ -3,6 +3,7 @@
 // names, error classes, and the documented maxTurns default. Writes results/factcheck-api.json.
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { block, members, runOptionNames } from "./api-surface.mjs";
 
 const GUIDES = "../../docs/reference/openai-agents-sdk/source/docs/src/content/docs/guides";
 const CORE = "node_modules/@openai/agents-core/dist";
@@ -21,20 +22,6 @@ const diff = (documented, actual) => {
     notInPackage: d.filter((x) => !a.includes(x)),
   };
 };
-/** Body of the first `{ ... }` block after `marker`. */
-const block = (src, marker) => {
-  const i = src.indexOf(marker);
-  if (i < 0) return "";
-  let depth = 0;
-  const j = src.indexOf("{", i);
-  for (let k = j; k < src.length; k++) {
-    if (src[k] === "{") depth++;
-    else if (src[k] === "}" && --depth === 0) return src.slice(j + 1, k);
-  }
-  return "";
-};
-/** Top-level member names of a type literal body (4-space indent in the .d.ts files). */
-const members = (body) => [...body.matchAll(/^ {4}(\w+)\??:/gm)].map((m) => m[1]);
 /** Backticked names in the first column of the table that follows `heading`. */
 const tableNames = (md, heading) => {
   const start = md.indexOf(heading);
@@ -56,15 +43,10 @@ const streamMd = await guide("streaming.mdx");
   checks.agentConfiguration = diff(tableNames(agentsMd, "### Basic configuration"), members(body));
 }
 
-// 2. run() arguments: the shared options plus the ones that only a non-streaming run takes.
-// Both kinds of run take `stream`, and a streaming run adds nothing else.
+// 2. run() arguments.
 {
   const src = await dts("run.d.ts");
-  const actual = [
-    ...members(block(src, "type SharedRunOptions")),
-    ...members(block(src, "export type NonStreamRunOptions")),
-  ];
-  checks.runOptions = diff(tableNames(runMd, "### Run arguments"), actual);
+  checks.runOptions = diff(tableNames(runMd, "### Run arguments"), runOptionNames(src));
 }
 
 // 3. RunConfig fields.
