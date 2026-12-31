@@ -29,7 +29,7 @@ pnpm run verify               # all tiers; writes verify/cloudflare-agents/resul
 
 ## Update to the 2026-12-29 pins
 
-The weekly update moved the three packages to the pins above and `miniflare` to 5.20261217.1, a stable release, so the harness no longer needs a beta runtime. Four of the 18 findings are resolved (F8 and F12–F14), and 51 blocks now disagree with the release, down from 58. Two of our examples needed changes: 11, because `ContextBlocks` no longer freezes the prompt, and 13, because `ai` 7.1 no longer reads ahead of the voice pipeline ([fact-check](fact-check.md#update-to-the-2026-12-29-pins)).
+The weekly update moved the three packages to the pins above and `miniflare` to 5.20261217.1, a stable release, so the harness no longer needs a beta runtime. Four of the 18 findings are resolved (F8 and F12–F14), and 51 of 2,019 blocks disagree with the release, where 58 of 1,927 did on 0.33.0. Two of our examples needed changes: 11, because `ContextBlocks` no longer freezes the prompt, and 13, because `ai` 7.1 no longer reads ahead of the voice pipeline ([fact-check](fact-check.md#update-to-the-2026-12-29-pins)).
 
 ## Update to the 2026-11-22 pins
 

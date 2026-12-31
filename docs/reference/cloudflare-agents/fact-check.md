@@ -34,7 +34,7 @@ The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments t
 | Cause | Errors | Finding |
 |---|---|---|
 | helper-not-shown | 12 | Blocks call helpers they never define |
-| call-shape | 13 | Arguments of the wrong shape in 10 blocks, including the `AgentClient` options (F11), plus the `Scheduler` options excerpt |
+| call-shape | 13 | Arguments of the wrong shape in 10 blocks, among them the `AgentClient` options (F11) and the `Scheduler` options excerpt |
 | untyped-client-or-row-state | 11 | F11 |
 | wrong-import-path | 2 | F7, and the Code Mode name `generateTypes` |
 | override-signature-mismatch | 7 | Overrides whose signatures drifted from the base class, including `formatAgentToolInput` (F11) |
@@ -47,9 +47,9 @@ The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments t
 | route-handler-returns-null | 1 | F6 |
 | other | 3 | An OAuth provider object literal missing required members, the `run-workflows.mdx:626` cascade, and `createBridgeProvider` in a deliberate "before" block (`think/tools.md:591`) |
 
-## Tier 2: 181 of 225 probed doc blocks ran in workerd, and none failed
+## Tier 2: 181 of 225 complete doc blocks ran in workerd, and none failed
 
-I ran every complete, type-clean block that exports something runnable, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). Each block ran unmodified in workerd. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
+The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips a block that needs a service or binding the harness lacks: 39 of the 225, listed below. Every other block goes into workerd unmodified. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
 
 | Outcome | Doc blocks | Linked examples | Notes |
 |---|---|---|---|
@@ -77,7 +77,7 @@ A script compares the names the docs use with the packages' declarations (`scrip
 
 ## Tier 4: 18 of 20 documented claims held, and two doc patterns failed
 
-Nine programs in `verify/cloudflare-agents/examples/` assert documented behavior in workerd, and all nine pass offline. Doc pages are under `source/agents/docs/` unless marked `cf/`.
+Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claims below in workerd, and all 13 pass offline. Doc pages are under `source/agents/docs/` unless marked `cf/`.
 
 | Claim (doc page) | Test | Result |
 |---|---|---|
