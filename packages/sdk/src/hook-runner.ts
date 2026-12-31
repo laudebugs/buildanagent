@@ -42,7 +42,7 @@ import type {
   ModelCallPatch,
   ModelCallStop,
 } from "./hooks.js";
-import { hasJsonForm, type OpenWrite } from "./open-writes.js";
+import { hasJsonForm, isSameInput, type OpenWrite } from "./open-writes.js";
 import { type ApprovalHandler, blockingHandlerOf, signPause } from "./pauses.js";
 import { type ApprovedCall, policyBlock } from "./recheck.js";
 import {
@@ -154,6 +154,14 @@ interface RepeatAsking {
   readonly terms?: GateTerms | undefined;
   /** Fires when the call can no longer run, which ends a look-up and a question that waits for its answer. */
   readonly signal: AbortSignal;
+}
+
+/** How the gate decides a call. */
+interface GateOptions {
+  /** `false` when a person is asked in any case, and the run ends to wait. */
+  readonly block: boolean;
+  /** The request that the call waits on, when a yes to another call covers it. */
+  readonly waiting?: PausedGate;
 }
 
 /** How a person is asked about a call. */
@@ -371,7 +379,7 @@ export class HookRunner {
   reissueGate(): NonNullable<PipelineContext["gate"]> {
     return async (e) => {
       // A call asked again never blocks on a handler: its new request is returned with the context.
-      const outcome = await this.#gate(e, false);
+      const outcome = await this.#gate(e, { block: false });
       if (outcome !== undefined && ("blocked" in outcome || "paused" in outcome)) return outcome;
       const input = outcome !== undefined && "input" in outcome ? outcome.input : e.input;
       return this.#sign(
@@ -380,6 +388,15 @@ export class HookRunner {
         input,
       );
     };
+  }
+
+  /**
+   * The gate `continueRun()` puts in front of a call that a yes to another call covers. The run's own gate decides as for
+   * a new call, because no person has seen this one. An input other than the one that `requestOf` holds for the call
+   * leaves the call waiting on that same request.
+   */
+  coveredGate(requestOf: (call: ToolCall) => PausedGate): NonNullable<PipelineContext["gate"]> {
+    return (e) => this.#gate(e, { block: true, waiting: requestOf(e.call) });
   }
 
   /**
@@ -472,16 +489,19 @@ export class HookRunner {
 
   /**
    * Asks the gate about a call, and then holds it when it may repeat a write. A deny of the gate stands before anything
-   * is looked up. Without `block`, a person is asked about the call in any case, and the run ends to wait.
+   * is looked up.
    */
-  async #gate(input: GuardedCall, block = true): Promise<GateOutcome | undefined> {
+  async #gate(input: GuardedCall, options: GateOptions = { block: true }): Promise<GateOutcome | undefined> {
     const { call, tool } = input;
+    const { block, waiting } = options;
     const decision = await this.#askGate(input);
     if (decision !== undefined && "blocked" in decision) return decision;
     // For `checkRepeat()`, which may ask a person right before the call runs.
     if (decision !== undefined && decision.decision !== "deny") this.#terms.set(call, termsOf(decision));
-    const held = await this.#holdRepeat(input, decision, block);
-    if (held !== undefined || decision === undefined) return held;
+    const held = await this.#holdRepeat(input, decision, options);
+    if (held !== undefined) return held;
+    if (waiting !== undefined && (await this.#hasOtherInput(input, decision, waiting))) return waiting;
+    if (decision === undefined) return undefined;
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, { block });
     // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
     if (!block) await tellPersonAsked([decision]);
@@ -489,6 +509,20 @@ export class HookRunner {
     if (decision.decision !== "allow" || decision.confirm === undefined) return outcome;
     const { confirm } = decision;
     return { ...outcome, beforeRun: () => this.#confirm(confirm, { call, tool, seen: input.input, allow: decision }) };
+  }
+
+  /** Whether a covered call that may run would run with another input than the one that its request signs. */
+  async #hasOtherInput(
+    { tool, input: seen }: GuardedCall,
+    decision: GateDecision | undefined,
+    waiting: PausedGate,
+  ): Promise<boolean> {
+    if (decision !== undefined && decision.decision !== "allow") return false;
+    const input = await acceptedInput(tool, decision?.input, seen);
+    // The gate's replacement doesn't fit the tool, which is reported where the call takes it.
+    if (input === undefined || isSameInput(input.value, waiting.input)) return false;
+    if (decision !== undefined) await tellPersonAsked([decision]);
+    return true;
   }
 
   /** What the gate decides about a call: `undefined` without a gate, or when one that failed is skipped. */
@@ -517,7 +551,7 @@ export class HookRunner {
   async #holdRepeat(
     guardedCall: GuardedCall,
     decision: GateDecision | undefined,
-    block: boolean,
+    { block, waiting }: GateOptions,
   ): Promise<GateOutcome | undefined> {
     const { repeats } = this.#setup;
     if (repeats === undefined || decision?.decision === "deny") return undefined;
@@ -530,7 +564,8 @@ export class HookRunner {
     if (verdict.kind === "blocked") return verdict;
     if (verdict.kind !== "unresolved") return undefined;
     const { writes } = verdict;
-    const canAsk = decision?.decision === "ask" || !block || this.#canAsk();
+    // Somebody has just answered for the app about a covered call's message, so a person can be asked again.
+    const canAsk = decision?.decision === "ask" || !block || waiting !== undefined || this.#canAsk();
     if (!canAsk || !this.#canShow(input.value)) return this.#refuseRepeat(repeats, call, writes);
     if (decision?.decision === "allow") await tellPersonAsked([decision]);
     const { input: replacement } = decision ?? {};
@@ -783,6 +818,7 @@ export class HookRunner {
         if (!mustCheckCard) return undefined;
         const rejection = await rebuiltCardRejection(request, resolution, pendingCall, this.#setup);
         if (rejection === undefined) return undefined;
+        this.#setup.repeats?.refusedYes(request);
         const error = `the approval was refused (${rejection.cause})`;
         return rejection.cardChanged
           ? refuseWith(fillTemplate(APPROVALS.cardChanged, { tool }), error)

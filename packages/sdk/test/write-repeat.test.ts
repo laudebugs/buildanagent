@@ -452,9 +452,147 @@ describe("a tool has 100 open writes", () => {
       interceptors: composeInterceptors(gate, interceptors),
     });
     assert.deepEqual([idsOf(ran), reasonOf(events, "c2")], [["c1"], "FIRST_WRITE_FOUND"]);
-    // The first call's result names the writes that the second one doesn't repeat.
-    assert.match(textOf(result, "c1"), /did take effect: m1, m2, .*, m99\./);
+    // The yes to the first call covers no call that repeats a write, so only that write is looked up again.
+    assert.equal(answers, 101);
     assert.equal(result.context.openWrites, undefined);
+  });
+
+  describe("a yes at the limit", () => {
+    const [first] = openWrites;
+    assert.ok(first);
+    const CAROL = { to: "carol" };
+    // c1 and c2 repeat nothing, and c3 repeats the first open write.
+    const planned = calls([operation, ADA, "c1"], [operation, CAROL, "c2"], [operation, first.input, "c3"]);
+    const yesTo = (request: { readonly id: string } | undefined) => ({
+      resolutions: [{ requestId: request?.id ?? "", decision: "allow" as const }],
+    });
+    const waitingIn = ({ context }: RunResult) => context.pending?.map(({ callId }) => callId);
+
+    test("covers the other calls of the message that repeat nothing, but not one that does", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const { interceptors, asked } = answering("allow", "deny");
+      const { result } = await start(tool, [planned], { openWrites, interceptors });
+      assert.deepEqual(
+        asked.map(({ callId, repeatOf }) => [callId, repeatOf?.length]),
+        [
+          ["c1", 100],
+          ["c3", 1],
+        ],
+      );
+      assert.deepEqual([idsOf(ran), result.context.openWrites], [["c1", "c2"], undefined]);
+    });
+
+    test("covers them after a pause too, without an answer of their own", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const { result } = await start(tool, [planned], { openWrites, interactive: true });
+      const again = await resumed(tool, result.context, yesTo(pendingOf(result)[0]));
+      assert.deepEqual([idsOf(ran), waitingIn(again.result)], [["c1", "c2"], ["c3"]]);
+      assert.equal(again.result.stopReason, "awaiting_approval");
+      assert.deepEqual(pendingOf(again.result)[0], pendingOf(result)[2]);
+    });
+
+    test("doesn't cover a call that repeats the allowed one, whose outcome is unknown too", async () => {
+      const { tool, ran } = mailer([lost], allDifferent);
+      const twice = calls([operation, ADA, "c1"], [operation, ADA, "c2"]);
+      const { result } = await start(tool, [twice], { openWrites, interactive: true });
+      const again = await resumed(tool, result.context, { ...yesTo(pendingOf(result)[0]), interactive: false });
+      assert.deepEqual([idsOf(ran), firstIdsIn(pendingOf(again.result)[0])], [["c1"], ["c1"]]);
+    });
+
+    test("covers nothing when the person denied that call, or when the run refused the yes", async () => {
+      let total = 0;
+      const approvalCard = () => buildCanonicalApprovalCard({ action: "send", merchantOrTarget: `list ${total}` });
+      const { tool, ran } = mailer([], allDifferent);
+      const { result } = await start(tool, [planned], { openWrites, interactive: true, approvalCard });
+      const one = pendingOf(result)[0]?.id ?? "";
+      const resolutions = [{ requestId: one, decision: "deny" as const }];
+      const denied = await resumed(tool, result.context, { resolutions, approvalCard });
+      assert.deepEqual(waitingIn(denied.result), ["c2", "c3"]);
+      total = 1;
+      const refused = await resumed(tool, result.context, { ...yesTo({ id: one }), approvalCard });
+      assert.deepEqual([idsOf(ran), waitingIn(refused.result)], [[], ["c1", "c2", "c3"]]);
+    });
+
+    test("covers nothing when the card changed after an answer inside the run", async () => {
+      let total = 0;
+      const approvalCard = () => buildCanonicalApprovalCard({ action: "send", merchantOrTarget: `list ${total}` });
+      const { tool, ran } = mailer([], allDifferent);
+      const asked: string[] = [];
+      const interceptors = blockingApprovals(async (request) => {
+        asked.push(request.callId);
+        total += 1;
+        return { requestId: request.id, decision: "allow" };
+      });
+      const both = calls([operation, ADA, "c1"], [operation, CAROL, "c2"]);
+      await start(tool, [both], { openWrites, interceptors, approvalCard });
+      assert.deepEqual([asked, idsOf(ran)], [["c1", "c2"], []]);
+    });
+
+    test("doesn't cover a call that the person denied", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const { result } = await start(tool, [planned], { openWrites, interactive: true });
+      const [one, two] = pendingOf(result);
+      const { resolutions } = yesTo(one);
+      const no = { requestId: two?.id ?? "", decision: "deny" as const };
+      await resumed(tool, result.context, { resolutions: [...resolutions, no] });
+      assert.deepEqual(idsOf(ran), ["c1"]);
+    });
+
+    test("doesn't cover the next message when the allowed call never started", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const { interceptors, asked } = answering("allow", "deny");
+      const gate: Interceptors = {
+        beforeToolCall: () => ({ decision: "allow", recheck: async () => ({ deny: "Closed." }) }),
+      };
+      await start(tool, [email("c1"), email("c2", CAROL)], {
+        openWrites,
+        interceptors: composeInterceptors(gate, interceptors),
+      });
+      assert.deepEqual([idsOf(ran), asked.length], [[], 2]);
+    });
+
+    test("leaves a covered call to its gate and to current policy", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const pausedBy = async (interceptors: Interceptors) =>
+        (await start(tool, [planned], { openWrites, interactive: true, interceptors })).result;
+
+      // The gate gives no reason of its own, so its question looks like the limit's.
+      const asks: Interceptors = {
+        beforeToolCall: ({ callId }) => ({ decision: callId === "c2" ? "ask" : "allow" }),
+      };
+      const asked = await pausedBy(asks);
+      const again = await resumed(tool, asked.context, { ...yesTo(pendingOf(asked)[0]), interceptors: asks });
+      assert.deepEqual([idsOf(ran), waitingIn(again.result)], [["c1"], ["c2", "c3"]]);
+
+      const allowed = await pausedBy({});
+      const recheck: ContinueOptions["recheck"] = async ({ callId }) =>
+        callId === "c2" ? { deny: "Closed." } : "allow";
+      const checked = await resumed(tool, allowed.context, { ...yesTo(pendingOf(allowed)[0]), recheck });
+      assert.deepEqual(idsOf(ran), ["c1", "c1"]);
+      assert.match(textOf(checked.result, "c2"), /Closed\./);
+    });
+
+    test("lets a covered call run with the input that its request signed", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const both = calls([operation, ADA, "c1"], [operation, CAROL, "c2"]);
+      const gate: Interceptors = {
+        beforeToolCall: ({ input }) => ({ decision: "allow", input: { to: `${(input as Input).to}@example.com` } }),
+      };
+      const { result } = await start(tool, [both], { openWrites, interactive: true, interceptors: gate });
+      await resumed(tool, result.context, { ...yesTo(pendingOf(result)[0]), interceptors: gate });
+      assert.deepEqual(
+        ran.map(({ input }) => input.to),
+        ["ada@example.com", "carol@example.com"],
+      );
+
+      // A gate that has changed since then would send another email than the one the request shows.
+      const changed: Interceptors = { beforeToolCall: () => ({ decision: "allow", input: BOB }) };
+      const again = await resumed(tool, result.context, { ...yesTo(pendingOf(result)[0]), interceptors: changed });
+      assert.equal(ran.length, 3);
+      assert.deepEqual(waitingIn(again.result), ["c2"]);
+      const announced = again.events.filter(({ type }) => type === "approval_request");
+      assert.deepEqual([pendingOf(again.result)[0], announced.length], [pendingOf(result)[1], 0]);
+    });
   });
 
   test("a look-up that never answers holds the call for one time limit, not for a hundred", async () => {

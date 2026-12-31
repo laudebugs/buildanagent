@@ -39,7 +39,7 @@ import { HookFailure, HookRunner, unlessAborted } from "./hook-runner.js";
 import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
 import type { OpenWrite } from "./open-writes.js";
 import type { ProgressCheck } from "./progress.js";
-import { RepeatGuard } from "./repeat-guard.js";
+import { type GuardedCall, RepeatGuard, showsFullList } from "./repeat-guard.js";
 import type { RunError, RunResult } from "./result.js";
 import { judgeOpenCalls, type ResumeSetup, storedFor, type Verdict } from "./resume.js";
 import type { SteeringQueue } from "./steering.js";
@@ -47,7 +47,9 @@ import type { Clock } from "./testing/determinism.js";
 import { toWireTool } from "./tools/define.js";
 import {
   type AnyTool,
+  type BeforeRun,
   type PausedCall,
+  type PausedGate,
   type PipelineContext,
   runToolCalls,
   type ToolCallResult,
@@ -736,7 +738,7 @@ async function runBatch(
 async function runTools(state: LoopState, message: AssistantMessage): Promise<readonly ToolCallResult[]> {
   const results = await runBatch(state, message, state.active, state.hooks.pipelineHooks());
   // The model reads what was found once no call of its message waits any more.
-  if (state.pending.length === 0) state.repeats?.forgetSettled();
+  if (state.pending.length === 0) state.repeats?.endMessage();
   return results;
 }
 
@@ -1024,6 +1026,16 @@ interface ApprovedRun {
   readonly held: ReadonlySet<string>;
 }
 
+type ApprovedVerdict = Extract<Verdict, { kind: "run" }>;
+type WaitingVerdict = Extract<Verdict, { kind: "wait" }>;
+
+/** A waiting call without an answer of its own that the yes to another call covers. */
+interface CoveredCall {
+  readonly waiting: WaitingVerdict;
+  /** Who gave that yes, or `undefined` when the answer names nobody. */
+  readonly by: string | undefined;
+}
+
 const NONE_APPROVED: ApprovedRun = { ran: [], held: new Set() };
 
 /** What the gate said about an approved call, as its request keeps it, for a second question about the call. */
@@ -1044,7 +1056,7 @@ function termsOfRequest(state: LoopState, request: SignedPendingRequest, recheck
 async function runApproved(
   state: LoopState,
   message: AssistantMessage,
-  approved: readonly Extract<Verdict, { kind: "run" }>[],
+  approved: readonly ApprovedVerdict[],
   recheck: Recheck | undefined,
 ): Promise<ApprovedRun> {
   const held = new Set<string>();
@@ -1085,9 +1097,80 @@ async function runApproved(
   return { ran: await runBatch(state, batch, state.setup.tools, hooks), held };
 }
 
+/** Whether only the limit on open writes holds a waiting call, so that a yes to another call of its message covers it. */
+function isHeldByLimitAlone(state: LoopState, { call, request, input }: WaitingVerdict): boolean {
+  const tool = state.setup.tools.find(({ name }) => name === call.name);
+  return tool !== undefined && state.repeats?.isHeldByLimitAlone({ call, tool, input }, request) === true;
+}
+
+/** Each of `waiting`, whose calls only the limit holds, that a yes among `allowed` covers. */
+function coveredCalls(waiting: readonly WaitingVerdict[], allowed: readonly ApprovedVerdict[]): CoveredCall[] {
+  const byTool = new Map(allowed.filter(({ request }) => showsFullList(request)).map((yes) => [yes.call.name, yes]));
+  return waiting.flatMap((entry) => {
+    const yes = byTool.get(entry.call.name);
+    return yes === undefined ? [] : [{ waiting: entry, by: yes.by }];
+  });
+}
+
+/**
+ * Runs the covered calls of a resume. The run's own gate decides each one as it does a new call, and `recheck` may block
+ * it when its turn comes.
+ */
+function runCovered(
+  state: LoopState,
+  message: AssistantMessage,
+  covered: readonly CoveredCall[],
+  recheck: Recheck | undefined,
+): Promise<readonly ToolCallResult[]> {
+  const coveredById = new Map(covered.map((entry) => [entry.waiting.call.callId, entry]));
+  // The batch holds the covered calls only.
+  const coveredCall = ({ callId }: ToolCall) => coveredById.get(callId) as CoveredCall;
+  const requestOf = (call: ToolCall): PausedGate => {
+    const { request: paused, input, card } = coveredCall(call).waiting;
+    return { paused, input, ...(card === undefined ? {} : { card }) };
+  };
+  const gate = state.hooks.coveredGate(requestOf);
+
+  /** The last check `next`, once `recheck` has allowed the call. */
+  const recheckedFirst = ({ call, tool }: Pick<GuardedCall, "call" | "tool">, next: BeforeRun | undefined) => {
+    if (recheck === undefined) return next;
+    const { waiting, by } = coveredCall(call);
+    const { request, input } = waiting;
+    return async () =>
+      (await state.hooks.recheck(recheck, { call: { ...call, input }, request, by }, tool)) ?? next?.();
+  };
+
+  const { after } = state.hooks.pipelineHooks();
+  const batch = batchOf(
+    message,
+    covered.map(({ waiting }) => waiting.call),
+  );
+  return runBatch(state, batch, state.setup.tools, {
+    gate: async (e) => {
+      const outcome = await gate(e);
+      if (outcome !== undefined && ("blocked" in outcome || "paused" in outcome)) return outcome;
+      const beforeRun = recheckedFirst(e, outcome?.beforeRun);
+      return beforeRun === undefined ? outcome : { ...outcome, beforeRun };
+    },
+    // Somebody has just answered for the app, so a person can be asked again.
+    checkRepeat: async (item, signal) => {
+      const check = await state.hooks.checkRepeat(item, { canAsk: true, signal });
+      if ("stopped" in check || check.beforeRun === undefined) return check;
+      return { ...check, beforeRun: recheckedFirst(item, check.beforeRun) };
+    },
+    ...(after === undefined ? {} : { after }),
+    onPause: (paused) => {
+      const isNew = paused.request !== coveredCall(paused.call).waiting.request;
+      if (isNew) holdPause(state, paused);
+      else keepPending(state, paused);
+    },
+  });
+}
+
 /**
  * Verified answers, reports and denials reach the model as results; verified approvals run, without the gate, with the
- * input their requests sign; requests that still wait stay pending; and approvals and questions whose checks failed ask
+ * input their requests sign; requests that still wait stay pending, unless a yes to a full list of open writes covers
+ * their calls; and approvals and questions whose checks failed ask
  * again, through the gate but never running. A handoff whose check failed ends the run or keeps waiting. Just before an
  * approved call runs, `recheck` looks at it, and its card is built again. A call whose card has changed asks again too,
  * while the calls that ran keep their results.
@@ -1113,9 +1196,17 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const { message } = setup;
   if (message === undefined) return undefined;
   const approved = of("run");
+  // Before the approved calls run, because each one settles the writes that its request showed.
+  const heldByLimit = of("wait").filter((waiting) => isHeldByLimitAlone(state, waiting));
   const { ran: results, held } =
     approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, setup.recheck);
-  for (const waiting of of("wait")) keepPending(state, waiting);
+  const covered = coveredCalls(
+    heldByLimit,
+    approved.filter(({ call }) => !held.has(call.callId)),
+  );
+  const isCovered = (waiting: WaitingVerdict) => covered.some((entry) => entry.waiting === waiting);
+  for (const waiting of of("wait")) if (!isCovered(waiting)) keepPending(state, waiting);
+  const coveredResults = covered.length === 0 ? [] : await runCovered(state, message, covered, setup.recheck);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
   // The model's own calls, not the approved ones, which carry the signed input.
   const again = setup.open.flatMap(({ call }) => (refused.has(call.callId) ? [call] : []));
@@ -1135,8 +1226,8 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
-  state.repeats?.forgetSettled();
-  const ends = results.some(({ result }) => result.terminate === true && !result.isError);
+  state.repeats?.endMessage();
+  const ends = [...results, ...coveredResults].some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;
 }
 
@@ -1161,7 +1252,7 @@ export async function runLoop(setup: LoopSetup, emit: Emit, drain: Drain): Promi
   try {
     if (outcome === undefined && setup.resume !== undefined) outcome = await resumeOrFail(state, setup.resume);
     // The run may go on from one that ended in the middle of a step. No call of that step waits any more.
-    if (outcome === undefined) state.repeats?.forgetSettled();
+    if (outcome === undefined) state.repeats?.endMessage();
     while (outcome === undefined) {
       outcome = setup.signal.aborted ? { stopReason: "aborted" } : await runStep(state);
     }

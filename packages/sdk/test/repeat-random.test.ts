@@ -47,12 +47,24 @@ function dice(seed: number) {
 class Rule {
   readonly writes = new Map<string, { to: string; retry: OpenWrite["retry"]; settled: Settled }>();
   readonly allowed = new Map<string, readonly string[]>();
+  /** The writes that a yes to a call of this message cleared from a full list. They no longer count towards the limit. */
+  readonly #cleared = new Set<string>();
 
   readonly comparesInputs: boolean;
   readonly #violations: unknown[] = [];
 
   constructor(comparesInputs: boolean) {
     this.comparesInputs = comparesInputs;
+  }
+
+  allow(callId: string, repeated: readonly string[]): void {
+    this.allowed.set(callId, repeated);
+    if (repeated.length >= LIMIT) for (const id of repeated) this.#cleared.add(id);
+  }
+
+  /** Whether a call without a yes of its own runs beside one whose yes cleared a full list. */
+  isCovered(callId: string): boolean {
+    return this.#cleared.size > 0 && !this.allowed.has(callId);
   }
 
   /** Checks that the call may start under this key, and settles what a person allowed it to repeat. */
@@ -86,7 +98,8 @@ class Rule {
       assert.equal(keyCallId, ownCallId, `${ownCallId} has a key of its own`);
       const unheld = mayRepeat.filter(({ settled }) => settled !== "retried").map(({ id }) => id);
       assert.deepEqual(unheld, [], `${ownCallId} may repeat these`);
-      const open = [...this.writes].filter(([id, { settled }]) => settled === undefined && !allowed.has(id));
+      const isGivenUp = (id: string) => allowed.has(id) || this.#cleared.has(id);
+      const open = [...this.writes].filter(([id, { settled }]) => settled === undefined && !isGivenUp(id));
       assert.ok(open.length < LIMIT, `${ownCallId} starts at the limit`);
     }
   }
@@ -117,6 +130,7 @@ class Rule {
       const write = this.writes.get(id);
       if (write?.settled === "found") write.settled = "told";
     }
+    this.#cleared.clear();
     if (isPaused) return;
     for (const [id, { settled }] of this.writes) {
       if (settled === "told" || settled === "retried") this.writes.delete(id);
@@ -224,7 +238,7 @@ async function converse(seed: number, isAtLimit: boolean) {
   const rule = new Rule(comparesInputs);
   const aborts = new Aborts(random);
   const service = new Service(random, rule);
-  const seen = { ran: 0, asked: 0, pauses: 0, aborts: 0, firstKeys: 0, keptSettled: 0 };
+  const seen = { ran: 0, asked: 0, pauses: 0, aborts: 0, firstKeys: 0, keptSettled: 0, covered: 0 };
 
   const lookUp = (_input: Input, { callId }: ToolContext) => {
     aborts.maybe(isAtLimit ? 0.0005 : 0.03);
@@ -244,6 +258,7 @@ async function converse(seed: number, isAtLimit: boolean) {
     execute: async (input, ctx) => {
       rule.start(ctx.ownCallId, ctx.callId, input);
       seen.ran += 1;
+      if (rule.isCovered(ctx.ownCallId)) seen.covered += 1;
       if (ctx.callId !== ctx.ownCallId) seen.firstKeys += 1;
       aborts.maybe(0.03);
       return service.send(input, ctx);
@@ -253,7 +268,7 @@ async function converse(seed: number, isAtLimit: boolean) {
   const allow = (request: { callId: string; repeatOf?: readonly { callId: string }[] }) => {
     seen.asked += 1;
     if (!chance(0.6)) return false;
-    rule.allowed.set(request.callId, request.repeatOf?.map(({ callId }) => callId) ?? []);
+    rule.allow(request.callId, request.repeatOf?.map(({ callId }) => callId) ?? []);
     return true;
   };
   const gate: Interceptors = {
@@ -373,6 +388,8 @@ describe("in random conversations, no call repeats an open write unasked, and no
         });
         for (const [key, count] of Object.entries(seen)) total[key] = (total[key] ?? 0) + count;
       }
+      // Only a full list has a yes that covers other calls.
+      if (!isAtLimit) delete total.covered;
       for (const [key, count] of Object.entries(total)) assert.ok(count > 0, `no conversation covers "${key}"`);
     });
   }

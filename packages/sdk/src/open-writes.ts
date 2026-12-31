@@ -103,7 +103,7 @@ export function hasJsonForm(input: unknown): boolean {
 }
 
 /** Whether two inputs have one canonical JSON form. An input without such a form equals none. */
-function isSameInput(first: unknown, second: unknown): boolean {
+export function isSameInput(first: unknown, second: unknown): boolean {
   try {
     return canonicalJson(first) === canonicalJson(second);
   } catch {
