@@ -20,5 +20,10 @@ Legend: ✅ confirmed · ✏️ corrected while drafting · ⚠️ unverified or
 | T44-10 | `agents/context` is experimental as of November 2026 | ✅ | `docs/agents/context.md` line 3: "Experimental. Everything exported from `agents/context` may change between releases while the API stabilizes." |
 | T44-11 | Vectorize and Workers AI have no local simulation, so no semantic search runs offline | ✅ | [Retrieval and memory fact-check](../../research/memory/fact-check-retrieval-and-memory.md), row 116, citing Cloudflare's bindings-per-environment page |
 | T44-12 | The model is offered only `set_context` and `search_context`, so it can call no host tool | ✅ | The first check reads the first request's `tools` and requires exactly those two names; the model is a `MockLanguageModelV4` from `scripted()`, and both tools act on the agent's SQLite |
+| docs/cloudflare-memory-on-think-1 | The example moved to Think 0.26.1 on 2026-12-31: `configureContext()` declares the two blocks, and a block without a provider is writable and stored in the agent's SQLite | ✏️ | Corrects rows T44-1 and T44-8, which describe the version for `agents` 0.33.0. `think/context.md`, "Declare blocks"; the example reads the row in `cf_agents_context_blocks` |
+| docs/cloudflare-memory-on-think-2 | The recorded prompt is identical on the next turn and on the first turn after an eviction, and clearing the messages rebuilds it with the fact and the count | ✅ | Checks of the example. Each fails when its cause is taken away: without `evict()`, without `clearMessages()`, or with a `refreshSystemPrompt()` before either turn |
+| docs/cloudflare-memory-on-think-3 | A compaction and `refreshSystemPrompt()` also rebuild the prompt | ✅ | `think/context.md`, "What the model is sent". The committed example doesn't run them; the trial for the row above ran `refreshSystemPrompt()`, and the prompt changed |
+| docs/cloudflare-memory-on-think-4 | Without Think, `ContextBlocks` renders a write at once | ✅ | The `BareBlocks` agent's check; `think/context.md`, "What changed" |
+| docs/cloudflare-memory-on-think-5 | An overridden `getSystemPrompt()` goes above the blocks | ✅ | `think/index.md:400` and `think/getting-started.md:236`. Read, not run |
 
-**Totals:** 14 claims: 12 ✅, 2 ✏️, 0 ⚠️.
+**Totals:** 19 claims: 16 ✅, 3 ✏️, 0 ⚠️.

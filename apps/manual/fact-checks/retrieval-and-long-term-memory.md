@@ -225,11 +225,21 @@ The chapter's Key points section restates claims the sections above already back
 | 146 | The context API is experimental and "may change between releases", and Cloudflare documents it only for Think | § Memory | ✏️ | Context, the same page: "Think's context API may change between releases while it stabilizes". The standalone `docs/agents/context.md` is gone at `agents@0.38.0`, and the mirrored `harnesses/think/context.mdx:16` says "Context is experimental, and only Think uses it". `agents/context` still exports the blocks |
 | 147 | The search block is still an FTS5 table with the Porter stemmer, and its search returns ranked matches | § Memory and § Files | ✅ | Rows 81 and 108, checked again in `agents@0.38.0`: `tokenize='porter unicode61'` in the context code, and `11-context-memory.ts` finds "Thursdays" for "deploying thursday" |
 
+## The Cloudflare listing moves to Think (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 148 | Think records the prompt it renders on the first turn, later turns open with the same text, and a write reaches the prompt only at a rebuild: after a compaction, after the messages are cleared, or on `refreshSystemPrompt()` | § Memory, note | ✏️ | Corrects rows 78 and 145, which described the earlier example's own copy, kept per instance. [Context, at `@cloudflare/think@0.26.1`](https://github.com/cloudflare/agents/blob/@cloudflare/think@0.26.1/docs/think/context.md), "What the model is sent": "Every later turn opens with the same text", and a refresh happens "after a compaction and after the history is cleared". `verify/cloudflare-agents/examples/11-context-memory.ts` checks that the prompt is identical on the next turn and that clearing rebuilds it. The compaction and the direct call are read, not run |
+| 149 | After an eviction the same conversation keeps the recorded prompt, without the fact, and its messages still hold the write; after the messages are cleared, the prompt holds the fact under MEMORY and "1 entries indexed." under NOTES | § Memory | ✏️ | Corrects row 80, where the new instance's prompt held the fact. Checks of `verify/cloudflare-agents/examples/11-context-memory.ts`, which also confirms that the eviction started a new instance; `results/transcripts/11-context-memory.json`, models 3 and 4 |
+| 150 | Think also offers workspace tools, and the listing limits the model to `set_context` and `search_context` | § Memory, note | ✅ | `activeTools` in the listing; the check of the offered tools fails without it. `verify/cloudflare-agents/examples/05-think.ts` shows the workspace tools |
+| 151 | A Think agent holds one conversation, so a separate chat is another agent and doesn't see these blocks | § Memory | ✅ | Multi-chat Applications (`docs/think/multi-chat.md`, mirrored at the same tag): "A Think instance holds exactly one conversation". The example's second agent name sees neither block's content |
+| 152 | Think keeps both blocks in the agent's own SQLite | § Memory | ✅ | Context, the table of providers: a block without a provider is "writable, stored in the agent's SQLite". The example reads both rows with `this.sql` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 131 |
-| ✏️ corrected | 6 (rows 11, 27, 36, 127, 145 and 146) |
+| ✅ confirmed | 134 |
+| ✏️ corrected | 8 (rows 11, 27, 36, 127, 145, 146, 148 and 149) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 147 |
+| Total | 152 |

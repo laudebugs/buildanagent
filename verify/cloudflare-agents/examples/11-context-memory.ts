@@ -1,61 +1,70 @@
-// Long-term memory in an agent's own SQLite: a writable block and a full-text search block from `agents/context`.
-// A scripted model writes a fact to each block through the set_context tool, the Durable Object is evicted, and on
-// the new instance the system prompt holds the fact from the memory block, and a second scripted model finds the note
-// in the search block through search_context. A second agent name, which has its own database, sees neither block's
-// content: both blocks render there with their headers and no text. FTS5 ran in local workerd with
+// Long-term memory on Think: a writable block and a full-text search block, kept in the agent's own SQLite.
+// A scripted model writes a fact to each block through the set_context tool. Think recorded the system prompt on the
+// first turn, so later turns open with the same text, also after the Durable Object is evicted: the written fact is in
+// the database and in the conversation, but not in the prompt. Clearing the messages makes Think render the blocks
+// again, so the new conversation's prompt holds the fact, and the model finds the note through search_context. A
+// second agent name has its own database and sees neither. Without Think, `ContextBlocks` records no prompt: the
+// BareBlocks agent shows that each rendering holds the latest write. FTS5 ran in local workerd with
 // `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is experimental as of
-// December 2026, and its docs, written for Think, say that it "may change between releases".
-// Docs: agents/docs/think/context.md ("Declare blocks", "What changed"), and the typings of `agents/context`.
+// December 2026.
+// Docs: agents/docs/think/context.md ("Declare blocks", "What the model is sent", "What changed").
+import { Think, type TurnConfig } from "@cloudflare/think";
 import { Agent, getAgentByName } from "agents";
-import { AgentContextProvider, AgentSearchProvider, ContextBlocks } from "agents/context";
-import { generateText, stepCountIs } from "ai";
+import { AgentContextProvider, AgentSearchProvider, ContextBlocks, type ContextConfig } from "agents/context";
 import { check, type Harness, rpc, scripted, type Turn } from "./lib/check.ts";
 
-type Env = { Notebook: DurableObjectNamespace<Notebook> };
+type Env = { Notebook: DurableObjectNamespace<Notebook>; BareBlocks: DurableObjectNamespace<BareBlocks> };
 
-export class Notebook extends Agent<Env> {
-  // #region context-blocks
-  context = new ContextBlocks([
-    // get() + set(): a writable block, which the model changes through set_context.
-    { label: "memory", description: "Facts about the user", maxTokens: 500, provider: new AgentContextProvider(this) },
-    // get() + search() + set(): a searchable block, which the model fills with set_context and queries with search_context.
-    { label: "notes", description: "Notes to search later", provider: new AgentSearchProvider(this) },
-  ]);
-  private frozenPrompt: string | undefined;
+export class Notebook extends Think<Env> {
+  private script = scripted([]);
+  private turnsOnThisInstance = 0;
 
-  /** The blocks as a system prompt, rendered on the first call and kept, so later writes don't change it. */
-  async systemPrompt() {
-    this.frozenPrompt ??= await this.context.renderSystemPrompt(); // book:note frozen
-    return this.frozenPrompt;
+  override getModel() {
+    return this.script.model;
   }
 
-  /** One run: the frozen system prompt and the blocks' tools go to a model that plays `script`. */
-  async run(prompt: string, script: Turn[]) {
-    const { model, requests } = scripted(script);
-    const result = await generateText({
-      model,
-      system: await this.systemPrompt(),
-      tools: await this.context.tools(), // book:note tools
-      prompt,
-      stopWhen: stepCountIs(4),
-    });
-    const calls = result.steps.flatMap((s) => s.toolCalls.map((c) => ({ name: c.toolName, input: c.input })));
-    const outputs = result.steps.flatMap((s) => s.toolResults.map((r) => String(r.output)));
-    const system = requests[0].prompt.find((m) => m.role === "system");
-    return {
-      text: result.text,
-      calls,
-      outputs,
-      system: system?.content ?? "",
-      offered: (requests[0].tools ?? []).map((t) => t.name).sort(),
-      modelCalls: requests.length,
-    };
+  // #region context-blocks
+  override configureContext(): ContextConfig[] {
+    return [
+      // No provider: a writable block in the agent's SQLite, which the model changes through set_context.
+      { label: "memory", description: "Facts about the user", maxTokens: 500 }, // book:note recorded
+      // A searchable block, which the model fills with set_context and queries with search_context.
+      { label: "notes", description: "Notes to search later", provider: new AgentSearchProvider(this) },
+    ];
+  }
+
+  /** Think also offers its workspace tools. This agent needs only the two that its blocks supply. */
+  override beforeTurn(): TurnConfig {
+    return { activeTools: ["set_context", "search_context"] }; // book:note tools
   }
   // #endregion context-blocks
 
-  /** The blocks rendered again now, for the test to compare with the kept prompt. */
-  freshPrompt() {
-    return this.context.renderSystemPrompt();
+  /** One turn of the conversation, with a model that plays `turns`. */
+  async ask(question: string, turns: Turn[]) {
+    this.script = scripted(turns);
+    this.turnsOnThisInstance += 1;
+    const { status } = await this.runTurn({ input: question });
+    const requests = this.script.requests;
+    const [firstRequest] = requests;
+    const toolOutputs = requests.flatMap((request) =>
+      request.prompt
+        .slice(firstRequest.prompt.length)
+        .flatMap((message) =>
+          message.role === "tool"
+            ? message.content.flatMap((part) =>
+                part.type === "tool-result" && part.output.type === "text" ? [part.output.value] : [],
+              )
+            : [],
+        ),
+    );
+    return {
+      status,
+      system: firstRequest.prompt.flatMap((m) => (m.role === "system" ? [m.content] : [])).join("\n"),
+      conversation: JSON.stringify(firstRequest.prompt.filter((m) => m.role !== "system")),
+      offered: (firstRequest.tools ?? []).map((t) => t.name).sort(),
+      toolOutputs,
+      turnsOnThisInstance: this.turnsOnThisInstance,
+    };
   }
 
   /** The rows the blocks keep in this agent's own database, read without the blocks. */
@@ -74,11 +83,25 @@ export class Notebook extends Agent<Env> {
   }
 }
 
+/** The same kind of block without Think: nothing records the prompt, so the agent renders it itself. */
+export class BareBlocks extends Agent<Env> {
+  private blocks = new ContextBlocks([
+    { label: "memory", description: "Facts about the user", provider: new AgentContextProvider(this) },
+  ]);
+
+  /** Two renderings, before and after `fact` is written. */
+  async renderAroundWrite(fact: string) {
+    const before = await this.blocks.renderSystemPrompt();
+    await this.blocks.setBlock("memory", fact);
+    return { before, after: await this.blocks.renderSystemPrompt() };
+  }
+}
+
 const FACT = "Ada prefers metric units";
 const NOTE = "The staging deploy runs on Thursdays after the freeze review";
 
 // #region scripts
-/** First run: write one fact to each block. Nothing is read back yet. */
+/** First turn: write one fact to each block. Nothing is read back yet. */
 const teach: Turn[] = [
   {
     tools: [
@@ -88,7 +111,7 @@ const teach: Turn[] = [
   },
   "Saved both.",
 ];
-/** Later run: search the notes with other word forms than the note holds, then answer. */
+/** New conversation: search the notes with other word forms than the note holds, then answer. */
 const recall: Turn[] = [
   { tools: [{ name: "search_context", input: { label: "notes", query: "deploying thursday" } }] },
   "Done.",
@@ -98,54 +121,59 @@ const recall: Turn[] = [
 const QUESTION = "When does staging deploy, and what does Ada prefer?";
 
 export async function test(env: Env, h: Harness) {
-  const stub = async (name: string) => rpc<Notebook>(await getAgentByName(env.Notebook, name));
-  const first = await (await stub("desk")).run(
+  const notebook = async (name: string) => rpc<Notebook>(await getAgentByName(env.Notebook, name));
+
+  const taught = await (await notebook("desk")).ask(
     "Remember that Ada prefers metric units, and when staging deploys.",
     teach,
   );
-  check(first.offered.join() === "search_context,set_context", "the model is offered only the two context tools");
-  check(first.calls.length === 2 && first.calls.every((c) => c.name === "set_context"), "it wrote through set_context");
-  check(first.outputs[0]?.startsWith("Written to memory."), `the writable block took the write: ${first.outputs[0]}`);
+  check(taught.status === "completed", `the first turn completed (${taught.status})`);
+  check(taught.offered.join() === "search_context,set_context", "the model is offered only the two context tools");
   check(
-    first.outputs[1] === 'Indexed "deploy-day" in notes.',
-    `the search block indexed the note: ${first.outputs[1]}`,
-  );
-  check(!first.system.includes(FACT), "the frozen system prompt was rendered before the write, so it lacks the fact");
-  check(
-    !(await (await stub("desk")).systemPrompt()).includes(FACT),
-    "after the write, the same instance still gives the prompt it kept",
+    taught.toolOutputs[0]?.startsWith("Written to memory."),
+    `the writable block took the write: ${taught.toolOutputs[0]}`,
   );
   check(
-    (await (await stub("desk")).freshPrompt()).includes(FACT),
-    "a new rendering on that instance includes the written fact, so only the kept copy is frozen",
+    taught.toolOutputs[1] === 'Indexed "deploy-day" in notes.',
+    `the search block indexed the note: ${taught.toolOutputs[1]}`,
   );
-  const stored = await (await stub("desk")).rows();
-  check(
-    stored.blocks.length === 1 && stored.blocks[0].content === FACT,
-    "the fact is a row in cf_agents_context_blocks",
-  );
+  const stored = await (await notebook("desk")).rows();
+  const memoryRow = stored.blocks.find((block) => block.label === "memory");
+  check(memoryRow?.content === FACT, "the fact is a row in cf_agents_context_blocks");
   check(
     /fts5/i.test(stored.fts5) && stored.notes.length === 1,
     "the note is a row of an FTS5 table, which workerd ran",
   );
 
-  // #region evict-and-recall
-  await h.evict("Notebook", "desk");
-  const woke = await (await stub("desk")).run(QUESTION, recall);
-  // #endregion evict-and-recall
-  check(woke.system.includes(FACT), "after eviction the new instance renders the written fact into its system prompt");
-  check(woke.system.includes("1 entries indexed."), "and renders the search block's count of entries");
+  const nextTurn = await (await notebook("desk")).ask("Did you save it?", ["Yes."]);
   check(
-    woke.calls.length === 1 && woke.calls[0].name === "search_context",
-    "the model searched through search_context",
+    taught.system.includes("MEMORY (Facts about the user)") && !taught.system.includes(FACT),
+    "the first prompt was rendered before the write, so it lacks the fact",
   );
+  check(nextTurn.system === taught.system, "the next turn opens with exactly the same prompt");
+  check(nextTurn.conversation.includes(FACT), "the model still sees the fact, in the conversation's set_context call");
+
+  // #region clear-and-recall
+  await h.evict("Notebook", "desk");
+  const sameConversation = await (await notebook("desk")).ask("Still there?", ["Yes."]);
+
+  await (await notebook("desk")).clearMessages();
+  const newConversation = await (await notebook("desk")).ask(QUESTION, recall);
+  // #endregion clear-and-recall
+  check(sameConversation.turnsOnThisInstance === 1, "the eviction started a new instance");
+  check(sameConversation.system === taught.system, "after eviction the same conversation keeps its recorded prompt");
+  check(sameConversation.conversation.includes(FACT), "and its messages, with the write in them");
+
+  check(newConversation.system.includes(FACT), "after the messages are cleared, the rebuilt prompt holds the fact");
+  check(newConversation.system.includes("1 entries indexed."), "and the search block's count of entries");
+  check(!newConversation.conversation.includes(FACT), "the new conversation's messages don't hold the fact");
   check(
-    woke.outputs.at(0) === `[deploy-day]\n${NOTE}`,
+    newConversation.toolOutputs.join() === `[deploy-day]\n${NOTE}`,
     "the search found the note, though the query used other word forms",
   );
 
-  const other = await stub("other");
-  const asked = await other.run(QUESTION, recall);
+  const other = await notebook("other");
+  const asked = await other.ask(QUESTION, recall);
   check(
     asked.system.includes("MEMORY (Facts about the user)") &&
       asked.system.includes("NOTES (Notes to search later)") &&
@@ -153,7 +181,13 @@ export async function test(env: Env, h: Harness) {
       !asked.system.includes("entries indexed"),
     "a second agent name sees both block headers and neither block's content",
   );
-  check(asked.outputs.at(0) === "No results found.", "and the same query finds nothing there");
+  check(asked.toolOutputs.join() === "No results found.", "and the same query finds nothing there");
   const otherRows = await other.rows();
   check(otherRows.blocks.length === 0 && otherRows.notes.length === 0, "its database holds no block row and no note");
+
+  const bare = await rpc<BareBlocks>(await getAgentByName(env.BareBlocks, "desk")).renderAroundWrite(FACT);
+  check(
+    !bare.before.includes(FACT) && bare.after.includes(FACT),
+    "without Think, ContextBlocks renders the write at once, so keeping a stable prompt is up to the agent",
+  );
 }
