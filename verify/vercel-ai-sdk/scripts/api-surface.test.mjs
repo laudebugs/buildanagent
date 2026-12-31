@@ -1,9 +1,11 @@
 // Run with `node --test scripts/api-surface.test.mjs`. A changed page or package must stop the check, not count as 0.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { diff, problemsIn, tableNames, typeMembers, withChunks } from "./api-surface.mjs";
 
 const PAGE = `### Parameters
@@ -88,4 +90,36 @@ test("reports a default step cap that it could not read", () => {
 test("reports a default step cap that differs from the docs", () => {
   const checks = { ...passingChecks(), agentDefaultStepCap: { documented: 20, actual: 10, match: false } };
   assert.deepEqual(problemsIn(checks), ["agentDefaultStepCap: documented 20, actual 10"]);
+});
+
+// The script reads its inputs relative to the working directory, so a changed copy of them shows its real exit code.
+async function runScriptOnCopy(changeInputs) {
+  const copy = await mkdtemp(join(tmpdir(), "factcheck-api-"));
+  try {
+    const harness = fileURLToPath(new URL("..", import.meta.url));
+    const cwd = join(copy, "verify/vercel-ai-sdk");
+    const reference = "../../docs/reference/vercel-ai-sdk/source/content/docs/07-reference/01-ai-sdk-core";
+    for (const input of ["node_modules/ai/dist", "node_modules/@ai-sdk/provider-utils/dist", reference])
+      await cp(join(harness, input), join(cwd, input), { recursive: true });
+    await cp(join(harness, "node_modules/ai/package.json"), join(cwd, "node_modules/ai/package.json"));
+    await mkdir(join(cwd, "results"));
+    await changeInputs(cwd);
+    return spawnSync(process.execPath, [join(harness, "scripts/factcheck-api.mjs")], { cwd, encoding: "utf8" });
+  } finally {
+    await rm(copy, { recursive: true });
+  }
+}
+
+test("the script exits 0 on the pinned package, although the docs leave out some options", async () => {
+  const run = await runScriptOnCopy(() => {});
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("the script exits 1 when the package lacks a documented stop helper", async () => {
+  const run = await runScriptOnCopy(async (cwd) => {
+    const entry = join(cwd, "node_modules/ai/dist/index.js");
+    await writeFile(entry, (await readFile(entry, "utf8")).replaceAll("isLoopFinished", "renamedHelper"));
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /isLoopFinished is not exported/);
 });

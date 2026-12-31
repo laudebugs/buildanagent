@@ -1,7 +1,8 @@
 // Compare the API surface the AI SDK reference pages document with the installed package.
 // Checks: generateText and streamText parameters, ToolLoopAgent settings, tool() options, the
-// stop-condition helpers, and the documented default step cap. Writes results/factcheck-api.json, and exits 1 when
-// the docs and the package disagree or a value could not be read.
+// stop-condition helpers, and the documented default step cap. Writes results/factcheck-api.json. Exits 1 when
+// the docs name something the package lacks, when the default cap differs, or when a value could not be read. An option
+// that the docs leave out is only counted.
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
