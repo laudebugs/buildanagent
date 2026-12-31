@@ -127,7 +127,7 @@ export interface LoopSummary {
 //   tool <name>: …") and NoSuchToolError ("Model tried to call unavailable tool '<name>'. …"), as @ai-sdk/openai
 //   encodes an error result: {"error":"<error name>: <message>"}. A tool's own error reads
 //   {"error":"Error: <its message>"}.
-// - verify/langchain (langchain 1.6.7): ToolNode wraps @langchain/core's ToolInputParsingException, and only that, in
+// - verify/langchain (langchain 1.6.13): ToolNode wraps @langchain/core's ToolInputParsingException, and only that, in
 //   a ToolInvocationError: "Error invoking tool '<name>' with kwargs <args> with error: …\n Please fix the error and
 //   try again." For an unknown tool it answers "Error: <name> is not a valid tool, try one of [<names>]." A tool's own
 //   error reads "Error: <its message>\n Please fix your mistakes.", so its ending sets it apart from both.

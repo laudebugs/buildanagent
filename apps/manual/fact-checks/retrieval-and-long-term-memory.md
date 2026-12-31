@@ -225,11 +225,17 @@ The chapter's Key points section restates claims the sections above already back
 | 146 | The context API is experimental and "may change between releases", and Cloudflare documents it only for Think | § Memory | ✏️ | Context, the same page: "Think's context API may change between releases while it stabilizes". The standalone `docs/agents/context.md` is gone at `agents@0.38.0`, and the mirrored `harnesses/think/context.mdx:16` says "Context is experimental, and only Think uses it". `agents/context` still exports the blocks |
 | 147 | The search block is still an FTS5 table with the Porter stemmer, and its search returns ranked matches | § Memory and § Files | ✅ | Rows 81 and 108, checked again in `agents@0.38.0`: `tokenize='porter unicode61'` in the context code, and `11-context-memory.ts` finds "Thursdays" for "deploying thursday" |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 148 | `InMemoryStore` from `langchain` is a key-value store without `search()`, core's tool runtime declares that type, and LangGraph's store takes an `embeddings` object in its `index` | [[lst:remember]], [[lst:store-langchain]] | ✅ | `langchain/dist/index.d.ts:51` imports the class from `@langchain/core/stores`; `@langchain/core` 1.5.6 `dist/tools/types.d.ts:377` declares `BaseStore`; `@langchain/langgraph-checkpoint` is still 1.2.3. `verify/langchain/examples/09-long-term-store.ts` and `11-store-recall-expire.ts` pass |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 131 |
+| ✅ confirmed | 132 |
 | ✏️ corrected | 6 (rows 11, 27, 36, 127, 145 and 146) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 147 |
+| Total | 148 |
