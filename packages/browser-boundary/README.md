@@ -205,6 +205,8 @@ const obstacle = obstacles.find(({ kind }) => kind === "payment");
 if (obstacle !== undefined) await broker.handOver({ partition: "auth", handoffId, obstacle });
 ```
 
+If the page doesn't have that obstacle any more, `handOver` fails with `handoff_not_possible`, and the agent takes a new snapshot. It never hands over another one of the same kind instead, such as the sign-in of another company.
+
 The `details` and the window name only that obstacle, and `checkHandoff` judges only that one. So a sign-in can be `confirmed` while the page still asks for a payment. The agent finds the payment in its next snapshot, and can hand it over then.
 
 What came of the step depends on the obstacle:

@@ -231,9 +231,17 @@ describe("handing a page over", () => {
       },
     );
 
-    test("takes the first of a kind without a step's number, when each of them has one", async () => {
-      const { handOver } = await open(checkout({ kind: "login" }, GOOGLE, APPLE));
-      assert.equal((await handOver({ kind: "oauth" })).details.externalUrl, GOOGLE.externalUrl);
+    test("refuses a step without an address that is gone, when only another company's sign-in is there", async () => {
+      const { broker, shell, handOver } = await open(checkout({ kind: "oauth" }));
+      const [step] = (await read(broker)).obstacles;
+      shell.servePage(checkout(APPLE));
+      await personOpens(shell, `${SHOP}/checkout`);
+      const { message } = await rejects(handOver(step), "handoff_not_possible");
+      assert.match(message, /Take a snapshot/);
+      await read(broker);
+      assert.deepEqual(shell.shownHandoffs, []);
+      // Without a wish, the agent takes what is there.
+      assert.equal((await handOver()).details.externalUrl, APPLE.externalUrl);
     });
 
     test.each([

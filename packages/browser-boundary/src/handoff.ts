@@ -18,10 +18,10 @@ import { isHttpsOrigin, isListed, mayBeStep } from "./sites.js";
 export interface HandoffTarget {
   readonly partition: BrowserPartition;
   /**
-   * Which obstacle of the page the person clears. You can pass one from a snapshot as it is. Of several with the same
-   * `kind`, `stepNumber` names the right one. Without one, you get the first of that kind that has no number. If each
-   * has a number, you get the first. Left out, the person gets the first obstacle of the page that may be handed over in
-   * this profile.
+   * Which obstacle of the page the person clears. Pass one from a snapshot as it is, with its `stepNumber` if it has
+   * one. Without a number, you get the first of that `kind` that has none. When the page doesn't have the obstacle any
+   * more, the call fails with `handoff_not_possible`, also if another one of the same kind is there. Left out, the
+   * person gets the first obstacle of the page that may be handed over in this profile.
    */
   readonly obstacle?: { readonly kind: ObstacleKind; readonly stepNumber?: number };
   /** What `ctx.handoffId()` gives the tool that hands over. The signed request and the ending carry the same id. */
@@ -96,15 +96,15 @@ export interface NumberedObstacle {
   readonly stepNumber: number | undefined;
 }
 
-/** The obstacle that a tool asked for, or `undefined` when the page doesn't have it. */
-function findWanted(
+/**
+ * The obstacle that a tool asked for, or `undefined` when the page doesn't have it. One without a number is never taken
+ * for one that has a number, because that can be the sign-in of another company.
+ */
+const findWanted = (
   found: readonly NumberedObstacle[],
   wanted: NonNullable<HandoffTarget["obstacle"]>,
-): NumberedObstacle | undefined {
-  const ofKind = found.filter(({ obstacle }) => obstacle.kind === wanted.kind);
-  const withSameNumber = ofKind.find(({ stepNumber }) => stepNumber === wanted.stepNumber);
-  return withSameNumber ?? (wanted.stepNumber === undefined ? ofKind[0] : undefined);
-}
+): NumberedObstacle | undefined =>
+  found.find(({ obstacle, stepNumber }) => obstacle.kind === wanted.kind && stepNumber === wanted.stepNumber);
 
 /**
  * The obstacle that a person takes over: the one that the tool asked for, or the first that this profile may hand over.
