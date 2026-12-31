@@ -49,14 +49,29 @@ class Rule {
   readonly allowed = new Map<string, readonly string[]>();
 
   readonly comparesInputs: boolean;
+  readonly #violations: unknown[] = [];
 
   constructor(comparesInputs: boolean) {
     this.comparesInputs = comparesInputs;
   }
 
   /** Checks that the call may start under this key, and settles what a person allowed it to repeat. */
-  start(ownCallId: string, keyCallId: string, { to }: Input): void {
+  start(ownCallId: string, keyCallId: string, input: Input): void {
     const allowed = new Set(this.allowed.get(ownCallId) ?? []);
+    try {
+      this.#check(ownCallId, keyCallId, input, allowed);
+    } catch (violation) {
+      // The SDK turns an error of `execute` into a result, so it is kept until the run has ended.
+      this.#violations.push(violation);
+    }
+    for (const id of allowed) if (this.writes.get(id)?.settled === undefined) this.writes.delete(id);
+  }
+
+  throwViolation(): void {
+    if (this.#violations.length > 0) throw this.#violations[0];
+  }
+
+  #check(ownCallId: string, keyCallId: string, { to }: Input, allowed: ReadonlySet<string>): void {
     const mayRepeat = [...this.writes]
       .map(([id, write]) => ({ id, ...write }))
       .filter((write) => !this.comparesInputs || write.to === to)
@@ -74,7 +89,6 @@ class Rule {
       const open = [...this.writes].filter(([id, { settled }]) => settled === undefined && !allowed.has(id));
       assert.ok(open.length < LIMIT, `${ownCallId} starts at the limit`);
     }
-    for (const id of allowed) if (this.writes.get(id)?.settled === undefined) this.writes.delete(id);
   }
 
   end(keyCallId: string, { to }: Input, ended: { open: OpenWrite["retry"] } | "changed_nothing" | "settled"): void {
@@ -321,6 +335,7 @@ async function converse(seed: number, isAtLimit: boolean) {
   let started = runs.next();
   while (!started.done) {
     const { result } = await drive(started.value);
+    rule.throwViolation();
     const isPaused = (result.context.pending ?? []).length > 0;
     rule.stepEnded(result.context.messages, isPaused);
     const listed = (result.context.openWrites ?? []).map(({ callId, retry, settled }) => ({ callId, retry, settled }));

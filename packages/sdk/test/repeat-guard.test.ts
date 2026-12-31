@@ -209,6 +209,22 @@ describe("a person has allowed the call to repeat a write", () => {
   });
 });
 
+test("a yes no longer counts for a write that was found since, beside another write", async () => {
+  const ada = { to: "ada" };
+  const { run } = lookUpRun(new AbortController().signal);
+  const allowed = new Set(["c1"]);
+  // An identical retry of the other write would repeat the found one too.
+  const sameKey: OpenWrite = { ...first, callId: "c2", retry: "same_key" };
+  const identical = new OpenWrites([{ ...first, settled: "found" }, sameKey]);
+  const retry = await settleOrDecide(identical, { tool: mailer(), input: ada, allowed }, run);
+  assert.deepEqual(retry.kind === "found" && retry.inEffect.map(({ callId }) => callId), ["c1"]);
+  // A question about the other write doesn't show the found one again.
+  const comparing = mailer({ safeToRepeat: (earlier, later) => earlier.to !== later.to });
+  const other = new OpenWrites([{ ...first, settled: "found" }, second]);
+  const question = await settleOrDecide(other, { tool: comparing, input: { to: "bob" }, allowed }, run);
+  assert.deepEqual(question, { kind: "unresolved", writes: [second] });
+});
+
 describe("a tool has as many open writes as a run keeps", () => {
   const many = (count: number): OpenWrite[] =>
     Array.from({ length: count }, (_, index) => ({ ...first, callId: `m${index}`, input: { to: `person ${index}` } }));
