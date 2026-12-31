@@ -399,6 +399,47 @@ describe("what a session has read", () => {
     assert.equal(shell.clicked.length, 2);
   });
 
+  test.each([
+    ["name", "button", { name: "Delete account" }, "Delete account", { name: "Add to cart" }],
+    ["state", "checkbox", { value: "true" }, "Add to cart", { value: "false" }],
+  ])(
+    "isn't an older %s, once a snapshot that doesn't count has shown another",
+    async (_what, role, change, newName, back) => {
+      let isRestless = false;
+      const nodes = [
+        { role, name: "Add to cart", value: "false" },
+        { role: "button", name: "Check out" },
+      ];
+      const { click, look, shell } = await setUp({
+        page: mugs({ nodes }),
+        changeShell: (fake) => {
+          let report: Parameters<BrowserShellAdapter["onVerifiedOriginChanged"]>[0] = () => {};
+          return {
+            onVerifiedOriginChanged: (listener) => {
+              report = listener;
+              return fake.onVerifiedOriginChanged(listener);
+            },
+            snapshotAccessibility: async (options) => {
+              const url = `${SHOP}/mugs#new`;
+              if (isRestless)
+                report({ url, host: "shop.example", isHttps: true, partition: "auth", change: "address_changed" });
+              return fake.snapshotAccessibility(options);
+            },
+          };
+        },
+      });
+      shell.changePage("auth", { elements: { "Add to cart": change } });
+      isRestless = true;
+      await look();
+      isRestless = false;
+      shell.changePage("auth", { elements: { [newName]: back } });
+      await rejects(click(), "element_not_found");
+      assertUntouched(shell);
+      // What the snapshot showed as before still counts.
+      await click("Check out");
+    },
+  );
+
   test("a page that changes its address during each snapshot can't be acted on, and the error says why", async () => {
     let count = 0;
     let isRestless = true;

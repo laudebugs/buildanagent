@@ -1,6 +1,6 @@
 /** The agent's clicks, texts and scrolls: what it asks for, what the broker checks, and what it answers. */
 
-import type { NamedElement } from "./action-allowances.js";
+import { isSameElement, type NamedElement } from "./action-allowances.js";
 import type {
   ActionDone,
   ActionRefusal,
@@ -246,9 +246,16 @@ export class ReadElements {
     for (const ref of oldestRefs) elements.delete(ref);
   }
 
-  /** Notes that a session's snapshot doesn't count. What it had read of the page before stays. */
-  noteLost(sessionId: string): void {
-    this.#noteReading(sessionId, true);
+  /**
+   * Notes that a session's snapshot doesn't count. What the session had read before stays, except each element that this
+   * snapshot shows otherwise, because the agent has seen that too.
+   */
+  noteLost(sessionId: string, nodes: readonly SnapshotNode[]): void {
+    const { elements } = this.#noteReading(sessionId, true);
+    for (const node of nodes) {
+      const read = elements.get(node.ref);
+      if (read !== undefined && !isSameElement(read, namedElementOf(node))) elements.delete(node.ref);
+    }
   }
 
   #noteReading(sessionId: string, isLastLost: boolean): Reading {

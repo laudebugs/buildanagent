@@ -61,6 +61,10 @@ export interface NamedElement {
   readonly state?: string | undefined;
 }
 
+/** Whether two readings of an element show the same role, name and state. */
+export const isSameElement = (one: NamedElement, other: NamedElement): boolean =>
+  one.role === other.role && one.name === other.name && one.state === other.state;
+
 const invalidApproval = (problem: string) =>
   new BrowserBoundaryError("invalid_approval", `The approval can't be used: ${problem}.`);
 

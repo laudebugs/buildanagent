@@ -787,7 +787,7 @@ class ListedSitesBroker implements BrowserBroker {
       const shown = redactSnapshot(readable, this.#withPasswords(secrets));
       const isWanted = !stop.aborted && !running.isSessionEnded;
       // After a move, nobody knows which page the elements belong to.
-      if (isWanted && hasMoved) profile.readElements.noteLost(sessionId);
+      if (isWanted && hasMoved) profile.readElements.noteLost(sessionId, snapshot.nodes);
       if (isWanted && !hasMoved) profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
       const isPartlyRemembered = snapshot.nodes.length > MAX_READ_ELEMENTS;
       return { ...withStepNumbers(shown, found), ...(isPartlyRemembered ? { isPartlyRemembered } : {}) };
