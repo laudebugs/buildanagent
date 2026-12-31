@@ -45,6 +45,11 @@ Let an agent act on a page without acting behind a person's back. The broker che
 - After a cancel, only a call that opens an address opens a page for reading again. A click on an older readable page doesn't.
 - The names `click`, `scroll`, `typeText`, `allowActions`, `withdrawActions`, `approval_required` and `person_required`.
 
+**What the owner decided on 2026-12-31:**
+
+- When the page has shortened a text, Enter isn't pressed. The agent looks at the page again first.
+- After a failed load, the agent reads that the page didn't load, and has nothing to click.
+
 ## Scope
 
 **In scope:**

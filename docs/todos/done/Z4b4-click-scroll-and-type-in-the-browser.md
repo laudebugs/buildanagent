@@ -47,6 +47,19 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 - A snapshot names every obstacle on the page, not only the strictest.
 - An empty new window that never gets an address is closed and reported to the agent. The shown page stays.
 
+**What the owner decided on 2026-12-31:**
+
+- Downloads, message boxes and opening other apps are always stopped, unless the person sets them off.
+- When a page asks for several things, the order is: sign-in, sign-in through another company, second code, human check, payment.
+- A sign-in counts as done although a payment is still open.
+- When the page has shortened a text, Enter isn't pressed. The agent looks at the page again first.
+- A shell doesn't wait before Enter for a payment form that appears late. The docs name that gap.
+- After a failed load, the agent reads that the page didn't load, and has nothing to click.
+- A transparent tick box over a drawn one is clicked directly.
+- After a restart, the window shows no address when the signed request holds none. This replaces the decision of 2026-12-28 in `Z4b7`.
+- When the agent hands over a sign-in without an address that is gone, and another company's sign-in is there, the handoff is refused.
+- These names stay: `clickElement`, `enterText`, `scrollPage`, `obstacles` and `expectedValue`, and in the tests `transparentBoxes`, `loadsSlowly` and the frame's `onClick`.
+
 ## Scope
 
 **In scope:**
@@ -93,7 +106,7 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | An obstacle on the page that the call names in `refuseAt` | Nothing happens |
 | A disabled element, or one that another element covers | Nothing happens |
 | Ordinary text for a password field | Nothing is typed |
-| A page that cuts the text or writes it another way | The text stays, and the answer says that the field holds something else |
+| A page that cuts the text or writes it another way | The text stays, Enter isn't pressed, and the answer says that the field holds something else |
 | A click that sets off a download, a dialog box, a file picker or another app | It is stopped, and the answer names it |
 | An element, an obstacle or a cover that changed after the snapshot | Nothing is clicked or typed |
 | A page with two obstacles, of which one stops the action | Nothing is clicked or typed |
@@ -105,6 +118,10 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | A transparent box that gets the click at its place | The box is clicked directly |
 | A page that answers a text with a payment form | The text stays, Enter isn't pressed, and the answer says why |
 | A click whose page fails to load | The answer says that the click is done and that the load failed |
+| A snapshot after a failed load | It names the address that failed, says so, and lists nothing |
+| A person says "finished" on a page that failed to load | The result is `unknown` |
+| A handoff of a step without an address that is gone | It is refused, also when another step of the same kind is there |
+| A restart, and a signed request without an address | The window shows no address |
 | A signal that aborts | The call rejects, and nothing of it follows later |
 
 ## Acceptance criteria
@@ -147,22 +164,22 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 
 **How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the state of a tick box, the sites, and the obstacles that stop the action. The shell compares the element and its sites with the page in one step with the action, and the obstacles and covers as late as it can. `isDone: false` with a reason means that nothing was clicked, typed or pressed. A rejection means that nobody knows, and nothing of the call may follow after it.
 
-**Several obstacles on one page.** The owner decided that a snapshot names them all. How the agent and the person then go through them is the builder's proposal:
+**Several obstacles on one page.** The owner decided that a snapshot names them all, the order, what counts as done, and the last two points below. The rest is the builder's proposal:
 
 - The broker lists them in one order, whatever order the shell gives: `login`, `oauth`, `mfa`, `captcha`, `payment`. The steps of a sign-in come first, because signing in often changes the rest of the page. A human check comes after them, because it is often a part of their form. A payment is last.
 - Two obstacles of one kind both count when they open different addresses, such as the sign-ins through two companies. Each step has its own number.
 - A handoff is about one obstacle. Without more, it is the first one that may be handed over in the profile, so in `public` it is the `captcha`. A tool can name another one in `obstacle`. The signed request and the window name only that one.
 - When the person says "finished", only the obstacle that was handed over is judged. A sign-in is confirmed although a payment remains, and a human check although a sign-in remains. A sign-in still needs that the page asks for no other sign-in step and no human check. The next snapshot names what is left, and the agent can hand it over then.
-- An obstacle without a step's number, passed on from a snapshot as it is, hands over the one without a number. Only when each obstacle of the kind has a number does the first count.
-- After a restart, the window gets the address of a step only if the page names a single address for that kind of step. It can be another step of the same kind, for example the sign-in through another company, because the request says only that it holds no address.
+- An obstacle without a step's number, passed on from a snapshot as it is, hands over the one without a number. When each obstacle of the kind has a number, the handoff is refused, because each can be another step than the one that the agent read.
+- After a restart, the window shows the address from the signed request, or none. The broker still looks at the page once then, but only to learn its address for a later cancel.
 
 **Proposals by the builder, which the owner was not asked about:**
 
 - The five reasons are `element_gone`, `element_changed`, `site_changed`, `obstacle` and `not_usable`. When several hold, a shell gives any of them.
 - `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker`, `other_app` or `new_window`. `dialog` covers everything that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey or its own payment sheet too.
-- A shell stops these at all times, also long after an action, unless a person sets them off.
+- A shell stops a file picker at all times too, as the other effects.
 - An empty new window that gets its address later stays hidden, and the address opens in place of the shown page.
-- A box is hidden when a click at its place doesn't reach it. A transparent box that gets the click is clicked directly, also without a label.
+- A box is hidden when a click at its place doesn't reach it.
 - A shell clicks no link inside a hidden box's label.
 - Once an event of a click has reached the page, the shell never answers that nothing was clicked. If the page changes after the press, the call rejects.
 - The element's role and name may be worked out in a step of their own before the click, by the same rules as in a snapshot, because some browsers offer them only that way.
@@ -173,30 +190,22 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 - An element that the page uses for another row by now, with the same role and name, passes.
 - The value of a tick box, a radio button or a switch is `true`, `false` or `mixed`. The choices of a list follow it as elements with the role `option`, for a list of the browser's own also while it is closed.
 - A password field stays marked after a button such as "Show password" has turned it into an ordinary field, because the next snapshot would otherwise show the password.
-- When a page cuts an ordinary text or writes it another way, the text stays, and `holdsText` is false. A password is different: the shell empties its field.
+- When a page cuts an ordinary text or writes it another way, the text stays, and `holdsText` is false. No Enter follows then, not only after a shortened text, and `enterRefused` is `element_changed`. A password is different: the shell empties its field.
+- A failed load is reported as `loaded` for the address that failed, before the call ends. The snapshot has `hasLoadFailed`, the same name as in the answer to a click, and the broker drops any element or obstacle in it.
 - Scrolling to a disabled or covered element works.
 - `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
 
-**Still open, for the owner.** Nothing is built for the first three, or for the last:
-
-- A page can ask for a payment a moment after the text, for example once its server has answered. The check before Enter can't see that. Should a shell wait briefly before Enter, or is the gap only written down?
-- When a page shortens a text, the shell still presses Enter and answers `holdsText: false`. Should Enter wait then?
-- After a failed load, a browser shows its own error page. What should a snapshot and `onVerifiedOriginChanged()` report?
-- After a restart, the window can show the address of another step of the same kind. Should it show none when the request holds none? The owner decided for `Z4b7` that it gets the page's current address.
-- An agent can ask to hand over a step without an address, and that step can be gone by then. Today the person gets the first other step of the same kind. Should the handoff be refused instead?
-
-**Names that nobody has approved yet.** The owner approved the broker's names in the ninety-eighth round, but none of these:
+**Names that nobody has approved yet.** The owner approved the broker's names in the ninety-eighth round, and those listed under 2026-12-31. No question has named these:
 
 | Where | Names |
 | --- | --- |
-| Methods of a shell | `clickElement()`, `enterText()`, `scrollPage()` |
-| What a call names | `expected`, `expectedValue`, `refuseAt`, `pressEnter`, `direction` with `up` and `down` |
-| Obstacles | `obstacles` in a result and in a snapshot, and `obstacle` with `kind` and `stepNumber` for `handOver()` |
-| What an answer holds | `isDone`, `reason`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused`, `hasMoved` |
+| What a call names | `expected`, `refuseAt`, `pressEnter`, `direction` with `up` and `down` |
+| Obstacles | `obstacle` with `kind` and `stepNumber` for `handOver()` |
+| What an answer holds | `isDone`, `reason`, `prevented`, `hasLoadFailed` (also in a snapshot), `holdsText`, `enterRefused`, `hasMoved` |
 | Reasons | `element_gone`, `element_changed`, `site_changed`, `obstacle`, `not_usable` |
 | Stopped effects | `download`, `dialog`, `file_picker`, `other_app`, `new_window` |
 | Types and lists | `ElementTarget`, `ElementClick`, `TextEntry`, `WindowScroll`, `PageScroll`, `ActionRefused`, `ActionRefusal`, `ActionDone`, `ClickDone`, `TextEntryDone`, `ScrollDone`, `PreventedEffect`, `ACTION_REFUSALS`, `PREVENTED_EFFECTS` |
-| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `obstacles`, `hiddenBoxes` with `label_visible`, `label_hidden` and `labelOf`, `transparentBoxes`, `loadsSlowly`, `failsToLoad`, `movesDuringCall`, and in a frame `onClick` and `movesDuringCallTo` |
+| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `obstacles`, `hiddenBoxes` with `label_visible`, `label_hidden` and `labelOf`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
 | `FakeEffect` | `opens`, `wantsNewWindow`, `setsOff`, `comesLater`, `showsPassword` |
 | `FakePageChange` | `elements`, `unusable`, `obstacle`, `movesFocusTo` |
 | `FakeShell` | `changePage()`, `clicked`, `enterPressedIn`, `scrollPosition()` |

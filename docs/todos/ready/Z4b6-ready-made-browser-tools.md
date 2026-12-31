@@ -36,6 +36,10 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 - In the `auth` profile, the agent asks before its first action on a site. The person allows only the shown step, or the site for the session. The broker refuses an action without that yes and names the sites (`Z4b8`).
 - So a tool of its own asks for the yes. Its input holds the sites and, for one step, the action itself. It always needs an approval, and then calls `allowActions()`. The harness covers a repeated call with the same input, so a yes for the session also counts after a restart.
 
+**What the owner decided on 2026-12-31:**
+
+- After a failed load, the agent reads "This page didn't load", and has nothing to click. A snapshot says so with `hasLoadFailed`, and the tool that looks at a page turns it into that sentence.
+
 ## Scope
 
 **In scope:**
