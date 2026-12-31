@@ -1,6 +1,6 @@
 {
   "package": "@openai/agents@0.25.0",
-  "checkedAt": "2026-12-31T07:59:56.975Z",
+  "checkedAt": "2026-12-31T08:13:24.905Z",
   "checks": {
     "agentConfiguration": {
       "documented": 15,
@@ -12,8 +12,9 @@
     },
     "runOptions": {
       "documented": 17,
-      "actual": 19,
+      "actual": 20,
       "undocumented": [
+        "cooperativeCancellation",
         "outputGuardrailBlockedMessage",
         "runHandoffInputGuardrails"
       ],

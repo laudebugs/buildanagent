@@ -56,10 +56,14 @@ const streamMd = await guide("streaming.mdx");
   checks.agentConfiguration = diff(tableNames(agentsMd, "### Basic configuration"), members(body));
 }
 
-// 2. run() arguments: SharedRunOptions plus `stream`.
+// 2. run() arguments: the shared options plus the ones that only a non-streaming run takes.
+// Both kinds of run take `stream`, and a streaming run adds nothing else.
 {
   const src = await dts("run.d.ts");
-  const actual = [...members(block(src, "type SharedRunOptions")), "stream"];
+  const actual = [
+    ...members(block(src, "type SharedRunOptions")),
+    ...members(block(src, "export type NonStreamRunOptions")),
+  ];
   checks.runOptions = diff(tableNames(runMd, "### Run arguments"), actual);
 }
 
