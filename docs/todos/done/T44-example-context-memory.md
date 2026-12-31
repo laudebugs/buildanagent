@@ -22,7 +22,7 @@ Write a new type-checked, mock-run example in `verify/cloudflare-agents/examples
 - The harness's README and `examples/lib/` helpers
 - [U18's report](../../research/memory/retrieval-and-memory.md#all-eight-sdks-retrieve-through-tools-six-ship-long-term-memory-and-none-expires-it-in-the-process): context blocks are per chat and experimental
 - `verify/cloudflare-agents/examples/08-hibernation.ts`: the eviction pattern this example reuses
-- [Context blocks, mirrored](../../reference/cloudflare-agents/source/agents/docs/agents/context.md): every export of `agents/context` may change between releases
+- [Context blocks, at `agents@0.33.0`](https://github.com/cloudflare/agents/blob/agents@0.33.0/docs/agents/context.md): every export of `agents/context` may change between releases
 
 ## Scope
 

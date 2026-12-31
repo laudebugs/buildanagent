@@ -125,11 +125,17 @@ The chapter's Key points section restates claims the sections above already back
 | 82 | Exercise 2: with `needsApproval` returning true for every click, the first pause comes at the first click with `asked` holding `["click"]` and nothing yet run on the computer; two approvals are needed before the invoice is paid, and the file's own checks, which expect one pause and one approval, fail | § Exercises, 2 | ✅ | A scratch edit of `verify/openai-agents-sdk/examples/13-computer-use-approval.ts` run on 2026-11-30 with the checks turned into log lines, then restored: after the first run `asked` was `["click"]` with an empty computer log; after the first approval the run paused again with `asked` `["click","type","keypress","click"]` and `paid` false; after the second approval `paid` was true and the final output was "Paid invoice ACME-1042."; the check "the interruption is the model's Pay click, call c3" was the first of the file's checks to fail |
 | 83 | The steps of exercises 1 and 2 say "Press Run" and "Press Reset file in the card", and name `pnpm test` in each harness only in the closing line, as Chapter 3's exercises do; the command is the one each harness's `package.json` defines | § Exercises, 1 and 2 | ✅ | `verify/vercel-ai-sdk/package.json` and `verify/openai-agents-sdk/package.json`: `test` runs `tsc` and then `scripts/run-examples.mjs examples`; the playground wording is row 172 of [`tools.md`'s log](tools.md) |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 84 | `agents/voice` is experimental at `agents` 0.38.0 as of December 2026, and the docs say it "will break between releases" | § A voice agent | ✅ | Row 48, checked again: [Voice](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/voice.md), line 26, and `13-voice-pipeline.ts` passes. The listing lost its test-only `modelFinished` count and `onFinish` callback; a test class below it now does that job. The voice code that a reader copies is unchanged |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 65 |
+| ✅ confirmed | 66 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our design or a claim not re-checked here, marked as ours or as the report's in the text | 18 |
-| Total | 83 |
+| Total | 84 |
