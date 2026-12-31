@@ -2,9 +2,9 @@
 // A scripted model writes a fact to each block through the set_context tool, the Durable Object is evicted, and on
 // the new instance the system prompt holds the fact from the memory block, and a second scripted model finds the note
 // in the search block through search_context. A second agent name, which has its own database, sees neither block's
-// content: both blocks render there with their headers and no text. FTS5 ran in local
-// workerd with `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is
-// experimental as of December 2026, and its docs, written for Think, say that it "may change between releases".
+// content: both blocks render there with their headers and no text. FTS5 ran in local workerd with
+// `tokenize='porter unicode61'`, so a query with other word forms still matches. Context is experimental as of
+// December 2026, and its docs, written for Think, say that it "may change between releases".
 // Docs: agents/docs/think/context.md ("Declare blocks", "What changed"), and the typings of `agents/context`.
 import { Agent, getAgentByName } from "agents";
 import { AgentContextProvider, AgentSearchProvider, ContextBlocks } from "agents/context";
@@ -52,6 +52,11 @@ export class Notebook extends Agent<Env> {
     };
   }
   // #endregion context-blocks
+
+  /** The blocks rendered again now, for the test to compare with the kept prompt. */
+  freshPrompt() {
+    return this.context.renderSystemPrompt();
+  }
 
   /** The rows the blocks keep in this agent's own database, read without the blocks. */
   rows() {
@@ -109,6 +114,10 @@ export async function test(env: Env, h: Harness) {
   check(
     !(await (await stub("desk")).systemPrompt()).includes(FACT),
     "after the write, the same instance still gives the prompt it kept",
+  );
+  check(
+    (await (await stub("desk")).freshPrompt()).includes(FACT),
+    "a new rendering on that instance includes the written fact, so only the kept copy is frozen",
   );
   const stored = await (await stub("desk")).rows();
   check(

@@ -140,6 +140,11 @@
     },
     {
       "kind": "check",
+      "message": "a new rendering on that instance includes the written fact, so only the kept copy is frozen",
+      "pass": true
+    },
+    {
+      "kind": "check",
       "message": "the fact is a row in cf_agents_context_blocks",
       "pass": true
     },

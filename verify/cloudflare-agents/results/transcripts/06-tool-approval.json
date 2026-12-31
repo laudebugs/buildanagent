@@ -98,6 +98,11 @@
     },
     {
       "kind": "check",
+      "message": "the continued turn ended with the model's answer",
+      "pass": true
+    },
+    {
+      "kind": "check",
       "message": "approved: true moves the part to 'output-available'",
       "pass": true
     },
@@ -199,6 +204,11 @@
         ]
       },
       "finish": "stop"
+    },
+    {
+      "kind": "check",
+      "message": "the continued turn ended with the model's answer",
+      "pass": true
     },
     {
       "kind": "check",
