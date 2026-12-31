@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | ID | `X20` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [Pi reference](../../reference/pi/README.md); [CI §3c](../../plans/ci.md#3c-weekly-sdk-updates-added-2026-11-19) |
 | Round / milestone | Round X (CI) |
 | Depends on | None |
