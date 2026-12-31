@@ -115,7 +115,8 @@ interface AllowedStep {
   readonly sessionId: string;
   readonly sites: readonly string[];
   readonly key: string;
-  isUsed: boolean;
+  /** Whether the step runs now, so that no second one can start with the same yes. */
+  isRunning: boolean;
 }
 
 /** One step that an agent wants to take now. */
@@ -127,12 +128,11 @@ export interface WantedStep {
   readonly element: NamedElement;
 }
 
-/** Whether a step may be taken. `sitesWithoutYes` is empty when it may. */
-export interface Permission {
-  readonly sitesWithoutYes: readonly string[];
-  /** Makes a step's yes count again, for a step that a shell didn't take. */
-  readonly giveBack: () => void;
-}
+/** Tells the end of a step that was allowed. When nothing happened, a yes for this step alone counts again. */
+export type EndStep = (hasNothingHappened: boolean) => void;
+
+/** Whether a step may start: the sites that lack a yes, or how to tell the step's end. */
+export type StartedStep = { readonly sitesWithoutYes: readonly string[] } | { readonly end: EndStep };
 
 /** The yeses of every session that uses one broker. */
 export class ActionAllowances {
@@ -148,7 +148,7 @@ export class ActionAllowances {
 
   /** Records a yes for one step on an element that the agent has read. */
   allowStep({ sessionId, sites, step, element }: WantedStep): void {
-    this.#steps = [...this.#steps, { sessionId, sites: [...sites], key: keyOf(step, element), isUsed: false }];
+    this.#steps = [...this.#steps, { sessionId, sites: [...sites], key: keyOf(step, element), isRunning: false }];
   }
 
   /** Takes back a session's yes for these sites, or for all of them. A step's yes ends when any of its sites does. */
@@ -165,24 +165,29 @@ export class ActionAllowances {
     this.#steps = [];
   }
 
-  /** Asks whether a step may be taken now, and uses up a step's yes when it needs one. */
-  use({ sessionId, sites, step, element }: WantedStep): Permission {
+  /**
+   * Starts a step if every site has a yes. A yes for this step alone is used only when the session's don't cover the
+   * sites. It is dropped at the step's end, unless nothing has happened.
+   */
+  tryStart({ sessionId, sites, step, element }: WantedStep): StartedStep {
     const allowed = this.#sitesOfSession.get(sessionId);
     const sitesWithoutYes = [...new Set(sites)].filter((site) => allowed?.has(site) !== true);
-    if (sitesWithoutYes.length === 0) return { sitesWithoutYes, giveBack: () => {} };
+    if (sitesWithoutYes.length === 0) return { end: () => {} };
     const key = keyOf(step, element);
     const match = this.#steps.find(
       (candidate) =>
-        !candidate.isUsed &&
+        !candidate.isRunning &&
         candidate.sessionId === sessionId &&
         candidate.key === key &&
         sitesWithoutYes.every((site) => candidate.sites.includes(site)),
     );
-    if (match === undefined) return { sitesWithoutYes, giveBack: () => {} };
-    match.isUsed = true;
-    const giveBack = () => {
-      match.isUsed = false;
+    if (match === undefined) return { sitesWithoutYes };
+    match.isRunning = true;
+    const end = (hasNothingHappened: boolean) => {
+      match.isRunning = false;
+      // A yes that ended meanwhile is no longer on the list, so it can't come back.
+      if (!hasNothingHappened) this.#steps = this.#steps.filter((other) => other !== match);
     };
-    return { sitesWithoutYes: [], giveBack };
+    return { end };
   }
 }

@@ -13,6 +13,7 @@ import {
   ActionAllowances,
   type ActionApproval,
   type ActionWithdrawal,
+  type EndStep,
   type NamedElement,
   requireExactAction,
   requireSessionId,
@@ -624,9 +625,10 @@ interface ElementUse<Done> {
   readonly refuseAt: readonly ObstacleKind[];
   /**
    * Throws unless the agent may do this with the element now. `sites` are those of the page and of the frames that the
-   * element is in, outermost first. `shown` is the element as the agent read it. It returns how to take back a yes that it used up.
+   * element is in, outermost first. `shown` is the element as the agent read it. The step has then started, and must be
+   * told its end.
    */
-  readonly permit: (element: SnapshotNode, sites: readonly string[], shown: ShownElement) => () => void;
+  readonly permit: (element: SnapshotNode, sites: readonly string[], shown: ShownElement) => EndStep;
   readonly act: (target: ElementTarget, element: NamedElement) => Promise<unknown>;
   readonly readAnswer: (answer: unknown) => Done | ActionRefused;
 }
@@ -1261,7 +1263,8 @@ class ListedSitesBroker implements BrowserBroker {
       const { role, name } = element;
       const sites = sitesOf(snapshot, element);
       // Nothing may wait from here until the shell acts.
-      const giveBack = permit(element, sites, shown);
+      const endStep = permit(element, sites, shown);
+      let hasNothingHappened = false;
       begin();
       const pageCountBefore = profile.pageCount;
       const target = {
@@ -1272,16 +1275,18 @@ class ListedSitesBroker implements BrowserBroker {
         sitesAround: sites.slice(0, -1),
         refuseAt,
       };
-      const done = await this.#shellAction(
-        stop,
-        (actionSignal) => act({ ...target, signal: actionSignal }, namedElementOf(element)),
-        readAnswer,
-      );
-      if (!done.isDone) {
-        giveBack();
-        throw errorOfRefusal(done.reason, partition);
+      try {
+        const done = await this.#shellAction(
+          stop,
+          (actionSignal) => act({ ...target, signal: actionSignal }, namedElementOf(element)),
+          readAnswer,
+        );
+        hasNothingHappened = !done.isDone;
+        if (!done.isDone) throw errorOfRefusal(done.reason, partition);
+        return { hasNewPage: profile.pageCount !== pageCountBefore, done };
+      } finally {
+        endStep(hasNothingHappened);
       }
-      return { hasNewPage: profile.pageCount !== pageCountBefore, done };
     });
   }
 
@@ -1317,14 +1322,14 @@ class ListedSitesBroker implements BrowserBroker {
   }
 
   /**
-   * Throws `approval_required` unless a person has allowed the step. It returns how to take back a yes that the step
-   * used up. In `public`, nobody is signed in, so no yes is needed.
+   * Throws `approval_required` unless a person has allowed the step. In `public`, nobody is signed in, so no yes is
+   * needed.
    */
-  #requireYes(partition: BrowserPartition, wanted: WantedStep, shown: ShownElement): () => void {
+  #requireYes(partition: BrowserPartition, wanted: WantedStep, shown: ShownElement): EndStep {
     if (partition === "public") return () => {};
-    const { sitesWithoutYes, giveBack } = this.#allowances.use(wanted);
-    if (sitesWithoutYes.length > 0) throw approvalRequired(sitesWithoutYes, this.#cleanedElement(shown));
-    return giveBack;
+    const started = this.#allowances.tryStart(wanted);
+    if ("end" in started) return started.end;
+    throw approvalRequired(started.sitesWithoutYes, this.#cleanedElement(shown));
   }
 
   /** An element as the agent read it, also without the passwords that became known since. */
