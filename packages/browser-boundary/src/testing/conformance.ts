@@ -16,38 +16,46 @@ import {
 } from "../adapter.js";
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
+import { ACTION_CHECKS } from "./action-cases.js";
+import { inEachProfile, LEADS_TO_LOST, LOST, leavesEmptyPage } from "./action-steps.js";
 import { rejectionOf, textIn } from "./checks.js";
-import type { FakeFrame, FakePage } from "./fake-shell.js";
+import type { FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
-
-/**
- * What a factory returns: a shell with nothing open, a way to serve it pages, and a view of what reached those pages.
- * With a real shell, a setup intercepts its requests, so that `https://shop.example` never leaves the machine.
- *
- * The four views may return promises. The suite asks again for up to 5 seconds until something it expects has arrived.
- * Before it concludes that nothing arrived, it waits 50 ms.
- */
-export interface ShellUnderTest {
-  readonly shell: BrowserShellAdapter;
-  /** The path of a file that the shell can read. The cases upload it. */
-  readonly uploadPath: string;
-  /** Makes the shell find `page` at its address, with elements that its own detection recognises. */
-  servePage(page: FakePage): void | Promise<void>;
-  /** Goes back in a profile's history, as a person does with the browser's button. */
-  goBack(partition: BrowserPartition): void | Promise<void>;
-  /** Each text that a page received, with the accessible name of its field. */
-  typed(): Received<{ readonly field: string; readonly text: string }>;
-  /** Each file that a page received, with the accessible name of its field. */
-  uploaded(): Received<{ readonly field: string; readonly artifactPath: string }>;
-  /** Each address that was opened in the person's own browser. */
-  openedExternally(): Received<string>;
-  /** Each handoff that the window shows the person now, with the profile, the site and the obstacle it shows. */
-  shownHandoffs(): Received<Omit<HandoffState, "signal">>;
-  /** Closes the shell. The suite calls it once after each case, also when the case failed. */
-  dispose?(): void | Promise<void>;
-}
-
-type Received<Item> = readonly Item[] | Promise<readonly Item[]>;
+import {
+  abortAfter,
+  addressesOf,
+  type CaseCheck,
+  COOKIE_VALUE,
+  COPYCAT,
+  COPYCAT_PAGE,
+  check,
+  checkHoldsNoSecret,
+  checkReported,
+  checkStopsForGood,
+  checkStopsMidway,
+  type ElementName,
+  frameAround,
+  isSameElementAs,
+  MALL,
+  mallPageWith,
+  type NamedCheck,
+  openAndSnapshot,
+  PARTNER,
+  PASSWORD_FIELD,
+  pause,
+  QUIET_MS,
+  readUntil,
+  recordReports,
+  refOf,
+  SECRET_TEXT,
+  SHOP,
+  type ShellUnderTest,
+  SIGN_IN_PAGE,
+  serveAndOpen,
+  signInFrameOf,
+  signInPageOf,
+  sitesOf,
+} from "./suite.js";
 
 /** Makes a fresh shell for each case. */
 export type ShellFactory = () => ShellUnderTest | Promise<ShellUnderTest>;
@@ -70,140 +78,15 @@ export interface ShellConformanceReport {
 /** Long enough for a real window to open a few local pages on a slow machine. */
 const CASE_LIMIT_SECONDS = 10;
 const MAX_KIND_LENGTH = 64;
-/** How often and how long the suite asks for something that must arrive. */
-const POLL_MS = 10;
-const ARRIVAL_LIMIT_MS = 5_000;
-/** How long the suite waits for something that must not arrive. */
-const QUIET_MS = 50;
 
-const SHOP = "https://shop.example";
-/** A host that starts with the shop's name and belongs to someone else. */
-const COPYCAT = "https://shop.example.evil.test";
-const SECRET_TEXT = "correct-horse-battery-staple";
-/** How much of the text a page takes that cuts it. */
-const CUT_LENGTH = 17;
-/** Two more shops, whose pages and frames can hold the first shop's sign-in form in a frame. */
-const MALL = "https://mall.example";
-const PARTNER = "https://partner.example";
-const COOKIE_VALUE = "opaque-session-value";
-
-const SIGN_IN_PAGE = signInPageOf(SHOP);
-const COPYCAT_PAGE = signInPageOf(COPYCAT);
-const PASSWORD_FIELD = { role: "textbox", name: "Password" };
-
-/** The same sign-in page on any site, so that only the site tells a copy from the real one. */
-function signInPageOf(site: string) {
-  return {
-    url: `${site}/sign-in`,
-    nodes: [
-      { role: "heading", name: "Sign in" },
-      { role: "textbox", name: "Email", value: "ada@example.com" },
-      { role: "textbox", name: "Password", isPassword: true },
-      { role: "button", name: "Resume" },
-      { role: "button", name: "Continue" },
-    ],
-    fileFields: ["Resume"],
-    cookies: { sid: COOKIE_VALUE, theme: "dark" },
-  } satisfies FakePage;
-}
-
-function check(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(`BrowserShellAdapter conformance: ${message}`);
-}
-
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Reads until `isExpected` accepts what it reads or the time is up, and returns the last reading. */
-async function readUntil<T>(read: () => T | Promise<T>, isExpected: (reading: T) => boolean): Promise<T> {
-  // A read can take time too, so the limit is a point in time and no number of reads.
-  const deadline = Date.now() + ARRIVAL_LIMIT_MS;
-  let reading = await read();
-  while (Date.now() < deadline && !isExpected(reading)) {
-    await pause(POLL_MS);
-    reading = await read();
-  }
-  return reading;
-}
-
-/** Checks that a rejection, if there is one, holds no text that a case gave the shell to type. */
-function checkHoldsNoSecret(rejection: { readonly reason: unknown } | undefined): void {
-  const isClean = rejection === undefined || !textIn(rejection.reason).includes(SECRET_TEXT);
-  check(isClean, "a rejection holds the text that was to be typed");
-}
-
-/** Every report from now on. The list grows while the shell runs. */
-function recordReports(shell: BrowserShellAdapter): readonly VerifiedOrigin[] {
-  const reports: VerifiedOrigin[] = [];
-  shell.onVerifiedOriginChanged((origin) => reports.push(origin));
-  return reports;
-}
-
-const addressesOf = (reports: readonly VerifiedOrigin[]): string =>
-  reports.map(({ url }) => url).join(", ") || "nothing";
-
-/** Checks what the shell has reported by now, without waiting for more. */
-function checkReported(reports: readonly VerifiedOrigin[], expectedUrls: readonly string[], when: string): void {
-  const reported = addressesOf(reports);
-  check(
-    reported === expectedUrls.join(", "),
-    `${when}, the shell had reported ${reported}, not ${expectedUrls.join(", ")}`,
-  );
-}
-
-function checkObstacle(reported: Obstacle | undefined, expected: Obstacle | undefined, where: string): void {
-  const shown = (obstacle: Obstacle | undefined) =>
-    obstacle === undefined ? "no obstacle" : `${obstacle.kind} with the address ${obstacle.externalUrl ?? "left out"}`;
+/** Checks that a shell names exactly these obstacles, in any order. `where` starts the message. */
+function checkObstacles(reported: readonly Obstacle[], expected: readonly Obstacle[], where: string): void {
+  const shown = (obstacles: readonly Obstacle[]) =>
+    obstacles
+      .map(({ kind, externalUrl }) => `${kind} with the address ${externalUrl ?? "left out"}`)
+      .toSorted()
+      .join(" and ") || "no obstacle";
   check(shown(reported) === shown(expected), `${where} reported ${shown(reported)}, not ${shown(expected)}`);
-}
-
-/** What the suite knows an element by. A label can have its field's name, so the role counts too. */
-type ElementName = Pick<SnapshotNode, "role" | "name">;
-
-const isElement = (wanted: ElementName) => (node: SnapshotNode) =>
-  node.role === wanted.role && node.name === wanted.name;
-
-function refOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
-  check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}"`);
-  return node.ref;
-}
-
-/** Serves a page and opens it in a profile. */
-async function serveAndOpen(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
-  await underTest.servePage(page);
-  return underTest.shell.navigate({ partition, url: page.url });
-}
-
-/** Serves a page, opens it in a profile and reads it. */
-async function openAndSnapshot(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition) {
-  await serveAndOpen(underTest, page, partition);
-  return underTest.shell.snapshotAccessibility({ partition });
-}
-
-type StoppableCall = (signal: AbortSignal) => Promise<unknown>;
-
-/** Starts a call, and aborts its signal after `delayMs` unless the call has settled by then. */
-async function abortAfter(delayMs: number, start: StoppableCall) {
-  const controller = new AbortController();
-  let isRunning = true;
-  const settled = rejectionOf(start(controller.signal)).finally(() => {
-    isRunning = false;
-  });
-  await pause(delayMs);
-  const wasRunning = isRunning;
-  if (wasRunning) controller.abort();
-  const rejection = await settled;
-  checkHoldsNoSecret(rejection);
-  return { wasRunning, rejection };
-}
-
-/**
- * Checks that a running call rejects once its signal aborts. A call that is done at once leaves nothing to stop, so it
- * passes.
- */
-async function checkStopsMidway(start: StoppableCall, method: string): Promise<void> {
-  const { wasRunning, rejection } = await abortAfter(0, start);
-  check(!wasRunning || rejection !== undefined, `${method} resolved although its signal aborted while it ran`);
 }
 
 /** Checks that a method keeps waiting for a page that never loads, and rejects once its signal aborts. */
@@ -262,16 +145,20 @@ async function followsRedirect(underTest: ShellUnderTest): Promise<void> {
 
 async function reportsPlainRefusal(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { url: `${SHOP}/refused`, status: 403 };
-  const { status, obstacle } = await serveAndOpen(underTest, page, "auth");
+  const { status, obstacles } = await serveAndOpen(underTest, page, "auth");
   check(status === 403, `a page with status 403 was reported as ${status}`);
-  checkObstacle(obstacle, undefined, "a plain 403");
+  checkObstacles(obstacles, [], "a plain 403");
   const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  checkObstacle(snapshot.obstacle, undefined, "a snapshot of a plain 403");
+  checkObstacles(snapshot.obstacles, [], "a snapshot of a plain 403");
 }
 
-async function namesObstacle(underTest: ShellUnderTest, obstacle: Obstacle, partition: BrowserPartition) {
-  const result = await serveAndOpen(underTest, { url: `${SHOP}/obstacle`, obstacle }, partition);
-  checkObstacle(result.obstacle, obstacle, `a page in the ${partition} profile`);
+async function namesObstacles(
+  underTest: ShellUnderTest,
+  obstacles: readonly Obstacle[],
+  partition: BrowserPartition,
+): Promise<void> {
+  const result = await serveAndOpen(underTest, { url: `${SHOP}/obstacle`, obstacles }, partition);
+  checkObstacles(result.obstacles, obstacles, `a page in the ${partition} profile`);
 }
 
 async function stopsLoading(underTest: ShellUnderTest): Promise<void> {
@@ -488,6 +375,38 @@ async function callsEveryListener(underTest: ShellUnderTest): Promise<void> {
   check(heard.removedLater.join() === beforeRemoval, `the other listener heard ${heard.removedLater.join(", ")}`);
 }
 
+/** Opens a page and then an address whose load fails. `navigate()` must reject for it. */
+const leavesEmptyPageAfterNavigation = (
+  underTest: ShellUnderTest,
+  partition: BrowserPartition,
+  url = LOST.url,
+): Promise<void> =>
+  leavesEmptyPage(underTest, partition, async (page) => {
+    await serveAndOpen(underTest, page, partition);
+    const rejection = await rejectionOf(underTest.shell.navigate({ partition, url }));
+    check(rejection !== undefined, "navigate() resolved although the page failed to load");
+  });
+
+async function namesFailedAddressAfterRedirect(underTest: ShellUnderTest): Promise<void> {
+  await underTest.servePage(LEADS_TO_LOST);
+  await leavesEmptyPageAfterNavigation(underTest, "auth", LEADS_TO_LOST.url);
+}
+
+async function showsPageAfterFailedOne(underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> {
+  await underTest.servePage(LOST);
+  await rejectionOf(underTest.shell.navigate({ partition, url: LOST.url }));
+  const { hasLoadFailed, nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, partition);
+  check(hasLoadFailed !== true, "a page that loaded after a failed one was said to have failed");
+  check(nodes.length > 0, "a page that loaded after a failed one has no elements");
+}
+
+const leavesEmptyPageAfterDrawer: CaseCheck = (underTest) =>
+  leavesEmptyPage(underTest, "auth", async (page) => {
+    await serveAndOpen(underTest, page, "auth");
+    const rejection = await rejectionOf(underTest.shell.setDrawerState({ visible: true, url: LOST.url }));
+    check(rejection !== undefined, "setDrawerState() resolved although the page failed to load");
+  });
+
 async function removesListener(underTest: ShellUnderTest): Promise<void> {
   const url = `${SHOP}/after-removal`;
   let callsAfterRemoval = 0;
@@ -506,7 +425,7 @@ async function listsElements(underTest: ShellUnderTest): Promise<void> {
   const snapshot = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
   check(snapshot.url === SIGN_IN_PAGE.url, `the snapshot of ${SIGN_IN_PAGE.url} names ${snapshot.url}`);
   for (const { role, name, value } of SIGN_IN_PAGE.nodes as readonly Omit<SnapshotNode, "ref">[]) {
-    const node = snapshot.nodes.find(isElement({ role, name }));
+    const node = snapshot.nodes.find(isSameElementAs({ role, name }));
     check(node !== undefined, `the snapshot lacks the ${role} "${name}"`);
     if (value !== undefined) check(node.value === value, `the ${role} "${name}" lost its value`);
   }
@@ -516,29 +435,9 @@ async function listsElements(underTest: ShellUnderTest): Promise<void> {
 
 async function keepsElementOrder(underTest: ShellUnderTest): Promise<void> {
   const { nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth");
-  const places = SIGN_IN_PAGE.nodes.map((element) => nodes.findIndex(isElement(element)));
+  const places = SIGN_IN_PAGE.nodes.map((element) => nodes.findIndex(isSameElementAs(element)));
   const inOrder = [...places].sort((a, b) => a - b);
   check(places.join() === inOrder.join(), "the elements are not in the page's order");
-}
-
-/** A frame with the sign-in form of `site`. */
-function signInFrameOf(site: string): FakeFrame {
-  const { url, nodes, fileFields } = signInPageOf(site);
-  return { url, nodes, fileFields };
-}
-
-/** A frame of `site` that only holds other frames. */
-const frameAround = (site: string, ...frames: readonly FakeFrame[]): FakeFrame => ({ url: `${site}/frame`, frames });
-
-/** A page of the mall that only holds a frame. */
-const mallPageWith = (frame: FakeFrame): FakePage => ({ url: `${MALL}/checkout`, frames: [frame] });
-
-/** The sites of the page and of the frames that an element is in, as a snapshot names them. */
-function sitesOf(snapshot: PageSnapshot, wanted: ElementName): string {
-  const node = snapshot.nodes.find(isElement(wanted));
-  check(node !== undefined, `the snapshot of ${snapshot.url} lacks the ${wanted.role} "${wanted.name}" of a frame`);
-  const pageSite = snapshot.isWithoutSite ? "null" : new URL(snapshot.url).origin;
-  return [pageSite, ...(node.frames ?? [])].join(" > ");
 }
 
 async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
@@ -557,7 +456,7 @@ async function keepsTypedTextInValue(underTest: ShellUnderTest): Promise<void> {
   // Each choice of a list is an element with a name of its own, whichever one is chosen.
   const others = nodes.filter(({ role }) => role !== "option");
   for (const field of fields) {
-    const holder = nodes.find(isElement(field));
+    const holder = nodes.find(isSameElementAs(field));
     check(holder?.value === field.value, `the snapshot does not hold the content of "${field.name}" as its value`);
     const isRepeated = others.some(({ name }) => name.includes(field.value));
     check(!isRepeated, `an element's name repeats what "${field.name}" holds`);
@@ -629,33 +528,34 @@ async function saysWhole(underTest: ShellUnderTest): Promise<void> {
   check(!limited.isTruncated, `a page of ${maxNodes} elements was reported as cut at ${maxNodes}`);
 }
 
-async function namesEarlyObstacle(underTest: ShellUnderTest): Promise<void> {
-  const obstacle: Obstacle = { kind: "captcha" };
+async function namesEarlyObstacles(underTest: ShellUnderTest, obstacles: readonly Obstacle[]): Promise<void> {
   for (const partition of ["public", "auth"] as const) {
-    const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/check`, obstacle }, partition);
-    checkObstacle(snapshot.obstacle, obstacle, `a snapshot of the ${partition} profile`);
+    const snapshot = await openAndSnapshot(underTest, { url: `${SHOP}/check`, obstacles }, partition);
+    checkObstacles(snapshot.obstacles, obstacles, `a snapshot of the ${partition} profile`);
   }
 }
 
-async function namesObstacleWithoutElements(underTest: ShellUnderTest): Promise<void> {
-  const page: FakePage = { ...SIGN_IN_PAGE, obstacle: { kind: "login" } };
+async function namesObstaclesWithoutElements(underTest: ShellUnderTest): Promise<void> {
+  const obstacles = [{ kind: "login" }, { kind: "payment" }] as const;
+  const page: FakePage = { ...SIGN_IN_PAGE, obstacles };
   await serveAndOpen(underTest, page, "auth");
   const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth", maxNodes: 0 });
   check(snapshot.nodes.length === 0, `a snapshot of no elements held ${snapshot.nodes.length}`);
   check(snapshot.url === page.url, `a snapshot of no elements named the address ${snapshot.url}`);
-  checkObstacle(snapshot.obstacle, page.obstacle, "a snapshot of no elements");
+  checkObstacles(snapshot.obstacles, obstacles, "a snapshot of no elements");
 }
 
-async function namesLateObstacle(underTest: ShellUnderTest): Promise<void> {
-  const obstacle: Obstacle = { kind: "login" };
-  const page: FakePage = { url: `${SHOP}/pop-up`, obstacleAfterLoad: obstacle };
+/** A login box opens on a page that may have obstacles already. */
+async function namesLateObstacle(underTest: ShellUnderTest, early: readonly Obstacle[]): Promise<void> {
+  const late: Obstacle = { kind: "login" };
+  const page: FakePage = { url: `${SHOP}/pop-up`, obstacles: early, obstacleAfterLoad: late };
   const result = await serveAndOpen(underTest, page, "auth");
-  checkObstacle(result.obstacle, undefined, "a page with nothing in the way yet");
+  checkObstacles(result.obstacles, early, "a page before its login box opened");
   const snapshot = await readUntil(
     () => underTest.shell.snapshotAccessibility({ partition: "auth" }),
-    (reading) => reading.obstacle !== undefined,
+    ({ obstacles }) => obstacles.length > early.length,
   );
-  checkObstacle(snapshot.obstacle, obstacle, "a snapshot of a page with a late login box");
+  checkObstacles(snapshot.obstacles, [...early, late], "a snapshot of a page with a late login box");
 }
 
 async function refusesAbortedSnapshot(underTest: ShellUnderTest): Promise<void> {
@@ -695,6 +595,8 @@ interface BlindAction {
   content(underTest: ShellUnderTest): string;
 }
 
+/** How much of the text a page takes that cuts it. */
+const CUT_LENGTH = 17;
 const HEADING: ElementName = { role: "heading", name: "Sign in" };
 
 const requestTo = ({ targetRef, partition = "auth", site = SHOP, sitesAround = [], signal }: BlindTarget) => ({
@@ -771,7 +673,7 @@ async function leavesNothingOfCutText(underTest: ShellUnderTest): Promise<void> 
   const namesLength = [SECRET_TEXT.length, CUT_LENGTH].some((length) => new RegExp(`\\b${length}\\b`).test(message));
   check(!namesLength, "a rejection names the length of the text, or how much of it the page took");
   const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  const isEmpty = (nodes.find(isElement(TYPING.field))?.value ?? "") === "";
+  const isEmpty = (nodes.find(isSameElementAs(TYPING.field))?.value ?? "") === "";
   check(isEmpty, "the field still holds something after the page had cut the text");
 }
 
@@ -882,22 +784,22 @@ async function checkReachesFieldOrNothing(underTest: ShellUnderTest, action: Bli
  */
 async function survivesMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   await underTest.servePage(RENAMED_COPYCAT_PAGE);
-  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringFill: true };
+  const page: FakePage = { ...SIGN_IN_PAGE, movesTo: COPYCAT_PAGE.url, movesDuringCall: true };
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   await checkReachesFieldOrNothing(underTest, action, { targetRef });
   const { url } = await snapshotOnceOnCopycat(underTest);
-  check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringFill");
+  check(url === COPYCAT_PAGE.url, "the page did not move: servePage() must honour movesDuringCall");
 }
 
 /** As `survivesMoveDuringCall()`, for a frame that moves while the page around it stays. */
 async function survivesFrameMoveDuringCall(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
-  const page = mallPageWith({ ...signInFrameOf(SHOP), movesDuringFillTo: RENAMED_COPYCAT_PAGE });
+  const page = mallPageWith({ ...signInFrameOf(SHOP), movesDuringCallTo: RENAMED_COPYCAT_PAGE });
   const targetRef = refOf(await openAndSnapshot(underTest, page, "auth"), action.field);
   await checkReachesFieldOrNothing(underTest, action, { targetRef, sitesAround: [MALL] });
   const hasMoved = ({ nodes }: PageSnapshot) =>
-    nodes.some(isElement({ role: action.field.role, name: renamed(action.field.name) }));
+    nodes.some(isSameElementAs({ role: action.field.role, name: renamed(action.field.name) }));
   const snapshot = await readUntil(() => underTest.shell.snapshotAccessibility({ partition: "auth" }), hasMoved);
-  check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringFillTo");
+  check(hasMoved(snapshot), "the frame did not move: servePage() must honour movesDuringCallTo");
 }
 
 /** Refuses the field of `page` for each target. Every target names other sites than those that the field is in. */
@@ -1001,7 +903,11 @@ async function actsNotOnceAborted(underTest: ShellUnderTest, action: BlindAction
 
 async function stopsActing(underTest: ShellUnderTest, action: BlindAction): Promise<void> {
   const targetRef = refOf(await openAndSnapshot(underTest, SIGN_IN_PAGE, "auth"), action.field);
-  await checkStopsMidway((signal) => action.act(underTest, { targetRef, signal }), action.method);
+  await checkStopsForGood(
+    (signal) => action.act(underTest, { targetRef, signal }),
+    action.method,
+    () => action.received(underTest),
+  );
 }
 
 /** Checks the rejection of each fill that `refusedTargets` makes from a snapshot of the sign-in page. */
@@ -1089,6 +995,14 @@ async function stopsOpeningOutside({ shell }: ShellUnderTest): Promise<void> {
   await checkStopsMidway((signal) => shell.openExternal(OUTSIDE_URL, { signal }), "openExternal()");
 }
 
+/** A checkout that also offers sign-ins, two of them through other companies. */
+const SEVERAL_OBSTACLES: readonly Obstacle[] = [
+  { kind: "payment" },
+  OUTSIDE_SIGN_IN,
+  { kind: "oauth", externalUrl: "https://id.example/start" },
+  { kind: "login" },
+];
+
 const HANDOFF = { partition: "auth", site: SHOP, obstacle: OUTSIDE_SIGN_IN } as const satisfies HandoffState;
 const HUMAN_CHECK: HandoffState = { partition: "public", site: SHOP, obstacle: { kind: "captcha" } };
 
@@ -1168,9 +1082,6 @@ async function stopsShowingHandoff(underTest: ShellUnderTest): Promise<void> {
   await serveAndOpen(underTest, SIGN_IN_PAGE, "auth");
   await checkStopsMidway((signal) => underTest.shell.setHandoffState({ ...HANDOFF, signal }), "setHandoffState()");
 }
-
-type CaseCheck = (underTest: ShellUnderTest) => Promise<void>;
-type NamedCheck = readonly [name: string, check: CaseCheck];
 
 /** The shell behind a broker that lists the shop for both profiles, as an app would use it. */
 function brokerFor({ shell }: ShellUnderTest): BrowserBroker {
@@ -1255,10 +1166,10 @@ async function brokerReadsRefusedPage(underTest: ShellUnderTest): Promise<void> 
 async function brokerOpensStep(underTest: ShellUnderTest): Promise<void> {
   const broker = brokerFor(underTest);
   const { externalUrl: outsideUrl } = OUTSIDE_SIGN_IN;
-  await underTest.servePage({ url: `${SHOP}/oauth`, obstacle: OUTSIDE_SIGN_IN });
+  await underTest.servePage({ url: `${SHOP}/oauth`, obstacles: [OUTSIDE_SIGN_IN] });
   await underTest.servePage(SIGN_IN_PAGE);
   const page = await broker.navigate({ partition: "auth", url: `${SHOP}/oauth` });
-  const stepNumber = "isWithheld" in page ? undefined : page.obstacle?.stepNumber;
+  const stepNumber = "isWithheld" in page ? undefined : page.obstacles[0]?.stepNumber;
   check(stepNumber !== undefined, "navigate() named no step to open outside");
   await broker.openStep(stepNumber);
   const opened = await readUntil(
@@ -1371,7 +1282,7 @@ const blindChecks = (action: BlindAction, successPhrase: string, refusalPhrase: 
 
 const obstacleCheck = (kind: ObstacleKind): NamedCheck => [
   `navigate() names the obstacle ${kind}`,
-  (underTest) => namesObstacle(underTest, { kind }, "auth"),
+  (underTest) => namesObstacles(underTest, [{ kind }], "auth"),
 ];
 
 const CHECKS: readonly NamedCheck[] = [
@@ -1379,8 +1290,10 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() returns the address and status it ended on", followsRedirect],
   ["navigate() returns a 403 with no obstacle as its status alone", reportsPlainRefusal],
   ...OBSTACLE_KINDS.map(obstacleCheck),
-  ["navigate() passes on the address to open outside", (u) => namesObstacle(u, OUTSIDE_SIGN_IN, "auth")],
-  ["navigate() names an obstacle in the public profile", (u) => namesObstacle(u, { kind: "captcha" }, "public")],
+  ["navigate() passes on the address to open outside", (u) => namesObstacles(u, [OUTSIDE_SIGN_IN], "auth")],
+  ["navigate() names every obstacle of a page", (u) => namesObstacles(u, SEVERAL_OBSTACLES, "auth")],
+  ["navigate() names an obstacle in the public profile", (u) => namesObstacles(u, [{ kind: "captcha" }], "public")],
+  ["navigate() ends on the address that failed after a redirect", namesFailedAddressAfterRedirect],
   ["navigate() stops a page that never loads", stopsLoading],
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
   ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
@@ -1429,11 +1342,25 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
   ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
+  ...inEachProfile(
+    "snapshotAccessibility() shows only that a page failed to load, after navigate()",
+    (underTest, partition) => leavesEmptyPageAfterNavigation(underTest, partition),
+  ),
+  ...inEachProfile("snapshotAccessibility() shows a page that loads after one that failed", showsPageAfterFailedOne),
+  ["snapshotAccessibility() shows only that a page failed to load, after setDrawerState()", leavesEmptyPageAfterDrawer],
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
-  ["snapshotAccessibility() names an obstacle that was there from the start", namesEarlyObstacle],
-  ["snapshotAccessibility() names the obstacle when asked for no elements", namesObstacleWithoutElements],
-  ["snapshotAccessibility() names an obstacle that appears on an open page", namesLateObstacle],
+  [
+    "snapshotAccessibility() names an obstacle that was there from the start",
+    (u) => namesEarlyObstacles(u, [{ kind: "captcha" }]),
+  ],
+  ["snapshotAccessibility() names every obstacle of a page", (u) => namesEarlyObstacles(u, SEVERAL_OBSTACLES)],
+  ["snapshotAccessibility() names every obstacle when asked for no elements", namesObstaclesWithoutElements],
+  ["snapshotAccessibility() names an obstacle that appears on an open page", (u) => namesLateObstacle(u, [])],
+  [
+    "snapshotAccessibility() names an obstacle that appears beside another",
+    (u) => namesLateObstacle(u, [{ kind: "payment" }]),
+  ],
   ["snapshotAccessibility() rejects once its signal has aborted", refusesAbortedSnapshot],
   ["snapshotAccessibility() stops when its signal aborts", stopsSnapshot],
   ...blindChecks(TYPING, "types the text into the field", "types nothing"),
@@ -1446,6 +1373,7 @@ const CHECKS: readonly NamedCheck[] = [
   ),
   ...blindChecks(UPLOADING, "gives the file to the field", "uploads nothing"),
   ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field", refusesOrdinaryButton],
+  ...ACTION_CHECKS,
   ["readSessionReadySignal() returns cookie names and no value", returnsCookieNames],
   ["readSessionReadySignal() reads one host", readsOneHost],
   ["readSessionReadySignal() rejects once its signal has aborted", readsNoCookiesOnceAborted],

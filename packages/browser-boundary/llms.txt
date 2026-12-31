@@ -20,7 +20,9 @@ The sections of README.md and every public export, generated from this package's
   - [An obstacle is something that only a person can do](README.md#an-obstacle-is-something-that-only-a-person-can-do)
   - [The window tells the person that it is their turn](README.md#the-window-tells-the-person-that-it-is-their-turn)
   - [A snapshot still holds the page's secrets](README.md#a-snapshot-still-holds-the-pages-secrets)
+  - [A page that failed to load is empty](README.md#a-page-that-failed-to-load-is-empty)
   - [A password goes only to the site it belongs to](README.md#a-password-goes-only-to-the-site-it-belongs-to)
+  - [An action happens only on the element that the agent read](README.md#an-action-happens-only-on-the-element-that-the-agent-read)
   - [A signal stops a call that hangs](README.md#a-signal-stops-a-call-that-hangs)
   - [Cookie names can show that the user is signed in](README.md#cookie-names-can-show-that-the-user-is-signed-in)
 - [Test your shell with the conformance suite](README.md#test-your-shell-with-the-conformance-suite)
@@ -29,9 +31,13 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/browser-boundary`
 
-- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for its step.
+- `ACTION_REFUSALS`: Why a shell neither clicked, typed nor scrolled as asked: - `element_gone`: the page holds no element with this `ref` now.
+- `interface ActionDone`: What the answers of a shell that has clicked or typed share.
+- `type ActionRefusal`: One of `ACTION_REFUSALS`.
+- `interface ActionRefused`: The answer of a shell that has clicked nothing, typed nothing and pressed no key.
+- `interface AgentNavigateResult`: The result of `navigate()` as the agent reads it: without the known secrets, and with a number for each step.
 - `interface AgentObstacle`: An obstacle as the agent reads it.
-- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for its step.
+- `interface AgentPageSnapshot`: A page as the agent reads it: without the known secrets, and with a number for each step.
 - `interface ApprovedUpload`: A file to upload that the user approved.
 - `interface BlindTextFill`: A password to type, or another text that the agent never sees.
 - `class BrowserBoundaryError`: Thrown when the broker refuses something, and when the shell, the app's `secrets` function or its password store fails.
@@ -41,8 +47,11 @@ The sections of README.md and every public export, generated from this package's
 - `type BrowserPartition`: A browser profile: `public` holds no sign-ins, and `auth` holds the user's.
 - `interface BrowserShellAdapter`: One browser window, as the app drives it.
 - `interface BrowserSites`: The sites that each profile may open, such as `shop.example`, `*.shop.example` or `shop.example:8443`.
+- `interface ClickDone`: The answer of a shell that has clicked.
 - `createBrowserBroker()`: Puts a broker between an agent and a browser shell.
 - `interface DrawerState`: How to show the drawer, the pane where the user sees a site in the `auth` profile.
+- `interface ElementClick`: An element to click.
+- `interface ElementTarget`: An element to act on, with what must still be true of it at that moment.
 - `interface EndedHandoff`: How a handoff ended.
 - `type HandoffOutcome`: What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or nobody can tell (`unknown`).
 - `interface HandoffState`: Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`.
@@ -52,18 +61,25 @@ The sections of README.md and every public export, generated from this package's
 - `interface NavigateResult`: The page that `navigate()` ended on.
 - `interface NavigateTarget`: The page to open, for `navigate()`.
 - `interface Obstacle`: Something on a page that a person must do.
-- `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that only a person can take.
+- `OBSTACLE_KINDS`: The obstacles a shell may name, each one a step that a person may have to take.
 - `type ObstacleKind`: What is in the way on a page: a sign-in (`login`), a second code (`mfa`), a payment (`payment`), a check that the visitor is human (`captcha`), or a sign-in through another company (`oauth`).
 - `type PageChange`: How a profile came to show an address: - `loaded`: the page was loaded anew, so no field holds what a person typed before.
+- `type PageScroll`: How to scroll: by one window, or until an element can be seen.
 - `interface PageSnapshot`: A page as a list of its elements.
 - `interface PasswordFill`: The password to fill in, and the field for it.
+- `PREVENTED_EFFECTS`: What an action set off outside the page, and the shell stopped: - `download`: a file to save, also when a link seemed to open a page.
+- `type PreventedEffect`: One of `PREVENTED_EFFECTS`.
+- `interface ScrollDone`: The answer of a shell that has scrolled.
 - `interface SecretStore`: An app's store for the passwords of websites, each under a handle such as `shop`.
 - `interface SessionReadySignal`: What a shell can say about a sign-in.
 - `interface SnapshotNode`: One element of a page.
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
 - `interface StoredPassword`: A password with the one site that may get it.
+- `interface TextEntry`: A text to put into a field.
+- `interface TextEntryDone`: The answer of a shell that has put a text into a field.
 - `interface VerifiedOrigin`: The address of a page that a profile now shows, as the browser itself reports it and never the page.
 - `interface WaitingHandoff`: A handoff that still waits for its person, for `restoreHandoffs()`.
+- `interface WindowScroll`: Scrolls the page itself by the height of the window.
 - `interface WithheldPage`: What `navigate()` returns when the page opened and the app's secrets can't be read.
 
 ## Exports from `@buildanagent/browser-boundary/node`
@@ -76,9 +92,11 @@ The sections of README.md and every public export, generated from this package's
 
 ## Exports from `@buildanagent/browser-boundary/testing`
 
+- `interface FakeEffect`: What a page does when an element is clicked, or when Enter is pressed in a field.
 - `interface FakeFrame`: A frame inside a page or inside another frame, with elements of its own.
 - `interface FakePage`: One page, by its address, as a test scripts it.
-- `fakeShell()`: Makes a shell that opens the pages a test scripts, and records each text it typed, each file it uploaded and each address it opened outside.
+- `interface FakePageChange`: What a page changes while it stays open, as a script on it can.
+- `fakeShell()`: Makes a shell that opens the pages a test scripts, and records what it did there: each text, file, click and Enter, and each address it opened outside.
 - `interface FakeShell`: A `BrowserShellAdapter` that a test scripts and then reads back.
 - `interface FakeShellOptions`: The options of `fakeShell()`.
 - `memorySecretStore()`: Makes a `SecretStore` that holds `entries` by their handles, such as `{ shop: { site: "https://shop.example", password: "made-up" } }`.

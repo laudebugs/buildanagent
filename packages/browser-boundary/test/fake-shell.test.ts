@@ -15,6 +15,7 @@ test("a page needs only an address, and loads with status 200 and no obstacle", 
   assert.deepEqual(await shell.navigate({ partition: "public", url: "https://shop.example/" }), {
     finalUrl: "https://shop.example/",
     status: 200,
+    obstacles: [],
   });
 });
 
@@ -152,7 +153,7 @@ test("a page that moves by itself reports each address and ends on the last", as
 
 test("a page that moves during a fill keeps its address until then, and the fill is refused", async () => {
   const movesTo = "https://shop.example.evil.test/sign-in";
-  const { shell, target } = await openSignIn(SHOP, { movesTo, movesDuringFill: true });
+  const { shell, target } = await openSignIn(SHOP, { movesTo, movesDuringCall: true });
   shell.servePage({ url: movesTo });
   assert.equal((await shell.snapshotAccessibility({ partition: "auth" })).url, `${SHOP}/sign-in`);
   await assert.rejects(shell.blindInsertText({ ...target("Password"), text: PASSWORD }), {
@@ -208,7 +209,7 @@ test("a frame can move during a fill, and only its own refs end", async () => {
   const url = "https://mall.example/";
   const outerFrame = {
     url: "https://partner.example/",
-    frames: [{ ...form("Moves"), movesDuringFillTo: form("Moved") }],
+    frames: [{ ...form("Moves"), movesDuringCallTo: form("Moved") }],
   };
   const shell = fakeShell({ pages: [{ url, nodes: form("Page").nodes, frames: [outerFrame, form("Stays")] }] });
   await shell.navigate({ partition: "auth", url });
@@ -239,10 +240,10 @@ test("pages that move for ever reject", async () => {
 });
 
 test("a page that asks for a cookie loads with 401 and no elements without it", async () => {
-  const orders = { ...CART, url: `${SHOP}/orders`, needsCookie: "sid", obstacle: { kind: "payment" } as const };
+  const orders = { ...CART, url: `${SHOP}/orders`, needsCookie: "sid", obstacles: [{ kind: "payment" } as const] };
   const shell = fakeShell({ pages: [orders, { ...CART, cookies: { sid: "made-up" } }] });
   const open = (url: string) => shell.navigate({ partition: "auth", url });
-  assert.deepEqual(await open(orders.url), { finalUrl: orders.url, status: 401 });
+  assert.deepEqual(await open(orders.url), { finalUrl: orders.url, status: 401, obstacles: [] });
   assert.deepEqual((await shell.snapshotAccessibility({ partition: "auth" })).nodes, []);
   await open(CART.url);
   assert.equal((await open(orders.url)).status, 200);
@@ -294,8 +295,8 @@ test("the drawer's last state can be read back", async () => {
   assert.deepEqual(shell.drawer, { visible: true, showLocationBar: true });
 });
 
-test("the list of obstacles is login, mfa, payment, captcha and oauth", () => {
-  assert.deepEqual([...OBSTACLE_KINDS], ["login", "mfa", "payment", "captcha", "oauth"]);
+test("the list of obstacles starts with the steps of a sign-in and ends with a payment", () => {
+  assert.deepEqual([...OBSTACLE_KINDS], ["login", "oauth", "mfa", "captcha", "payment"]);
 });
 
 test("a page that changes its address keeps its elements, and only its load is reported as one", async () => {
@@ -334,4 +335,110 @@ test("going back brings a page back with what its fields held, and with new refs
 test("a page can't change its address to another site without a load", () => {
   const page = { url: `${SHOP}/list`, changesAddressTo: "https://shop.example.evil.test/list" };
   assert.throws(() => fakeShell({ pages: [page] }), { message: /can't change its address to another site/ });
+});
+
+/** A shell whose `auth` profile shows a page with these fields, and how to act on an element by its name. */
+async function openShop(page: Partial<FakePage>) {
+  const url = `${SHOP}/mugs`;
+  const shell = fakeShell({ pages: [{ url, ...page }, CART] });
+  await shell.navigate({ partition: "auth", url });
+  const read = () => shell.snapshotAccessibility({ partition: "auth" });
+  const { nodes } = await read();
+  const target = (wanted: string) => {
+    const node = nodes.find(({ name }) => name === wanted);
+    assert.ok(node);
+    const { ref: targetRef, role, name } = node;
+    const expected = { role, name };
+    return { partition: "auth", targetRef, expected, site: SHOP, sitesAround: [], refuseAt: [] } as const;
+  };
+  const valueHeldBy = async (wanted: string) => (await read()).nodes.find(({ name }) => name === wanted)?.value;
+  return { shell, target, valueHeldBy };
+}
+
+test("the records tell each click, each ordinary text and each Enter, which a cut text doesn't get", async () => {
+  const nodes = [
+    { role: "searchbox", name: "Search" },
+    { role: "link", name: "Cart" },
+  ];
+  const { shell, target } = await openShop({ nodes, maxLengths: { Search: 4 } });
+  await shell.enterText({ ...target("Search"), text: "mugs and cups", pressEnter: true });
+  await shell.enterText({ ...target("Search"), text: "mug", pressEnter: true });
+  await shell.clickElement(target("Cart"));
+  assert.deepEqual(shell.typed, [
+    { field: "Search", text: "mugs" },
+    { field: "Search", text: "mug" },
+  ]);
+  assert.deepEqual([shell.enterPressedIn, shell.clicked], [["Search"], ["Cart"]]);
+});
+
+test("a click whose page isn't scripted rejects, after the click was recorded", async () => {
+  const nodes = [{ role: "link", name: "About" }];
+  const { shell, target } = await openShop({ nodes, onClick: { About: { opens: `${SHOP}/about` } } });
+  await assert.rejects(shell.clickElement(target("About")), {
+    message: "no page is scripted for https://shop.example/about",
+  });
+  assert.deepEqual(shell.clicked, ["About"]);
+});
+
+test("a page whose load fails rejects when a call opens it, and is named in the answer to a click", async () => {
+  const lost = `${SHOP}/lost`;
+  const nodes = [{ role: "link", name: "Lost" }];
+  const { shell, target } = await openShop({ nodes, onClick: { Lost: { opens: lost } } });
+  shell.servePage({ url: lost, failsToLoad: true });
+  assert.deepEqual(await shell.clickElement(target("Lost")), { isDone: true, hasLoadFailed: true });
+  await assert.rejects(shell.navigate({ partition: "auth", url: lost }), { message: `${lost} failed to load` });
+});
+
+test("changePage() changes elements, their use and the obstacles, and keeps every ref", async () => {
+  const nodes = [
+    { role: "button", name: "Save" },
+    { role: "button", name: "Back" },
+  ];
+  const { shell, target } = await openShop({ nodes, obstacles: [{ kind: "login" }] });
+  const [save, back] = [target("Save"), target("Back")];
+  shell.changePage("auth", {
+    elements: { Save: { name: "Delete" } },
+    unusable: { Back: "disabled" },
+    obstacle: { kind: "payment" },
+  });
+  const snapshot = await shell.snapshotAccessibility({ partition: "auth" });
+  assert.equal(snapshot.nodes.find(({ ref }) => ref === save.targetRef)?.name, "Delete");
+  assert.deepEqual(snapshot.obstacles, [{ kind: "login" }, { kind: "payment" }]);
+  assert.deepEqual(await shell.clickElement(back), { isDone: false, reason: "not_usable" });
+  assert.deepEqual(await shell.clickElement({ ...back, refuseAt: ["payment"] }), {
+    isDone: false,
+    reason: "obstacle",
+  });
+});
+
+test("a click on a switch turns it, and a ticked radio button stays ticked", async () => {
+  const nodes = [
+    { role: "switch", name: "Dark", value: "false" },
+    { role: "radio", name: "Express", value: "true" },
+  ];
+  const { shell, target, valueHeldBy } = await openShop({ nodes });
+  await shell.clickElement(target("Dark"));
+  await shell.clickElement(target("Express"));
+  assert.deepEqual([await valueHeldBy("Dark"), await valueHeldBy("Express")], ["true", "true"]);
+});
+
+test("a choice changes only the list that it belongs to", async () => {
+  const nodes = [
+    { role: "combobox", name: "Colour", value: "Red" },
+    { role: "combobox", name: "Size", value: "Small" },
+  ];
+  const fieldKinds = { Colour: "list", Size: "list" } as const;
+  const choices = { Colour: ["Red", "Blue"], Size: ["Small", "Large"] };
+  const { shell, target, valueHeldBy } = await openShop({ nodes, fieldKinds, choices });
+  await shell.clickElement(target("Large"));
+  assert.deepEqual([await valueHeldBy("Colour"), await valueHeldBy("Size")], ["Red", "Large"]);
+});
+
+test("a page that comes back is scrolled as it was left, and a new one starts at its top", async () => {
+  const { shell } = await openShop({ heightInWindows: 3 });
+  await shell.scrollPage({ partition: "auth", site: SHOP, direction: "down" });
+  await shell.navigate({ partition: "auth", url: CART.url });
+  assert.equal(shell.scrollPosition("auth"), 0);
+  shell.goBack("auth");
+  assert.equal(shell.scrollPosition("auth"), 1);
 });

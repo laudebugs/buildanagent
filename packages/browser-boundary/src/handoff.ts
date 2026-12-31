@@ -17,6 +17,13 @@ import { isHttpsOrigin, isListed, mayBeStep } from "./sites.js";
 /** The page to hand over, for `handOver()`. */
 export interface HandoffTarget {
   readonly partition: BrowserPartition;
+  /**
+   * Which obstacle of the page the person clears. Pass one from a snapshot as it is, with its `stepNumber` if it has
+   * one. Without a number, you get the first of that `kind` that has none. When the page doesn't have the obstacle any
+   * more, the call fails with `handoff_not_possible`, also if another one of the same kind is there. Left out, the
+   * person gets the first obstacle of the page that may be handed over in this profile.
+   */
+  readonly obstacle?: { readonly kind: ObstacleKind; readonly stepNumber?: number };
   /** What `ctx.handoffId()` gives the tool that hands over. The signed request and the ending carry the same id. */
   readonly handoffId: string;
   /** Stops the call when it aborts. The page then isn't handed over. */
@@ -83,19 +90,57 @@ const hasWildcardHost = (address: string): boolean => new URL(address).hostname.
 /** Whether the step is a sign-in or a part of one, which the site's cookie proves. */
 export const isSignIn = (kind: ObstacleKind): boolean => kind === "login" || kind === "mfa" || kind === "oauth";
 
+/** An obstacle of a page, with the number of its step when it has one. */
+export interface NumberedObstacle {
+  readonly obstacle: Obstacle;
+  readonly stepNumber: number | undefined;
+}
+
+/** The obstacle that a tool asked for, or `undefined` when the page doesn't have it. */
+const findWanted = (
+  found: readonly NumberedObstacle[],
+  wanted: NonNullable<HandoffTarget["obstacle"]>,
+): NumberedObstacle | undefined =>
+  found.find(({ obstacle, stepNumber }) => obstacle.kind === wanted.kind && stepNumber === wanted.stepNumber);
+
+/**
+ * The obstacle that a person takes over: the one that the tool asked for, or the first that this profile may hand over.
+ * Throws when the page doesn't have it, and when it belongs in the other profile.
+ */
+export function chooseObstacle(
+  found: readonly NumberedObstacle[],
+  partition: BrowserPartition,
+  wanted: HandoffTarget["obstacle"],
+): Obstacle {
+  if (found.length === 0) {
+    throw notPossible("The page asks for nothing that only a person can do, so there is nothing to hand over.");
+  }
+  const mayGo = ({ obstacle }: NumberedObstacle) => mayBeHandedOver(obstacle.kind, partition);
+  // Without one that may go, the first says why nothing does.
+  const chosen = wanted === undefined ? (found.find(mayGo) ?? found[0]) : findWanted(found, wanted);
+  if (chosen === undefined) {
+    throw notPossible("The page doesn't ask for this step now. Take a snapshot to see what it asks for.");
+  }
+  if (!mayGo(chosen)) {
+    const message =
+      "A sign-in or a payment is never handed over in the public profile. Open the page in the auth profile, and " +
+      "hand it over there.";
+    throw new BrowserBoundaryError("auth_partition_required", message);
+  }
+  return chosen.obstacle;
+}
+
 /**
  * What a person takes over on a page: the details to sign, and the obstacle to show in the window. Only the obstacle
  * holds an address with one of `secrets` in it, or one that is too long to sign. Throws when the page can't be handed
  * over.
  */
 export function describeHandoff(
-  { url, isWithoutSite, obstacle }: PageSnapshot,
+  { url, isWithoutSite }: PageSnapshot,
+  { kind, externalUrl }: Obstacle,
   partition: BrowserPartition,
   secrets: readonly string[],
 ): { readonly details: HandoffDetails; readonly obstacle: Obstacle } {
-  if (obstacle === undefined) {
-    throw notPossible("The page asks for nothing that only a person can do, so there is nothing to hand over.");
-  }
   const { origin, protocol } = new URL(url);
   if (protocol !== "https:") {
     throw notPossible(
@@ -109,13 +154,6 @@ export function describeHandoff(
     throw notPossible(
       "This page can't be handed over, because the name of its site holds a secret, and a signed request would show it.",
     );
-  }
-  const { kind, externalUrl } = obstacle;
-  if (!mayBeHandedOver(kind, partition)) {
-    const message =
-      "A sign-in or a payment is never handed over in the public profile. Open the page in the auth profile, and " +
-      "hand it over there.";
-    throw new BrowserBoundaryError("auth_partition_required", message);
   }
   const details = { site: origin, obstacle: kind, partition };
   if (externalUrl === undefined || !mayBeStep(externalUrl)) return { details, obstacle: { kind } };

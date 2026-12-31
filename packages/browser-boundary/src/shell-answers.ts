@@ -43,14 +43,27 @@ function readObstacle(value: unknown): Obstacle {
     : { kind: knownKind, externalUrl: textOf(externalUrl, "an obstacle's address") };
 }
 
+/**
+ * The obstacles of a page in the order of `OBSTACLE_KINDS`, which a shell need not keep. Those of one kind stay in the
+ * shell's order. An obstacle that says the same as another one is dropped.
+ */
+function readObstacles(value: unknown): readonly Obstacle[] {
+  const obstacles = listOf(value, "the obstacles").map(readObstacle);
+  return OBSTACLE_KINDS.flatMap((kind) => {
+    const ofKind = obstacles.filter((obstacle) => obstacle.kind === kind);
+    const addresses = new Set(ofKind.map(({ externalUrl }) => externalUrl));
+    return [...addresses].map((externalUrl) => (externalUrl === undefined ? { kind } : { kind, externalUrl }));
+  });
+}
+
 /** The answer of `navigate()`. */
 export function readNavigateResult(value: unknown): NavigateResult {
-  const { finalUrl, status, obstacle } = fieldsOf(value, "the result of navigate()");
+  const { finalUrl, status, obstacles } = fieldsOf(value, "the result of navigate()");
   if (typeof status !== "number") throw new TypeError("the status is not a number");
   return {
     finalUrl: textOf(finalUrl, "the final address"),
     status,
-    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+    obstacles: readObstacles(obstacles),
   };
 }
 
@@ -74,16 +87,21 @@ function readNode(value: unknown): SnapshotNode {
   };
 }
 
-/** The answer of `snapshotAccessibility()`. */
+/**
+ * The answer of `snapshotAccessibility()`. It keeps no element and no obstacle of a page that failed to load, because a
+ * shell can list those of the browser's own error page.
+ */
 export function readSnapshot(value: unknown): PageSnapshot {
-  const { url, isWithoutSite, nodes, isTruncated, obstacle } = fieldsOf(value, "the snapshot");
-  return {
+  const { url, isWithoutSite, hasLoadFailed, nodes, isTruncated, obstacles } = fieldsOf(value, "the snapshot");
+  const snapshot: PageSnapshot = {
     url: textOf(url, "the snapshot's address"),
     ...(isWithoutSite === undefined ? {} : { isWithoutSite: booleanOf(isWithoutSite, "isWithoutSite") }),
+    ...(hasLoadFailed === undefined ? {} : { hasLoadFailed: booleanOf(hasLoadFailed, "hasLoadFailed") }),
     nodes: listOf(nodes, "the snapshot's elements").map(readNode),
     isTruncated: booleanOf(isTruncated, "isTruncated"),
-    ...(obstacle === undefined ? {} : { obstacle: readObstacle(obstacle) }),
+    obstacles: readObstacles(obstacles),
   };
+  return snapshot.hasLoadFailed ? { ...snapshot, nodes: [], isTruncated: false, obstacles: [] } : snapshot;
 }
 
 /** `=` ends a cookie's name and `;` ends its value, so a text with either is more than a name. */

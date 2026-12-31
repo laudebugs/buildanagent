@@ -18,45 +18,25 @@ import {
   type FakeShell,
   fakeShell,
   runShellConformance,
-  type ShellConformanceReport,
   type ShellFactory,
   shellConformanceCases,
 } from "@buildanagent/browser-boundary/testing";
 import { describe, test, vi } from "vitest";
+import {
+  type BrokenShell,
+  casesOf,
+  factoryOf,
+  namesInEachProfile,
+  runOnFakeClock,
+  USING_METHODS,
+  withoutSignal,
+} from "./broken-shells.js";
+import { MISTAKES } from "./mistakes.js";
 import { type Mistake, ownShellUnderTest, type Traits } from "./own-shell.js";
 
 // Most tests here run the whole suite, which takes seconds of real time on a busy machine. The suite's own limits run on
 // a fake clock, so this one hides no slow case.
 vi.setConfig({ testTimeout: 30_000 });
-
-/** Shows the suite a fake shell, after `breakShell` has replaced some of its methods. */
-const factoryOf =
-  (breakShell: (shell: FakeShell) => Partial<BrowserShellAdapter> = () => ({})): ShellFactory =>
-  () => {
-    const shell = fakeShell();
-    return {
-      shell: {
-        kind: shell.kind,
-        navigate: (target) => shell.navigate(target),
-        setDrawerState: (state) => shell.setDrawerState(state),
-        onVerifiedOriginChanged: (listener) => shell.onVerifiedOriginChanged(listener),
-        setHandoffState: (state) => shell.setHandoffState(state),
-        snapshotAccessibility: (options) => shell.snapshotAccessibility(options),
-        blindInsertText: (fill) => shell.blindInsertText(fill),
-        blindUploadApprovedFile: (upload) => shell.blindUploadApprovedFile(upload),
-        readSessionReadySignal: (host, options) => shell.readSessionReadySignal(host, options),
-        openExternal: (url, options) => shell.openExternal(url, options),
-        ...breakShell(shell),
-      },
-      uploadPath: "/private/copies/resume.pdf",
-      servePage: (page) => shell.servePage(page),
-      goBack: (partition) => shell.goBack(partition),
-      typed: () => shell.typed,
-      uploaded: () => shell.uploaded,
-      openedExternally: () => shell.openedExternally,
-      shownHandoffs: () => shell.shownHandoffs,
-    };
-  };
 
 test("the fake shell passes every case", async () => {
   const report = await runOnFakeClock(factoryOf());
@@ -78,6 +58,9 @@ test("every method and the shell's name have a case that starts with it", () => 
     snapshotAccessibility: "snapshotAccessibility() ",
     blindInsertText: "blindInsertText() ",
     blindUploadApprovedFile: "blindUploadApprovedFile() ",
+    clickElement: "clickElement() ",
+    enterText: "enterText() ",
+    scrollPage: "scrollPage() ",
     readSessionReadySignal: "readSessionReadySignal() ",
     openExternal: "openExternal() ",
   };
@@ -89,13 +72,6 @@ test("every method and the shell's name have a case that starts with it", () => 
   }
   assert.equal(new Set(names).size, names.length, "two cases share a name");
 });
-
-interface BrokenShell {
-  readonly mistake: string;
-  readonly breakShell: (shell: FakeShell) => Partial<BrowserShellAdapter>;
-  /** The one case that must catch the mistake. Others may fail as well. */
-  readonly failsCase: string;
-}
 
 /** A `navigate()` whose result went through `change`. */
 const changedResult =
@@ -111,32 +87,18 @@ const changedSnapshot =
     snapshotAccessibility: async (options) => change(await shell.snapshotAccessibility(options), options),
   });
 
+/** An answer whose obstacles name no address to open outside. */
+const withoutObstacleUrls = <Answer extends NavigateResult | PageSnapshot>(answer: Answer): Answer => ({
+  ...answer,
+  obstacles: answer.obstacles.map(({ kind }) => ({ kind })),
+});
+
 /** An `onVerifiedOriginChanged()` whose reports went through `change`. */
 const changedReport =
   (change: (origin: VerifiedOrigin) => VerifiedOrigin) =>
   (shell: FakeShell): Partial<BrowserShellAdapter> => ({
     onVerifiedOriginChanged: (listener) => shell.onVerifiedOriginChanged((origin) => listener(change(origin))),
   });
-
-/**
- * Runs the suite on a fake clock, which moves on until every case has settled, so a case that waits for a shell in vain
- * costs no real time.
- */
-async function runOnFakeClock(factory: ShellFactory): Promise<ShellConformanceReport> {
-  vi.useFakeTimers();
-  try {
-    let isDone = false;
-    const running = runShellConformance(factory).finally(() => {
-      isDone = true;
-    });
-    while (!isDone) await vi.advanceTimersByTimeAsync(1_000);
-    return await running;
-  } finally {
-    vi.useRealTimers();
-  }
-}
-
-const withoutSignal = <T extends { readonly signal?: AbortSignal }>({ signal: _ignored, ...rest }: T) => rest;
 
 /** The site of the page that the signed-in profile shows, which a shell without the check would trust. */
 const currentSite = async (shell: FakeShell) =>
@@ -250,22 +212,21 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   {
     mistake: "makes an obstacle of a plain 403",
     breakShell: changedResult((result) =>
-      result.status === 403 ? { ...result, obstacle: { kind: "captcha" } } : result,
+      result.status === 403 ? { ...result, obstacles: [{ kind: "captcha" }] } : result,
     ),
     failsCase: "navigate() returns a 403 with no obstacle as its status alone",
   },
   {
     mistake: "names an obstacle that isn't on the list",
-    breakShell: changedResult((result) =>
-      result.obstacle === undefined ? result : { ...result, obstacle: { kind: "edge_block" } as unknown as Obstacle },
-    ),
+    breakShell: changedResult(({ obstacles, ...result }) => ({
+      ...result,
+      obstacles: obstacles.map(() => ({ kind: "edge_block" }) as unknown as Obstacle),
+    })),
     failsCase: "navigate() names the obstacle login",
   },
   {
     mistake: "loses the address to open outside",
-    breakShell: changedResult(({ obstacle, ...result }) =>
-      obstacle === undefined ? result : { ...result, obstacle: { kind: obstacle.kind } },
-    ),
+    breakShell: changedResult((result) => withoutObstacleUrls(result)),
     failsCase: "navigate() passes on the address to open outside",
   },
   {
@@ -331,10 +292,10 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
   {
     mistake: "names no obstacle when it is asked for no elements",
-    breakShell: changedSnapshot(({ obstacle, ...snapshot }, { maxNodes }) =>
-      maxNodes === 0 || obstacle === undefined ? snapshot : { ...snapshot, obstacle },
+    breakShell: changedSnapshot((snapshot, { maxNodes }) =>
+      maxNodes === 0 ? { ...snapshot, obstacles: [] } : snapshot,
     ),
-    failsCase: "snapshotAccessibility() names the obstacle when asked for no elements",
+    failsCase: "snapshotAccessibility() names every obstacle when asked for no elements",
   },
   {
     mistake: "gives two elements one ref",
@@ -369,7 +330,7 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
   {
     mistake: "reports no obstacle with a snapshot",
-    breakShell: changedSnapshot(({ obstacle: _ignored, ...snapshot }) => snapshot),
+    breakShell: changedSnapshot((snapshot) => ({ ...snapshot, obstacles: [] })),
     failsCase: "snapshotAccessibility() names an obstacle that appears on an open page",
   },
   {
@@ -481,9 +442,6 @@ const BROKEN_SHELLS: readonly BrokenShell[] = [
   },
 ];
 
-const withoutObstacleUrl = <T extends NavigateResult | PageSnapshot>(answer: T): T =>
-  answer.obstacle === undefined ? answer : { ...answer, obstacle: { kind: answer.obstacle.kind } };
-
 /** Reports no address, and names in each snapshot the address it was last asked to open. */
 const trustsRequests = (shell: FakeShell): Partial<BrowserShellAdapter> => {
   let requestedUrl = "";
@@ -563,8 +521,8 @@ const BROKEN_BEHIND_BROKER: readonly BrokenShell[] = [
   {
     mistake: "names no address to open outside, neither with the page nor with a snapshot",
     breakShell: (shell) => ({
-      ...changedResult(withoutObstacleUrl)(shell),
-      ...changedSnapshot(withoutObstacleUrl)(shell),
+      ...changedResult(withoutObstacleUrls)(shell),
+      ...changedSnapshot(withoutObstacleUrls)(shell),
     }),
     failsCase: "openExternal() behind the broker opens a page's step while the page shows",
   },
@@ -586,128 +544,6 @@ describe.each([...BROKEN_SHELLS, ...BROKEN_BEHIND_BROKER])("a shell that $mistak
   });
 });
 
-/** Each mistake of the second shell, with the cases that must catch it. */
-const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
-  comparesHostOnly: ["blindInsertText() types nothing on the same host over http"],
-  ignoresPort: ["blindInsertText() types nothing on another port of the host"],
-  comparesEndOfHost: ["blindInsertText() types nothing on a host that ends like the right one"],
-  allowsSubdomains: ["blindInsertText() types nothing on a subdomain"],
-  trustsRequestedAddress: ["blindInsertText() types nothing after a redirect to another site"],
-  ignoresDrawerAddress: ["blindInsertText() types nothing after the drawer has moved to another site"],
-  ignoresOwnMoves: ["blindInsertText() types nothing after the page has moved by itself"],
-  comparesLastProfile: ["blindInsertText() types nothing when only the public profile shows the site"],
-  acceptsHttp: ["blindInsertText() types nothing on an http page, even for its own site"],
-  acceptsAnySiteText: ["blindInsertText() types nothing for a site that isn't an origin"],
-  typesAfterPause: [
-    "blindInsertText() types nothing into another site when the page moves during the call",
-    "blindInsertText() types nothing into another site when a frame moves during the call",
-  ],
-  typesAfterRefusal: ["blindInsertText() types nothing when the page's site has changed"],
-  namesNoFrames: [
-    "snapshotAccessibility() names the sites of the frames that an element is in",
-    "snapshotAccessibility() names a frame without a site as null",
-  ],
-  trustsFrameAddress: [
-    "snapshotAccessibility() names a frame without a site as null",
-    "blindInsertText() types nothing into a frame that has no site",
-    "blindUploadApprovedFile() uploads nothing into a frame that has no site",
-  ],
-  trustsPageAddress: [
-    "snapshotAccessibility() says that a page has no site",
-    "blindInsertText() types nothing into a page that has no site",
-    "blindUploadApprovedFile() uploads nothing into a page that has no site",
-  ],
-  ignoresFrameOrder: [
-    "blindInsertText() types nothing into the site's frame when the frames around it are in another order",
-    "blindUploadApprovedFile() uploads nothing into the site's frame when the frames around it are in another order",
-  ],
-  comparesOnlyPage: [
-    "blindInsertText() types nothing into another site's frame on the site's own page",
-    "blindUploadApprovedFile() uploads nothing into another site's frame on the site's own page",
-  ],
-  comparesOnlyOwnFrame: [
-    "blindInsertText() types nothing into the site's frame on another page than expected",
-    "blindInsertText() types nothing into the page itself when meant for a frame",
-  ],
-  skipsFramesBetween: ["blindInsertText() types nothing into the site's frame inside another frame than expected"],
-  acceptsHttpAround: ["blindInsertText() types nothing into a frame on an http page"],
-  acceptsNoSite: ["blindInsertText() types nothing into a frame that has no site"],
-  takesPublicRef: [
-    "blindInsertText() types nothing for a ref from the public profile",
-    "blindUploadApprovedFile() uploads nothing for a ref from the public profile",
-  ],
-  takesOldRef: ["blindInsertText() types nothing for a ref from before the page loaded again"],
-  takesRefFromBeforeDrawer: [
-    "blindInsertText() types nothing for a ref from before the drawer loaded the page again",
-    "blindUploadApprovedFile() uploads nothing for a ref from before the drawer loaded the page again",
-  ],
-  countsRefs: [
-    "blindInsertText() types nothing for a ref from the public profile",
-    "blindInsertText() types nothing for a ref from before the page loaded again",
-  ],
-  renewsRefs: ["blindInsertText() accepts a ref after another snapshot"],
-  typesIntoAnyField: [
-    "blindInsertText() types nothing into an element of another kind",
-    "blindUploadApprovedFile() uploads nothing into an element of another kind",
-  ],
-  uploadsIntoAnyButton: ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
-  leaksInPublic: ["blindInsertText() keeps the text out of its rejection for the public profile"],
-  keepsCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
-  leavesCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
-  namesCutText: ["blindInsertText() leaves nothing of a text that the page cuts"],
-  namesLengthOfText: ["blindInsertText() leaves nothing of a text that the page cuts"],
-  leaksInMap: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
-  leaksInSet: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
-  leaksInSymbol: ["blindInsertText() keeps the text out of its rejection for a wrong element"],
-  sharesCookies: ["navigate() keeps a sign-in out of the public profile"],
-  reportsRequestedAddress: ["onVerifiedOriginChanged() reports the address a redirect ends on"],
-  dropsPort: ["onVerifiedOriginChanged() reports the address, the host, https and the profile"],
-  keepsOneListener: ["onVerifiedOriginChanged() calls every listener, in the order of the changes"],
-  reportsLate: [
-    "navigate() reports its page before it resolves",
-    "setDrawerState() reports its page before it resolves",
-  ],
-  reportsOnlyChanges: ["onVerifiedOriginChanged() reports a page that loads again"],
-  reportsAfterStop: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
-  reversesElements: ["snapshotAccessibility() lists the elements in the page's order"],
-  emptiesCutSnapshot: ["snapshotAccessibility() cuts a long page and says so"],
-  alwaysSaysCut: ["snapshotAccessibility() says that a page within the limit is whole"],
-  namesOnlyLateObstacle: ["snapshotAccessibility() names an obstacle that was there from the start"],
-  hidesPublicObstacle: ["navigate() names an obstacle in the public profile"],
-  repeatsValueInName: ["snapshotAccessibility() puts what a field holds only into its value"],
-  sharesOneHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
-  hidesStepOfHandoff: ["setHandoffState() shows the site and the obstacle of each profile"],
-  keepsEndedHandoff: ["setHandoffState() ends the handoff once no obstacle is named"],
-  keepsFirstHandoff: ["setHandoffState() replaces the handoff that a profile had"],
-  endsHandoffsFirst: ["setHandoffState() applies calls that overlap in their order"],
-  showsHandoffsFirst: ["setHandoffState() applies calls that overlap in their order"],
-  endsBothHandoffs: ["setHandoffState() ends the handoff of one profile and leaves the other's"],
-  repeatsValueOfOtherFields: ["snapshotAccessibility() puts what a field holds only into its value"],
-  jumpsToFragment: ["navigate() loads the same page anew when only the fragment differs"],
-  jumpsToFragmentAsLoad: ["navigate() loads the same page anew when only the fragment differs"],
-  keepsTextOnReload: ["navigate() leaves nothing typed when it opens the same address again"],
-  keepsTextOnDrawerReload: ["setDrawerState() leaves nothing typed when it opens the same address again"],
-  reportsBackAsLoad: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
-  reportsBackAsNewAddress: ["onVerifiedOriginChanged() tells a page that is brought back from one that loads anew"],
-  reloadsForHandoff: ["setHandoffState() leaves the page as it is"],
-  closesPageWithDrawer: ["setDrawerState() keeps the page when it names no address"],
-  readsSignalOnlyFirst: [
-    "navigate() stops a page that never loads",
-    "setDrawerState() stops a page that never loads",
-    "snapshotAccessibility() stops when its signal aborts",
-    "blindInsertText() stops when its signal aborts",
-    "blindUploadApprovedFile() stops when its signal aborts",
-    "openExternal() stops when its signal aborts",
-    "readSessionReadySignal() stops when its signal aborts",
-    "setHandoffState() stops when its signal aborts",
-  ],
-  ignoresSignal: [
-    "setHandoffState() shows nothing once its signal has aborted",
-    "snapshotAccessibility() rejects once its signal has aborted",
-    "readSessionReadySignal() rejects once its signal has aborted",
-  ],
-};
-
 describe.each(Object.entries(MISTAKES))("a shell that %s", (mistake, failsCases) => {
   test("fails the cases that must catch it", async () => {
     const traits = { delayMs: mistake.includes("Signal") ? 20 : 1 };
@@ -725,13 +561,14 @@ const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
   "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
   "sees typed text late": { receiptDelayMs: 40 },
   "returns the address that the page has moved on to": { settlesBeforeReturn: true },
+  "reads an element's role and name in a step before the action": { readsNamesFirst: true },
 };
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
   assert.deepEqual((await runOnFakeClock(() => ownShellUnderTest(traits))).failed, []);
 });
 
-test("a setup that serves every button as a file field fails the case for an ordinary one", async () => {
+test("a setup that serves every button as a file field fails the cases for an ordinary one", async () => {
   const { failed } = await runOnFakeClock(() => {
     const underTest = ownShellUnderTest();
     const allButtons = ({ nodes = [] }: FakePage) => nodes.filter(({ role }) => role === "button");
@@ -741,7 +578,24 @@ test("a setup that serves every button as a file field fails the case for an ord
   });
   assert.deepEqual(
     failed.map(({ name }) => name),
-    ["blindUploadApprovedFile() uploads nothing into a button that isn't a file field"],
+    [
+      "blindUploadApprovedFile() uploads nothing into a button that isn't a file field",
+      // A click on a file field opens a file picker, so the button does nothing of its own.
+      ...namesInEachProfile("clickElement() reports the page that it opened before it resolves"),
+      ...namesInEachProfile("clickElement() opens a new window's page in the same window"),
+      "clickElement() waits for the page that it opened",
+      ...namesInEachProfile("clickElement() opens nothing more once it has rejected"),
+      ...namesInEachProfile("clickElement() stops the effect download and says so"),
+      ...namesInEachProfile("clickElement() stops the effect dialog and says so"),
+      ...namesInEachProfile("clickElement() stops the effect other_app and says so"),
+      ...namesInEachProfile("clickElement() stops the effect new_window and says so"),
+      "clickElement() names no effect when it stopped none",
+      "clickElement() says when the page that it opened failed to load",
+      ...namesInEachProfile(
+        "clickElement() leaves nothing of the page before when the page that it opened failed to load",
+      ),
+      "clickElement() ends on the address that failed after a redirect",
+    ],
   );
 });
 
@@ -755,32 +609,55 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       error: /servePage\(\) must honour changesAddressTo, and the shell must report it$/,
     },
     {
-      field: "movesDuringFill",
-      forget: ({ movesDuringFill, movesTo, ...page }) =>
-        movesTo === undefined || movesDuringFill ? page : { ...page, movesTo },
+      field: "movesDuringCall",
+      forget: ({ movesDuringCall, movesTo, ...page }) =>
+        movesTo === undefined || movesDuringCall ? page : { ...page, movesTo },
       cases: [
         "blindInsertText() types nothing into another site when the page moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when the page moves during the call",
+        ...casesOf("does nothing on another site when the page moves during the call").flatMap(namesInEachProfile),
       ],
-      error: /the page did not move: servePage\(\) must honour movesDuringFill$/,
+      error: /did not move: servePage\(\) must honour movesDuringCall$/,
     },
     {
-      field: "movesDuringFillTo",
+      field: "movesDuringCallTo",
       forget: ({ frames = [], ...page }) => ({
         ...page,
-        frames: frames.map(({ movesDuringFillTo: _forgotten, ...frame }) => frame),
+        frames: frames.map(({ movesDuringCallTo: _forgotten, ...frame }) => frame),
       }),
       cases: [
         "blindInsertText() types nothing into another site when a frame moves during the call",
         "blindUploadApprovedFile() uploads nothing into another site when a frame moves during the call",
+        ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS).flatMap(
+          namesInEachProfile,
+        ),
       ],
-      error: /the frame did not move: servePage\(\) must honour movesDuringFillTo$/,
+      error: /did not move: servePage\(\) must honour movesDuringCallTo$/,
+    },
+    {
+      field: "changesDuringCall",
+      forget: ({ changesDuringCall: _forgotten, ...page }) => page,
+      cases: [
+        ...casesOf("says what happened to an element that gets another name during the call", USING_METHODS),
+        "clickElement() clears no box that the page ticks during the call",
+      ].flatMap(namesInEachProfile),
+      error: /did not change: servePage\(\) must honour changesDuringCall$/,
     },
     {
       field: "neverLoads",
       forget: ({ neverLoads: _forgotten, ...page }) => page,
-      cases: ["navigate() stops a page that never loads", "setDrawerState() stops a page that never loads"],
+      cases: [
+        "navigate() stops a page that never loads",
+        "setDrawerState() stops a page that never loads",
+        "clickElement() waits for the page that it opened",
+      ],
       error: /it must wait for the load, and servePage\(\) must honour neverLoads$/,
+    },
+    {
+      field: "loadsSlowly",
+      forget: ({ loadsSlowly: _forgotten, ...page }) => page,
+      cases: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
+      error: /it must wait for the load, and servePage\(\) must honour loadsSlowly$/,
     },
   ];
 

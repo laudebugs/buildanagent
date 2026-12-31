@@ -216,7 +216,7 @@ class Scene {
       kind: "history",
       navigate: async ({ url }) => {
         openPage(url);
-        return { finalUrl: url, status: 200, obstacle: OBSTACLE };
+        return { finalUrl: url, status: 200, obstacles: [OBSTACLE] };
       },
       setDrawerState: async ({ url }) => {
         if (url !== undefined) openPage(url);
@@ -238,12 +238,15 @@ class Scene {
           url: SHOP + path,
           nodes: [{ ref: "e1", role: "textbox", name: "Card number", value: "4111" }],
           isTruncated: false,
-          obstacle: OBSTACLE,
+          obstacles: [OBSTACLE],
         };
       },
       readSessionReadySignal: async () => ({ cookieNames: [] }),
       blindInsertText: notUsed,
       blindUploadApprovedFile: notUsed,
+      clickElement: notUsed,
+      enterText: notUsed,
+      scrollPage: notUsed,
       openExternal: notUsed,
     };
     const sites = { public: [], auth: [HOST] };

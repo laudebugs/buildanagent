@@ -51,7 +51,7 @@ Hand the browser over where only a person may act. At a login wall, a payment or
 - In the `public` profile, a sign-in, a second code or a payment isn't handed over. The agent reads that it should open the page in the `auth` profile. "Prove you're human" can still be handed over there.
 - The app names one cookie per site that means "signed in". For a restart it keeps only whether that cookie was there before. A site without an entry gives `unknown`.
 - After a cancel, the agent may open the same address again, freshly loaded. A reload by the page itself doesn't count.
-- When the address held a secret and the program restarted, our code looks at the page once and shows the agent nothing. It gives the window the page's current address if the page still asks.
+- When the address held a secret and the program restarted, our code looks at the page once and shows the agent nothing. It gives the window the page's current address if the page still asks. **Replaced by the owner on 2026-12-31 (`Z4b4`):** the window shows no address then.
 
 **Proposed by the builder and accepted by the coordinator:** the broker supplies both `checkHandoff` and `onHandoffEnd`, and matches an answer to its handoff by call id (replaced later by `handoffId`). A call that already runs in the profile ends with an error when the handover starts, and the agent reads what may have happened.
 
