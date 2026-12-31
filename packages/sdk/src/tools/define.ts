@@ -80,10 +80,9 @@ export function preparedSchemaOf(tool: ToolDefinition<unknown, unknown>): Prepar
  *
  * Throws an `SdkError`, code `invalid_tool_definition`, when the name breaks the tool-name rule (1 to 64 characters
  * from `A-Z`, `a-z`, `0-9`, `_` and `-`), the description or `execute` is missing, `exposure` is not one of its three
- * values, `executionMode` is neither `parallel` nor `sequential`, `resourceKey` or `progressKey` is not a function, `effect`
- * has a `lookUp`, `lookUpTimeoutMs` or `safeToRepeat` of the wrong kind,
- * a raw JSON Schema does not compile or names a draft other than 2020-12 or 7, or a Standard Schema cannot describe
- * itself as JSON Schema.
+ * values, `executionMode` is neither `parallel` nor `sequential`, `resourceKey` or `progressKey` is not a function,
+ * `effect` has a `lookUp`, `lookUpTimeoutMs` or `safeToRepeat` of the wrong kind, a raw JSON Schema does not compile or
+ * names a draft other than 2020-12 or 7, or a Standard Schema cannot describe itself as JSON Schema.
  */
 export function defineTool<I, S = unknown, A = unknown>(definition: ToolDefinition<I, S, A>): ToolDefinition<I, S, A> {
   const tool = Object.freeze({ ...definition });

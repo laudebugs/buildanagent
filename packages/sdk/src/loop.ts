@@ -112,7 +112,7 @@ export interface LoopSetup {
   readonly checkHandoff?: HandoffCheck;
   /** Hears how each handoff ended, or `undefined` when the app has no such function. */
   readonly onHandoffEnd?: HandoffEndListener;
-  /** The open writes of the context that a `continueRun()` starts from. */
+  /** The open writes that the run starts with. */
   readonly openWrites: readonly OpenWrite[];
   /** Whether the app says that a person can be asked about a call that may repeat a write. */
   readonly interactive: boolean;

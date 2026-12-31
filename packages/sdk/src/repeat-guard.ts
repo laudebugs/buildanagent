@@ -157,25 +157,18 @@ export async function settleOrDecide(
 ): Promise<RepeatDecision> {
   const { writes: matching, ruleError } = open.repeatedBy(tool, input);
   if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
-  // A write that a retry has settled holds no call. It only gives its key to an identical one.
-  const repeated = matching.filter((write) => !open.isRetried(write));
-  const repeatedIds = new Set(idsOf(repeated));
-  const mayRepeat = ({ callId }: OpenWrite) => repeatedIds.has(callId);
   // A write that was found since the person's yes stops the call after all, because the person didn't know of that.
   const isAllowed = (write: OpenWrite) => allowed.has(write.callId) && !open.isFound(write);
-  // Allowed writes and found ones are about to be settled, so they take no room.
-  const taking = () => open.ofTool(tool).filter((write) => !allowed.has(write.callId) && write.settled === undefined);
-  const isFull = () => taking().length >= REPEATS.maxOpenWrites;
-
-  const undecided = isFull() ? taking() : repeated.filter((write) => !isAllowed(write));
-  // Another call of the message looked these up. The model planned this one without knowing what that showed.
-  const foundBefore = repeated.filter((write) => open.isFound(write));
   const retried = open.sameKeyRetryOf(
     matching.filter((write) => !isAllowed(write)),
     input,
   );
   if (retried !== undefined) return { kind: "same_key", write: retried };
-  if (undecided.length === 0 && foundBefore.length === 0) return { kind: "run" };
+
+  // A write that a retry has settled holds no call. It only gives its key to an identical one.
+  const repeated = matching.filter((write) => !open.isRetried(write));
+  // Another call of the message looked these up. The model planned this one without knowing what that showed.
+  const foundBefore = repeated.filter((write) => open.isFound(write));
   if (foundBefore.length > 0) {
     run.onSettled(foundBefore);
     open.markTold(idsOf(foundBefore));
@@ -183,18 +176,41 @@ export async function settleOrDecide(
     return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
   }
 
+  const wasFull = isFull(open, tool, allowed);
+  const undecided = wasFull ? writesTakingRoom(open, tool, allowed) : repeated.filter((write) => !isAllowed(write));
+  if (undecided.length === 0) return { kind: "run" };
   const results = await lookUpAll(open, tool, undecided, run);
   if (results === undefined) return { kind: "aborted" };
-  const inEffect = results.inEffect.filter(mayRepeat);
-  const notInEffect = results.notInEffect.filter(mayRepeat);
-  const unresolved = isFull() ? results.unresolved : results.unresolved.filter(mayRepeat);
-  if (inEffect.length > 0) {
-    open.markTold(idsOf(inEffect));
-    return { kind: "found", inEffect, notInEffect, unresolved: unresolved.filter(mayRepeat) };
+  const ofThisCall = onlyFor(repeated, results);
+  if (ofThisCall.inEffect.length > 0) {
+    open.markTold(idsOf(ofThisCall.inEffect));
+    return { kind: "found", ...ofThisCall };
   }
-  if (unresolved.length === 0) return { kind: "not_in_effect", writes: notInEffect };
+  const isStillFull = isFull(open, tool, allowed);
+  const { unresolved } = isStillFull ? results : ofThisCall;
+  if (unresolved.length === 0) return { kind: "not_in_effect", writes: ofThisCall.notInEffect };
   // A new question shows the allowed writes too, because its yes takes the place of the earlier one.
   return { kind: "unresolved", writes: [...open.ofTool(tool).filter(isAllowed), ...unresolved] };
+}
+
+/** The open writes of `tool` that count towards its limit: neither settled nor about to be, by a person's yes. */
+function writesTakingRoom(open: OpenWrites, tool: AnyTool, allowed: ReadonlySet<string>): readonly OpenWrite[] {
+  return open.ofTool(tool).filter(({ callId, settled }) => settled === undefined && !allowed.has(callId));
+}
+
+function isFull(open: OpenWrites, tool: AnyTool, allowed: ReadonlySet<string>): boolean {
+  return writesTakingRoom(open, tool, allowed).length >= REPEATS.maxOpenWrites;
+}
+
+/** The part of `results` that is about `writes`. */
+function onlyFor(writes: readonly OpenWrite[], results: LookUpResults): LookUpResults {
+  const ids = new Set(idsOf(writes));
+  const isOfThese = ({ callId }: OpenWrite) => ids.has(callId);
+  return {
+    inEffect: results.inEffect.filter(isOfThese),
+    notInEffect: results.notInEffect.filter(isOfThese),
+    unresolved: results.unresolved.filter(isOfThese),
+  };
 }
 
 /** What a reason says of an earlier write. */

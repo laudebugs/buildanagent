@@ -558,7 +558,7 @@ export class HookRunner {
       if (verdict.kind === "not_in_effect") continue;
       const outcome = await this.#askOrRefuse(repeats, guardedCall, verdict.writes, asking);
       if ("blocked" in outcome || "paused" in outcome) return { stopped: outcome };
-      // So did the person who said yes.
+      // The person took a while to answer, so look again.
       beforeRun = outcome.beforeRun;
     }
     return { keyCallId: call.callId, beforeRun };
