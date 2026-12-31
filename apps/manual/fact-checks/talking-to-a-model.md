@@ -354,14 +354,20 @@ The Key points section restates the chapter's thesis and each section's main cla
 | 234 | Exercise 2's closing line: `pnpm test` in `verify/vercel-ai-sdk` runs `tsc -p tsconfig.json && node scripts/run-examples.mjs examples`, and `git checkout -- verify/vercel-ai-sdk` from the repository root restores the example and its results | § Exercises, 2 | ✅ | `verify/vercel-ai-sdk/package.json`, `scripts.test`; the runner writes `results/transcripts/` (row above) |
 | 235 | Exercise 3 (paper) keeps its text, with `max_tokens` still checked by row 96; the bold title is on its own line and the text is split into two paragraphs, the five changes and the question | § Exercises, 3 | ✅ | Compared with the text before T86b; the five changes, the three habits and the prefix-check page are unchanged, so the rows behind them are unaffected |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 236 | LangChain's `stream()` in `streamMode: "updates"` yields one chunk per step: `model_request`, `tools`, `model_request` | [[lst:langchain-updates]], [[fig:resent-history]] | ✅ | `verify/langchain/examples/08-streaming.ts` passes, and its transcript differs from the 1.6.7 run only in the version fields |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 205 |
+| ✅ confirmed | 206 |
 | ✏️ corrected | 15 (rows 12, 17, 24, 38, 49, 91, 93, 103, 108, 116, 133, 140, 146, 205 and 217) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 15 (rows 16, 31, 57, 75, 164, 168, 171, 174, 177, 178, 188, 191, 196, 197 and 214) |
-| Total | 235 |
+| Total | 236 |
 
 A row corrected in place (140 and 133) is ✏️, and so is the correction row that records the change (146 and 205), as in Chapter 1's rows 134 and 135, so each correction counts as two ✏️ rows.
 
