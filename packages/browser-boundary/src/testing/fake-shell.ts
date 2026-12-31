@@ -643,7 +643,9 @@ class ScriptedShell implements FakeShell {
     };
     const label = page.hiddenBoxes?.[element.node.name];
     if (label !== undefined && label !== "label_visible") return refusedFor("not_usable");
-    return isDisabledOrCovered(element) || isDisabledOrCovered(listOf(document, element)) ? refusedFor("not_usable") : element;
+    return isDisabledOrCovered(element) || isDisabledOrCovered(listOf(document, element))
+      ? refusedFor("not_usable")
+      : element;
   }
 
   /** The field of an action into which a person could type, or why the action may not use it. */
