@@ -713,21 +713,31 @@ async function endUnaskedHandoffs(state: LoopState): Promise<void> {
   for (const call of [...state.unasked.keys()]) await endUnaskedHandoff(state, call);
 }
 
-/** Runs the response's tool calls as the pipeline schedules them, recording each result in model order. */
-async function runTools(state: LoopState, message: AssistantMessage): Promise<readonly ToolCallResult[]> {
+/**
+ * Runs the calls of `batch` as the pipeline schedules them, recording each result in model order, and then asks a person
+ * about each call whose tool wants one. `hooks` adds to the pipeline callbacks that every batch shares.
+ */
+async function runBatch(
+  state: LoopState,
+  batch: AssistantMessage,
+  tools: readonly AnyTool[],
+  hooks: Partial<PipelineContext>,
+): Promise<readonly ToolCallResult[]> {
   const asks: ToolCallResult[] = [];
   try {
-    const results = await runToolCalls(message, state.active, {
-      ...pipelineOf(state, asks),
-      ...state.hooks.pipelineHooks(),
-    });
-    const answered = asks.length === 0 ? results : await askPerson(state, results, asks);
-    // The model reads what was found once no call of its message waits any more.
-    if (state.pending.length === 0) state.repeats?.forgetSettled();
-    return answered;
+    const results = await runToolCalls(batch, tools, { ...pipelineOf(state, asks), ...hooks });
+    return asks.length === 0 ? results : await askPerson(state, results, asks);
   } finally {
     await endUnaskedHandoffs(state);
   }
+}
+
+/** Runs the response's tool calls. */
+async function runTools(state: LoopState, message: AssistantMessage): Promise<readonly ToolCallResult[]> {
+  const results = await runBatch(state, message, state.active, state.hooks.pipelineHooks());
+  // The model reads what was found once no call of its message waits any more.
+  if (state.pending.length === 0) state.repeats?.forgetSettled();
+  return results;
 }
 
 /**
@@ -1035,7 +1045,6 @@ async function runApproved(
   state: LoopState,
   message: AssistantMessage,
   approved: readonly Extract<Verdict, { kind: "run" }>[],
-  asks: ToolCallResult[],
   recheck: Recheck | undefined,
 ): Promise<ApprovedRun> {
   const held = new Set<string>();
@@ -1046,8 +1055,7 @@ async function runApproved(
     approved.map(({ call, request }) => [call.callId, termsOfRequest(state, request, recheck)] as const),
   );
   const verdictOf = new Map(approved.map((verdict) => [verdict.call.callId, verdict]));
-  const ctx: PipelineContext = {
-    ...pipelineOf(state, asks),
+  const hooks: Partial<PipelineContext> = {
     approved: true,
     beforeRunOf: ({ callId }, tool) => {
       const verdict = verdictOf.get(callId);
@@ -1074,12 +1082,7 @@ async function runApproved(
     message,
     approved.map((verdict) => verdict.call),
   );
-  try {
-    const results = await runToolCalls(batch, state.setup.tools, ctx);
-    return { ran: asks.length > 0 ? await askPerson(state, results, asks) : results, held };
-  } finally {
-    await endUnaskedHandoffs(state);
-  }
+  return { ran: await runBatch(state, batch, state.setup.tools, hooks), held };
 }
 
 /**
@@ -1107,18 +1110,18 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input });
     recordResult(state, { call, result });
   }
-  const asks: ToolCallResult[] = [];
   const { message } = setup;
   if (message === undefined) return undefined;
   const approved = of("run");
   const { ran: results, held } =
-    approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, asks, setup.recheck);
+    approved.length === 0 ? NONE_APPROVED : await runApproved(state, message, approved, setup.recheck);
   for (const waiting of of("wait")) keepPending(state, waiting);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...held]);
   // The model's own calls, not the approved ones, which carry the signed input.
   const again = setup.open.flatMap(({ call }) => (refused.has(call.callId) ? [call] : []));
   if (again.length > 0) {
-    const pipeline = pipelineOf(state, asks);
+    // None of these calls runs, so no tool can ask for a person.
+    const pipeline = pipelineOf(state, []);
     // A held call was announced when the approved calls began.
     const onStart = (call: ToolCall) => (held.has(call.callId) ? undefined : pipeline.onStart?.(call));
     // A held call's request was verified, and the run signed it only for a tool it had sent, so the call keeps its
