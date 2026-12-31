@@ -145,7 +145,7 @@ async function lookUpAll(
   const settled = writes.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
   if (settled.length > 0) run.onSettled(settled);
   open.markFound(idsOf(inEffect));
-  open.settle(idsOf(notInEffect));
+  open.forget(idsOf(notInEffect));
   open.update(unresolved);
   return { inEffect, notInEffect, unresolved };
 }

@@ -192,13 +192,13 @@ export class OpenWrites {
   }
 
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
-  settle(callIds: readonly string[]): void {
+  forget(callIds: readonly string[]): void {
     for (const callId of callIds) this.#writes.delete(callId);
   }
 
   /** Settles the writes that a person allowed a call to repeat, but none that was found since: they didn't know of it. */
   settleAllowed(callIds: Iterable<string>): void {
-    this.settle([...callIds].filter((callId) => this.#writes.get(callId)?.settled === undefined));
+    this.forget([...callIds].filter((callId) => this.#writes.get(callId)?.settled === undefined));
   }
 
   /**

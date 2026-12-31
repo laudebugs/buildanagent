@@ -209,7 +209,7 @@ describe("a retry with the first call's key", () => {
 
 test("settling some open writes leaves the others", () => {
   const open = openAfter({}, { callId: "c2" }, { callId: "c3" });
-  open.settle(["c1", "c3", "unheard-of"]);
+  open.forget(["c1", "c3", "unheard-of"]);
   assert.deepEqual(idsOf(open), ["c2"]);
 });
 
