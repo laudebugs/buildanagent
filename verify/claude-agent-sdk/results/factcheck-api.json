@@ -1,22 +1,18 @@
 {
   "package": "@anthropic-ai/claude-agent-sdk@0.3.355",
-  "checkedAt": "2026-12-29T12:36:07.738Z",
+  "checkedAt": "2026-12-30T00:44:36.602Z",
   "checks": {
     "functions": {
-      "documented": 13,
+      "documented": 17,
       "actual": 25,
       "undocumented": [
         "archiveSession",
-        "copySubagentsForFork",
-        "copyTranscriptForFork",
         "deleteSession",
         "filterEscalatingDefaultMode",
         "foldSessionSummary",
         "getSubagentMessages",
         "importSessionToStore",
         "listSubagents",
-        "loadRemoteControlHost",
-        "readUsageStats",
         "unarchiveSession"
       ],
       "notInPackage": []

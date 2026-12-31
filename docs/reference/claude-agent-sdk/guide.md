@@ -89,6 +89,8 @@ The three tool options sound alike but do different jobs:
 - **`allowedTools`** *auto-approves*. Unlisted tools stay available and fall through to the permission flow.
 - **`disallowedTools`** *removes and denies*, even in `bypassPermissions` mode. **[verified: 03c]**
 
+If you pass inline `settings` or `sandbox`, set `settingsDelivery` too. Leaving it unset is deprecated: a later release changes the default from `'argv'` to `'initialize'`. `'initialize'` sends the settings over stdin, so other users of the machine can't read them on the command line, and it needs Claude Code 2.1.327 or later. A few launches still need `'argv'`, such as a cloud session or your own `--settings` in `extraArgs` (`sdk.d.ts`, [changelog](https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md) 0.3.345).
+
 ## 5. Custom tools are in-process MCP servers
 
 You define a tool with `tool()` and register it by wrapping it in `createSdkMcpServer()`:
@@ -240,7 +242,7 @@ To cut first-message latency, `startup()` and `prewarm()` spawn the CLI early. Y
 
 ## 13. The CLI compacts context on its own and enforces budgets after each response
 
-The CLI compacts context on its own. You can steer compaction with CLAUDE.md instructions or a `PreCompact` hook, but no option replaces the algorithm (`agent-loop.md`). For spend, the result's `total_cost_usd` and `modelUsage` report cost, and `getContextUsage()` breaks context down by category (`cost-tracking.md`). The `maxBudgetUsd` cap acts only after the response that crosses it, so a run can overshoot by one response. Set the cap with that headroom in mind.
+The CLI compacts context on its own. You can steer compaction with CLAUDE.md instructions or a `PreCompact` hook, but no option replaces the algorithm (`agent-loop.md`). For spend, the result's `total_cost_usd` and `modelUsage` report cost, and `getContextUsage()` breaks context down by category (`cost-tracking.md`). The `maxBudgetUsd` cap acts only after the response that crosses it, so a run can overshoot by up to one response, plus whatever running subagents spend before they stop (`agent-loop.md`). Set the cap with that headroom in mind.
 
 ## 14. Production agents need isolation, durable sessions and explicit limits
 
