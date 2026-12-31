@@ -115,7 +115,7 @@ Extensions import a set of modules that Pi supplies at run time: `pi-agent-core`
 
 ## 7. Steering and follow-up messages queue around a running turn
 
-A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** Since 1.8.0, the rule also covers prompts sent to an idle session: if another prompt starts a run while this one is still in its input handlers or auth checks, as with two calls in the same tick, this one queues by its `streamingBehavior` or is rejected (`sdk.md`). Two methods make the choice (`sdk.md`):
+A message sent while a run is streaming must say how it joins the run. `prompt()` without that choice rejects instead of guessing. **[verified: 04]** Since 1.8.0, the rule can also apply to a prompt sent to an idle session. If another prompt starts a run while this one is still in its input handlers or auth checks, as with two calls in the same tick, this one queues by its `streamingBehavior` or is rejected (`sdk.md`). Two methods make the choice (`sdk.md`):
 - `steer(text)` enters after the current assistant turn and its tool calls.
 - `followUp(text)` enters after the run finishes its pending work.
 
