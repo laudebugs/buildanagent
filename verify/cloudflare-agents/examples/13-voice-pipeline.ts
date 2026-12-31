@@ -122,14 +122,20 @@ export class Concierge extends VoiceAgent<Env> {
 /** The agent the test talks to: a Concierge that also counts finished model streams and reports what happened. */
 export class TestedConcierge extends Concierge {
   modelFinished = 0;
+  modelError = "";
 
   /** Reads a copy of each reply to its end, because the mixin stops reading while it waits for speech. */
   override async onTurn(heard: string, context: VoiceTurnContext) {
     const reply = await super.onTurn(heard, context);
     const [forMixin, forTest] = reply.tee();
-    forTest.pipeTo(new WritableStream()).then(() => {
-      this.modelFinished++;
-    });
+    forTest.pipeTo(new WritableStream()).then(
+      () => {
+        this.modelFinished++;
+      },
+      (error) => {
+        this.modelError = String(error);
+      },
+    );
     return forMixin;
   }
 
@@ -150,6 +156,7 @@ export class TestedConcierge extends Concierge {
       ttsSawAbort: this.tts.sawAbort,
       interrupts: this.interrupts,
       modelFinished: this.modelFinished,
+      modelError: this.modelError,
       frames: this.transcriber.frames,
       history: this.getConversationHistory(),
     };
@@ -244,10 +251,14 @@ export async function test(env: Env, h: Harness) {
   // The mixin can speak the first sentence before the model stream has closed, and the transcript records the model's
   // response when the stream closes. This wait fixes the order. The mixin itself stops reading at the end of the text
   // until the held sentence is spoken, so TestedConcierge reads the stream to its end.
-  check(
-    await h.until(async () => (await agent.snapshot()).modelFinished === 2, 5000),
-    "turn 2's model stream finished before the held sentence is checked",
-  );
+  const streamSettled = async () => {
+    const { modelFinished, modelError } = await agent.snapshot();
+    return modelFinished === 2 || modelError !== "";
+  };
+  const settled = await h.until(streamSettled, 5000);
+  const { modelError } = await agent.snapshot();
+  if (modelError) throw new Error(`the model stream failed: ${modelError}`);
+  check(settled, "turn 2's model stream finished before the held sentence is checked");
   check(
     await h.until(
       () =>

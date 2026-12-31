@@ -1,8 +1,9 @@
 // Classify API mismatches whose missing name exists only after the pinned release.
 // "Newer" means the cloudflare/agents main branch, which developers.cloudflare.com and the repo docs track.
-// results/latest-releases.json, which this script writes, lists npm's latest releases. Sparse-clones main's package sources (no install, no scripts) and greps them;
-// also checks npm for a release newer than the pin. A mismatch counts as ahead of release when
-// every missing name (or missing subpath export) appears on main and not in the pinned .d.ts files.
+// Sparse-clones main's package sources (no install, no scripts) and greps them. Also checks npm for a release
+// newer than the pin, and writes npm's latest releases to results/latest-releases.json.
+// A mismatch counts as ahead of release when every missing name (or missing subpath export) appears on main and
+// not in the pinned .d.ts files.
 // Rewrites results/typecheck-docs.json, marking such files status "ahead-of-release".
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
