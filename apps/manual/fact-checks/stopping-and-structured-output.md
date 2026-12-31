@@ -284,19 +284,26 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 164 | Pi 1.11.0 sets no cap on turns, and a run ends after a batch of tool calls whose results all set `terminate: true` | Opening, [[tbl:default-caps]], § A schema | ✅ | Rows 7 and 49, checked again: `packages/agent/src/agent-loop.ts` at `v1.11.0` has no turn limit, and `verify/pi/examples/08-triage-agent.ts` passes |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 165 | When a workflow step asks for structured output, Cloudflare Think adds a done tool and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0. `:7825` prepares it only when the step has an output schema |
+| 166 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
+
 ## Re-checked on the AI SDK 7.1.17 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 165 | Since 7.0.181 the AI SDK's result has a second field, `stoppedBy`, and it is `"stop-condition"` for the capped run, while `finishReason` stays `"tool-calls"` | § Two stop reasons, key points | ✏️ | Corrects rows 28, 72, 128 and 133, which found no such field in 7.0.173. Loop Control at tag `ai@7.1.17` (`04-loop-control.mdx`): "`finishReason` only describes the last model call". `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` checks both values on the run of the listing |
-| 166 | A capped run returns without an error; `stoppedBy` is `"stop-condition"` for a cap and for a done tool alike; only the `ToolLoopAgent`'s default cap logs a warning | § Two stop reasons, key points | ✏️ | Corrects row 34. The same page lists four values, `model`, `stop-condition`, `tool-without-execute` and `approval`, and none names the condition. `hasToolCall` is a stop condition too. Example 07 checks the warning (row 21) |
-| 167 | At 7.1.17, `ToolLoopAgent` still stops after 20 steps, `generateText` after one, there are still seven finish reasons, and the quotes from Loop Control and Generating Structured Data still stand | Opening, § Two stop reasons, § A schema | ✅ | `verify/vercel-ai-sdk/results/factcheck-api.json` for the 20; `01-generate-text.mdx`, "Default: isStepCount(1)."; the quotes were searched for in the mirror at tag `ai@7.1.17` |
+| 167 | Since 7.0.181 the AI SDK's result has a second field, `stoppedBy`, and it is `"stop-condition"` for the capped run, while `finishReason` stays `"tool-calls"` | § Two stop reasons, key points | ✏️ | Corrects rows 28, 72, 128 and 133, which found no such field in 7.0.173. Loop Control at tag `ai@7.1.17` (`04-loop-control.mdx`): "`finishReason` only describes the last model call". `verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts` checks both values on the run of the listing |
+| 168 | A capped run returns without an error; `stoppedBy` is `"stop-condition"` for a cap and for a done tool alike; only the `ToolLoopAgent`'s default cap logs a warning | § Two stop reasons, key points | ✏️ | Corrects row 34. The same page lists four values, `model`, `stop-condition`, `tool-without-execute` and `approval`, and none names the condition. `hasToolCall` is a stop condition too. Example 07 checks the warning (row 21) |
+| 169 | At 7.1.17, `ToolLoopAgent` still stops after 20 steps, `generateText` after one, there are still seven finish reasons, and the quotes from Loop Control and Generating Structured Data still stand | Opening, § Two stop reasons, § A schema | ✅ | `verify/vercel-ai-sdk/results/factcheck-api.json` for the 20; `01-generate-text.mdx`, "Default: isStepCount(1)."; the quotes were searched for in the mirror at tag `ai@7.1.17` |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 145 |
-| ✏️ corrected | 15 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163, 165 and 166) |
+| ✅ confirmed | 146 |
+| ✏️ corrected | 16 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163, 165, 167 and 168) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 167 |
+| Total | 169 |

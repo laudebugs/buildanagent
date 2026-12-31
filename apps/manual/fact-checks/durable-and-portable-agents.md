@@ -91,11 +91,17 @@ The chapter's Key points section restates claims the sections above already back
 | 53 | Exercise 2: sending `delivery-1` a second time with a different goal returns `{ started: false }`, leaves the task count at 1 and leaves the first goal ("fix the failing test") in the task; the example has no accessor for the goal, so the exercise asks for one | § Exercises, 2 | ✅ | A scratch edit of `verify/cloudflare-agents/examples/12-trigger-dedup.ts` with a `goalOf(id)` method (`SELECT goal FROM tasks WHERE id = …`), run on 2026-11-30, then restored: the second call returned `{"started":false}`, the count was 1 and the goal "fix the failing test" |
 | 54 | Exercises 1 and 2 name Node-only files, which have no playground bundle, so they keep `pnpm test` in `verify/cloudflare-agents`, which `package.json` defines as `tsc` and then `scripts/run-examples.mjs examples` | § Exercises, 1 and 2 | ✅ | `verify/cloudflare-agents/package.json` line 13, read on 2026-11-30; the Node-only list is in `apps/manual/README.md` |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 55 | Cloudflare's documentation says state is "saved to SQLite" and "survives restarts and hibernation" | § State and a schedule | ✅ | Row 6, checked again at `agents@0.38.0`: [State management](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/state.md), line 9; `10-durable-wake.ts` and `12-trigger-dedup.ts` pass |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 47 |
+| ✅ confirmed | 48 |
 | ✏️ corrected | 0 |
 | ⚠️ unverified, our inference or an absence, marked as ours in the text | 7 |
-| Total | 54 |
+| Total | 55 |
