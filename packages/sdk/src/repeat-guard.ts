@@ -28,7 +28,7 @@ export type RepeatDecision =
   | ({ readonly kind: "found" } & LookUpResults)
   /** A person has to decide about these writes. */
   | { readonly kind: "unresolved"; readonly writes: readonly OpenWrite[] }
-  /** The run was aborted during the look-up, so the call doesn't run. */
+  /** The signal fired during the look-up, so the call doesn't run. */
   | { readonly kind: "aborted" };
 
 /** What the look-ups of several earlier calls showed. */
@@ -42,7 +42,7 @@ export interface LookUpResults {
 export interface LookUpRun {
   /** The context that the earlier call `callId` had, with a signal of the look-up's own. */
   contextOf(callId: string, signal: AbortSignal): ToolContext;
-  /** The run's signal. */
+  /** Fires when the call no longer needs an answer. */
   readonly signal: AbortSignal;
   /** Hears that a function of the tool failed, so that the call counts as a possible repeat. */
   onError(hook: "lookUp" | "safeToRepeat", error: unknown): void;
@@ -82,19 +82,19 @@ interface KnownWrite {
 }
 
 /**
- * Looks one write up. A look-up that fails, or that outlasts its limit or the run, leaves the write open, and so does an
+ * Looks one write up. A look-up that fails, or that outlasts its limit or the call, leaves the write open, and so does an
  * input that couldn't be stored: a look-up of anything else could miss the write.
  */
 async function lookUp(tool: AnyTool, { write, input }: KnownWrite, run: LookUpRun): Promise<Finding> {
-  const { contextOf, signal: runSignal, onError } = run;
+  const { contextOf, signal: callSignal, onError } = run;
   const stillOpen: Finding = { kind: "open", write };
   const effect = tool.effect;
   // A signal that has fired already sends no event, so the look-up below would wait for its limit.
-  if (effect?.lookUp === undefined || input === undefined || runSignal.aborted) return stillOpen;
+  if (effect?.lookUp === undefined || input === undefined || callSignal.aborted) return stillOpen;
   const limit = new AbortController();
   const timeoutMs = effect.lookUpTimeoutMs ?? REPEATS.lookUpTimeoutMs;
   const timer = setTimeout(() => limit.abort(), timeoutMs);
-  const signal = AbortSignal.any([runSignal, limit.signal]);
+  const signal = AbortSignal.any([callSignal, limit.signal]);
   try {
     const stopped = new Promise<Finding>((resolve) => {
       signal.addEventListener("abort", () => resolve(stillOpen), { once: true });
@@ -267,7 +267,6 @@ export interface GuardedCall {
 export interface RepeatGuardSetup {
   /** The open writes that the run starts with. */
   readonly earlier: readonly OpenWrite[];
-  readonly signal: AbortSignal;
   /** The current time, as an ISO 8601 timestamp. */
   now(): string;
   send(body: AgentEventBody): void;
@@ -302,9 +301,9 @@ export class RepeatGuard {
     return this.#open.list();
   }
 
-  /** Decides a call by the open writes there are now. */
-  async decide({ call, tool, input }: GuardedCall): Promise<RepeatDecision> {
-    const { signal, send, contextOf } = this.#setup;
+  /** Decides a call by the open writes there are now. `signal` ends the look-ups. */
+  async decide({ call, tool, input }: GuardedCall, signal: AbortSignal): Promise<RepeatDecision> {
+    const { send, contextOf } = this.#setup;
     const decision = await settleOrDecide(
       this.#open,
       { tool, input, allowed: this.#allowedBy.get(call.callId) ?? new Set() },

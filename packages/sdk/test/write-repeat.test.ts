@@ -590,6 +590,59 @@ describe("two calls of one message", () => {
   });
 });
 
+describe("another call of the step ends it with a programmer error", () => {
+  /** An app's wait that reports when it began and ends with an error when its signal fires. */
+  function hangingWait() {
+    let begin = () => {};
+    const began = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+    const wait = (signal: AbortSignal) => {
+      begin();
+      return new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
+      });
+    };
+    return { began, wait };
+  }
+  /** Runs an email that is lost, the next one on the same resource, and a tool that fails the step after `began`. */
+  async function besideBroken(effect: Partial<ToolEffect<Input>>, began: Promise<void>, options: Options) {
+    const { tool, ran } = mailer([lost], effect, { resourceKey: () => "outbox" });
+    const broken = defineTool<Input>({
+      ...mailer([]).tool,
+      name: "broken",
+      execute: async () => {
+        await began;
+        return { content: "not a list" } as unknown as ToolResult;
+      },
+    });
+    const { model } = scripted([calls([operation, ADA, "c1"], [operation, ADA, "c2"], ["broken", ADA, "b1"])]);
+    const shared = { ...determinism(), signer: processSigner(), system: "Mail.", input: "Go." };
+    const stream = run({ ...shared, model, tools: [tool, broken], ...options });
+    const events: AgentEvent[] = [];
+    await assert.rejects(async () => {
+      for await (const event of stream) events.push(event);
+      await stream.result;
+    }, /broken/);
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    return events;
+  }
+
+  test("so a look-up under way is stopped, and nobody is asked", async () => {
+    const { began, wait } = hangingWait();
+    const effect = { lookUp: async (_input: Input, { signal }: ToolContext) => wait(signal), lookUpTimeoutMs: 60_000 };
+    const events = await besideBroken(effect, began, { interactive: true });
+    assert.deepEqual(repeatsIn(events), []);
+  });
+
+  test("so a question that a person is reading is withdrawn", async () => {
+    const { began, wait } = hangingWait();
+    const interceptors = blockingApprovals((_request, { signal }) => wait(signal));
+    const events = await besideBroken({}, began, { interceptors });
+    assert.deepEqual(repeatsIn(events), [["c2", "asked", "c1"]]);
+  });
+});
+
 describe("the tool looks the first write up", () => {
   test("a write in effect keeps the call from running, and the next one runs without a question", async () => {
     const seen: unknown[] = [];

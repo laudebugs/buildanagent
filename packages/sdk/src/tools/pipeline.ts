@@ -53,9 +53,13 @@ export interface PipelineContext {
   /**
    * Asked right before each call's last check, once earlier calls may have ended: whether the call may repeat a write
    * whose outcome is unknown. It holds or blocks the call as a last check does, or says how the call runs. Unlike a last
-   * check, it doesn't make the step run one call at a time.
+   * check, it doesn't make the step run one call at a time. `signal` fires when the run is aborted or another call has
+   * failed the step.
    */
-  checkRepeat?(e: { readonly call: ToolCall; readonly tool: AnyTool; readonly input: unknown }): Promise<RepeatCheck>;
+  checkRepeat?(
+    e: { readonly call: ToolCall; readonly tool: AnyTool; readonly input: unknown },
+    signal: AbortSignal,
+  ): Promise<RepeatCheck>;
   /**
    * Called with the result of each call that executed, and returns the result to use in its place. It runs inside the
    * call's own task, so a sibling is never left running while it works, and a programmer error it throws cancels the
@@ -499,8 +503,12 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
 
 // Checks right before a call runs, first whether it may repeat a write and then its own last check. Returns what stops
 // it, or the id that its effect key is made from.
-async function lastCheck(item: Ready, ctx: PipelineContext): Promise<StoppedCall | { readonly keyCallId: string }> {
-  const repeat = (await ctx.checkRepeat?.(item)) ?? { keyCallId: item.call.callId };
+async function lastCheck(
+  item: Ready,
+  ctx: PipelineContext,
+  signal: AbortSignal,
+): Promise<StoppedCall | { readonly keyCallId: string }> {
+  const repeat = (await ctx.checkRepeat?.(item, signal)) ?? { keyCallId: item.call.callId };
   if ("stopped" in repeat) return repeat;
   const beforeRun = repeat.beforeRun ?? item.beforeRun;
   const stopped = await beforeRun?.();
@@ -519,7 +527,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
   try {
     await ctx.beforeExecute?.(item.call, item.input);
     if (batch.signal.aborted) return cancelled();
-    const checked = await lastCheck(item, ctx);
+    const checked = await lastCheck(item, ctx, batch.signal);
     if ("stopped" in checked) {
       const { stopped } = checked;
       if (stopped === "held") return undefined;

@@ -210,7 +210,6 @@ class LoopState {
       ? undefined
       : new RepeatGuard({
           earlier,
-          signal,
           now: () => clock.now(),
           send,
           argumentsOf: (callId) => callIn(this.messages, callId)?.input,
@@ -1065,7 +1064,8 @@ async function runApproved(
     },
     ...(after === undefined ? {} : { after }),
     // Somebody has just answered for the app, so a person can be asked again.
-    checkRepeat: (item) => state.hooks.checkRepeat(item, { canAsk: true, terms: termsOf.get(item.call.callId) }),
+    checkRepeat: (item, signal) =>
+      state.hooks.checkRepeat(item, { canAsk: true, terms: termsOf.get(item.call.callId), signal }),
   };
   // A verified request names its tool, and the run signed it only for a call to a tool its request had sent.
   const batch = batchOf(

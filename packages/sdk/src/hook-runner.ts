@@ -152,6 +152,18 @@ interface RepeatAsking {
   readonly canAsk: boolean;
   /** Defaults to what the gate said in this run. */
   readonly terms?: GateTerms | undefined;
+  /** Fires when the call can no longer run, which ends a look-up and a question that waits for its answer. */
+  readonly signal: AbortSignal;
+}
+
+/** How a person is asked about a call. */
+interface PauseOptions {
+  /** Whether the handler of `blockingApprovals()` answers inside the run. */
+  readonly block: boolean;
+  /** The open writes that the call may repeat. The request shows and signs them. */
+  readonly writes?: readonly OpenWrite[];
+  /** Ends the wait for the handler's answer. The run's own signal by default. */
+  readonly signal?: AbortSignal;
 }
 
 type AllowDecision = Extract<GateDecision, { decision: "allow" }>;
@@ -405,7 +417,9 @@ export class HookRunner {
     return {
       ...(this.#hooks.beforeToolCall === undefined && repeats === undefined ? {} : { gate: (e) => this.#gate(e) }),
       ...(this.#hooks.afterToolCall === undefined && repeats === undefined ? {} : { after: (e) => this.#afterTool(e) }),
-      ...(repeats === undefined ? {} : { checkRepeat: (e) => this.checkRepeat(e, { canAsk: this.#canAsk() }) }),
+      ...(repeats === undefined
+        ? {}
+        : { checkRepeat: (e, signal) => this.checkRepeat(e, { canAsk: this.#canAsk(), signal }) }),
     };
   }
 
@@ -469,7 +483,7 @@ export class HookRunner {
     if (decision !== undefined && decision.decision !== "deny") this.#terms.set(call, termsOf(decision));
     const held = await this.#holdRepeat(input, decision, block);
     if (held !== undefined || decision === undefined) return held;
-    if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, block);
+    if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, { block });
     // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
     if (!block) await tellPersonAsked([decision]);
     const outcome = gateOutcome(tool.name, decision);
@@ -513,7 +527,7 @@ export class HookRunner {
     const input = await acceptedInput(tool, decision?.input, seen);
     // The gate's replacement doesn't fit the tool, which is reported where the call takes it.
     if (input === undefined) return undefined;
-    const verdict = await this.#judgeRepeat(repeats, { call, tool, input: input.value });
+    const verdict = await this.#judgeRepeat(repeats, { call, tool, input: input.value }, this.#setup.signal);
     if (verdict.kind === "blocked") return verdict;
     if (verdict.kind !== "unresolved") return undefined;
     const { writes } = verdict;
@@ -525,7 +539,7 @@ export class HookRunner {
       ...repeatAsk(this.#terms.get(call) ?? {}, writes),
       ...(replacement === undefined ? {} : { input: replacement }),
     };
-    return this.#pause(call, tool, seen, ask, block, writes);
+    return this.#pause(call, tool, seen, ask, { block, writes });
   }
 
   /**
@@ -537,7 +551,7 @@ export class HookRunner {
     const { repeats } = this.#setup;
     let beforeRun: BeforeRun | undefined;
     while (repeats !== undefined && repeats.list().length > 0) {
-      const verdict = await this.#judgeRepeat(repeats, guardedCall);
+      const verdict = await this.#judgeRepeat(repeats, guardedCall, asking.signal);
       if (verdict.kind === "blocked") return { stopped: verdict };
       if (verdict.kind === "same_key") return { keyCallId: verdict.write.callId, beforeRun };
       if (verdict.kind === "run") break;
@@ -556,19 +570,31 @@ export class HookRunner {
     repeats: RepeatGuard,
     { call, tool, input }: GuardedCall,
     writes: readonly OpenWrite[],
-    { canAsk, terms = this.#terms.get(call) ?? {} }: RepeatAsking,
+    { canAsk, terms = this.#terms.get(call) ?? {}, signal }: RepeatAsking,
   ): Promise<GateOutcome> {
     if (!canAsk || !this.#canShow(input)) return this.#refuseRepeat(repeats, call, writes);
-    return (await this.#pause(call, tool, input, repeatAsk(terms, writes), true, writes)) ?? {};
+    return (await this.#pause(call, tool, input, repeatAsk(terms, writes), { block: true, writes, signal })) ?? {};
   }
 
   /** The guard's decision about a call, with the result of a call that it stops. */
-  async #judgeRepeat(repeats: RepeatGuard, guardedCall: GuardedCall): Promise<RepeatVerdict> {
+  async #judgeRepeat(repeats: RepeatGuard, guardedCall: GuardedCall, signal: AbortSignal): Promise<RepeatVerdict> {
     const { call, tool } = guardedCall;
-    const decision = await repeats.decide(guardedCall);
+    const decision = await repeats.decide(guardedCall, signal);
     if (decision.kind === "found") return { kind: "blocked", blocked: foundResult(tool.name, decision) };
-    if (decision.kind === "aborted") return { kind: "blocked", blocked: notRun(call, tool, "run_aborted") };
+    if (decision.kind === "aborted") return { kind: "blocked", blocked: this.#cancelled(call, tool) };
     return decision;
+  }
+
+  /** The result of a call whose signal fired before it ran: with the run's own, or because another call failed the step. */
+  #cancelled(call: ToolCall, tool: AnyTool): ToolResult {
+    return notRun(call, tool, this.#setup.signal.aborted ? "run_aborted" : "sibling_failed");
+  }
+
+  /** The result of a call whose signal fired while a person was asked about it. */
+  #unanswered(call: ToolCall, tool: AnyTool, requestId: string): ToolResult {
+    if (!this.#setup.signal.aborted) return this.#cancelled(call, tool);
+    const text = fillTemplate(APPROVALS.abortedWhileWaiting, { tool: tool.name });
+    return blocked(text, { decision: "ask", requestId });
   }
 
   /** Whether a person can be asked about a call that the app's own rules don't ask about. */
@@ -614,7 +640,7 @@ export class HookRunner {
       ...(allow.input === undefined ? {} : { input: allow.input }),
       ...(recheck === undefined ? {} : { recheck }),
     };
-    const outcome = await this.#pause(call, tool, seen, decision, true);
+    const outcome = await this.#pause(call, tool, seen, decision, { block: true });
     if (outcome === undefined || "blocked" in outcome || "paused" in outcome) return outcome;
     // The handler of `blockingApprovals()` allowed the call, and things may have changed while it decided.
     return outcome.beforeRun?.();
@@ -624,16 +650,14 @@ export class HookRunner {
    * Signs the pending request for a call a gate asked about and returns it with the input it signs. That input is the
    * one the call would run with: the checked input the gate saw, or the `ask`'s own replacement, which must pass the
    * tool's schema like an `allow`'s. If signing fails, the call is blocked: a pause that no signature covers is never
-   * written. Under `blockingApprovals()`, the request is emitted and answered here instead. `writes` are the open writes
-   * that the call may repeat; the request shows and signs them.
+   * written. Under `blockingApprovals()`, the request is emitted and answered here instead.
    */
   async #pause(
     call: ToolCall,
     tool: AnyTool,
     seen: unknown,
     decision: AskDecision,
-    block: boolean,
-    writes: readonly OpenWrite[] = [],
+    { block, writes = [], signal = this.#setup.signal }: PauseOptions,
   ): Promise<GateOutcome | undefined> {
     const { reason, policyVersion } = decision;
     const input = thawedCopy(decision.input === undefined ? seen : await this.#replacement(tool, decision.input));
@@ -652,7 +676,7 @@ export class HookRunner {
     if (writes.length > 0) this.#setup.repeats?.report(call, writes, "paused" in outcome ? "asked" : "refused");
     if (!block || this.#blocking === undefined || !("paused" in outcome)) return outcome;
     const waiting = { ...outcome, recheck: decision.recheck, unchanged: decision.input === undefined };
-    return this.#waitFor(this.#blocking, call, tool, waiting);
+    return this.#waitFor(this.#blocking, call, tool, waiting, signal);
   }
 
   /**
@@ -703,8 +727,9 @@ export class HookRunner {
     call: ToolCall,
     definition: AnyTool,
     { paused: request, input, card, recheck, unchanged }: WaitingCall,
+    signal: AbortSignal,
   ): Promise<GateOutcome | undefined> {
-    const { signal, signer } = this.#setup;
+    const { signer } = this.#setup;
     const tool = definition.name;
     const shown = { input, ...(card === undefined ? {} : { card }) };
     this.#setup.send({ type: "approval_request", request, ...shown });
@@ -719,10 +744,7 @@ export class HookRunner {
     } catch (error) {
       return refuse(APPROVALS.handlerFailed, messageOf(error));
     }
-    if (answer === ABORTED) {
-      const text = fillTemplate(APPROVALS.abortedWhileWaiting, { tool });
-      return { blocked: blocked(text, { decision: "ask", requestId: request.id }) };
-    }
+    if (answer === ABORTED) return { blocked: this.#unanswered(call, definition, request.id) };
     const pendingCall = { callId: call.callId, tool, input };
     let check: Awaited<ReturnType<typeof verifyResolution>>;
     try {
