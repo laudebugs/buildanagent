@@ -131,6 +131,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 | At the limit, a look-up finds a write that this call doesn't repeat | The call runs, and the write stays open as `found`, so the next call that repeats it is stopped |
 | Two identical `same_key` retries of one message run one after another, also over a pause | Both get the first key |
 | The run pauses, and another call of the message found the write meanwhile | The allowed call doesn't run |
+| A `same_key` retry ends unknown while another call's look-up of the same write runs | What the retry learned counts, whatever the look-up answers |
 | Another call fails the step while a look-up runs or a person is asked | Both waits end at once |
 | `openWrites` holds two entries with one id, an input without a JSON form, a hole or an unknown rule | Refused with `invalid_run_options` |
 | A tool has 100 open writes, and its `safeToRepeat` clears the next call | Look them all up at once, else ask, else refuse |
@@ -147,7 +148,7 @@ An **open write** is a call of a tool with `effect: { kind: "write" }` whose out
 
 ## Tests
 
-One test for each edge case, with a scripted model. `test/repeat-random.test.ts` also follows 350 random conversations with a small model of the rule, over pauses, aborts, `same_key` retries and the limit. The `same_key` and look-up cases use a real `guardedWrite()` that counts what goes out.
+One test for each edge case, with a scripted model. `test/repeat-random.test.ts` also follows 350 random conversations with a small model of the rule, over pauses, aborts, `same_key` retries and the limit. The main `same_key` and look-up cases use a real `guardedWrite()` that counts what goes out.
 
 ## Verification
 

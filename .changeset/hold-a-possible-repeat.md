@@ -18,7 +18,7 @@ When a tool with `effect: { kind: "write" }` throws, returns `isError: true` wit
 
 An identical retry of a call whose outcome allows `same_key` now runs under the first call's effect key: `ctx.callId` is the first call's id, and the new `ctx.ownCallId` is the call's own.
 
-**Store the whole `context` of a result, protected like the messages.** Its new `openWrites` lists the writes that aren't settled, with the input that each tool ran with, whatever the stop reason, and `continueRun()` keeps the protection with it. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
+**Store the whole `context` of a result, protected like the messages.** Whatever the stop reason, its new `openWrites` lists the writes that aren't settled, with the input that each tool ran with. `continueRun()` reads the list from there. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
 
 A run reports each held call with a `write_repeat` event, and `CAPABILITIES` lists `repeat_protection_v1`. `DEFAULTS_HASH` changes, because the model reads new texts.
 

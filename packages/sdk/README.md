@@ -684,9 +684,11 @@ What happens to the held call depends on what the tool and your app offer, in th
 Four fields of `effect` change what the run does:
 
 - **`lookUp(input, ctx)`** gets the first call's input and id. Return its outcome, or `"not_found"` only when the write can no longer arrive. It must change nothing.
-- **`lookUpTimeoutMs`** is how long it may take, 30 seconds by default. The run checks the calls of a message one by one, so their look-ups add up: five calls whose look-up hangs can wait 150 seconds.
+- **`lookUpTimeoutMs`** is how long `lookUp` may take, 30 seconds by default. The run usually checks the calls of a message one by one, so their look-ups add up: five calls whose look-up hangs can wait 150 seconds.
 - **`safeToRepeat`** is `true` for a tool that does no harm twice, such as one that sets a status. It can also be a function that gets both inputs and returns `true` when the new call can't repeat the first.
 - **`businessKey`** turns the hold off, because the key already recognises the same write. If you give a key only to `guardedWrite()`, set it here too.
+
+**Set `executionMode: "sequential"` on a tool that writes and has a `lookUp`.** Otherwise another call of the same message can write while a look-up runs, and the answer is out of date when it arrives.
 
 **An identical retry can reuse the first key.** When the open outcome allows `same_key` and the input is exactly the same, the call runs without a question. If two identical calls are open, both must allow it. Its `ctx.callId` is then the first call's id, so `guardedWrite()` makes the same effect key. Identical calls of one message share that key, also when they run one after another. `ctx.ownCallId` always holds the call's own id, which events and the transcript show. If you build a key yourself, leave out `ctx.runId`, because each `run()` and `continueRun()` has a new one.
 
@@ -699,7 +701,7 @@ const { messages, openWrites } = await store.load(id); // an earlier result's co
 const next = run({ model, tools, system, input, history: messages, openWrites });
 ```
 
-**An entry with `settled` is settled, and stays only until the model knows.** `"found"` means that a look-up found the write in effect, but no result has told the model yet. `"told"` means that one has, and `"retried"` that a retry under its key went through. The last two leave the list once every call of the message has its result.
+**An entry with `settled` is already settled.** It stays for the calls that the model planned before it knew. `"found"` means that a look-up found the write in effect, but no result has told the model yet. `"told"` means that one has, and `"retried"` that a retry under its key went through. The last two leave the list once every call of the message has its result.
 
 **An open write holds the input that the tool ran with**, including what a gate put in. The approval request shows it, and you store it with the context. Pass secrets, such as a token, in [`app`](#tools-read-the-signed-in-user-from-app-never-from-an-argument) instead of the input.
 

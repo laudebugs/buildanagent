@@ -1,7 +1,7 @@
 /**
- * The open writes of a run: the calls whose outcome is `unknown` or `partial` and that nothing has settled since. A call
- * that throws, or that only says that it failed, counts as `unknown`. The next call of the same tool may repeat one, so
- * the loop asks here before it lets that call run.
+ * The open writes of a run: the earlier calls that may have taken effect, because their outcome is `unknown` or
+ * `partial`. `settled` says when that is already known. A call that throws, or that only says that it failed, counts as
+ * `unknown`. The next call of the same tool may repeat one, so the loop asks here before it lets that call run.
  */
 import { frozenCopy } from "./freeze.js";
 import type { ToolDefinition } from "./tools/types.js";
@@ -11,7 +11,7 @@ import type { WriteOutcome, WriteOutcomeOf } from "./vendor/agent-safety/outcome
 type AnyTool = ToolDefinition<unknown, unknown>;
 type OpenOutcome = WriteOutcomeOf<"unknown"> | WriteOutcomeOf<"partial">;
 
-/** An earlier call that may have taken effect, in whole or in part. Nobody has settled yet whether it did. */
+/** An earlier call that may have taken effect, in whole or in part. `settled` says when that is already known. */
 export interface OpenWrite {
   /** The id of the call. Its effect key is made from this id. */
   readonly callId: string;

@@ -75,7 +75,7 @@ export interface ToolEffect<I, A = unknown> {
   lookUp?(input: I, ctx: ToolContext<A>): Promise<WriteOutcome | "not_found">;
   /**
    * How long `lookUp` may take, in milliseconds, before a person is asked. Defaults to 30 seconds. The look-ups for one
-   * call run together, and those for several calls of a message one after another.
+   * call run together, and those for several calls of a message usually one after another.
    */
   readonly lookUpTimeoutMs?: number;
   /**
