@@ -108,7 +108,7 @@ describe("a call doesn't run", () => {
       inEffect: [{ ...first, settled: "told" }],
     });
     assert.deepEqual(open.list(), [{ ...first, settled: "told" }]);
-    open.settleFound();
+    open.forgetSettled();
     assert.deepEqual(open.list(), []);
   });
 
@@ -118,8 +118,28 @@ describe("a call doesn't run", () => {
     const tool = answers(outcome("unknown"), outcome("applied"));
     const decision = await settleOrDecide(open, { tool, input: CAROL, allowed: NONE }, run);
     assert.deepEqual(decision, { kind: "found", inEffect: [second], notInEffect: [], unresolved: [first] });
-    open.settleFound();
+    open.forgetSettled();
     assert.deepEqual(open.list(), [first]);
+  });
+});
+
+describe("a retry under the first call's key has settled a write, and the step goes on", () => {
+  const write: OpenWrite = { ...first, retry: "same_key", settled: "retried" };
+
+  test("so an identical call runs under that key too, whatever another identical write allows once a person did", async () => {
+    const ada = { to: "ada" };
+    assert.deepEqual((await decide(mailer(), [write], ada)).decision, { kind: "same_key", write });
+    const other: OpenWrite = { ...first, callId: "c0" };
+    assert.deepEqual((await decide(mailer(), [other, write], ada)).decision, { kind: "unresolved", writes: [other] });
+    const open = new OpenWrites([other, write]);
+    const { run } = lookUpRun(new AbortController().signal);
+    const allowed = { tool: mailer(), input: ada, allowed: new Set(["c0"]) };
+    assert.deepEqual(await settleOrDecide(open, allowed, run), { kind: "same_key", write });
+  });
+
+  test("but it holds no call with another input", async () => {
+    assert.deepEqual((await decide(mailer(), [write])).decision, { kind: "run" });
+    assert.deepEqual((await decide(mailer(), [write, second])).decision, { kind: "unresolved", writes: [second] });
   });
 });
 
@@ -206,7 +226,7 @@ describe("a tool has as many open writes as a run keeps", () => {
       settleOrDecide(open, { tool: comparing({ lookUp }), input: { to }, allowed: NONE }, run);
     const stopped = await callTo("person 0");
     assert.deepEqual(stopped.kind === "found" && stopped.inEffect.map(({ callId }) => callId), ["m0"]);
-    open.settleFound();
+    open.forgetSettled();
     assert.equal((await callTo("person 0")).kind, "run");
     const other = await callTo("person 1");
     assert.deepEqual(other.kind === "found" && other.inEffect.map(({ callId }) => callId), ["m1"]);

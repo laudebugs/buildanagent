@@ -174,7 +174,7 @@ describe("a retry with the first call's key", () => {
     assert.equal(retriedBy(open, { to: 1n }), undefined);
   });
 
-  test("settles the first write when it succeeds", () => {
+  test("settles the first write when it succeeds, which stays until the step has ended", () => {
     for (const ended of [
       { kind: "returned", isError: false } as const,
       {
@@ -183,7 +183,10 @@ describe("a retry with the first call's key", () => {
         outcome: writeOutcome({ kind: "applied", operation, next: "Tell the user." }),
       } as const,
     ]) {
-      assert.deepEqual(openAfter(safe, { ended }).list(), []);
+      const open = openAfter(safe, { ended });
+      assert.equal(open.list()[0]?.settled, "retried");
+      open.forgetSettled();
+      assert.deepEqual(open.list(), []);
     }
   });
 

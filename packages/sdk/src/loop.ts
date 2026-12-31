@@ -722,7 +722,7 @@ async function runTools(state: LoopState, message: AssistantMessage): Promise<re
     });
     const answered = asks.length === 0 ? results : await askPerson(state, results, asks);
     // The model reads what was found once no call of its message waits any more.
-    if (state.pending.length === 0) state.repeats?.settleFound();
+    if (state.pending.length === 0) state.repeats?.forgetSettled();
     return answered;
   } finally {
     await endUnaskedHandoffs(state);
@@ -1130,7 +1130,7 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
   if (state.pending.length > 0) return pausedOutcome(state, message);
-  state.repeats?.settleFound();
+  state.repeats?.forgetSettled();
   const ends = results.some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;
 }
@@ -1156,7 +1156,7 @@ export async function runLoop(setup: LoopSetup, emit: Emit, drain: Drain): Promi
   try {
     if (outcome === undefined && setup.resume !== undefined) outcome = await resumeOrFail(state, setup.resume);
     // The run may go on from one that ended in the middle of a step. No call of that step waits any more.
-    if (outcome === undefined) state.repeats?.settleFound();
+    if (outcome === undefined) state.repeats?.forgetSettled();
     while (outcome === undefined) {
       outcome = setup.signal.aborted ? { stopReason: "aborted" } : await runStep(state);
     }

@@ -885,6 +885,71 @@ describe("a tool whose service recognises a retry", () => {
   });
 });
 
+describe("two identical retries that run one after another", () => {
+  const planned = calls([operation, ADA, "c2"], [operation, ADA, "c3"]);
+  const unsure = reporting({ kind: "unknown", operation, next, effectKey: "k", retry: "same_key" });
+  const keysOf = (ran: readonly { callId: string; ownCallId: string }[]) =>
+    ran.map(({ ownCallId, callId }) => `${ownCallId} under ${callId}`);
+
+  for (const [name, rest] of [
+    ["in a step that runs one call at a time", { executionMode: "sequential" }],
+    ["on one resource", { resourceKey: () => "outbox" }],
+  ] as const) {
+    test(`share the first key ${name}, and a real guarded write goes out once`, async () => {
+      const outbox: string[] = [];
+      const { events, result } = await start(guarded(mailer([], {}, rest).tool, outbox, "same_key"), [
+        email("c1"),
+        planned,
+      ]);
+      assert.deepEqual(outbox, ["ada"]);
+      assert.deepEqual(repeatsIn(events), [
+        ["c2", "first_key", "c1"],
+        ["c3", "first_key", "c1"],
+      ]);
+      assert.equal(result.context.openWrites, undefined);
+    });
+  }
+
+  test("share the first key when the first retry stays unknown and still allows it", async () => {
+    const { tool, ran } = mailer([unsure, unsure], {}, { executionMode: "sequential" });
+    const { result } = await start(tool, [email("c1"), planned]);
+    assert.deepEqual(keysOf(ran), ["c1 under c1", "c2 under c1", "c3 under c1"]);
+    assert.equal(result.context.openWrites, undefined);
+  });
+
+  test("don't both run when the first retry stays unknown and no longer allows it", async () => {
+    const { tool, ran } = mailer([unsure, lost], {}, { executionMode: "sequential" });
+    const { events, result } = await start(tool, [email("c1"), planned]);
+    assert.deepEqual([keysOf(ran), reasonOf(events, "c3")], [["c1 under c1", "c2 under c1"], "POSSIBLE_REPEAT"]);
+    assert.deepEqual(
+      result.context.openWrites?.map(({ callId }) => callId),
+      ["c1"],
+    );
+  });
+
+  test("share the first key when the second one waited for a person", async () => {
+    const { tool, ran } = mailer([unsure]);
+    const interceptors: Interceptors = {
+      beforeToolCall: ({ callId }) => ({ decision: callId === "c3" ? "ask" : "allow" }),
+    };
+    const { result } = await start(tool, [email("c1"), planned], { interceptors });
+    assert.deepEqual(
+      result.context.openWrites?.map(({ settled }) => settled),
+      ["retried"],
+    );
+    const resolutions = [{ requestId: pendingOf(result)[0]?.id ?? "", decision: "allow" as const }];
+    const again = await resumed(tool, result.context, { resolutions });
+    assert.deepEqual(keysOf(ran), ["c1 under c1", "c2 under c1", "c3 under c1"]);
+    assert.equal(again.result.context.openWrites, undefined);
+  });
+
+  test("don't share it with the same email in the next message, which the model wants to send anew", async () => {
+    const { tool, ran } = mailer([unsure], {}, { executionMode: "sequential" });
+    await start(tool, [email("c1"), planned, email("c4")]);
+    assert.deepEqual(keysOf(ran), ["c1 under c1", "c2 under c1", "c3 under c1", "c4 under c4"]);
+  });
+});
+
 test("a rule that compares the inputs decides, and one that throws leads to the question", async () => {
   const { tool, ran } = mailer([lost], { safeToRepeat: (first, second) => first.to !== second.to });
   const { events } = await start(tool, [email("c1"), email("c2", BOB), email("c3")]);

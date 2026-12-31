@@ -31,11 +31,13 @@ export interface OpenWrite {
   /** When the call started, as an ISO 8601 timestamp. */
   readonly at: string;
   /**
-   * Set when a look-up has found this write in effect, and it is kept only until the model knows. `found`: no result has
-   * told the model yet, so the next call that may repeat the write is stopped. `told`: a result has, but other calls of
-   * the same message still wait. Absent for a write that nothing has settled.
+   * Set when something has settled this write, and it is kept for the calls that the model planned without knowing.
+   * `found`: a look-up found it in effect, but no result has told the model, so the next call that may repeat it is
+   * stopped. `told`: a result has told the model of that. `retried`: a retry under this write's effect key went through,
+   * so an identical call gets the same key. A write that is `told` or `retried` leaves the list once every call of the
+   * message has its result. Absent for a write that nothing has settled.
    */
-  readonly settled?: "found" | "told";
+  readonly settled?: "found" | "told" | "retried";
 }
 
 /** How a tool's `execute` ended. */
@@ -131,7 +133,7 @@ export class OpenWrites {
       const kept = settled === undefined ? {} : { settled };
       this.#writes.set(callId, { callId, tool: tool.name, ...stored, ...open, at, ...kept });
     } else if (isSettledBy(ended)) {
-      this.#writes.delete(callId);
+      this.#mark([callId], "retried");
     }
   }
 
@@ -168,11 +170,14 @@ export class OpenWrites {
 
   /**
    * The one of `writes` whose key a call with `input` may retry under. Every write with that same input must allow it,
-   * because the call may repeat any of them, and a key protects only its own write.
+   * because the call may repeat any of them, and a key protects only its own write. One that such a retry has settled
+   * allows it whatever its tool said before.
    */
   sameKeyRetryOf(writes: readonly OpenWrite[], input: unknown): OpenWrite | undefined {
     const identical = writes.filter((write) => isSameInput(write.input, input));
-    const allAllowIt = identical.every((write) => write.retry === "same_key" && !this.isFound(write));
+    const allAllowIt = identical.every(
+      (write) => this.isRetried(write) || (write.retry === "same_key" && !this.isFound(write)),
+    );
     return allAllowIt ? identical[0] : undefined;
   }
 
@@ -207,24 +212,40 @@ export class OpenWrites {
     this.#mark(callIds, "told");
   }
 
-  #mark(callIds: readonly string[], settled: "found" | "told"): void {
+  /** Marks how writes were settled. The first way stays, except that a found write can become `told`. */
+  #mark(callIds: readonly string[], settled: NonNullable<OpenWrite["settled"]>): void {
     for (const callId of callIds) {
       const write = this.#writes.get(callId);
-      if (write !== undefined && write.settled !== "told") this.#writes.set(callId, { ...write, settled });
+      if (write === undefined) continue;
+      const isNews = write.settled === undefined || (write.settled === "found" && settled === "told");
+      if (isNews) this.#writes.set(callId, { ...write, settled });
     }
   }
 
-  /** Whether a look-up has found the write, also when that was after `write` was read from the list. */
-  isFound({ callId }: OpenWrite): boolean {
-    return this.#writes.get(callId)?.settled !== undefined;
+  // The list is asked, not `write`, which may have been read from it before the write was settled.
+  #settledOf({ callId }: OpenWrite): OpenWrite["settled"] {
+    return this.#writes.get(callId)?.settled;
+  }
+
+  /** Whether a look-up has found the write in effect. */
+  isFound(write: OpenWrite): boolean {
+    const settled = this.#settledOf(write);
+    return settled === "found" || settled === "told";
+  }
+
+  /** Whether a retry under the write's own effect key has settled it. */
+  isRetried(write: OpenWrite): boolean {
+    return this.#settledOf(write) === "retried";
   }
 
   /**
-   * Settles the found writes that the model was told of, once every call that it planned without knowing has its result.
-   * The others stay, because nothing would stop a call that repeats one of them.
+   * Forgets the settled writes that the model has read of, once every call that it planned without knowing has its
+   * result. A found write that no result named stays, because nothing would stop a call that repeats it.
    */
-  settleFound(): void {
-    for (const { callId, settled } of this.list()) if (settled === "told") this.#writes.delete(callId);
+  forgetSettled(): void {
+    for (const { callId, settled } of this.list()) {
+      if (settled === "told" || settled === "retried") this.#writes.delete(callId);
+    }
   }
 
   /** Every open write, in the order in which they were made. */

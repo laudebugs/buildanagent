@@ -151,22 +151,27 @@ export async function settleOrDecide(
   { tool, input, allowed }: DecidedCall,
   run: LookUpRun,
 ): Promise<RepeatDecision> {
-  const { writes: repeated, ruleError } = open.repeatedBy(tool, input);
+  const { writes: matching, ruleError } = open.repeatedBy(tool, input);
   if (ruleError !== undefined) run.onError("safeToRepeat", ruleError);
+  // A write that a retry has settled holds no call. It only gives its key to an identical one.
+  const repeated = matching.filter((write) => !open.isRetried(write));
   const repeatedIds = new Set(idsOf(repeated));
   const mayRepeat = ({ callId }: OpenWrite) => repeatedIds.has(callId);
   // A write that was found since the person's yes stops the call after all, because the person didn't know of that.
   const isAllowed = (write: OpenWrite) => allowed.has(write.callId) && !open.isFound(write);
   // Allowed writes and found ones are about to be settled, so they take no room.
-  const taking = () => open.ofTool(tool).filter((write) => !allowed.has(write.callId) && !open.isFound(write));
+  const taking = () => open.ofTool(tool).filter((write) => !allowed.has(write.callId) && write.settled === undefined);
   const isFull = () => taking().length >= REPEATS.maxOpenWrites;
 
   const undecided = isFull() ? taking() : repeated.filter((write) => !isAllowed(write));
   // Another call of the message looked these up. The model planned this one without knowing what that showed.
   const foundBefore = repeated.filter((write) => open.isFound(write));
-  if (undecided.length === 0 && foundBefore.length === 0) return { kind: "run" };
-  const retried = open.sameKeyRetryOf(repeated, input);
+  const retried = open.sameKeyRetryOf(
+    matching.filter((write) => !isAllowed(write)),
+    input,
+  );
   if (retried !== undefined) return { kind: "same_key", write: retried };
+  if (undecided.length === 0 && foundBefore.length === 0) return { kind: "run" };
   if (foundBefore.length > 0) {
     run.onSettled(foundBefore);
     open.markTold(idsOf(foundBefore));
@@ -327,9 +332,9 @@ export class RepeatGuard {
     return hasJsonForm(sent) ? sent : null;
   }
 
-  /** Settles the found writes that the model read of, once every call that it planned without knowing has its result. */
-  settleFound(): void {
-    this.#open.settleFound();
+  /** Forgets the settled writes that the model read of, once every call that it planned without knowing has its result. */
+  forgetSettled(): void {
+    this.#open.forgetSettled();
   }
 
   /** Tells the app what became of a call that may repeat `writes`. */
