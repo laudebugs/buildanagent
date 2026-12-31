@@ -1341,6 +1341,36 @@ describe("a run that ends without a pause", () => {
     }
   });
 
+  test("and a list that would lose its protection is refused at once too", () => {
+    const { model } = scripted([text("Done.")]);
+    const { tool } = mailer([]);
+    const write: OpenWrite = {
+      callId: "c1",
+      tool: operation,
+      input: ADA,
+      outcome: "unknown",
+      retry: "reconcile_first",
+      at: "2026-12-29T00:00:00.000Z",
+    };
+    const starting = (openWrites: unknown) => () => run({ model, system: "", input: "Go.", openWrites } as never);
+    const sparse = [write];
+    sparse.length = 2;
+    const refused: Record<string, unknown> = {
+      "two writes with one id": [write, { ...write, tool: "send_sms" }],
+      "an input without a JSON form": [{ ...write, input: { at: new Date(0) } }],
+      "a hole": sparse,
+      "an unknown retry rule": [{ ...write, retry: "whenever" }],
+      "a rule that the outcome doesn't allow": [{ ...write, retry: "new_operation_only" }],
+      "a hole among the effects": [{ ...write, applied: new Array(1) }],
+      "an unknown way of being settled": [{ ...write, settled: true }],
+    };
+    for (const [name, openWrites] of Object.entries(refused)) {
+      assert.throws(starting(openWrites), { code: "invalid_run_options" }, name);
+      const context = { system: "", messages: [], openWrites } as never;
+      assert.throws(() => continueRun(context, { model, tools: [tool] }), { code: "invalid_run_options" }, name);
+    }
+  });
+
   test("keeps them when it was aborted", async () => {
     const abort = new AbortController();
     const { tool } = mailer([

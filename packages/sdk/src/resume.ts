@@ -11,10 +11,11 @@ import { SdkError } from "./errors.js";
 import type { ResolutionRejectionCause } from "./events.js";
 import { type HandoffContext, handoffResult, isOrWasHandoff } from "./handoffs.js";
 import { denied, textOf } from "./hook-runner.js";
-import type { OpenWrite } from "./open-writes.js";
+import { hasJsonForm, type OpenWrite } from "./open-writes.js";
 import type { Context, RunError } from "./result.js";
 import type { ToolCall, ToolResult } from "./tools/types.js";
 import type { CanonicalApprovalCard } from "./vendor/agent-safety/card-hygiene.js";
+import { ALLOWED_RETRIES } from "./vendor/agent-safety/outcome.js";
 import type { PendingCall, Recheck, Resolution, SignedPendingRequest } from "./vendor/agent-safety/pending.js";
 
 /** A call of the context's last assistant message that has no result, and the stored request it waits on. */
@@ -128,17 +129,31 @@ export function checkOpenWrites(
   throw new SdkError("invalid_run_options", `${starter} needs openWrites to be the list that an earlier run saved`);
 }
 
-/** Whether `value` has the shape of `Context.openWrites`. */
+/** Whether `value` has the shape of `Context.openWrites`, in which no two writes share an id. */
 function isOpenWriteList(value: unknown): value is readonly OpenWrite[] {
   if (!Array.isArray(value)) return false;
-  return value.every((write) => {
-    if (!isObject(write)) return false;
-    const { callId, tool, outcome, retry, at, applied = [], settled } = write;
-    if (![callId, tool, retry, at].every((field) => typeof field === "string" && field !== "")) return false;
-    if (outcome !== "unknown" && outcome !== "partial") return false;
-    if (settled !== undefined && settled !== "found" && settled !== "told" && settled !== "retried") return false;
-    return Array.isArray(applied) && applied.every((effect) => typeof effect === "string");
-  });
+  // A copy, because `every()` skips the holes of a sparse list.
+  const writes: unknown[] = [...value];
+  return writes.every(isOpenWrite) && new Set(writes.map(({ callId }) => callId)).size === writes.length;
+}
+
+const WAYS_OF_BEING_SETTLED: readonly unknown[] = [
+  undefined,
+  "found",
+  "told",
+  "retried",
+] satisfies OpenWrite["settled"][];
+
+function isOpenWrite(value: unknown): value is OpenWrite {
+  if (!isObject(value)) return false;
+  const { callId, tool, input, outcome, retry, at, applied = [], settled } = value;
+  if (![callId, tool, at].every((field) => typeof field === "string" && field !== "")) return false;
+  if (outcome !== "unknown" && outcome !== "partial") return false;
+  const allowedRetries: readonly unknown[] = ALLOWED_RETRIES[outcome];
+  if (!allowedRetries.includes(retry) || !WAYS_OF_BEING_SETTLED.includes(settled)) return false;
+  // A question about the write couldn't be signed otherwise.
+  if (input !== undefined && !hasJsonForm(input)) return false;
+  return Array.isArray(applied) && [...applied].every((effect) => typeof effect === "string");
 }
 
 /** The stored requests by call id, after checking that each one is an object with a string `id` and `callId`. */
