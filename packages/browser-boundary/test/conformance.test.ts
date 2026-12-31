@@ -561,6 +561,7 @@ const CORRECT_SHELLS: Readonly<Record<string, Traits>> = {
   "shows a login box 50 ms after the page": { obstacleDelayMs: 50 },
   "sees typed text late": { receiptDelayMs: 40 },
   "returns the address that the page has moved on to": { settlesBeforeReturn: true },
+  "reads an element's role and name in a step before the action": { readsNamesFirst: true },
 };
 
 test.each(Object.entries(CORRECT_SHELLS))("a correct shell that %s passes", async (_name, traits) => {
@@ -633,7 +634,7 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
       field: "changesDuringCall",
       forget: ({ changesDuringCall: _forgotten, ...page }) => page,
       cases: [
-        ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
+        ...casesOf("says what happened to an element that gets another name during the call", USING_METHODS),
         "clickElement() clears no box that the page ticks during the call",
       ].flatMap(namesInEachProfile),
       error: /did not change: servePage\(\) must honour changesDuringCall$/,

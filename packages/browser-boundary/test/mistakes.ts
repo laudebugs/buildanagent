@@ -19,10 +19,11 @@ const lateChangeCases = [
 const enterCases = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_FIELD].map(
   (change) => `enterText() doesn't press Enter ${change}`,
 );
-/** The effects that a page can set off without a new click. */
+/** All but a file picker, which a browser opens only shortly after a click or a key. */
 const LATE_EFFECTS = ["download", "dialog", "other_app", "new_window"];
-const stoppedByClick = [...LATE_EFFECTS, "file_picker"].map((e) => `clickElement() stops the effect ${e} and says so`);
-const stoppedByEnter = LATE_EFFECTS.map((e) => `enterText() stops the effect ${e} of Enter and says so`);
+const ALL_EFFECTS = [...LATE_EFFECTS, "file_picker"];
+const stoppedByClick = ALL_EFFECTS.map((e) => `clickElement() stops the effect ${e} and says so`);
+const stoppedByEnter = ALL_EFFECTS.map((e) => `enterText() stops the effect ${e} of Enter and says so`);
 const DOWNLOAD_IN_FRAME = "clickElement() stops a download that a frame sets off and says so";
 const WINDOW_OF_FRAME = "clickElement() opens the new window of a frame in the same window";
 const LINK_CASES = [
@@ -67,7 +68,6 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "enterText() does nothing on another site when the page moves during the call",
     "enterText() does nothing on another site when a frame moves during the call",
     "scrollPage() does nothing on another site when the page moves during the call",
-    ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
     ...inPublic(casesOf("does nothing on another site when the page moves during the call")),
     ...TICKED_DURING_CALL,
   ],
@@ -254,6 +254,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   opensPublicLinksInAuth: inPublic([...LINK_CASES, ENTER_OPENS]),
   pressesPublicEnterUnchecked: inPublic(enterCases),
   letsEffectsOfEnterOut: stoppedByEnter.filter((name) => !name.includes("dialog")).flatMap(namesInEachProfile),
+  letsFilePickerOfEnterOut: namesInEachProfile("enterText() stops the effect file_picker of Enter and says so"),
   letsEffectsOfFramesOut: namesInEachProfile(DOWNLOAD_IN_FRAME),
   opensWindowsOfFramesOutside: namesInEachProfile(WINDOW_OF_FRAME),
   finishesLoadAfterStop: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(namesInEachProfile),
@@ -281,7 +282,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() clears no box that the page ticks during the call",
     ...casesOf("does nothing on another site when the page moves during the call", USING_METHODS),
     ...casesOf("does nothing on another site when a frame moves during the call", USING_METHODS),
-    ...casesOf("does nothing to an element that gets another name during the call", USING_METHODS),
+    ...casesOf("says what happened to an element that gets another name during the call", USING_METHODS),
   ].flatMap(namesInEachProfile),
   trustsPublicPages: inPublic([
     ...casesOf("does nothing when the element has another name now"),

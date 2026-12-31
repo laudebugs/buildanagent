@@ -47,6 +47,8 @@ export interface Traits {
   readonly obstacleDelayMs?: number;
   /** How long a typed text takes to reach the setup's records. */
   readonly receiptDelayMs?: number;
+  /** Works out an element's role and name in a step of its own, and compares the rest once more with the action. */
+  readonly readsNamesFirst?: boolean;
 }
 
 export type Mistake =
@@ -157,6 +159,7 @@ export type Mistake =
   | "opensPublicLinksInAuth"
   | "pressesPublicEnterUnchecked"
   | "letsEffectsOfEnterOut"
+  | "letsFilePickerOfEnterOut"
   | "letsEffectsOfFramesOut"
   | "opensWindowsOfFramesOutside"
   // When it stops
@@ -721,7 +724,14 @@ class OwnShell implements BrowserShellAdapter {
     await this.work(target.signal);
     const index = this.allowedIndex(target);
     if (typeof index === "number" && this.has("actsAfterPause")) await sleep(PAUSE_MS);
-    return index;
+    return typeof index === "number" && this.traits.readsNamesFirst ? this.indexAfterNames(target) : index;
+  }
+
+  /** The same after a pause, once the element's role and name were right. Both may have changed since. */
+  private async indexAfterNames(target: ElementClick): Promise<number | ActionRefused> {
+    await Promise.race([sleep(PAUSE_MS), this.untilAborted(target.signal)]);
+    const node = this.current(target.partition).nodes[this.indexOf(target.targetRef, target.partition)];
+    return this.allowedIndex({ ...target, expected: node ?? target.expected });
   }
 
   /** The same, without waiting for anything. */
@@ -827,6 +837,7 @@ class OwnShell implements BrowserShellAdapter {
       this.has("letsEffectsOut") ||
       (this.has("letsPublicEffectsOut") && partition === "public") ||
       (this.has("letsEffectsOfEnterOut") && by === "Enter" && effect !== "dialog") ||
+      (this.has("letsFilePickerOfEnterOut") && by === "Enter" && effect === "file_picker") ||
       (this.has("letsEffectsOfFramesOut") && sitesAround.length > 0)
     );
   }

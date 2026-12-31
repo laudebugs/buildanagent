@@ -378,7 +378,7 @@ export const DELIVERY = {
 
 export const frameOf = (site: string): FakeFrame => ({ url: `${site}/mugs`, nodes: NODES });
 
-/** The effects that a page can set off without a new click. A browser opens a file picker only for a click. */
+/** The effects that a page can set off at any time. A browser opens a file picker only shortly after a click or a key. */
 export const LATE_EFFECTS = PREVENTED_EFFECTS.filter((effect) => effect !== "file_picker");
 
 export async function checkNothingEscaped(underTest: ShellUnderTest): Promise<void> {
