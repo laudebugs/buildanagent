@@ -65,15 +65,17 @@ overrides:
   # named here, unless its entry says otherwise. Before that release, rewrite it for the parent's new version, which
   # still brings the hole.
   #
-  # miniflare pins ws 8.21.0 exactly. A peer that floods pings and stops reading makes ws <8.23.0 buffer the automatic
-  # pongs until memory runs out (GHSA-37g9-w4hg-h9qr, high). First fixed release: miniflare 5.20261201.0-beta. Updates,
-  # in the order of the entries:
+  # miniflare pins ws exactly: 8.21.0 in the three releases below, and 8.23.1 from 5.20261201.0-beta to 5.20261217.1,
+  # the latest as of 2026-12-31. In ws <8.23.4 a remote peer can fill the memory, crash the process or block the event
+  # loop (GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525, all
+  # high). No fixed miniflare exists yet, so these three don't need the exception: when a parent moves, rewrite its entry
+  # for the new version, and delete it only once miniflare pins ws 8.23.4 or later. In the order of the entries:
   # - 5.20261103.0-beta is pinned by packages/sdk, packages/harness and packages/agent-safety: todo X24.
-  # - 5.20261110.1-beta comes with the sites' wrangler 4.160.1, and wrangler 4.171.0 is the first fixed one: todo X24.
-  # - 5.20261119.0-beta is pinned by verify/cloudflare-agents: its weekly SDK update.
-  "miniflare@5.20261103.0-beta>ws": "8.23.0"
-  "miniflare@5.20261110.1-beta>ws": "8.23.0"
-  "miniflare@5.20261119.0-beta>ws": "8.23.0"
+  # - 5.20261110.1-beta comes with the sites' wrangler 4.160.1: todo X24.
+  # - 5.20261119.0-beta is pinned by verify/cloudflare-agents: its weekly SDK update, now #657.
+  "miniflare@5.20261103.0-beta>ws": "8.23.4"
+  "miniflare@5.20261110.1-beta>ws": "8.23.4"
+  "miniflare@5.20261119.0-beta>ws": "8.23.4"
   # @openai/agents-core@0.22.0 pins tar 7.5.22 exactly, which has 22 high advisories (such as GHSA-25mm-r35j-6hgm). It
   # imports only `Header` and `Pax`, which tar 8 still exports. First fixed release: agents-core 0.23.2. Update:
   # #592, the weekly SDK update of verify/openai-agents-sdk, which goes to 0.24.0.
