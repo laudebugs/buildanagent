@@ -58,9 +58,9 @@
     "file": "verify/vercel-ai-sdk/examples/07-agent-stop-conditions.ts",
     "outcome": "ran",
     "exit": 0,
-    "ms": 500,
+    "ms": 1220,
     "modelCalls": 0,
-    "tail": "ok - default: the agent stops after 20 steps\nok - default: hitting the cap logs a warning\nok - isStepCount(3) stops after 3 steps\nok - finishReason describes the last model call, and stoppedBy says that a stop condition ended the loop\nok - an explicit stopWhen logs no warning\nok - hasToolCall('finalAnswer') stops right after that tool's step\nok - the final tool result is on the result"
+    "tail": "ok - default: hitting the cap logs a warning\nok - isStepCount(3) stops after 3 steps\nok - finishReason describes the last model call, and stoppedBy says that a stop condition ended the loop\nok - an explicit stopWhen logs no warning\nok - hasToolCall('finalAnswer') stops right after that tool's step\nok - the final tool result is on the result\nok - a done tool called with invalid input stops the run too\nok - that call has no tool result, so the run has no answer"
   },
   {
     "id": "08-mcp-tools",

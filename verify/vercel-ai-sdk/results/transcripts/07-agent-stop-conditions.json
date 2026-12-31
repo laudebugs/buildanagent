@@ -8,7 +8,7 @@
   "events": [
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 0,
       "messages": [
@@ -28,7 +28,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -45,7 +45,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 2,
       "messages": [
@@ -67,7 +67,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -84,7 +84,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 4,
       "messages": [
@@ -106,7 +106,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -123,7 +123,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 6,
       "messages": [
@@ -145,7 +145,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -162,7 +162,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 8,
       "messages": [
@@ -184,7 +184,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -201,7 +201,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 10,
       "messages": [
@@ -223,7 +223,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -240,7 +240,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 12,
       "messages": [
@@ -262,7 +262,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -279,7 +279,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 14,
       "messages": [
@@ -301,7 +301,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -318,7 +318,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 16,
       "messages": [
@@ -340,7 +340,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -357,7 +357,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 18,
       "messages": [
@@ -379,7 +379,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -396,7 +396,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 20,
       "messages": [
@@ -418,7 +418,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -435,7 +435,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 22,
       "messages": [
@@ -457,7 +457,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -474,7 +474,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 24,
       "messages": [
@@ -496,7 +496,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -513,7 +513,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 26,
       "messages": [
@@ -535,7 +535,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -552,7 +552,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 28,
       "messages": [
@@ -574,7 +574,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -591,7 +591,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 30,
       "messages": [
@@ -613,7 +613,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -630,7 +630,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 32,
       "messages": [
@@ -652,7 +652,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -669,7 +669,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 34,
       "messages": [
@@ -691,7 +691,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -708,7 +708,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 36,
       "messages": [
@@ -730,7 +730,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -747,7 +747,7 @@
     },
     {
       "kind": "request",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "repeated": 38,
       "messages": [
@@ -769,7 +769,7 @@
     },
     {
       "kind": "response",
-      "line": 17,
+      "line": 18,
       "model": "model-1",
       "message": {
         "role": "assistant",
@@ -786,19 +786,19 @@
     },
     {
       "kind": "check",
-      "line": 18,
+      "line": 19,
       "message": "default: the agent stops after 20 steps",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 21,
+      "line": 22,
       "message": "default: hitting the cap logs a warning",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "repeated": 0,
       "messages": [
@@ -818,7 +818,7 @@
     },
     {
       "kind": "response",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -835,7 +835,7 @@
     },
     {
       "kind": "request",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "repeated": 2,
       "messages": [
@@ -857,7 +857,7 @@
     },
     {
       "kind": "response",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -874,7 +874,7 @@
     },
     {
       "kind": "request",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "repeated": 4,
       "messages": [
@@ -896,7 +896,7 @@
     },
     {
       "kind": "response",
-      "line": 31,
+      "line": 32,
       "model": "model-2",
       "message": {
         "role": "assistant",
@@ -913,25 +913,25 @@
     },
     {
       "kind": "check",
-      "line": 35,
+      "line": 36,
       "message": "isStepCount(3) stops after 3 steps",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 36,
+      "line": 37,
       "message": "finishReason describes the last model call, and stoppedBy says that a stop condition ended the loop",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 41,
+      "line": 42,
       "message": "an explicit stopWhen logs no warning",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 56,
+      "line": 57,
       "model": "model-3",
       "repeated": 0,
       "messages": [
@@ -952,7 +952,7 @@
     },
     {
       "kind": "response",
-      "line": 56,
+      "line": 57,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -969,7 +969,7 @@
     },
     {
       "kind": "request",
-      "line": 56,
+      "line": 57,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -992,7 +992,7 @@
     },
     {
       "kind": "response",
-      "line": 56,
+      "line": 57,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -1011,14 +1011,63 @@
     },
     {
       "kind": "check",
-      "line": 58,
+      "line": 59,
       "message": "hasToolCall('finalAnswer') stops right after that tool's step",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 59,
+      "line": 60,
       "message": "the final tool result is on the result",
+      "pass": true
+    },
+    {
+      "kind": "request",
+      "line": 70,
+      "model": "model-4",
+      "repeated": 0,
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Answer."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        "finalAnswer"
+      ]
+    },
+    {
+      "kind": "response",
+      "line": 70,
+      "model": "model-4",
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool-call",
+            "id": "call_26",
+            "name": "finalAnswer",
+            "input": {}
+          }
+        ]
+      },
+      "finish": "tool-calls"
+    },
+    {
+      "kind": "check",
+      "line": 71,
+      "message": "a done tool called with invalid input stops the run too",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "line": 76,
+      "message": "that call has no tool result, so the run has no answer",
       "pass": true
     }
   ]
