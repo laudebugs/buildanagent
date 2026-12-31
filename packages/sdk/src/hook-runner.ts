@@ -160,8 +160,11 @@ interface RepeatAsking {
 interface GateOptions {
   /** `false` when a person is asked in any case, and the run ends to wait. */
   readonly block: boolean;
-  /** The request that the call waits on, when a yes to another call covers it. */
-  readonly waiting?: PausedGate;
+  /**
+   * The request of a call that a yes to another call covers. The call goes on waiting on it when it would run with another
+   * input. Because that yes shows that somebody answers for the app, a person can also be asked again.
+   */
+  readonly coveredRequest?: PausedGate;
 }
 
 /** How a person is asked about a call. */
@@ -396,7 +399,7 @@ export class HookRunner {
    * leaves the call waiting on that same request.
    */
   coveredGate(requestOf: (call: ToolCall) => PausedGate): NonNullable<PipelineContext["gate"]> {
-    return (e) => this.#gate(e, { block: true, waiting: requestOf(e.call) });
+    return (e) => this.#gate(e, { block: true, coveredRequest: requestOf(e.call) });
   }
 
   /**
@@ -493,14 +496,15 @@ export class HookRunner {
    */
   async #gate(input: GuardedCall, options: GateOptions = { block: true }): Promise<GateOutcome | undefined> {
     const { call, tool } = input;
-    const { block, waiting } = options;
+    const { block, coveredRequest } = options;
     const decision = await this.#askGate(input);
     if (decision !== undefined && "blocked" in decision) return decision;
     // For `checkRepeat()`, which may ask a person right before the call runs.
     if (decision !== undefined && decision.decision !== "deny") this.#terms.set(call, termsOf(decision));
     const held = await this.#holdRepeat(input, decision, options);
     if (held !== undefined) return held;
-    if (waiting !== undefined && (await this.#hasOtherInput(input, decision, waiting))) return waiting;
+    if (coveredRequest !== undefined && (await this.#hasOtherInput(input, decision, coveredRequest)))
+      return coveredRequest;
     if (decision === undefined) return undefined;
     if (decision.decision === "ask") return this.#pause(call, tool, input.input, decision, { block });
     // A gate that doesn't block is asked about a call that a person is asked about again, even when it allows the call.
@@ -515,12 +519,12 @@ export class HookRunner {
   async #hasOtherInput(
     { tool, input: seen }: GuardedCall,
     decision: GateDecision | undefined,
-    waiting: PausedGate,
+    coveredRequest: PausedGate,
   ): Promise<boolean> {
     if (decision !== undefined && decision.decision !== "allow") return false;
     const input = await acceptedInput(tool, decision?.input, seen);
     // The gate's replacement doesn't fit the tool, which is reported where the call takes it.
-    if (input === undefined || isSameInput(input.value, waiting.input)) return false;
+    if (input === undefined || isSameInput(input.value, coveredRequest.input)) return false;
     if (decision !== undefined) await tellPersonAsked([decision]);
     return true;
   }
@@ -551,7 +555,7 @@ export class HookRunner {
   async #holdRepeat(
     guardedCall: GuardedCall,
     decision: GateDecision | undefined,
-    { block, waiting }: GateOptions,
+    { block, coveredRequest }: GateOptions,
   ): Promise<GateOutcome | undefined> {
     const { repeats } = this.#setup;
     if (repeats === undefined || decision?.decision === "deny") return undefined;
@@ -565,7 +569,7 @@ export class HookRunner {
     if (verdict.kind !== "unresolved") return undefined;
     const { writes } = verdict;
     // Somebody has just answered for the app about a covered call's message, so a person can be asked again.
-    const canAsk = decision?.decision === "ask" || !block || waiting !== undefined || this.#canAsk();
+    const canAsk = decision?.decision === "ask" || !block || coveredRequest !== undefined || this.#canAsk();
     if (!canAsk || !this.#canShow(input.value)) return this.#refuseRepeat(repeats, call, writes);
     if (decision?.decision === "allow") await tellPersonAsked([decision]);
     const { input: replacement } = decision ?? {};

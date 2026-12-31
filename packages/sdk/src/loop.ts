@@ -550,10 +550,10 @@ function toolMessage(entry: ToolCallResult): Message {
 }
 
 /** Records one call's result: the tool message the model reads, the output tool's answer and `tool_call_end`. */
-function recordResult(state: LoopState, checked: ToolCallResult): void {
+function recordResult(state: LoopState, received: ToolCallResult): void {
   const { output } = state.setup;
-  const { call, result } = checked;
-  const entry = { ...checked, result: state.repeats?.withFoundNews(call, result) ?? result };
+  const { call, result } = received;
+  const entry = { ...received, result: state.repeats?.withFoundNews(call, result) ?? result };
   state.append(toolMessage(entry));
   if (output !== undefined && entry.call.name === output.name && entry.result.isError !== true) {
     state.output = entry.result.structured;
@@ -1113,11 +1113,23 @@ function isHeldByLimitAlone(state: LoopState, { call, request, input }: WaitingV
 
 /** Each of `waiting`, whose calls only the limit holds, that a yes among `allowed` covers. */
 function coveredCalls(waiting: readonly WaitingVerdict[], allowed: readonly ApprovedVerdict[]): CoveredCall[] {
-  const byTool = new Map(allowed.filter(({ request }) => showsFullList(request)).map((yes) => [yes.call.name, yes]));
+  const clearing = allowed.filter(({ request }) => showsFullList(request));
   return waiting.flatMap((entry) => {
-    const yes = byTool.get(entry.call.name);
+    // Any yes for the tool covers the call. The first one names who allowed it.
+    const yes = clearing.find(({ call }) => call.name === entry.call.name);
     return yes === undefined ? [] : [{ waiting: entry, by: yes.by }];
   });
+}
+
+/** The last check of a covered call: first `recheck`, and then `check` when `recheck` has allowed the call. */
+function afterRecheck(
+  state: LoopState,
+  recheck: Recheck,
+  { covered: { waiting, by }, tool }: { readonly covered: CoveredCall; readonly tool: AnyTool },
+  check: BeforeRun | undefined,
+): BeforeRun {
+  const { call, request, input } = waiting;
+  return async () => (await state.hooks.recheck(recheck, { call: { ...call, input }, request, by }, tool)) ?? check?.();
 }
 
 /**
@@ -1138,15 +1150,8 @@ function runCovered(
     return { paused, input, ...(card === undefined ? {} : { card }) };
   };
   const gate = state.hooks.coveredGate(requestOf);
-
-  /** The last check `next`, once `recheck` has allowed the call. */
-  const recheckedFirst = ({ call, tool }: Pick<GuardedCall, "call" | "tool">, next: BeforeRun | undefined) => {
-    if (recheck === undefined) return next;
-    const { waiting, by } = coveredCall(call);
-    const { request, input } = waiting;
-    return async () =>
-      (await state.hooks.recheck(recheck, { call: { ...call, input }, request, by }, tool)) ?? next?.();
-  };
+  const lastCheckOf = ({ call, tool }: Pick<GuardedCall, "call" | "tool">, check: BeforeRun | undefined) =>
+    recheck === undefined ? check : afterRecheck(state, recheck, { covered: coveredCall(call), tool }, check);
 
   const { after } = state.hooks.pipelineHooks();
   const batch = batchOf(
@@ -1157,14 +1162,15 @@ function runCovered(
     gate: async (e) => {
       const outcome = await gate(e);
       if (outcome !== undefined && ("blocked" in outcome || "paused" in outcome)) return outcome;
-      const beforeRun = recheckedFirst(e, outcome?.beforeRun);
+      const beforeRun = lastCheckOf(e, outcome?.beforeRun);
       return beforeRun === undefined ? outcome : { ...outcome, beforeRun };
     },
     // Somebody has just answered for the app, so a person can be asked again.
     checkRepeat: async (item, signal) => {
       const check = await state.hooks.checkRepeat(item, { canAsk: true, signal });
       if ("stopped" in check || check.beforeRun === undefined) return check;
-      return { ...check, beforeRun: recheckedFirst(item, check.beforeRun) };
+      // A person has just been asked, and the check that follows their yes replaces the gate's.
+      return { ...check, beforeRun: lastCheckOf(item, check.beforeRun) };
     },
     ...(after === undefined ? {} : { after }),
     onPause: (paused) => {
