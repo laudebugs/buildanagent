@@ -1,22 +1,21 @@
 {
-  "package": "@earendil-works/pi-coding-agent@1.7.0",
-  "checkedAt": "2026-11-29T23:01:59.328Z",
+  "package": "@earendil-works/pi-coding-agent@1.11.0",
+  "checkedAt": "2026-12-31T07:18:45.308Z",
   "checks": {
     "settings": {
-      "documented": 54,
-      "actual": 60,
+      "documented": 53,
+      "actual": 61,
       "undocumented": [
         "deviceId",
         "extensionChangelogVersions",
         "lastChangelogVersion",
-        "notices",
         "queueMode",
+        "radiusIntroShown",
+        "showCacheMissNotices",
         "trackingId",
         "websockets"
       ],
-      "notInPackage": [
-        "enableInstallTelemetry"
-      ]
+      "notInPackage": []
     },
     "sessionEntries": {
       "documented": 11,
