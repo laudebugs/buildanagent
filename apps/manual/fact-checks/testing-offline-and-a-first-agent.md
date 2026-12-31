@@ -170,17 +170,24 @@ T92a replaced the reads that stopped a local run early with guards. It added fou
 | --- | --- | --- | --- | --- |
 | 87 | Pi's faux provider is an in-memory provider with scripted responses, and Pi 1.11.0 has no turn cap you can set | § A mock replaces the provider, § A complete agent | ✅ | Row 7, checked again in the pi-ai README, "Faux Provider for Tests", at `v1.11.0`. No option in the 1.11.0 `packages/agent` or `packages/coding-agent` sources is named `maxTurns` or `maxSteps`. `verify/pi/examples/08-triage-agent.ts` passes. Read at the tag: [`ai/README.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/ai/README.md) |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 88 | LangChain's `fakeModel()` scripts a tool turn and a text turn, and its capstone uses `humanInTheLoopMiddleware`, `responseFormat` and a `recursionLimit` of 12 | [[lst:mock-langchain]], [[lst:gate-langchain]] | ✅ | `verify/langchain/examples/03-human-in-the-loop.ts` and `10-triage-agent.ts` pass on 1.6.13 |
+| 89 | All but one of LangChain's examples use `fakeModel` | § A mock replaces the provider | ✏️ | Corrects row 4, which held for all of them until this update: 12 of the 13 files in `verify/langchain/examples/` call `fakeModel()`, and `13-claude-schema-request.ts` runs the real `ChatAnthropic` with a stand-in for `fetch` |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 88 | The chapter's claims about this SDK's test model hold on 0.25.0 | § the mock seams | ✅ | [Testing](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/testing.mdx) gained one paragraph and a fixed link between v0.22.0 and v0.25.0, and nothing the chapter cites changed. All 14 examples pass on `ScriptedModel` or `ScriptedRealtimeTransport` |
+| 90 | The chapter's claims about this SDK's test model hold on 0.25.0 | § the mock seams | ✅ | [Testing](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/testing.mdx) gained one paragraph and a fixed link between v0.22.0 and v0.25.0, and nothing the chapter cites changed. All 14 examples pass on `ScriptedModel` or `ScriptedRealtimeTransport` |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 76 |
-| ✏️ corrected | 8 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check; row 78, the count of marked checks) |
+| ✅ confirmed | 77 |
+| ✏️ corrected | 9 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check; row 78, the count of marked checks; row 89, one LangChain example without `fakeModel`) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 88 |
+| Total | 90 |

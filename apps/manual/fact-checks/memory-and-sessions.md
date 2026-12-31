@@ -321,18 +321,24 @@ The chapter's new Key points section restates claims its sections already back, 
 | --- | --- | --- | --- | --- |
 | 174 | Cloudflare's routing guide refuses any agent name other than `user-${user.id}`, and its state guide says that `setState` saves to SQLite and sends the state to every client | § A session id and § State | ✅ | Rows 41, 49 and 73, checked again at `agents@0.38.0`: [Routing](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/routing.md), line 709, now also compares the class name; [State management](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/state.md), lines 9 and 137-138 |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 175 | LangChain's `MemorySaver` keeps each thread in process memory, files it by `thread_id` alone, and an agent with a checkpointer throws without one | [[lst:thread-langchain]], [[fig:state-places]], [[tbl:state-table]] | ✅ | Rows 12, 13, 14, 36 and 60, checked again: `langchain` 1.6.13 still installs `@langchain/langgraph-checkpoint` 1.2.3, the version those rows read, and `verify/langchain/examples/05-thread-memory.ts` and `12-thread-owner.ts` pass |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 175 | After a non-streaming run "the runner uses `session.addItems()` to save the new input and generated items" | § A session keeps the conversation | ✏️ | Corrects row 6, whose second quote the page no longer has. [Sessions](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/sessions.mdx) at v0.25.0, line 85, verbatim. Line 84 still has the first quote, and line 86 the streaming quote of row 19 |
-| 176 | The chapter's other claims about this SDK hold on 0.25.0 | § Saving and resuming, [[tbl:state-table]] | ✅ | The [human-in-the-loop page](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/human-in-the-loop.mdx) is unchanged between v0.22.0 and v0.25.0. `verify/openai-agents-sdk/examples/05-approval-resume.ts` and `06-session.ts` pass on 0.25.0, and their transcripts differ only in the recorded pin |
+| 176 | After a non-streaming run "the runner uses `session.addItems()` to save the new input and generated items" | § A session keeps the conversation | ✏️ | Corrects row 6, whose second quote the page no longer has. [Sessions](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/sessions.mdx) at v0.25.0, line 85, verbatim. Line 84 still has the first quote, and line 86 the streaming quote of row 19 |
+| 177 | The chapter's other claims about this SDK hold on 0.25.0 | § Saving and resuming, [[tbl:state-table]] | ✅ | The [human-in-the-loop page](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/human-in-the-loop.mdx) is unchanged between v0.22.0 and v0.25.0. `verify/openai-agents-sdk/examples/05-approval-resume.ts` and `06-session.ts` pass on 0.25.0, and their transcripts differ only in the recorded pin |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 146 |
-| ✏️ corrected | 24 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159, 170 and 175) |
+| ✅ confirmed | 147 |
+| ✏️ corrected | 24 (rows 3, 16, 37, 42, 59, 61, 72, 87, 88, 89, 105, 112, 118, 119, 122, 142, 146, 150, 156, 157, 158, 159, 170 and 176) |
 | ⚠️ unverified, our recommendation or reading, marked as ours in the text | 6 (rows 45, 74, 98, 101, 151 and 152) |
-| Total | 176 |
+| Total | 177 |

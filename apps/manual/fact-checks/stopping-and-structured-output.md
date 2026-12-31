@@ -291,17 +291,23 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | 165 | When a workflow step asks for structured output, Cloudflare Think adds a done tool and allows no further step once the model has called it | § A schema | ✏️ | Corrects row 49 for Think 0.26.1, which no longer uses `hasToolCall`: `dist/think.js:7712-7732`, `_addFinalAnswer()` ("On a workflow turn, add the final-answer tool"), whose `execute` stores the answer and sets the turn's step limit to 0. `:7825` prepares it only when the step has an output schema |
 | 166 | Think still allows ten steps by default, and `AIChatAgent` still sets no cap of its own | § A cap, [[tbl:default-caps]] | ✅ | Rows 4 and 83, checked again: `@cloudflare/think@0.26.1` `dist/think.js:4341`, `maxSteps = 10`; a `grep` of `@cloudflare/ai-chat@0.13.0`'s `dist/index.js` and `dist/index.d.ts` finds no `stopWhen`, `stepCountIs`, `isStepCount`, `maxSteps` or `streamText`; `streamText`'s default in `ai@7.1.17` is still `isStepCount(1)` |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 167 | LangChain's default limit of 25 super-steps allowed 13 model calls, a limit of 5 allowed 3, and the run throws `GraphRecursionError` | [[lst:cap-langchain]], [[tbl:default-caps]] | ✅ | `verify/langchain/examples/06-recursion-limit.ts` passes, and `factcheck-api.json` reads a default of 25 in the package |
+
 ## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 167 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
+| 168 | The chapter's claims about this SDK hold on 0.25.0: ten turns by default, `MaxTurnsExceededError` at the cap, `errorHandlers`, and `ModelBehaviorError` with its `invalidFinalOutput` handler | Opening, [[tbl:default-caps]], § Two stop reasons, [[tbl:schema-failures]] | ✅ | `@openai/agents-core@0.25.0` `dist/runner/constants.mjs:2`; [Running Agents](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/running-agents.mdx) at v0.25.0, lines 42, 65 and 280-284; `verify/openai-agents-sdk/examples/07-structured-output.ts` and `08-max-turns.ts` pass |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 146 |
+| ✅ confirmed | 147 |
 | ✏️ corrected | 14 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123, 163 and 165) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 167 |
+| Total | 168 |
