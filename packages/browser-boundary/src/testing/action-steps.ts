@@ -390,7 +390,7 @@ export async function checkNothingEscaped(underTest: ShellUnderTest): Promise<vo
 export const LOST: FakePage = { url: `${SHOP}/lost`, failsToLoad: true };
 
 /** After a failed load, the profile shows nothing of the page before, and the snapshot says why it is empty. */
-export async function checkShowsFailedLoad(
+export async function checkPageIsEmpty(
   { shell }: ShellUnderTest,
   reports: readonly VerifiedOrigin[],
   partition: BrowserPartition,
@@ -407,20 +407,24 @@ export async function checkShowsFailedLoad(
   check(obstacles.length === 0, "the snapshot of a page that failed to load names an obstacle");
 }
 
-/** Lets a call open a page that fails to load. `open` names the call and makes it, and `partition` is its profile. */
-export async function showsFailedLoad(
+/**
+ * Lets a call open a page that fails to load. `open` shows the page that it gets in the profile `partition`, and then
+ * makes the call whose load fails.
+ */
+export async function leavesEmptyPage(
   underTest: ShellUnderTest,
   partition: BrowserPartition,
   open: (page: FakePage) => Promise<unknown>,
 ): Promise<void> {
   await underTest.servePage(LOST);
   const reports = recordReports(underTest.shell);
+  // The obstacle must be gone after the failed load.
   await open(shopPage({ obstacles: [{ kind: "captcha" }] }));
-  await checkShowsFailedLoad(underTest, reports, partition);
+  await checkPageIsEmpty(underTest, reports, partition);
 }
 
 /** The click or Enter arrived, but the page that it opened failed to load. The answer must say both. */
-export async function saysLoadFailed(
+export async function answerSaysLoadFailed(
   underTest: ShellUnderTest,
   action: PageAction,
   act: () => Promise<ClickDone | TextEntryDone>,

@@ -2,6 +2,7 @@
 import { type BrowserPartition, PREVENTED_EFFECTS, type PreventedEffect } from "../adapter.js";
 
 import {
+  answerSaysLoadFailed,
   CART,
   CHECK_OUT,
   COUNTRY,
@@ -19,15 +20,14 @@ import {
   LATE_CHANGES_OF_USE,
   type LateChange,
   LOST,
+  leavesEmptyPage,
   openBesideNews,
   opensNothingOnceStopped,
   PAGE_THAT_SHOWS_PASSWORD,
   PASSWORD,
   SEARCH,
   SHOW,
-  saysLoadFailed,
   shopPage,
-  showsFailedLoad,
   TEXT,
   targetIn,
   valueHeldBy,
@@ -177,12 +177,12 @@ async function namesNoEffectOfText(underTest: ShellUnderTest): Promise<void> {
 }
 
 const saysPageOfEnterFailed: CaseCheck = (underTest) =>
-  saysLoadFailed(underTest, ENTERING, () =>
+  answerSaysLoadFailed(underTest, ENTERING, () =>
     enterInto(underTest, shopPage({ onEnter: { [SEARCH.name]: { opens: LOST.url } } }), SEARCH, { pressEnter: true }),
   );
 
-const showsFailedPageOfEnter: CaseCheck = (underTest) =>
-  showsFailedLoad(underTest, "auth", (page) =>
+const leavesEmptyPageAfterEnter: CaseCheck = (underTest) =>
+  leavesEmptyPage(underTest, "auth", (page) =>
     enterInto(underTest, { ...page, onEnter: { [SEARCH.name]: { opens: LOST.url } } }, SEARCH, { pressEnter: true }),
   );
 
@@ -246,7 +246,7 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
   ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
   [
     "enterText() leaves nothing of the page before when the page that Enter opened failed to load",
-    showsFailedPageOfEnter,
+    leavesEmptyPageAfterEnter,
   ],
   ...PREVENTED_EFFECTS.flatMap((effect) =>
     inEachProfile(`enterText() stops the effect ${effect} of Enter and says so`, (underTest, partition) =>

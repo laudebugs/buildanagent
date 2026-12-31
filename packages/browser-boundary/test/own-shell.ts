@@ -418,8 +418,8 @@ class OwnShell implements BrowserShellAdapter {
       this.has("pressesEnterUnchecked") || (this.has("pressesPublicEnterUnchecked") && target.partition === "public");
     const refusal = isUnchecked ? undefined : this.refusalOfEnter(target);
     if (refusal !== undefined) return { ...typed, enterRefused: refusal };
-    const isUnasked = !typed.holdsText && !this.has("pressesEnterForChangedText");
-    if (isUnasked) return { ...typed, enterRefused: "element_changed" };
+    const mustSkipEnter = !typed.holdsText && !this.has("pressesEnterForChangedText");
+    if (mustSkipEnter) return { ...typed, enterRefused: "element_changed" };
     const pressedIn = this.has("pressesEnterAtFocus") ? open.focus : name;
     this.enterPressedIn.push(pressedIn);
     return { ...typed, ...(await this.carryOut(open.page.onEnter?.[pressedIn], target, "Enter")) };

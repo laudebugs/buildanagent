@@ -322,9 +322,7 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   showsErrorPageOfBrowser: failedLoadCases,
   hidesFailedLoadInSnapshot: failedLoadCases,
   leavesFailedLoadUnreported: failedLoadCases,
-  saysLaterPagesFailed: namesInEachProfile(
-    "snapshotAccessibility() shows only that a page failed to load, after navigate()",
-  ),
+  saysLaterPagesFailed: namesInEachProfile("snapshotAccessibility() shows a page that loads after one that failed"),
   hidesFailedLoad: [
     "clickElement() says when the page that it opened failed to load",
     "enterText() says when the page that Enter opened failed to load",

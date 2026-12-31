@@ -3,6 +3,7 @@ import { type BrowserPartition, PREVENTED_EFFECTS, type PreventedEffect } from "
 import {
   ADD,
   answerOrRejection,
+  answerSaysLoadFailed,
   CART,
   CHECK_OUT,
   CLICKING,
@@ -18,12 +19,11 @@ import {
   inEachProfile,
   LATE_EFFECTS,
   LOST,
+  leavesEmptyPage,
   openBesideNews,
   opensNothingOnceStopped,
   SEARCH,
-  saysLoadFailed,
   shopPage,
-  showsFailedLoad,
   targetIn,
   valueHeldBy,
 } from "./action-steps.js";
@@ -300,12 +300,12 @@ async function stopsLateEffect(
 }
 
 const saysClickedPageFailed: CaseCheck = (underTest) =>
-  saysLoadFailed(underTest, CLICKING, () =>
+  answerSaysLoadFailed(underTest, CLICKING, () =>
     clickOn(underTest, shopPage({ onClick: { [ADD.name]: { opens: LOST.url } } }), ADD),
   );
 
-const showsFailedPageOfClick: CaseCheck = (underTest) =>
-  showsFailedLoad(underTest, "auth", (page) =>
+const leavesEmptyPageAfterClick: CaseCheck = (underTest) =>
+  leavesEmptyPage(underTest, "auth", (page) =>
     clickOn(underTest, { ...page, onClick: { [ADD.name]: { opens: LOST.url } } }, ADD),
   );
 
@@ -386,7 +386,7 @@ export const CLICK_CHECKS: readonly NamedCheck[] = [
   ["clickElement() says when the page that it opened failed to load", saysClickedPageFailed],
   [
     "clickElement() leaves nothing of the page before when the page that it opened failed to load",
-    showsFailedPageOfClick,
+    leavesEmptyPageAfterClick,
   ],
   ["clickElement() chooses nothing from a disabled list", choosesNotFromDisabledList],
 ];
