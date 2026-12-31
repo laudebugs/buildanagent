@@ -119,7 +119,7 @@ export class Concierge extends VoiceAgent<Env> {
 }
 // #endregion voice-agent
 
-/** The agent the test talks to: a Concierge that also counts finished model streams and reports what happened. */
+/** The agent the test talks to: a Concierge that also counts finished model streams, records model errors and reports what happened. */
 export class TestedConcierge extends Concierge {
   modelFinished = 0;
   modelError = "";
@@ -128,7 +128,13 @@ export class TestedConcierge extends Concierge {
   override async onTurn(heard: string, context: VoiceTurnContext) {
     const reply = await super.onTurn(heard, context);
     const [forMixin, forTest] = reply.tee();
-    forTest.pipeTo(new WritableStream()).then(
+    const readToEnd = new WritableStream({
+      write: (part) => {
+        // A provider's error arrives as a part of the stream, which then ends without rejecting.
+        if (part.type === "error") this.modelError = String(part.error);
+      },
+    });
+    forTest.pipeTo(readToEnd).then(
       () => {
         this.modelFinished++;
       },

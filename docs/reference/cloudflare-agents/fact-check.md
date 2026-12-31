@@ -49,7 +49,7 @@ The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments t
 
 ## Tier 2: 181 of 225 complete doc blocks ran in workerd, and none failed
 
-The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks. It bundles every other block, unmodified, with esbuild, binds every Agent class the block exports as a SQLite-backed Durable Object, runs it in workerd and points `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
+The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks. It bundles every other block, unmodified, with esbuild, binds every Agent class the block exports as a SQLite-backed Durable Object, and runs the block in workerd with `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` pointed at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
 
 | Outcome | Doc blocks | Linked examples | Notes |
 |---|---|---|---|
