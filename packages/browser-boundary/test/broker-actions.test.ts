@@ -1835,13 +1835,17 @@ describe("the limit of 10,000 elements for each session", () => {
     assert.equal(long.isPartlyRemembered, true);
     assert.equal(long.nodes.length, 10_001);
     await click(9_999);
-    await rejects(click(10_000), "element_not_found");
+    const { message } = await rejects(click(10_000), "element_not_found");
+    assert.equal(
+      message,
+      "This element is after the first 10,000, so you can't act on it. Hand the page over or open another one.",
+    );
   });
 
   test("the elements that were read longest ago are forgotten first", async () => {
     const { read, click } = await setUpMany(6_000);
     await read(6_000, 6_000);
-    await rejects(click(1_999), "element_not_found");
+    assert.match((await rejects(click(1_999), "element_not_found")).message, /Take a new snapshot/);
     await click(2_000);
     await click(11_999);
   });

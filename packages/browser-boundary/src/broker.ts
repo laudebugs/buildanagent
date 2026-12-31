@@ -1269,7 +1269,7 @@ class ListedSitesBroker implements BrowserBroker {
       const snapshot = await this.#lookBeforeAction(partition, stop);
       const obstacle = snapshot.obstacles.find(({ kind }) => refuseAt.includes(kind));
       if (obstacle !== undefined) throw personRequired(partition, obstacle.kind);
-      const current = profile.readElements.require(sessionId, targetRef);
+      const current = profile.readElements.require(sessionId, targetRef, snapshot.nodes);
       // A careless shell can give an element of a new page the ref that the agent read on the page before.
       if (profile.pageCount !== pageCount) throw elementNotFound();
       const { element, shown } = findWantedElement(snapshot, { targetRef, asked, current, comparesState });

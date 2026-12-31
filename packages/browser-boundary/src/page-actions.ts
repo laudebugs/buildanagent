@@ -124,6 +124,13 @@ export const elementNotFound = (): BrowserBoundaryError =>
     "The page has no element with this ref that you have read, so nothing was done. Take a new snapshot.",
   );
 
+/** The error for an element that the agent got in a long snapshot and that isn't remembered. */
+const afterLimit = () =>
+  new BrowserBoundaryError(
+    "element_not_found",
+    "This element is after the first 10,000, so you can't act on it. Hand the page over or open another one.",
+  );
+
 /** The error for a session whose last snapshot doesn't count, because the page moved during it. */
 const readingLost = () =>
   new BrowserBoundaryError(
@@ -272,10 +279,14 @@ export class ReadElements {
     return this.#bySession.get(sessionId)?.elements.get(targetRef);
   }
 
-  /** The same, but it throws `element_not_found` when the session hasn't read the element. */
-  require(sessionId: string, targetRef: string): ReadElement {
+  /**
+   * The same, but it throws `element_not_found` when the session hasn't read the element. `nodes` are those of the page
+   * now, if the broker has just looked. They tell whether a new snapshot could help.
+   */
+  require(sessionId: string, targetRef: string, nodes: readonly SnapshotNode[] = []): ReadElement {
     const element = this.get(sessionId, targetRef);
     if (element !== undefined) return element;
+    if (nodes.findIndex(({ ref }) => ref === targetRef) >= MAX_READ_ELEMENTS) throw afterLimit();
     throw this.#bySession.get(sessionId)?.isLastLost === true ? readingLost() : elementNotFound();
   }
 
