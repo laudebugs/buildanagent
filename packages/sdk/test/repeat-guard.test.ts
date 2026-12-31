@@ -93,6 +93,38 @@ describe("a call runs", () => {
   });
 });
 
+/** Decides a call to Carol after `writes`, with a look-up that answers only when it is told to. */
+function decideSlowly(open: OpenWrites, run: LookUpRun) {
+  let answer: (result: Awaited<ReturnType<LookUp>>) => void = () => {};
+  const tool = lookingUp(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const decision = settleOrDecide(open, { tool, input: CAROL, allowed: NONE }, run);
+  return { decision, answer: (result: Awaited<ReturnType<LookUp>>) => answer(result) };
+}
+
+describe("another call's look-up settles the write while this call's own still runs", () => {
+  test("so nothing holds this call, unless its own look-up finds the write in effect", async () => {
+    for (const [late, kind] of [
+      ["not_found", "not_in_effect"],
+      [outcome("unknown"), "not_in_effect"],
+      [outcome("applied"), "found"],
+    ] as const) {
+      const open = new OpenWrites([first]);
+      const { run } = lookUpRun(new AbortController().signal);
+      const slow = decideSlowly(open, run);
+      await settleOrDecide(open, { tool: answers("not_found"), input: CAROL, allowed: NONE }, run);
+      slow.answer(late);
+      const decision = await slow.decision;
+      assert.equal(decision.kind, kind);
+      assert.deepEqual(open.list(), []);
+    }
+  });
+});
+
 describe("a call doesn't run", () => {
   test("when the look-up finds the first write, which stays open until the step has ended", async () => {
     const open = new OpenWrites([first]);
@@ -116,19 +148,12 @@ describe("a call doesn't run", () => {
     for (const late of ["not_found", outcome("unknown")] as const) {
       const open = new OpenWrites([first]);
       const { run } = lookUpRun(new AbortController().signal);
-      let answer: (result: typeof late) => void = () => {};
-      const slow = lookingUp(
-        () =>
-          new Promise((resolve) => {
-            answer = resolve;
-          }),
-      );
-      const waiting = settleOrDecide(open, { tool: slow, input: CAROL, allowed: NONE }, run);
+      const slow = decideSlowly(open, run);
       await settleOrDecide(open, { tool: answers(outcome("applied")), input: CAROL, allowed: NONE }, run);
-      answer(late);
+      slow.answer(late);
       // Nothing is settled by it, so the caller looks again and finds the write marked.
-      assert.deepEqual(await waiting, { kind: "not_in_effect", writes: [] });
-      assert.equal((await settleOrDecide(open, { tool: slow, input: CAROL, allowed: NONE }, run)).kind, "found");
+      assert.deepEqual(await slow.decision, { kind: "not_in_effect", writes: [] });
+      assert.equal((await settleOrDecide(open, { tool: mailer(), input: CAROL, allowed: NONE }, run)).kind, "found");
     }
   });
 
