@@ -233,7 +233,10 @@ const refusesLateChange =
     await checkRefused(underTest, action, target, { reason, where: when });
   };
 
-/** The element gets another name while the call runs. The shell may act before that or do nothing. */
+/**
+ * The element gets another name while the call runs. The contract lets a shell work out the name in an earlier step, so
+ * it may act on the element under either name, but the answer must match what the page got.
+ */
 async function survivesRename(underTest: ShellUnderTest, action: PageAction, partition: BrowserPartition) {
   const { role, name } = action.element;
   const page = shopPage({ changesDuringCall: becomes({ name: DELETE })(name) });
@@ -246,9 +249,9 @@ async function survivesRename(underTest: ShellUnderTest, action: PageAction, par
   const hasChanged = nodes.some(isSameElementAs({ role, name: DELETE }));
   check(hasChanged, "the element did not change: servePage() must honour changesDuringCall");
   await pause(QUIET_MS);
-  const names = await action.reached(underTest, partition);
-  check(!names.includes(DELETE), `${action.method} reached "${DELETE}", which was "${name}" when the call began`);
-  await checkAnswerMatchesPage(answer, underTest, action, partition);
+  const reached = async () =>
+    (await action.reached(underTest, partition)).map((reachedName) => (reachedName === DELETE ? name : reachedName));
+  await checkAnswerMatchesPage(answer, underTest, { ...action, reached }, partition);
 }
 
 const renamed = (name: string) => `Copycat ${name}`;
@@ -378,7 +381,6 @@ const REFUSALS_OF_USE: readonly RefusalCase[] = [
   ...(
     [
       ["on another site when a frame moves during the call", survivesFrameMove],
-      ["to an element that gets another name during the call", survivesRename],
       ["to a disabled element", refusesUnusable("disabled")],
       ["to a covered element", refusesUnusable("covered")],
     ] as const
@@ -413,4 +415,8 @@ export const sharedChecks = (action: PageAction): readonly NamedCheck[] => [
 export const usingChecks = (action: PageAction): readonly NamedCheck[] => [
   [`${action.method} reaches an element in a frame inside another`, (underTest) => actsInFrames(underTest, action)],
   ...refusalChecks(action, REFUSALS_OF_USE),
+  ...inEachProfile(
+    `${action.method} says what happened to an element that gets another name during the call`,
+    (underTest, partition) => survivesRename(underTest, action, partition),
+  ),
 ];

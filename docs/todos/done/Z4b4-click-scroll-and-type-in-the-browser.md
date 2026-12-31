@@ -72,7 +72,7 @@ Give every browser shell one way to act on a page. With the contract of `Z4b1`, 
 | `packages/browser-boundary/src/testing/suite.ts` | (new) What the files with cases share |
 | `packages/browser-boundary/src/testing/action-cases.ts` | (new) The list of the cases for the three methods |
 | `packages/browser-boundary/src/testing/action-steps.ts` | (new) What these cases share |
-| `packages/browser-boundary/src/testing/refusal-cases.ts`, `click-cases.ts`, `text-cases.ts`, `scroll-cases.ts` | (new) The cases by method |
+| `packages/browser-boundary/src/testing/shared-cases.ts`, `click-cases.ts`, `text-cases.ts`, `scroll-cases.ts` | (new) The cases by method |
 | `packages/browser-boundary/src/testing/conformance.ts` | The new cases in the list |
 | `packages/browser-boundary/test/actions.test.ts` | (new) The fake shell's own tests, and broken shells that the new cases must catch |
 
@@ -165,7 +165,7 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 - A box is hidden when a click at its place doesn't reach it. A transparent box that gets the click is clicked directly, also without a label.
 - A shell clicks no link inside a hidden box's label.
 - Once an event of a click has reached the page, the shell never answers that nothing was clicked. If the page changes after the press, the call rejects.
-- The element's name may be worked out in a step of its own before the click, by the same rules as in a snapshot, because some browsers offer it only that way.
+- The element's role and name may be worked out in a step of their own before the click, by the same rules as in a snapshot, because some browsers offer them only that way.
 - The state of a switch is compared as that of a tick box is.
 - When a click is out and its page fails to load, the answer is `isDone: true` with `hasLoadFailed: true`.
 - Everything is checked again between a text and Enter. If something differs, the text stays, Enter isn't pressed, and `enterRefused` gives the reason.
@@ -177,12 +177,13 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 - Scrolling to a disabled or covered element works.
 - `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
 
-**Still open, for the owner.** Nothing is built for these:
+**Still open, for the owner.** Nothing is built for the first three, or for the last:
 
 - A page can ask for a payment a moment after the text, for example once its server has answered. The check before Enter can't see that. Should a shell wait briefly before Enter, or is the gap only written down?
 - When a page shortens a text, the shell still presses Enter and answers `holdsText: false`. Should Enter wait then?
 - After a failed load, a browser shows its own error page. What should a snapshot and `onVerifiedOriginChanged()` report?
 - After a restart, the window can show the address of another step of the same kind. Should it show none when the request holds none? The owner decided for `Z4b7` that it gets the page's current address.
+- An agent can ask to hand over a step without an address, and that step can be gone by then. Today the person gets the first other step of the same kind. Should the handoff be refused instead?
 
 **Names that nobody has approved yet.** The owner approved the broker's names in the ninety-eighth round, but none of these:
 

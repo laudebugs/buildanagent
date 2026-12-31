@@ -14,8 +14,8 @@ import {
   valueHeldBy,
 } from "./action-steps.js";
 import { CLICK_CHECKS } from "./click-cases.js";
-import { sharedChecks, usingChecks } from "./refusal-cases.js";
 import { SCROLL_CHECKS } from "./scroll-cases.js";
+import { sharedChecks, usingChecks } from "./shared-cases.js";
 import {
   check,
   isSameElementAs,

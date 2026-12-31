@@ -1,5 +1,5 @@
 /** The cases that only `enterText()` has. */
-import type { BrowserPartition, PreventedEffect } from "../adapter.js";
+import { type BrowserPartition, PREVENTED_EFFECTS, type PreventedEffect } from "../adapter.js";
 
 import {
   CART,
@@ -17,10 +17,9 @@ import {
   LATE_CHANGES,
   LATE_CHANGES_OF_FIELD,
   LATE_CHANGES_OF_USE,
-  LATE_EFFECTS,
   type LateChange,
   LOST,
-  openInBothProfiles,
+  openBesideNews,
   opensNothingOnceStopped,
   PAGE_THAT_SHOWS_PASSWORD,
   PASSWORD,
@@ -33,7 +32,7 @@ import {
   valueHeldBy,
 } from "./action-steps.js";
 import type { FakePage } from "./fake-shell.js";
-import { ofLateChange, refusalChecks, stopsActing } from "./refusal-cases.js";
+import { ofLateChange, refusalChecks, stopsActing } from "./shared-cases.js";
 import {
   addressesOf,
   type CaseCheck,
@@ -74,7 +73,7 @@ const searchPage = shopPage({ onEnter: { [SEARCH.name]: { opens: NEW_SEARCH.url 
 
 async function pressesEnter(underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> {
   await underTest.servePage(NEW_SEARCH);
-  const target = targetIn(await openInBothProfiles(underTest, searchPage, partition), partition, SEARCH);
+  const target = targetIn(await openBesideNews(underTest, searchPage, partition), partition, SEARCH);
   await checkOpens(underTest, NEW_SEARCH.url, partition, async () => {
     const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
     check(answer.isDone && answer.holdsText, "enterText() did not say that the field held the text before Enter");
@@ -210,7 +209,7 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
     opensNothingOnceStopped(underTest, ENTERING_WITH_ENTER, partition),
   ),
   ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
-  ...LATE_EFFECTS.flatMap((effect) =>
+  ...PREVENTED_EFFECTS.flatMap((effect) =>
     inEachProfile(`enterText() stops the effect ${effect} of Enter and says so`, (underTest, partition) =>
       stopsEffectOfEnter(underTest, effect, partition),
     ),

@@ -13,7 +13,7 @@ import {
   WINDOWS,
 } from "./action-steps.js";
 import type { FakePage } from "./fake-shell.js";
-import { actsNotOnceAborted, stopsActing } from "./refusal-cases.js";
+import { actsNotOnceAborted, stopsActing } from "./shared-cases.js";
 import {
   COPYCAT,
   check,

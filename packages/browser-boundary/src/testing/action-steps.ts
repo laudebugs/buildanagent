@@ -287,7 +287,7 @@ const OTHER_PROFILE = { auth: "public", public: "auth" } as const;
 const NEWS: FakePage = { url: `${MALL}/news`, nodes: [{ role: "heading", name: "News" }] };
 
 /** Opens and reads a page in a profile, and another page in the other profile, which must stay there. */
-export async function openInBothProfiles(
+export async function openBesideNews(
   underTest: ShellUnderTest,
   page: FakePage,
   partition: BrowserPartition,
@@ -302,7 +302,7 @@ export async function openInBothProfiles(
 
 /**
  * Checks that an action opens `url` in its profile, that the shell reports nothing but this load, and that the other
- * profile keeps the page from `openInBothProfiles()`.
+ * profile keeps the page from `openBesideNews()`.
  */
 export async function checkOpens(
   underTest: ShellUnderTest,
@@ -378,7 +378,7 @@ export const DELIVERY = {
 
 export const frameOf = (site: string): FakeFrame => ({ url: `${site}/mugs`, nodes: NODES });
 
-/** The effects that a page can set off without a new click. A browser opens a file picker only for a click. */
+/** What a page can set off at any time. A browser opens a file picker only shortly after a click or a key. */
 export const LATE_EFFECTS = PREVENTED_EFFECTS.filter((effect) => effect !== "file_picker");
 
 export async function checkNothingEscaped(underTest: ShellUnderTest): Promise<void> {

@@ -18,7 +18,7 @@ import {
   inEachProfile,
   LATE_EFFECTS,
   LOST,
-  openInBothProfiles,
+  openBesideNews,
   opensNothingOnceStopped,
   SEARCH,
   saysLoadFailed,
@@ -55,7 +55,7 @@ const pageWithFrame = (effect: FakeEffect): FakePage => ({
 /** Clicks the button of `page`, which must open the cart in place of the page. */
 async function opensLink(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition): Promise<void> {
   await underTest.servePage(CART);
-  const target = targetIn(await openInBothProfiles(underTest, page, partition), partition, ADD);
+  const target = targetIn(await openBesideNews(underTest, page, partition), partition, ADD);
   await checkOpens(underTest, CART.url, partition, () => underTest.shell.clickElement(target));
 }
 

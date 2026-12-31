@@ -19,9 +19,9 @@ export interface HandoffTarget {
   readonly partition: BrowserPartition;
   /**
    * Which obstacle of the page the person clears. You can pass one from a snapshot as it is. Of several with the same
-   * `kind`, `stepNumber` names the right one. Without a number, it is the one that has none in the snapshot, and the
-   * first of them when each has a number. Left out, the person gets the first obstacle of the page that may be handed
-   * over in this profile.
+   * `kind`, `stepNumber` names the right one. Without one, you get the first of that kind that has no number. If each
+   * has a number, you get the first. Left out, the person gets the first obstacle of the page that may be handed over in
+   * this profile.
    */
   readonly obstacle?: { readonly kind: ObstacleKind; readonly stepNumber?: number };
   /** What `ctx.handoffId()` gives the tool that hands over. The signed request and the ending carry the same id. */
