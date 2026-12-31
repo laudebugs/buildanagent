@@ -228,7 +228,7 @@ What the sessions have read is kept only in memory. It ends in these cases, and 
 - **A page loads in the profile**, whichever session or person caused it. A new address without a load changes nothing.
 - **A person takes the page over**, because they may have changed what a button stands for. That holds for every session, also when the page is the same afterwards.
 - **The program restarts**, or your app calls `withdrawActions({ sessionId })` without `sites`.
-- **There is too much of it.** The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. The session that read longest ago is forgotten first.
+- **A limit is reached.** The broker keeps up to 10,000 elements for each session, and up to 20 sessions for each profile. What was read longest ago is forgotten first. Of a longer snapshot, only the first 10,000 elements count, and `isPartlyRemembered` is true.
 
 A password fill needs no such reading. It checks the field and the site of its form by itself.
 

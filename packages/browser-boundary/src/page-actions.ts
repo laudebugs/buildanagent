@@ -189,7 +189,10 @@ interface ReadElement extends NamedElement {
   readonly shown: ShownElement;
 }
 
-/** How many elements of a page are remembered for each session. A page can add new ones without end. */
+/**
+ * How many elements of a page are remembered for each session, at most. A page can add new ones without end. Of a longer
+ * snapshot, the first ones count.
+ */
 export const MAX_READ_ELEMENTS = 10_000;
 /** How many sessions have what they read remembered. An app can start new ones without ending the old. */
 export const MAX_READING_SESSIONS = 20;
@@ -207,12 +210,15 @@ export class ReadElements {
     const elements = this.#bySession.get(sessionId) ?? new Map<string, ReadElement>();
     this.#bySession.delete(sessionId);
     this.#bySession.set(sessionId, elements);
-    if (elements.size + nodes.length > MAX_READ_ELEMENTS) elements.clear();
-    for (const [index, node] of nodes.entries()) {
+    for (const [index, node] of nodes.slice(0, MAX_READ_ELEMENTS).entries()) {
       const shownNode = shownNodes[index];
-      if (shownNode !== undefined)
-        elements.set(node.ref, { ...namedElementOf(node), shown: namedElementOf(shownNode) });
+      if (shownNode === undefined) continue;
+      // A map keeps an entry in its first place, so one that is read again must leave it to become the newest.
+      elements.delete(node.ref);
+      elements.set(node.ref, { ...namedElementOf(node), shown: namedElementOf(shownNode) });
     }
+    const oldestRefs = [...elements.keys()].slice(0, Math.max(0, elements.size - MAX_READ_ELEMENTS));
+    for (const ref of oldestRefs) elements.delete(ref);
     const [longestAgo] = this.#bySession.keys();
     if (this.#bySession.size > MAX_READING_SESSIONS && longestAgo !== undefined) this.forgetSession(longestAgo);
   }

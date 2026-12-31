@@ -67,6 +67,7 @@ import {
   effectsOf,
   errorOfRefusal,
   findWantedElement,
+  MAX_READ_ELEMENTS,
   namedElementOf,
   PERSON_STEPS,
   passwordFieldRefused,
@@ -201,6 +202,8 @@ export interface AgentNavigateResult extends NavigateResult {
 export interface AgentPageSnapshot extends PageSnapshot {
   /** Everything that a person must do on the page now, in the order of `OBSTACLE_KINDS`. */
   readonly obstacles: readonly AgentObstacle[];
+  /** True when the page has more than 10,000 elements. The agent can then act only on the first 10,000. */
+  readonly isPartlyRemembered?: true;
 }
 
 /**
@@ -238,7 +241,8 @@ export interface BrowserBroker {
    * The broker remembers the role and the name of each element for this session, so that its agent can act on them. It
    * forgets them once a page loads in the profile, a person takes the profile over, or `withdrawActions()` ends the
    * session. It never stores them, so after a restart the agent must read the page again. It remembers up to 10,000
-   * elements for each session, and up to 20 sessions for each profile. The one that read longest ago is forgotten first.
+   * elements for each session, and up to 20 sessions for each profile. What was read longest ago is forgotten first. Of
+   * a longer snapshot, only the first 10,000 count, and `isPartlyRemembered` says so.
    */
   readonly snapshotAccessibility: (options: AgentSnapshotOptions) => Promise<AgentPageSnapshot>;
   /**
@@ -759,7 +763,8 @@ class ListedSitesBroker implements BrowserBroker {
       const shown = redactSnapshot(readable, this.#withPasswords(secrets));
       // After a move, nobody knows which page the elements belong to.
       if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
-      return withStepNumbers(shown, found);
+      const isPartlyRemembered = snapshot.nodes.length > MAX_READ_ELEMENTS;
+      return { ...withStepNumbers(shown, found), ...(isPartlyRemembered ? { isPartlyRemembered } : {}) };
     });
   };
 

@@ -1402,27 +1402,63 @@ function assertTypedNothing(shell: FakeShell) {
   assert.deepEqual(shell.typed, []);
 }
 
-test("the broker remembers at most 10,000 elements of a page for each session, and the newest snapshot counts", async () => {
-  let start = 0;
-  const { broker, shell } = await setUp({
-    changeShell: () => ({
-      snapshotAccessibility: async () => ({
-        url: mugs().url,
-        nodes: Array.from({ length: 6_000 }, (_none, index) => ({
-          ref: `n${start + index}`,
-          role: "button",
-          name: "Add to cart",
-        })),
-        isTruncated: false,
-        obstacles: [],
+describe("the limit of 10,000 elements for each session", () => {
+  /** A broker whose shell shows this many buttons, from a number on. The agent has read the first ones. */
+  async function setUpMany(count: number) {
+    let shown = { start: 0, count };
+    const { broker } = await setUp({
+      changeShell: () => ({
+        snapshotAccessibility: async () => ({
+          url: mugs().url,
+          nodes: Array.from({ length: shown.count }, (_none, index) => ({
+            ref: `n${shown.start + index}`,
+            role: "button",
+            name: "Add to cart",
+          })),
+          isTruncated: false,
+          obstacles: [],
+        }),
+        clickElement: async () => ({ isDone: true }),
       }),
-      clickElement: async () => assert.fail("the shell got the click"),
-    }),
+    });
+    const read = (start: number, readCount: number) => {
+      shown = { start, count: readCount };
+      return broker.snapshotAccessibility({ sessionId: SESSION, partition: "auth" });
+    };
+    /** Clicks on a page that shows every button. */
+    const click = (index: number) => {
+      shown = { start: 0, count: 30_000 };
+      return broker.click({ sessionId: SESSION, partition: "auth", targetRef: `n${index}` });
+    };
+    return { read, click };
+  }
+
+  test("of a longer snapshot, the first ones count, and the agent reads that it was longer", async () => {
+    const { read, click } = await setUpMany(1);
+    assert.equal((await read(0, 10_000)).isPartlyRemembered, undefined);
+    const long = await read(0, 10_001);
+    assert.equal(long.isPartlyRemembered, true);
+    assert.equal(long.nodes.length, 10_001);
+    await click(9_999);
+    await rejects(click(10_000), "element_not_found");
   });
-  start = 6_000;
-  await broker.snapshotAccessibility({ sessionId: SESSION, partition: "auth" });
-  start = 0;
-  const old = { sessionId: SESSION, partition: "auth", targetRef: "n1" } as const;
-  await rejects(broker.click(old), "element_not_found");
-  assertUntouched(shell);
+
+  test("the elements that were read longest ago are forgotten first", async () => {
+    const { read, click } = await setUpMany(6_000);
+    await read(6_000, 6_000);
+    await rejects(click(1_999), "element_not_found");
+    await click(2_000);
+    await click(11_999);
+  });
+
+  test("an element that is read twice counts once, and as read now", async () => {
+    const { read, click } = await setUpMany(8_000);
+    await read(0, 3_000);
+    await click(7_999);
+    await read(10_000, 5_000);
+    await click(2_999);
+    await click(14_999);
+    await rejects(click(5_999), "element_not_found");
+    await click(6_000);
+  });
 });
