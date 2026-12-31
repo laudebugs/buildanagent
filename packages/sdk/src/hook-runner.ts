@@ -556,7 +556,7 @@ export class HookRunner {
     const { repeats } = this.#setup;
     if (repeats === undefined || decision?.decision === "deny") return undefined;
     const { call, tool, input: seen } = guardedCall;
-    if (repeats.list().length === 0) return undefined;
+    if (!repeats.holdsAny()) return undefined;
     const input = await acceptedInput(tool, decision?.input, seen);
     // The gate's replacement doesn't fit the tool, which is reported where the call takes it.
     if (input === undefined) return undefined;
@@ -584,7 +584,7 @@ export class HookRunner {
     const { call } = guardedCall;
     const { repeats } = this.#setup;
     let beforeRun: BeforeRun | undefined;
-    while (repeats !== undefined && repeats.list().length > 0) {
+    while (repeats?.holdsAny()) {
       const verdict = await this.#judgeRepeat(repeats, guardedCall, asking.signal);
       if (verdict.kind === "blocked") return { stopped: verdict };
       if (verdict.kind === "same_key") return { keyCallId: verdict.write.callId, beforeRun };

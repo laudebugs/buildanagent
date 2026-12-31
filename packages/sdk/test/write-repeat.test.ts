@@ -362,6 +362,97 @@ describe("a person is asked", () => {
   });
 });
 
+describe("a yes settles a write that became open in the same message, and a later call may repeat it", () => {
+  const ZED = { to: "zed" };
+  const planned = calls([operation, ZED, "x"], [operation, ADA, "a"], [operation, ZED, "b"]);
+
+  for (const [name, rest] of [
+    ["in a sequential tool", { executionMode: "sequential" }],
+    ["in calls that share a resource", { resourceKey: () => "outbox" }],
+  ] as const) {
+    test(`so that call needs a yes of its own, ${name}`, async () => {
+      const { tool, ran } = mailer([lost], {}, rest);
+      const { interceptors, asked } = answering("allow", "deny");
+      const { result } = await start(tool, [planned], { interceptors });
+      assert.deepEqual(
+        asked.map((request) => [request.callId, firstIdsIn(request)]),
+        [
+          ["a", ["x"]],
+          ["b", ["x"]],
+        ],
+      );
+      assert.deepEqual([idsOf(ran), result.context.openWrites], [["x", "a"], undefined]);
+    });
+  }
+
+  test("also when the yes lets the next message repeat the write", async () => {
+    const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+    const { interceptors, asked } = answering("allow", "allow");
+    await start(tool, [planned, email("later", ZED)], { interceptors });
+    assert.deepEqual([asked.length, idsOf(ran)], [2, ["x", "a", "b", "later"]]);
+  });
+
+  describe("after a pause", () => {
+    const ask: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "b" ? { decision: "ask", reason: "Emails need a yes." } : { decision: "allow" },
+    };
+    const yes = (result: RunResult, callId: string) => {
+      const requestId = pendingOf(result).find((request) => request.callId === callId)?.id ?? "";
+      return { resolutions: [{ requestId, decision: "allow" as const }] };
+    };
+    const paused = async () => {
+      const { tool, ran } = mailer([lost], {}, { executionMode: "sequential" });
+      // The gate asks about "b" before "x" has run, so that request doesn't show the write.
+      const { result } = await start(tool, [planned], { interactive: true, interceptors: ask });
+      assert.deepEqual(pendingOf(result).map(firstIdsIn), [["x"], undefined]);
+      return { tool, ran, result };
+    };
+
+    test("when one answer allows both calls, but the second request didn't show the write", async () => {
+      const { tool, ran, result } = await paused();
+      const resolutions = ["a", "b"].flatMap((callId) => yes(result, callId).resolutions);
+      const again = await resumed(tool, result.context, { resolutions, interceptors: ask });
+      assert.deepEqual([idsOf(ran), firstIdsIn(pendingOf(again.result)[0])], [["x", "a"], ["x"]]);
+    });
+
+    test("when the two answers come one after the other", async () => {
+      const { tool, ran, result } = await paused();
+      const once = await resumed(tool, result.context, { ...yes(result, "a"), interceptors: ask });
+      const twice = await resumed(tool, once.result.context, { ...yes(once.result, "b"), interceptors: ask });
+      assert.deepEqual([idsOf(ran), firstIdsIn(pendingOf(twice.result)[0])], [["x", "a"], ["x"]]);
+      const last = await resumed(tool, twice.result.context, { ...yes(twice.result, "b"), interceptors: ask });
+      assert.deepEqual([idsOf(ran), last.result.context.openWrites], [["x", "a", "b"], undefined]);
+    });
+  });
+
+  test("and the write no longer counts towards the limit, but still holds the call that repeats it", async () => {
+    const openWrites = Array.from(
+      { length: 99 },
+      (_, index): OpenWrite => ({
+        callId: `m${index}`,
+        tool: operation,
+        input: { to: `person ${index}` },
+        outcome: "unknown",
+        retry: "reconcile_first",
+        at: "2026-12-29T00:00:00.000Z",
+      }),
+    );
+    const comparing = { safeToRepeat: (first: Input, second: Input) => first.to !== second.to };
+    const { tool, ran } = mailer([lost], comparing, { executionMode: "sequential" });
+    const { interceptors, asked } = answering("allow", "deny");
+    const { result } = await start(tool, [planned], { openWrites, interceptors });
+    assert.deepEqual(
+      asked.map(({ callId, repeatOf }) => [callId, repeatOf?.length]),
+      [
+        ["a", 100],
+        ["b", 1],
+      ],
+    );
+    assert.deepEqual([idsOf(ran), result.context.openWrites], [["x", "a"], undefined]);
+  });
+});
+
 describe("a tool has 100 open writes", () => {
   const openWrites = Array.from({ length: 100 }, (_, index): OpenWrite & { input: Input } => ({
     callId: `m${index}`,
@@ -536,6 +627,17 @@ describe("a tool has 100 open writes", () => {
       const no = { requestId: two?.id ?? "", decision: "deny" as const };
       await resumed(tool, result.context, { resolutions: [...resolutions, no] });
       assert.deepEqual(idsOf(ran), ["c1"]);
+    });
+
+    test("doesn't cover a repeating call in a later resume, when an earlier one has cleared the list", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      const two = calls([operation, ADA, "c1"], [operation, first.input, "c2"], [operation, first.input, "c3"]);
+      const { result } = await start(tool, [two], { openWrites, interactive: true });
+      const once = await resumed(tool, result.context, yesTo(pendingOf(result)[0]));
+      // The list keeps the one write that the waiting calls may repeat.
+      assert.deepEqual([idsOf(ran), once.result.context.openWrites], [["c1"], [first]]);
+      const twice = await resumed(tool, once.result.context, yesTo(pendingOf(once.result)[0]));
+      assert.deepEqual([idsOf(ran), waitingIn(twice.result)], [["c1", "c2"], ["c3"]]);
     });
 
     test("doesn't cover the next message when the allowed call never started", async () => {
@@ -1340,8 +1442,8 @@ describe("the run pauses for the question", () => {
     const again = await resumed(tool, result.context, { resolutions });
     assert.deepEqual(idsOf(ran), ["c1", "c2"]);
     const [asksAgain] = pendingOf(again.result);
-    assert.deepEqual([asksAgain?.callId, firstIdsIn(asksAgain)], ["c3", ["c2"]]);
-    assert.match(asksAgain?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
+    assert.deepEqual([asksAgain?.callId, firstIdsIn(asksAgain)], ["c3", ["c1", "c2"]]);
+    assert.match(asksAgain?.reason ?? "", /^Emails need a yes\.\n2 earlier "send_email" calls[^\n]*$/);
   });
 
   test("and also when a look-up has learned more of the first write since the first question", async () => {
@@ -1360,7 +1462,7 @@ describe("the run pauses for the question", () => {
     const resolutions = pendingOf(result).map(({ id }) => ({ requestId: id, decision: "allow" as const }));
     const again = await resumed(tool, result.context, { resolutions });
     const second = pendingOf(again.result).find(({ callId }) => callId === "c3");
-    assert.match(second?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
+    assert.match(second?.reason ?? "", /^Emails need a yes\.\n2 earlier "send_email" calls[^\n]*$/);
   });
 
   test("and also when a later look-up lists other effects of the first write", async () => {
@@ -1383,7 +1485,7 @@ describe("the run pauses for the question", () => {
     const resolutions = requests.map(({ id }) => ({ requestId: id, decision: "allow" as const }));
     const again = await resumed(tool, result.context, { resolutions });
     const second = pendingOf(again.result).find(({ callId }) => callId === "c3");
-    assert.match(second?.reason ?? "", /^Emails need a yes\.\nAlways\.\nAn earlier "send_email" call[^\n]*$/);
+    assert.match(second?.reason ?? "", /^Emails need a yes\.\nAlways\.\n2 earlier "send_email" calls[^\n]*$/);
   });
 
   test("a changed card of one call doesn't cancel the yes to another one", async () => {

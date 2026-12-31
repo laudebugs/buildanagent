@@ -204,9 +204,11 @@ export async function settleOrDecide(
   return { kind: "unresolved", writes: [...open.ofTool(tool).filter(isAllowed), ...unresolved] };
 }
 
-/** The open writes of `tool` that count towards its limit: neither settled nor given up by a person's yes. */
+/** The open writes of `tool` that count towards its limit: neither settled nor about to be by a person's yes. */
 function writesTakingRoom(open: OpenWrites, tool: AnyTool, givenUp: ReadonlySet<string>): readonly OpenWrite[] {
-  return open.ofTool(tool).filter(({ callId, settled }) => settled === undefined && !givenUp.has(callId));
+  return open
+    .ofTool(tool)
+    .filter((write) => write.settled === undefined && !open.isSettledByYes(write) && !givenUp.has(write.callId));
 }
 
 function isFull(open: OpenWrites, tool: AnyTool, givenUp: ReadonlySet<string>): boolean {
@@ -364,9 +366,18 @@ export class RepeatGuard {
     this.#open = new OpenWrites(setup.earlier);
   }
 
-  /** Every open write, as the context of every result keeps them. */
-  list(): readonly OpenWrite[] {
-    return this.#open.list();
+  /** Whether any write may hold a call. */
+  holdsAny(): boolean {
+    return this.#open.all().length > 0;
+  }
+
+  /**
+   * The open writes as the context of a result keeps them. A write that a yes to another call has settled is among them
+   * only while one of `waiting` may repeat it, so that the run that goes on still asks about that call.
+   */
+  listFor(waiting: readonly Pick<GuardedCall, "tool" | "input">[]): readonly OpenWrite[] {
+    const holding = new Set(waiting.flatMap(({ tool, input }) => idsOf(this.#open.repeatedBy(tool, input).writes)));
+    return this.#open.all().filter((write) => !this.#open.isSettledByYes(write) || holding.has(write.callId));
   }
 
   /** Decides a call by the open writes there are now. `signal` ends the look-ups. */
@@ -420,8 +431,8 @@ export class RepeatGuard {
   }
 
   /**
-   * Notes that every call of a message has its result. Forgets the settled writes that the model has read of, and each
-   * yes, because one covers only the message that it was given for.
+   * Notes that every call of a message has its result. Forgets each yes, because one covers only the message that it was
+   * given for, and the settled writes, except those that were found and that no result has named.
    */
   endMessage(): void {
     this.#open.forgetSettled();
@@ -457,7 +468,7 @@ export class RepeatGuard {
 
   /**
    * Notes that `call` starts, with the effect key of the call `keyCallId`, which settles the writes that a person allowed
-   * it to repeat. Returns the function to tell how it ended: with its result, or with `undefined` when it threw. The input
+   * it to repeat. Those still hold the message's other calls. Returns the function to tell how it ended: with its result, or with `undefined` when it threw. The input
    * is copied now, because the tool may change it.
    */
   started({ call, tool, input }: GuardedCall, keyCallId: string): (result: ToolResult | undefined) => void {
@@ -474,7 +485,7 @@ export class RepeatGuard {
    * must reach the transcript.
    */
   withFoundNews({ name: tool }: ToolCall, result: ToolResult): ToolResult {
-    const untold = this.list().filter((write) => write.tool === tool && write.settled === "found");
+    const untold = this.#open.list().filter((write) => write.tool === tool && write.settled === "found");
     if (untold.length === 0) return result;
     this.#open.markTold(idsOf(untold));
     const text = fillTemplate(REPEATS.alsoFound, { tool, calls: idsOf(untold).join(", ") });

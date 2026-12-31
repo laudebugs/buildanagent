@@ -46,6 +46,8 @@ function dice(seed: number) {
 /** The model of the rule: the writes that nobody has settled, and what a person has allowed. */
 class Rule {
   readonly writes = new Map<string, { to: string; retry: OpenWrite["retry"]; settled: Settled }>();
+  /** The writes that a yes to one call has settled. They still hold the message's other calls. */
+  readonly #settledByYes = new Set<string>();
   readonly allowed = new Map<string, readonly string[]>();
   /** The writes that a yes to a call of this message cleared from a full list. They no longer count towards the limit. */
   readonly #cleared = new Set<string>();
@@ -76,7 +78,10 @@ class Rule {
       // The SDK turns an error of `execute` into a result, so it is kept until the run has ended.
       this.#violations.push(violation);
     }
-    for (const id of allowed) if (this.writes.get(id)?.settled === undefined) this.writes.delete(id);
+    for (const id of allowed) {
+      const write = this.writes.get(id);
+      if (write !== undefined && write.settled === undefined) this.#settledByYes.add(id);
+    }
   }
 
   throwViolation(): void {
@@ -98,7 +103,7 @@ class Rule {
       assert.equal(keyCallId, ownCallId, `${ownCallId} has a key of its own`);
       const unheld = mayRepeat.filter(({ settled }) => settled !== "retried").map(({ id }) => id);
       assert.deepEqual(unheld, [], `${ownCallId} may repeat these`);
-      const isGivenUp = (id: string) => allowed.has(id) || this.#cleared.has(id);
+      const isGivenUp = (id: string) => allowed.has(id) || this.#cleared.has(id) || this.#settledByYes.has(id);
       const open = [...this.writes].filter(([id, { settled }]) => settled === undefined && !isGivenUp(id));
       assert.ok(open.length < LIMIT, `${ownCallId} starts at the limit`);
     }
@@ -106,21 +111,32 @@ class Rule {
 
   end(keyCallId: string, { to }: Input, ended: { open: OpenWrite["retry"] } | "changed_nothing" | "settled"): void {
     const write = this.writes.get(keyCallId);
-    if (ended === "settled" && write !== undefined) write.settled ??= "retried";
+    if (ended === "settled" && write !== undefined) this.#settle(keyCallId, write.settled ?? "retried");
     if (typeof ended !== "string") {
+      this.#settledByYes.delete(keyCallId);
       this.writes.set(keyCallId, { to, retry: ended.open, settled: write?.settled });
     }
   }
 
   lookedUp(callId: string, answer: "in_effect" | "not_in_effect"): void {
-    const write = this.writes.get(callId);
-    if (write === undefined) return;
-    if (answer === "in_effect") write.settled = "found";
-    else this.writes.delete(callId);
+    if (!this.writes.has(callId)) return;
+    if (answer === "in_effect") this.#settle(callId, "found");
+    else this.#forget(callId);
   }
 
-  /** Follows the end of a step: the model has read `messages`, unless a call still waits. */
-  stepEnded(messages: Context["messages"], isPaused: boolean): void {
+  #settle(callId: string, settled: Settled): void {
+    const write = this.writes.get(callId);
+    if (write !== undefined) write.settled = settled;
+    this.#settledByYes.delete(callId);
+  }
+
+  #forget(callId: string): void {
+    this.writes.delete(callId);
+    this.#settledByYes.delete(callId);
+  }
+
+  /** Follows the end of a step: the model has read `messages`, unless calls with the inputs `waiting` still wait. */
+  stepEnded(messages: Context["messages"], waiting: readonly Input[]): void {
     const told = Object.values(toolTexts(messages)).flatMap((result) =>
       [...result.matchAll(/(?:In effect|did take effect): ([^.]*)\./g)].flatMap((match) =>
         (match[1] ?? "").split(", "),
@@ -131,7 +147,14 @@ class Rule {
       if (write?.settled === "found") write.settled = "told";
     }
     this.#cleared.clear();
-    if (isPaused) return;
+    for (const id of this.#settledByYes) {
+      const to = this.writes.get(id)?.to;
+      const mayBeRepeated = waiting.some((input) => !this.comparesInputs || input.to === to);
+      // The next run asks about it, so it counts as open again.
+      if (mayBeRepeated) this.#settledByYes.delete(id);
+      else this.#forget(id);
+    }
+    if (waiting.length > 0) return;
     for (const [id, { settled }] of this.writes) {
       if (settled === "told" || settled === "retried") this.writes.delete(id);
     }
@@ -298,7 +321,7 @@ async function converse(seed: number, isAtLimit: boolean) {
     );
     const steps = [...messages.map((message) => calls(...message)), text("Done.")];
     return steps.map((step) => ({ context }) => {
-      rule.stepEnded(context.messages, false);
+      rule.stepEnded(context.messages, []);
       return step as Exclude<ScriptStep, (...args: never) => unknown>;
     });
   };
@@ -353,8 +376,12 @@ async function converse(seed: number, isAtLimit: boolean) {
   while (!started.done) {
     const { result } = await drive(started.value);
     rule.throwViolation();
-    const isPaused = (result.context.pending ?? []).length > 0;
-    rule.stepEnded(result.context.messages, isPaused);
+    const { messages, pending = [], pendingInputs = {} } = result.context;
+    const isPaused = pending.length > 0;
+    rule.stepEnded(
+      messages,
+      pending.map(({ id }) => pendingInputs[id] as Input),
+    );
     const listed = (result.context.openWrites ?? []).map(({ callId, retry, settled }) => ({ callId, retry, settled }));
     assert.deepEqual(listed, rule.list(), "the open writes that the run leaves");
     if (isPaused) seen.pauses += 1;

@@ -106,6 +106,15 @@ function decideSlowly(open: OpenWrites, run: LookUpRun) {
   return { decision, answer: (result: Awaited<ReturnType<LookUp>>) => answer(result) };
 }
 
+test("a yes to another call settles the write during this call's look-up, so this call still needs its own", async () => {
+  const open = new OpenWrites([first]);
+  const slow = decideSlowly(open, lookUpRun(new AbortController().signal).run);
+  open.settleAllowed(["c1"]);
+  slow.answer(outcome("unknown"));
+  assert.deepEqual(await slow.decision, { kind: "unresolved", writes: [first] });
+  assert.deepEqual(open.list(), []);
+});
+
 describe("another call's look-up settles the write while this call's own still runs", () => {
   test("so nothing holds this call, unless its own look-up finds the write in effect", async () => {
     for (const [late, kind] of [

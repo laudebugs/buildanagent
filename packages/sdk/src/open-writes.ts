@@ -117,6 +117,11 @@ export class OpenWrites {
   readonly #writes = new Map<string, OpenWrite>();
   /** The inputs of this run's own calls that have no JSON form, by the call's id. */
   readonly #unstoredInputs = new Map<string, unknown>();
+  /**
+   * The ids of the writes that a person's yes to one call has settled. Until the message ends, each still holds the other
+   * calls that may repeat it, because the yes wasn't about them.
+   */
+  readonly #settledByYes = new Set<string>();
 
   /** `earlier` holds the open writes that the run starts with. */
   constructor(earlier: readonly OpenWrite[] = []) {
@@ -133,6 +138,8 @@ export class OpenWrites {
       if (!("input" in stored)) this.#unstoredInputs.set(callId, frozenCopy(input));
       const kept = settled === undefined ? {} : { settled };
       this.#writes.set(callId, { callId, tool: tool.name, ...stored, ...open, at, ...kept });
+      // The person allowed an earlier try, and nobody knows how this one ended.
+      this.#settledByYes.delete(callId);
     } else if (isSettledBy(ended)) {
       this.#mark([callId], "retried");
     }
@@ -145,9 +152,12 @@ export class OpenWrites {
     return this.#unstoredInputs.has(callId) ? { value: this.#unstoredInputs.get(callId) } : undefined;
   }
 
-  /** The open writes of `tool`, in the order in which they were made. None for a tool that may repeat its writes. */
+  /**
+   * The writes of `tool` that may hold a call, in the order in which they were made. None for a tool that may repeat its
+   * writes.
+   */
   ofTool(tool: AnyTool): readonly OpenWrite[] {
-    return isProtected(tool) ? this.list().filter((write) => write.tool === tool.name) : [];
+    return isProtected(tool) ? this.all().filter((write) => write.tool === tool.name) : [];
   }
 
   /** The open writes that a call of `tool` with `input` may repeat, in the order in which they were made. */
@@ -194,12 +204,23 @@ export class OpenWrites {
 
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
   forget(callIds: readonly string[]): void {
-    for (const callId of callIds) this.#writes.delete(callId);
+    for (const callId of callIds) {
+      this.#writes.delete(callId);
+      this.#settledByYes.delete(callId);
+    }
   }
 
   /** Settles the writes that a person allowed a call to repeat, but none that was found since: they didn't know of it. */
   settleAllowed(callIds: Iterable<string>): void {
-    this.forget([...callIds].filter((callId) => this.#writes.get(callId)?.settled === undefined));
+    for (const callId of callIds) {
+      const write = this.#writes.get(callId);
+      if (write !== undefined && write.settled === undefined) this.#settledByYes.add(callId);
+    }
+  }
+
+  /** Whether a person's yes to one call has settled the write, so that it holds only the message's other calls. */
+  isSettledByYes({ callId }: OpenWrite): boolean {
+    return this.#settledByYes.has(callId);
   }
 
   /**
@@ -221,7 +242,9 @@ export class OpenWrites {
       const write = this.#writes.get(callId);
       if (write === undefined) continue;
       const isNews = write.settled === undefined || (write.settled === "found" && settled === "told");
-      if (isNews) this.#writes.set(callId, { ...write, settled });
+      if (!isNews) continue;
+      this.#writes.set(callId, { ...write, settled });
+      this.#settledByYes.delete(callId);
     }
   }
 
@@ -242,17 +265,26 @@ export class OpenWrites {
   }
 
   /**
-   * Forgets the settled writes that the model has read of, once every call that it planned without knowing has its
-   * result. A found write that no result named stays, because nothing would stop a call that repeats it.
+   * Forgets the settled writes that the model has read of, and those that a yes has settled, once every call that it
+   * planned without knowing has its result. A found write that no result named stays, because nothing would stop a call that repeats it.
    */
   forgetSettled(): void {
-    for (const { callId, settled } of this.list()) {
-      if (settled === "told" || settled === "retried") this.#writes.delete(callId);
-    }
+    const isDone = (write: OpenWrite) =>
+      write.settled === "told" || write.settled === "retried" || this.isSettledByYes(write);
+    this.forget(
+      this.all()
+        .filter(isDone)
+        .map(({ callId }) => callId),
+    );
   }
 
-  /** Every open write, in the order in which they were made. */
-  list(): readonly OpenWrite[] {
+  /** Every write that may hold a call, in the order in which they were made. */
+  all(): readonly OpenWrite[] {
     return [...this.#writes.values()];
+  }
+
+  /** Every write of `all()` that no person's yes has settled. */
+  list(): readonly OpenWrite[] {
+    return this.all().filter((write) => !this.isSettledByYes(write));
   }
 }

@@ -40,7 +40,7 @@ import type { CallOptions, Interceptors, ModelCallPatch } from "./hooks.js";
 import type { OpenWrite } from "./open-writes.js";
 import type { ProgressCheck } from "./progress.js";
 import { type GuardedCall, RepeatGuard, showsFullList } from "./repeat-guard.js";
-import type { RunError, RunResult } from "./result.js";
+import type { Context, RunError, RunResult } from "./result.js";
 import { judgeOpenCalls, type ResumeSetup, storedFor, type Verdict } from "./resume.js";
 import type { SteeringQueue } from "./steering.js";
 import type { Clock } from "./testing/determinism.js";
@@ -923,14 +923,22 @@ function closeAborted(state: LoopState): void {
   });
 }
 
-/** The run's open writes as its context holds them, left out when there are none. */
-function openWritesField({ repeats }: LoopState): Pick<RunResult["context"], "openWrites"> {
-  const openWrites = repeats?.list() ?? [];
+/** The run's open writes as its context holds them beside the requests in `pending`, left out when there are none. */
+function openWritesField(
+  { repeats, setup }: LoopState,
+  { pending = [], pendingInputs = {} }: Pick<Context, "pending" | "pendingInputs">,
+): Pick<Context, "openWrites"> {
+  const approvals = pending.filter(({ kind }) => kind === "approval");
+  const waiting = approvals.flatMap(({ id, tool: name }) => {
+    const tool = setup.tools.find((candidate) => candidate.name === name);
+    return tool === undefined ? [] : [{ tool, input: storedFor(pendingInputs, id) }];
+  });
+  const openWrites = repeats?.listFor(waiting) ?? [];
   return openWrites.length === 0 ? {} : { openWrites };
 }
 
 function resultOf(state: LoopState, outcome: Outcome): RunResult {
-  const pending =
+  const pending: Pick<Context, "pending" | "pendingInputs" | "pendingCards"> =
     "pending" in outcome
       ? pendingFields(outcome)
       : state.pending.length > 0 && outcome.stopReason === "error"
@@ -938,7 +946,7 @@ function resultOf(state: LoopState, outcome: Outcome): RunResult {
         : {};
   const base = {
     messages: state.added,
-    context: { system: state.setup.system, messages: state.messages, ...pending, ...openWritesField(state) },
+    context: { system: state.setup.system, messages: state.messages, ...pending, ...openWritesField(state, pending) },
     usage: state.usage,
     cost: state.cost ?? { ...NO_COST },
     steps: state.steps,
