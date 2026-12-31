@@ -1,5 +1,7 @@
 # S7a findings: Google ADK TypeScript (`@google/adk@2.5.0`)
 
+This file is the 2.5.0 draft of 2026-11-18, kept as written. [`fact-check.md`](../../../docs/reference/google-adk/fact-check.md) holds the findings for the current pin.
+
 The findings below come from the harness in `verify/google-adk/`, as of 2026-11-18. The docs are `google/adk-docs` at `ff7a5f56` (2026-11-17), mirrored in `docs/reference/google-adk/source/adk-docs/`. The SDK source is `google/adk-js` at tag `main-v2.5.0` (`b1b94c0d`), mirrored in `docs/reference/google-adk/source/adk-js/`.
 
 Each finding was triaged as a docs error, an SDK behavior, or a TypeScript gap against Python. Harness faults were fixed and are not listed here; the README's "Gotchas" section records them.

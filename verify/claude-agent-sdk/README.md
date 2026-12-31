@@ -52,7 +52,7 @@ It shows a permission refusal and not an operating-system sandbox. The SDK's `sa
 | `pnpm run typecheck:docs` | Compile each block against the pinned SDK and classify errors → `results/typecheck-docs.json` |
 | `pnpm run run:docs` | Run complete, type-clean blocks against the mock (fresh temp cwd, fixtures, placeholder-path substitution, timeout) → `results/run-docs.json` |
 | `pnpm run factcheck` | Diff `typescript.md` against `sdk.d.ts`: functions, Options, PermissionMode, HookEvent, SDKMessage, tool schemas → `results/factcheck-api.json` |
-| `pnpm test` | Type-check and run our examples in `examples/` → `results/run-examples.json` (non-zero exit on failure) |
+| `pnpm test` | Type-check, test the function-table reader, and run our examples in `examples/` → `results/run-examples.json` (non-zero exit on failure) |
 | `pnpm run verify` | All of the above except `fetch-docs` |
 
 Tunables: `EXAMPLE_TIMEOUT_MS` (default 60000) and `EXAMPLE_CONCURRENCY` (default 4). Run one example with `node scripts/run-examples.mjs examples --only 03-permission-order`.
