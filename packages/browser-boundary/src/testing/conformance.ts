@@ -17,7 +17,7 @@ import {
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
 import { ACTION_CHECKS } from "./action-cases.js";
-import { inEachProfile, LOST, leavesEmptyPage } from "./action-steps.js";
+import { inEachProfile, LEADS_TO_LOST, LOST, leavesEmptyPage } from "./action-steps.js";
 import { rejectionOf, textIn } from "./checks.js";
 import type { FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
@@ -375,11 +375,22 @@ async function callsEveryListener(underTest: ShellUnderTest): Promise<void> {
   check(heard.removedLater.join() === beforeRemoval, `the other listener heard ${heard.removedLater.join(", ")}`);
 }
 
-const leavesEmptyPageAfterNavigation = (underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> =>
+/** Opens a page and then an address whose load fails. `navigate()` must reject for it. */
+const leavesEmptyPageAfterNavigation = (
+  underTest: ShellUnderTest,
+  partition: BrowserPartition,
+  url = LOST.url,
+): Promise<void> =>
   leavesEmptyPage(underTest, partition, async (page) => {
     await serveAndOpen(underTest, page, partition);
-    await rejectionOf(underTest.shell.navigate({ partition, url: LOST.url }));
+    const rejection = await rejectionOf(underTest.shell.navigate({ partition, url }));
+    check(rejection !== undefined, "navigate() resolved although the page failed to load");
   });
+
+async function namesFailedAddressAfterRedirect(underTest: ShellUnderTest): Promise<void> {
+  await underTest.servePage(LEADS_TO_LOST);
+  await leavesEmptyPageAfterNavigation(underTest, "auth", LEADS_TO_LOST.url);
+}
 
 async function showsPageAfterFailedOne(underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> {
   await underTest.servePage(LOST);
@@ -392,7 +403,8 @@ async function showsPageAfterFailedOne(underTest: ShellUnderTest, partition: Bro
 const leavesEmptyPageAfterDrawer: CaseCheck = (underTest) =>
   leavesEmptyPage(underTest, "auth", async (page) => {
     await serveAndOpen(underTest, page, "auth");
-    await rejectionOf(underTest.shell.setDrawerState({ visible: true, url: LOST.url }));
+    const rejection = await rejectionOf(underTest.shell.setDrawerState({ visible: true, url: LOST.url }));
+    check(rejection !== undefined, "setDrawerState() resolved although the page failed to load");
   });
 
 async function removesListener(underTest: ShellUnderTest): Promise<void> {
@@ -1281,6 +1293,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["navigate() passes on the address to open outside", (u) => namesObstacles(u, [OUTSIDE_SIGN_IN], "auth")],
   ["navigate() names every obstacle of a page", (u) => namesObstacles(u, SEVERAL_OBSTACLES, "auth")],
   ["navigate() names an obstacle in the public profile", (u) => namesObstacles(u, [{ kind: "captcha" }], "public")],
+  ["navigate() ends on the address that failed after a redirect", namesFailedAddressAfterRedirect],
   ["navigate() stops a page that never loads", stopsLoading],
   ["navigate() opens nothing once its signal has aborted", navigatesNowhereOnceAborted],
   ["navigate() reports its page before it resolves", reportsBeforeNavigateResolves],
@@ -1331,7 +1344,7 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
   ...inEachProfile(
     "snapshotAccessibility() shows only that a page failed to load, after navigate()",
-    leavesEmptyPageAfterNavigation,
+    (underTest, partition) => leavesEmptyPageAfterNavigation(underTest, partition),
   ),
   ...inEachProfile("snapshotAccessibility() shows a page that loads after one that failed", showsPageAfterFailedOne),
   ["snapshotAccessibility() shows only that a page failed to load, after setDrawerState()", leavesEmptyPageAfterDrawer],

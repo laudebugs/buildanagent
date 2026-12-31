@@ -42,11 +42,18 @@ const hiddenBoxCases = (reason: string) =>
 const ALL_BOXES = ["a tick box", "a half ticked box", "a radio button", "a switch", ...HIDDEN];
 const TICKED_DURING_CALL = namesInEachProfile("clickElement() clears no box that the page ticks during the call");
 
+const REDIRECT_TO_FAILED = [
+  "navigate() ends on the address that failed after a redirect",
+  "clickElement() ends on the address that failed after a redirect",
+];
+const AFTER_FAILED_NAVIGATION = "snapshotAccessibility() shows only that a page failed to load, after navigate()";
+const AFTER_FAILED_CLICK =
+  "clickElement() leaves nothing of the page before when the page that it opened failed to load";
+const AFTER_FAILED_ENTER =
+  "enterText() leaves nothing of the page before when the page that Enter opened failed to load";
 const failedLoadCases = [
-  ...namesInEachProfile("snapshotAccessibility() shows only that a page failed to load, after navigate()"),
+  ...[AFTER_FAILED_NAVIGATION, AFTER_FAILED_CLICK, AFTER_FAILED_ENTER].flatMap(namesInEachProfile),
   "snapshotAccessibility() shows only that a page failed to load, after setDrawerState()",
-  "clickElement() leaves nothing of the page before when the page that it opened failed to load",
-  "enterText() leaves nothing of the page before when the page that Enter opened failed to load",
 ];
 
 /** Each mistake of the second shell, with the cases that must catch it. */
@@ -322,6 +329,14 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   showsErrorPageOfBrowser: failedLoadCases,
   hidesFailedLoadInSnapshot: failedLoadCases,
   leavesFailedLoadUnreported: failedLoadCases,
+  resolvesAfterFailedNavigation: namesInEachProfile(AFTER_FAILED_NAVIGATION),
+  resolvesAfterFailedDrawerLoad: [
+    "snapshotAccessibility() shows only that a page failed to load, after setDrawerState()",
+  ],
+  keepsObstacleAfterFailedLoad: failedLoadCases,
+  keepsPublicPageAfterFailedLoad: inPublic([AFTER_FAILED_NAVIGATION, AFTER_FAILED_CLICK, AFTER_FAILED_ENTER]),
+  namesRequestedAddressOfFailedLoad: REDIRECT_TO_FAILED,
+  claimsWholeTextBeforeEnter: namesInEachProfile("enterText() doesn't press Enter when the page has cut the text"),
   saysLaterPagesFailed: namesInEachProfile("snapshotAccessibility() shows a page that loads after one that failed"),
   hidesFailedLoad: [
     "clickElement() says when the page that it opened failed to load",

@@ -389,6 +389,9 @@ export async function checkNothingEscaped(underTest: ShellUnderTest): Promise<vo
 
 export const LOST: FakePage = { url: `${SHOP}/lost`, failsToLoad: true };
 
+/** A page that sends the browser on to the one that fails to load. */
+export const LEADS_TO_LOST: FakePage = { url: `${SHOP}/leads-to-lost`, redirectsTo: LOST.url };
+
 /** After a failed load, the profile shows nothing of the page before, and the snapshot says why it is empty. */
 export async function checkPageIsEmpty(
   { shell }: ShellUnderTest,

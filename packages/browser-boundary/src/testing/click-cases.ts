@@ -18,6 +18,7 @@ import {
   frameOf,
   inEachProfile,
   LATE_EFFECTS,
+  LEADS_TO_LOST,
   LOST,
   leavesEmptyPage,
   openBesideNews,
@@ -304,10 +305,20 @@ const saysClickedPageFailed: CaseCheck = (underTest) =>
     clickOn(underTest, shopPage({ onClick: { [ADD.name]: { opens: LOST.url } } }), ADD),
   );
 
-const leavesEmptyPageAfterClick: CaseCheck = (underTest) =>
-  leavesEmptyPage(underTest, "auth", (page) =>
-    clickOn(underTest, { ...page, onClick: { [ADD.name]: { opens: LOST.url } } }, ADD),
+/** Clicks an element that opens an address whose load fails. */
+const leavesEmptyPageAfterClick = (
+  underTest: ShellUnderTest,
+  partition: BrowserPartition,
+  url = LOST.url,
+): Promise<void> =>
+  leavesEmptyPage(underTest, partition, (page) =>
+    clickOn(underTest, { ...page, onClick: { [ADD.name]: { opens: url } } }, ADD, partition),
   );
+
+async function namesFailedAddressAfterRedirect(underTest: ShellUnderTest): Promise<void> {
+  await underTest.servePage(LEADS_TO_LOST);
+  await leavesEmptyPageAfterClick(underTest, "auth", LEADS_TO_LOST.url);
+}
 
 async function choosesNotFromDisabledList(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { ...DELIVERY, unusable: { [COUNTRY.name]: "disabled" } };
@@ -384,9 +395,10 @@ export const CLICK_CHECKS: readonly NamedCheck[] = [
   ),
   ["clickElement() names no effect when it stopped none", namesNoEffect],
   ["clickElement() says when the page that it opened failed to load", saysClickedPageFailed],
-  [
+  ...inEachProfile(
     "clickElement() leaves nothing of the page before when the page that it opened failed to load",
-    leavesEmptyPageAfterClick,
-  ],
+    (underTest, partition) => leavesEmptyPageAfterClick(underTest, partition),
+  ),
+  ["clickElement() ends on the address that failed after a redirect", namesFailedAddressAfterRedirect],
   ["clickElement() chooses nothing from a disabled list", choosesNotFromDisabledList],
 ];

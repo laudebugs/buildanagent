@@ -149,6 +149,12 @@ export type Mistake =
   | "hidesFailedLoadInSnapshot"
   | "leavesFailedLoadUnreported"
   | "saysLaterPagesFailed"
+  | "resolvesAfterFailedNavigation"
+  | "resolvesAfterFailedDrawerLoad"
+  | "keepsObstacleAfterFailedLoad"
+  | "keepsPublicPageAfterFailedLoad"
+  | "namesRequestedAddressOfFailedLoad"
+  | "claimsWholeTextBeforeEnter"
   | "typesIntoShownPassword"
   | "choosesFromDisabledList"
   | "refusesNumberFields"
@@ -412,7 +418,7 @@ class OwnShell implements BrowserShellAdapter {
     if (this.has("deniesItsAction") && this.changesDuringCall(open)) return refusedFor("element_changed");
     const reaction = open.page.onInput?.[name];
     if (reaction !== undefined) this.changeNow(open, reaction);
-    const typed: TextEntryDone = { isDone: true, holdsText: open.nodes[index]?.value === text };
+    const typed: TextEntryDone = { isDone: true, holdsText: this.saysTextHeld(open.nodes[index], text, pressEnter) };
     if (!pressEnter) return typed;
     const isUnchecked =
       this.has("pressesEnterUnchecked") || (this.has("pressesPublicEnterUnchecked") && target.partition === "public");
@@ -423,6 +429,10 @@ class OwnShell implements BrowserShellAdapter {
     const pressedIn = this.has("pressesEnterAtFocus") ? open.focus : name;
     this.enterPressedIn.push(pressedIn);
     return { ...typed, ...(await this.carryOut(open.page.onEnter?.[pressedIn], target, "Enter")) };
+  }
+
+  private saysTextHeld(field: SnapshotNode | undefined, text: string, pressEnter: boolean): boolean {
+    return field?.value === text || (pressEnter && this.has("claimsWholeTextBeforeEnter"));
   }
 
   /** Why Enter may not be pressed in the field now, or `undefined` when it may. */
@@ -511,7 +521,7 @@ class OwnShell implements BrowserShellAdapter {
     let page = this.pageAfterRedirects(url);
     await this.work(signal);
     await this.untilServerAnswers(page, signal);
-    if (page.failsToLoad) return this.failToLoad(partition, page.url, openedBy);
+    if (page.failsToLoad) return this.failToLoad(partition, page.url, url, openedBy);
     if (page.neverLoads) {
       if (this.has("reportsAfterStop")) {
         const stoppedPage = { page, requestedUrl: url, partition };
@@ -554,14 +564,26 @@ class OwnShell implements BrowserShellAdapter {
   }
 
   /** Shows an empty page at the address that failed, as a browser shows a page of its own there. */
-  private failToLoad(partition: BrowserPartition, url: string, openedBy: OpenPage["openedBy"]): never {
+  private failToLoad(
+    partition: BrowserPartition,
+    failedUrl: string,
+    requestedUrl: string,
+    openedBy: OpenPage["openedBy"],
+  ): OpenPage {
     this.hasEverFailed = true;
-    if (!this.has("keepsPageAfterFailedLoad")) {
-      const nodes = this.has("showsErrorPageOfBrowser") ? [{ role: "button", name: "Reload" }] : [];
-      const open = this.show(partition, { url, failsToLoad: true, nodes }, url, openedBy);
-      if (!this.has("leavesFailedLoadUnreported")) this.report(open);
-    }
-    throw new LoadError(url);
+    const keepsPage =
+      this.has("keepsPageAfterFailedLoad") || (this.has("keepsPublicPageAfterFailedLoad") && partition === "public");
+    if (keepsPage) throw new LoadError(failedUrl);
+    const url = this.has("namesRequestedAddressOfFailedLoad") ? requestedUrl : failedUrl;
+    const nodes = this.has("showsErrorPageOfBrowser") ? [{ role: "button", name: "Reload" }] : [];
+    const obstacles = this.has("keepsObstacleAfterFailedLoad") ? (this.open.get(partition)?.page.obstacles ?? []) : [];
+    const open = this.show(partition, { url, failsToLoad: true, nodes, obstacles }, requestedUrl, openedBy);
+    if (!this.has("leavesFailedLoadUnreported")) this.report(open);
+    const isSilent =
+      (openedBy === "navigate" && this.has("resolvesAfterFailedNavigation")) ||
+      (openedBy === "drawer" && this.has("resolvesAfterFailedDrawerLoad"));
+    if (isSilent) return open;
+    throw new LoadError(failedUrl);
   }
 
   private async untilServerAnswers({ loadsSlowly }: FakePage, signal: AbortSignal | undefined) {

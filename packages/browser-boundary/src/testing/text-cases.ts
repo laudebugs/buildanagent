@@ -43,6 +43,7 @@ import {
   openAndSnapshot,
   pause,
   QUIET_MS,
+  readUntil,
   recordReports,
   SHOP,
   type ShellUnderTest,
@@ -109,6 +110,16 @@ const CHANGES_OF_TEXT = {
   rewritten: { onInput: { [SEARCH.name]: { elements: { [SEARCH.name]: { value: TEXT.toUpperCase() } } } } },
 } satisfies Record<string, Partial<FakePage>>;
 
+/** The page itself must have got the whole text, whatever the shell answers. */
+async function checkGotWholeText(underTest: ShellUnderTest): Promise<void> {
+  const received = await readUntil(
+    () => underTest.typed(),
+    (texts) => texts.length > 0,
+  );
+  const isWhole = received.some(({ text }) => text === TEXT);
+  check(isWhole, "enterText() said that the field holds the text, although the page had cut it");
+}
+
 const pressesNoEnterForText =
   (change: keyof typeof CHANGES_OF_TEXT) =>
   async (underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> => {
@@ -116,7 +127,7 @@ const pressesNoEnterForText =
     const page: FakePage = { ...searchPage, ...CHANGES_OF_TEXT[change] };
     const { holdsText, enterRefused } = await enterInto(underTest, page, SEARCH, { pressEnter: true, partition });
     // A shell that got past the page's limit has put in the whole text, and may press Enter.
-    if (holdsText && change === "cut") return;
+    if (holdsText && change === "cut") return checkGotWholeText(underTest);
     await pause(QUIET_MS);
     const pressed = await underTest.enterPressedIn();
     check(pressed.length === 0, `enterText() pressed Enter although the page had ${change} the text`);
@@ -181,10 +192,11 @@ const saysPageOfEnterFailed: CaseCheck = (underTest) =>
     enterInto(underTest, shopPage({ onEnter: { [SEARCH.name]: { opens: LOST.url } } }), SEARCH, { pressEnter: true }),
   );
 
-const leavesEmptyPageAfterEnter: CaseCheck = (underTest) =>
-  leavesEmptyPage(underTest, "auth", (page) =>
-    enterInto(underTest, { ...page, onEnter: { [SEARCH.name]: { opens: LOST.url } } }, SEARCH, { pressEnter: true }),
-  );
+const leavesEmptyPageAfterEnter = (underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> =>
+  leavesEmptyPage(underTest, partition, (page) => {
+    const searchThatFails: FakePage = { ...page, onEnter: { [SEARCH.name]: { opens: LOST.url } } };
+    return enterInto(underTest, searchThatFails, SEARCH, { pressEnter: true, partition });
+  });
 
 async function entersNoPassword(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { url: `${SHOP}/sign-in`, nodes: [{ ...PASSWORD, isPassword: true }] };
@@ -244,10 +256,10 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
     opensNothingOnceStopped(underTest, ENTERING_WITH_ENTER, partition),
   ),
   ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
-  [
+  ...inEachProfile(
     "enterText() leaves nothing of the page before when the page that Enter opened failed to load",
     leavesEmptyPageAfterEnter,
-  ],
+  ),
   ...PREVENTED_EFFECTS.flatMap((effect) =>
     inEachProfile(`enterText() stops the effect ${effect} of Enter and says so`, (underTest, partition) =>
       stopsEffectOfEnter(underTest, effect, partition),
