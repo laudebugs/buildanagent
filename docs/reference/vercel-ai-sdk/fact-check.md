@@ -137,7 +137,7 @@ The weekly SDK update moved the pin from `ai@7.0.180` to `ai@7.1.17`. The mirror
 - **F1 to F8 stand.** Upstream fixed none of them. Only the line numbers moved, and the findings above carry the new ones.
 - **The page count was wrong.** Earlier versions of this page said 74 pages. The mirror held 85 files at 7.0.173, and 74 was the number of pages with TypeScript blocks. It now holds 87 files, 76 of them with blocks. The two new pages cover durability and the move to harness V2.
 - **The API check had stopped working.** Since 7.0.178 the package splits its type declarations over several files, and since 7.1.14 its code too. `scripts/factcheck-api.mjs` read only the entry files. It therefore counted 0 settings for `ToolLoopAgent` at 7.0.180 without failing. It now follows the imports, and it stops when it can't find what it looks for.
-- **Our own examples pass.** All 17 do, and no transcript changed until I added the check of `stoppedBy` to example 07.
+- **Our own examples pass.** All 17 do. Their transcripts differ only in the version number, apart from example 07, which now also checks `stoppedBy`.
 
 These changes in the docs matter to someone who builds an agent:
 - **`stoppedBy` names what ended the loop** (7.0.181), on the results of `generateText` and `streamText`. Until then, no field said that a cap had ended a run. `WorkflowAgent` and `HarnessAgent` don't report it yet, according to the loop-control page. The harness overview lists `result.stoppedBy` all the same.
