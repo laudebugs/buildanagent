@@ -191,7 +191,14 @@ if (element !== undefined) {
 }
 ```
 
-An `element` has a `role`, a `name` and, for a box, its `state`. The broker replaces your known secrets in them. If the agent reads another element there before you record the yes, `allowActions` throws `element_changed`. Ask the person again then. The page chooses the name, so show it as text and trust nothing in it.
+An `element` has a `role`, a `name` and, for a box, its `state`. The broker reads your `secrets` before it asks, and replaces them there. If it can't read them, the action fails with `snapshot_not_cleaned`, and nothing is done. The page chooses the name, so show it as text and trust nothing in it.
+
+`allowActions` takes such a yes only while it fits the question. Otherwise it throws, and the agent must try the action again, so that the person is asked anew:
+
+- **`element_changed`**: the agent has read another role, name or state under the same `targetRef` since the question. That counts even if only a hidden secret in the name is another, because the person couldn't see it.
+- **`element_not_found`**: the broker doesn't remember the question. It forgets all of them when a page loads in `auth` or the program restarts, and a session's own with `withdrawActions`. It keeps the newest 100, and only the newest one for each element and session.
+
+When the same action asks again, close the older question. If both show the same text, the broker takes a yes to the older one for a yes to the newer one.
 
 **A site's name can hold a secret.** The broker replaces no secrets in `sites`, because you need the real names for `allowActions`. When your list has an entry such as `*.shop.example`, a page chooses the part before it. So check `sites` before you write them to a log.
 
@@ -416,7 +423,7 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `egress_host_blocked` | The site isn't on the list, or its kind of address isn't allowed |
 | `page_refused` | The page answered 403 and named no obstacle |
 | `step_gone` | No page asks for a step with this number now, or no step ever had it |
-| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a handoff, a step or the names of cookies, or the shell's snapshot is broken |
+| `snapshot_not_cleaned` | Your secrets can't be read for a snapshot, a handoff, a step, the names of cookies or a question to a person, or the shell's snapshot is broken |
 | `auth_partition_required` | A password, or a handoff of a sign-in or a payment, was meant for the `public` profile |
 | `password_field_not_found` | The page has no password field with this `ref` now |
 | `secret_not_found` | The store knows no password under this handle, or the broker has no store |

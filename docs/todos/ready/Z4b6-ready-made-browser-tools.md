@@ -39,7 +39,7 @@ Give an app browser tools it can hand to its agent as they are, such as "open pa
 
 **What `Z4b8` leaves to this todo:**
 
-- `approval_required` names the element in `element`. For a yes that covers one step, the question shows it, and the tool passes it to `allowActions()` in `only`. If the agent has read another element there since, that call throws `element_changed`, and the person is asked again.
+- `approval_required` names the element in `element`. For a yes that covers one step, the question shows it, and the tool passes it to `allowActions()` in `only`. If the agent has read another element there since, that call throws `element_changed`. It throws `element_not_found` when the broker remembers no question, for example because the program restarted while the approval waited. Each time, the agent tries the action again, and the person is asked anew.
 - `sites` can hold a known secret, because a page chooses its subdomain under an entry such as `*.shop.example`. A tool's input goes into the log, so the tool must check the sites first.
 
 ## Scope

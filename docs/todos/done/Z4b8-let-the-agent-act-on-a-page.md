@@ -69,10 +69,12 @@ Let an agent act on a page without acting behind a person's back. The broker che
 | `packages/browser-boundary/src/broker.ts` | The five methods |
 | `packages/browser-boundary/src/page-actions.ts` | (new) The checks of one action |
 | `packages/browser-boundary/src/action-allowances.ts` | (new) What a person has allowed, by session and site |
+| `packages/browser-boundary/src/shown-element.ts` | (new) The element that a question names |
 | `packages/browser-boundary/src/errors.ts` | The new codes |
 | `packages/browser-boundary/src/page-view.ts` | The rule's wording |
 | `packages/browser-boundary/src/testing/conformance.ts` | Cases that run a shell behind the broker |
 | `packages/browser-boundary/test/broker-actions.test.ts` | (new) Tests |
+| `packages/browser-boundary/test/action-allowances.test.ts` | (new) A test of one rule that no broker call can show |
 
 ## Steps
 
@@ -100,9 +102,13 @@ Let an agent act on a page without acting behind a person's back. The broker che
 | An element that only another session has read | Nothing is clicked or typed, and the call fails |
 | An element that changed, and only another session has read the change | `element_changed` |
 | A snapshot that shows another name while a click waits or runs beside it | `element_changed` for the click |
-| A yes for one step, after the session has read another element there | `allowActions()` throws `element_changed` |
-| A click on a box after a handoff, before the page loads anew | `element_not_usable`, because the agent wasn't shown the state |
-| A page with more than 10,000 elements | The first 10,000 can be used, and the agent reads that there are more |
+| A yes for one step, after the session has read another element there | `allowActions()` throws `element_changed`, also when only a hidden secret is another |
+| A yes for one step without a question that the broker remembers | `allowActions()` throws `element_not_found`, and the person is asked anew |
+| A click that waits while the page loads anew | `element_not_found`, also when the shell reuses the `ref` |
+| A snapshot that doesn't count and shows an element otherwise than before | `element_not_found` for this element |
+| A question when the app can't give its secrets | `snapshot_not_cleaned`, and nothing is done |
+| A click on a box after a handoff, on a page that came back, or on one from before the broker, until it loads anew | `element_not_usable`, because the agent wasn't shown the state |
+| A page with more than 10,000 elements | The first 10,000 can be used. The agent reads that there are more, and that a later one can't be used |
 | A page that changes its address during each snapshot | `element_not_found`, and the agent reads why |
 | A session that acts after a handoff, a load or a restart without a new snapshot | `element_not_found` |
 | A click whose page fails to load | The agent reads that the click was done and that the load failed |
@@ -155,9 +161,11 @@ The agent can click, scroll and type ordinary text through `click()`, `scroll()`
 
 - The new codes are `element_not_found`, `element_changed`, `element_not_usable`, `password_field_refused`, `invalid_action` and `invalid_approval`. The error for `approval_required` lists in `sites` only the sites that lack a yes.
 - A yes for one step is used up when nobody knows whether the step happened, and when a text is in but Enter was refused. A page that loads ends it.
-- Such a yes holds for the element as the person saw it, with its role, its name and the state of a box. `approval_required` names that element in `element`, and the app passes it on in `only`. Known secrets are replaced in it, and compared that way. So when only a secret in the name has changed, the person's yes still counts, because both look the same to them.
+- Such a yes holds for the element as the person saw it, with its role, its name and the state of a box. `approval_required` names that element in `element`, and the app passes it on in `only`. Every secret known by then is replaced in it.
+- The broker remembers the real element of each question. It refuses the yes when that element has changed, also when only a hidden secret in the name is another. It remembers the newest 100 questions of all sessions, and one for each element and session. They end when a page loads in `auth`, with any `withdrawActions()` of the session, and at a restart. Without a remembered question, a yes for one step is refused.
+- Without the app's secrets, nobody can be asked, so an action that lacks a yes fails with `snapshot_not_cleaned`.
 - An action counts for the element as the agent had read it when it asked. If the session has read another one there since, nothing is done.
-- After a handoff, a click on a tick box, a radio button or a switch fails with `element_not_usable` until the page loads anew. So does one on a box to which the shell gives no state.
+- On a page whose field contents are hidden, a click on a tick box, a radio button or a switch fails with `element_not_usable` until the page loads anew. That is so after a handoff, for a page that the browser brings back, and for one from before the broker. With `startsWithEmptyWindow`, only the handoff is left. A click on a box to which the shell gives no state fails too.
 - After its own click on a box, the agent must look again before it clicks the box a second time, because the state is another one then.
 - What a text field or a list holds is no state. An action goes ahead although it has changed.
 - Scrolling to a box doesn't compare its state.
@@ -176,6 +184,9 @@ The agent can click, scroll and type ordinary text through `click()`, `scroll()`
 
 - Should the agent see the states of boxes after a handoff? Today it reads none until the page loads anew, and a click on a box is refused. Seeing them would let it go on, but it would also learn what the person ticked.
 - Should a yes for one step end at a handoff? Today it still counts for the same element once the agent has read the page again. The person can have changed what a button stands for.
+- Should each question have a number that the yes must name? Today the broker keeps only the newest question about an element. If an app leaves an older one open that reads the same, for example because only a hidden secret has changed, a yes to it counts for the newer one. The README tells apps to close the older one.
+- Should a question say which of several equal buttons is meant, for example the second "Delete"? The yes counts only for the one that the agent chose, but the person can't tell which one that is.
+- How long may a name in a question be? There is no limit today, so a page can fill the question and the log with one name.
 - Should other elements with a state be compared too, such as a menu entry with a tick or a button that stays pressed? Today only a tick box, a radio button and a switch are.
 
 **Names that nobody has approved yet:** the error codes above, `sessionId`, `sites`, `only`, `targetRef`, `pressEnter`, `direction`, `element`, `isPartlyRemembered`, `hasNewPage`, `prevented`, `hasLoadFailed`, `holdsText`, `enterRefused` and `hasMoved`. The types are `AgentSnapshotOptions`, `ClickAction`, `TextAction`, `ScrollAction`, `ClickResult`, `TextResult`, `ScrollResult`, `ShownElement` with `role`, `name` and `state`, `ExactAction`, `ActionApproval` and `ActionWithdrawal`.
