@@ -1,4 +1,5 @@
 /** `BrowserBoundaryError`: why the broker kept something from the agent, or why it could not start. */
+import type { ShownElement } from "./action-allowances.js";
 
 /**
  * Why a `BrowserBoundaryError` was thrown. `egress_host_blocked`: an address isn't on the list of sites that applies,
@@ -16,10 +17,11 @@
  * unfinished, so the agent must open a page or hand this one over again. `handoff_not_possible`: the page can't be
  * handed over, for example because it has no `https`. `invalid_handoff`: a call hands a page over twice, or a handoff
  * given to `restoreHandoffs()` can't be used. `invalid_login_cookies`: `loginCookies` has a broken entry.
- * `approval_required`: a person must first allow the agent to act on the sites that the error names in `sites`.
+ * `approval_required`: a person must first allow the agent to act on the sites that the error names in `sites`. It
+ * names the element in `element`.
  * `person_required`: the page asks for a payment, a second code, a human check or a sign-in through another company, and
  * only a person acts there. `element_not_found`: the page has no element with this `ref` now, or the agent hasn't read
- * it. `element_changed`: the element or its page is no longer as the agent read it. `element_not_usable`: a person could
+ * it. `element_changed`: the element or its page is no longer as the agent read it, or as a person saw it in a question. `element_not_usable`: a person could
  * not do this with the element either, or the agent wasn't shown the state of the box that it wants to click. `password_field_refused`: an ordinary text was meant for a password field.
  * `invalid_action`: a click, a text or a scroll lacks something. `invalid_approval`: a yes given to `allowActions()`, or
  * what to take back with `withdrawActions()`, can't be used.
@@ -76,15 +78,21 @@ export class BrowserBoundaryError extends Error {
    * covers it with a `*.`.
    */
   readonly sites?: readonly string[];
+  /**
+   * For `approval_required`, the element that the agent wants to click or type into, as it read it. Show it in the
+   * question. For a yes that covers only this step, pass it to `allowActions()` in `only`. Known secrets are replaced.
+   */
+  readonly element?: ShownElement;
 
   constructor(
     code: BrowserBoundaryErrorCode,
     message: string,
-    options?: ErrorOptions & { readonly sites?: readonly string[] },
+    options?: ErrorOptions & { readonly sites?: readonly string[]; readonly element?: ShownElement },
   ) {
     super(message, options);
     this.code = code;
     if (options?.sites !== undefined) this.sites = options.sites;
+    if (options?.element !== undefined) this.element = options.element;
     Object.defineProperty(this, BROWSER_BOUNDARY_ERROR, { value: true });
   }
 }

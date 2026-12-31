@@ -1,6 +1,6 @@
 /** The agent's clicks, texts and scrolls: what it asks for, what the broker checks, and what it answers. */
 
-import type { NamedElement } from "./action-allowances.js";
+import type { NamedElement, ShownElement } from "./action-allowances.js";
 import type {
   ActionDone,
   ActionRefusal,
@@ -155,12 +155,12 @@ export const passwordFieldRefused = (): BrowserBoundaryError =>
     "This is a password field, and it takes no ordinary text. Fill in a stored password, or hand the page over.",
   );
 
-/** The error for an action that a person hasn't allowed on these sites. */
-export const approvalRequired = (sites: readonly string[]): BrowserBoundaryError =>
+/** The error for an action on an element that a person hasn't allowed on these sites. */
+export const approvalRequired = (sites: readonly string[], element: ShownElement): BrowserBoundaryError =>
   new BrowserBoundaryError(
     "approval_required",
     "A person must allow you to act on this site first, so nothing was done. Ask for it, and then try again.",
-    { sites },
+    { sites, element },
   );
 
 /** The error for an action that the shell refused, so nothing has happened. */
@@ -180,13 +180,13 @@ export function errorOfRefusal(reason: ActionRefusal, partition: BrowserPartitio
 const ROLES_WITH_STATE: readonly string[] = ["checkbox", "radio", "switch"];
 
 /** What the broker compares of an element. What a text field or a list holds isn't a part of it. */
-export const namedElementOf = ({ role, name, value }: SnapshotNode): NamedElement =>
-  ROLES_WITH_STATE.includes(role) ? { role, name, state: value } : { role, name };
+export const namedElementOf = ({ role, name, value }: SnapshotNode): ShownElement =>
+  ROLES_WITH_STATE.includes(role) && value !== undefined ? { role, name, state: value } : { role, name };
 
 /** An element that a session's agent has read. */
 interface ReadElement extends NamedElement {
   /** The same as the agent got it: without known secrets, and without a state that was kept from it. */
-  readonly shown: NamedElement;
+  readonly shown: ShownElement;
 }
 
 /** How many elements of a page are remembered for each session. A page can add new ones without end. */
@@ -243,13 +243,13 @@ interface WantedElement {
 }
 
 /**
- * The element on the page. Throws unless it is still the one that the agent decided on, and the session has read no
+ * The element on the page, and the same as the agent read it. Throws unless it is still the one that the agent decided on, and the session has read no
  * other one there since.
  */
 export function findWantedElement(
   snapshot: PageSnapshot,
   { targetRef, asked, current, comparesState }: WantedElement,
-): SnapshotNode {
+): { readonly element: SnapshotNode; readonly shown: ShownElement } {
   const [element, ...others] = snapshot.nodes.filter(({ ref }) => ref === targetRef);
   if (asked === undefined || current === undefined) throw elementNotFound();
   if (element === undefined || others.length > 0) throw elementNotFound();
@@ -258,13 +258,20 @@ export function findWantedElement(
   const isStateShown = asked.state !== undefined && asked.shown.state === asked.state;
   if (comparesState && ROLES_WITH_STATE.includes(asked.role) && !isStateShown) throw stateNotShown();
   if (!isAsAsked(namedElementOf(element)) || !isAsAsked(current)) throw elementChanged();
-  return element;
+  return { element, shown: asked.shown };
 }
 
 /** Throws `element_not_found` when the session's agent hasn't read the element. */
-export function requireRead(element: NamedElement | undefined): NamedElement {
+export function requireRead(element: ReadElement | undefined): ReadElement {
   if (element === undefined) throw elementNotFound();
   return element;
+}
+
+/** Throws `element_changed` unless a person saw the element as the session's agent has read it by now. */
+export function requireSameAsShown(seen: ShownElement, read: ShownElement): void {
+  if (seen.role === read.role && seen.name === read.name && seen.state === read.state) return;
+  const message = "The element has changed since the person was asked, so their yes doesn't count. Ask again.";
+  throw new BrowserBoundaryError("element_changed", message);
 }
 
 /** What the agent learns of a click or an Enter, besides whether another page shows. */

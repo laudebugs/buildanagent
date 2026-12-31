@@ -173,7 +173,7 @@ A call that already reached the keychain can't be taken back. So a `save` or `re
 
 ### The agent clicks and types only where a person has allowed it
 
-`click`, `typeText` and `scroll` act on the page that a profile shows. In the `auth` profile, the first click or text on a site fails with `approval_required`, and the page notices nothing. The error names the site in `sites`. Ask a person, record their yes, and let the agent try again:
+`click`, `typeText` and `scroll` act on the page that a profile shows. In the `auth` profile, the first click or text on a site fails with `approval_required`, and the page notices nothing. The error names the site in `sites`, and the button or field in `element`. Ask a person, record their yes, and let the agent try again:
 
 ```ts
 broker.allowActions({ sessionId, sites: ["https://shop.example"] });
@@ -181,6 +181,19 @@ await broker.click({ sessionId, partition: "auth", targetRef });
 ```
 
 **The broker can't tell whether you asked.** An app can call `allowActions` without asking anybody, and the agent may then act on those sites. So call it only after a person has said yes. No option turns the question off.
+
+For a yes that covers only this step, name the step and pass on the `element` that the person saw:
+
+```ts
+const { sites = [], element } = error;
+if (element !== undefined) {
+  broker.allowActions({ sessionId, sites, only: { action: "click", targetRef, element } });
+}
+```
+
+An `element` has a `role`, a `name` and, for a box, its `state`. The broker replaces your known secrets in them. If the agent reads another element there before you record the yes, `allowActions` throws `element_changed`. Ask the person again then. The page chooses the name, so show it as text and trust nothing in it.
+
+**A site's name can hold a secret.** The broker replaces no secrets in `sites`, because you need the real names for `allowActions`. When your list has an entry such as `*.shop.example`, a page chooses the part before it. So check `sites` before you write them to a log.
 
 A yes covers clicks and texts, and this is how far it reaches:
 
@@ -404,10 +417,10 @@ The copy has only the name and the message. It also keeps the `code` when that i
 | `secret_host_mismatch` | The form belongs to another site than the password |
 | `secret_store_failed` | The password store failed, took too long or gave an answer that can't be used |
 | `invalid_login_signal` | The shell returned anything but a list of cookie names |
-| `approval_required` | A person must first allow the agent to act on the sites in `sites` |
+| `approval_required` | A person must first allow the agent to act on the sites in `sites`. `element` names what it wants to click or type into |
 | `person_required` | The page asks for a payment, a second code, a human check or a sign-in through another company |
 | `element_not_found` | The page has no element with this `ref` now, or the agent hasn't read it |
-| `element_changed` | The element or its page is no longer as the agent read it |
+| `element_changed` | The element or its page is no longer as the agent read it, or as the person saw it in a question |
 | `element_not_usable` | The element is disabled or covered, takes no text, or is a box whose state the agent wasn't shown |
 | `password_field_refused` | An ordinary text was meant for a password field |
 | `invalid_action` | A click, a text or a scroll lacks something |

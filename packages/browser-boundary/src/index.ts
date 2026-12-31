@@ -1,7 +1,7 @@
 /** The contract that every browser shell implements. */
 
 /** What a person allows the agent to do. */
-export type { ActionApproval, ActionWithdrawal, ExactAction } from "./action-allowances.js";
+export type { ActionApproval, ActionWithdrawal, ExactAction, ShownElement } from "./action-allowances.js";
 export {
   ACTION_REFUSALS,
   type ActionDone,

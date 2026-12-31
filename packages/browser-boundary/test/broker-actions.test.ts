@@ -102,6 +102,10 @@ async function rejects(call: Promise<unknown>, code: BrowserBoundaryErrorCode) {
 const assertUntouched = (shell: FakeShell) =>
   assert.deepEqual([shell.clicked, shell.typed, shell.enterPressedIn], [[], [], []]);
 
+/** The buttons and the field of the usual page, as a person sees them in a question. */
+const ADD = { role: "button", name: "Add to cart" };
+const SEARCH = { role: "textbox", name: "Search" };
+
 /** A page that asks for something. */
 const asking = (kind: ObstacleKind) => mugs({ obstacles: [{ kind }], heightInWindows: 3 });
 
@@ -231,7 +235,7 @@ describe("what a session has read", () => {
     await rejects(typeText("Search", { sessionId: OTHER }), "element_not_found");
     const targetRef = refOf("Add to cart");
     await rejects(broker.scroll({ sessionId: OTHER, partition: "auth", targetRef }), "element_not_found");
-    const only = { action: "click", targetRef } as const;
+    const only = { action: "click", targetRef, element: ADD } as const;
     assert.throws(() => broker.allowActions({ sessionId: OTHER, sites: [SHOP], only }), {
       code: "element_not_found",
     });
@@ -503,9 +507,16 @@ describe("a person's yes", () => {
     ["a host in place of a site", { sites: ["shop.example"] }],
     ["an address in place of a site", { sites: [`${SHOP}/mugs`] }],
     ["a site without https", { sites: ["http://shop.example"] }],
-    ["an unknown action", { only: { action: "hover", targetRef: "e1" } }],
-    ["a text without its text", { only: { action: "typeText", targetRef: "e1" } }],
-    ["a click without an element", { only: { action: "click" } }],
+    ["an unknown action", { only: { action: "hover", targetRef: "e1", element: ADD } }],
+    ["a text without its text", { only: { action: "typeText", targetRef: "e1", element: SEARCH } }],
+    ["a click without a ref", { only: { action: "click", element: ADD } }],
+    ["a click without its element", { only: { action: "click", targetRef: "e1" } }],
+    ["an element without a name", { only: { action: "click", targetRef: "e1", element: { role: "button" } } }],
+    ["an element without a role", { only: { action: "click", targetRef: "e1", element: { name: "Add to cart" } } }],
+    [
+      "a state that is no text",
+      { only: { action: "click", targetRef: "e1", element: { role: "checkbox", name: "Gift wrap", state: true } } },
+    ],
   ])("one with %s is refused", async (_what, change) => {
     const { broker } = await setUp({ yes: undefined });
     const approval = { sessionId: SESSION, sites: [SHOP], ...change } as ActionApproval;
@@ -529,7 +540,7 @@ describe("a yes for one step", () => {
   /** A broker that a person has allowed one click on "Add to cart". */
   async function setUpStep(setup: Setup = {}) {
     const all = await setUp({ ...setup, yes: undefined });
-    const only = { action: "click", targetRef: all.refOf("Add to cart") } as const;
+    const only = { action: "click", targetRef: all.refOf("Add to cart"), element: ADD } as const;
     all.broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
     return all;
   }
@@ -554,7 +565,7 @@ describe("a yes for one step", () => {
 
   test("for a text, it covers only the same text with the same Enter", async () => {
     const { typeText, refOf, broker, shell } = await setUp({ yes: undefined });
-    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT } as const;
+    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT, element: SEARCH } as const;
     broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
     await rejects(typeText("Search", { text: "red mug" }), "approval_required");
     await rejects(typeText("Search", { pressEnter: true }), "approval_required");
@@ -625,9 +636,78 @@ describe("a yes for one step", () => {
     await rejects(click(), "approval_required");
   });
 
+  test("the question names the element, and the yes is refused once the agent reads another one there", async () => {
+    const { broker, click, look, refOf, shell } = await setUp({ yes: undefined });
+    const { sites = [], element } = await rejects(click(), "approval_required");
+    assert.deepEqual(element, ADD);
+    shell.changePage("auth", { elements: { "Add to cart": { name: "Delete account" } } });
+    await look();
+    const only = { action: "click", targetRef: refOf("Add to cart"), element: element ?? assert.fail() } as const;
+    assert.throws(() => broker.allowActions({ sessionId: SESSION, sites, only }), { code: "element_changed" });
+    const { element: changed } = await rejects(click(), "approval_required");
+    assert.deepEqual(changed, { role: "button", name: "Delete account" });
+    assertUntouched(shell);
+  });
+
+  test("the question names the role and the state of a box, and the yes is refused once either is another", async () => {
+    const box = { role: "checkbox", name: "Gift wrap", value: "false" };
+    for (const change of [{ role: "switch" }, { value: "true" }]) {
+      const { broker, click, look, refOf, shell } = await setUp({ page: mugs({ nodes: [box] }), yes: undefined });
+      const { element = assert.fail() } = await rejects(click("Gift wrap"), "approval_required");
+      assert.deepEqual(element, { role: "checkbox", name: "Gift wrap", state: "false" });
+      shell.changePage("auth", { elements: { "Gift wrap": change } });
+      await look();
+      const only = { action: "click", targetRef: refOf("Gift wrap"), element } as const;
+      assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP], only }), {
+        code: "element_changed",
+      });
+    }
+  });
+
+  test("a text's question names the field, and not what it holds", async () => {
+    const nodes = [{ role: "textbox", name: "Search", value: "red mug" }];
+    const { typeText } = await setUp({ page: mugs({ nodes }), yes: undefined });
+    assert.deepEqual((await rejects(typeText(), "approval_required")).element, SEARCH);
+  });
+
+  test("a name with a known secret is cleaned in the question, and the yes still counts", async () => {
+    const page = mugs({ nodes: [{ role: "button", name: "Open order 4711-secret" }] });
+    const { broker, look, shell } = await setUp({ page, yes: undefined, options: { secrets: () => ["4711-secret"] } });
+    const targetRef = (await look()).nodes[0]?.ref ?? "";
+    const click = () => broker.click({ sessionId: SESSION, partition: "auth", targetRef });
+    const error = await rejects(click(), "approval_required");
+    assert.deepEqual(error.element, { role: "button", name: "Open order [REDACTED]" });
+    assert.doesNotMatch(inspect(error), /4711/);
+    const raw = { role: "button", name: "Open order 4711" };
+    const allow = (element = error.element ?? assert.fail()) =>
+      broker.allowActions({ sessionId: SESSION, sites: [SHOP], only: { action: "click", targetRef, element } });
+    assert.throws(() => allow(raw), { code: "element_changed" });
+    allow();
+    await click();
+    assert.deepEqual(shell.clicked, ["Open order 4711-secret"]);
+  });
+
+  test("a password that was filled in since the snapshot is cleaned from the question too", async () => {
+    const password = "made-up-password";
+    const nodes = [...NODES, { role: "button", name: `Copy ${password}` }];
+    const options = { passwords: memorySecretStore({ shop: { site: SHOP, password } }) };
+    const { broker, click, refOf, shell } = await setUp({ page: mugs({ nodes }), yes: undefined, options });
+    const name = `Copy ${password}`;
+    const { element: before = assert.fail() } = await rejects(click(name), "approval_required");
+    await broker.fillPassword({ partition: "auth", targetRef: refOf("Password"), handle: "shop" });
+    const error = await rejects(click(name), "approval_required");
+    assert.deepEqual(error.element, { role: "button", name: "Copy [REDACTED]" });
+    assert.doesNotMatch(inspect(error), /made-up/);
+    // The person can have seen the question before the fill.
+    const only = { action: "click", targetRef: refOf(name), element: before } as const;
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
+    await click(name);
+    assert.deepEqual(shell.clicked, [name]);
+  });
+
   test("it can't name an element that the agent hasn't read", async () => {
     const { broker } = await setUp({ yes: undefined });
-    const only = { action: "click", targetRef: "e999" } as const;
+    const only = { action: "click", targetRef: "e999", element: ADD } as const;
     assert.throws(() => broker.allowActions({ sessionId: SESSION, sites: [SHOP], only }), {
       code: "element_not_found",
     });
@@ -904,7 +984,9 @@ describe("a tick box, a radio button or a switch", () => {
 
   test("a yes for one step doesn't cover the click once the state is another", async () => {
     const { broker, click, look, shell, refOf } = await setUp({ page: boxes(), yes: undefined });
-    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only: { action: "click", targetRef: refOf(BOX) } });
+    const element = { role: "checkbox", name: BOX, state: "false" };
+    const only = { action: "click", targetRef: refOf(BOX), element } as const;
+    broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
     shell.changePage("auth", TICKED);
     await look();
     await rejects(click(BOX), "approval_required");
@@ -955,7 +1037,7 @@ describe("a tick box, a radio button or a switch", () => {
 
   test("what a text field holds is no state, so the agent can type over a new text", async () => {
     const { broker, typeText, click, shell, refOf } = await setUp({ page: boxes(), yes: undefined });
-    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT } as const;
+    const only = { action: "typeText", targetRef: refOf("Search"), text: TEXT, element: SEARCH } as const;
     broker.allowActions({ sessionId: SESSION, sites: [SHOP], only });
     shell.changePage("auth", { elements: { Search: { value: "red mug" } } });
     await typeText();

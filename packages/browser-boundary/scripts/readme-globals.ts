@@ -9,6 +9,7 @@ declare global {
   const broker: import("@buildanagent/browser-boundary").BrowserBroker;
   const passwords: import("@buildanagent/browser-boundary").SecretStore;
   const targetRef: string;
+  const error: import("@buildanagent/browser-boundary").BrowserBoundaryError;
   const sessionId: string;
   const handoffId: string;
   const waiting: readonly import("@buildanagent/browser-boundary").WaitingHandoff[];

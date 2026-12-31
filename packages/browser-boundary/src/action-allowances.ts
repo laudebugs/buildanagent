@@ -6,8 +6,21 @@
 import { BrowserBoundaryError } from "./errors.js";
 import { isHttpsOrigin } from "./sites.js";
 
-/** One click or one text, exactly as a person saw it. */
-export type ExactAction =
+/**
+ * An element as the agent read it, for a question to a person. Known secrets are replaced in it. The page chose its
+ * texts, so show them as text and trust none of them.
+ */
+export interface ShownElement {
+  /** What kind of element it is, such as `button`. */
+  readonly role: string;
+  /** What a person reads on it, such as "Add to cart". */
+  readonly name: string;
+  /** For a tick box, a radio button or a switch, whether it is ticked: `true`, `false` or `mixed`. */
+  readonly state?: string;
+}
+
+/** What a step does, and with which element. */
+export type ActionStep =
   | {
       readonly action: "click";
       /** The element's `ref`, from a snapshot. */
@@ -21,6 +34,12 @@ export type ExactAction =
       /** Whether Enter is pressed afterwards. The default is false. */
       readonly pressEnter?: boolean;
     };
+
+/** One click or one text, with the element as the person saw it. */
+export type ExactAction = ActionStep & {
+  /** The `element` of the `approval_required` error, which the question showed. */
+  readonly element: ShownElement;
+};
 
 /** A person's yes, for `allowActions()`. */
 export interface ActionApproval {
@@ -45,7 +64,7 @@ export interface ActionWithdrawal {
   readonly sites?: readonly string[];
 }
 
-/** The element that a step uses, as the agent read it. */
+/** The element that a step uses, as the page names it. It can hold a secret, so it never leaves the broker. */
 export interface NamedElement {
   readonly role: string;
   readonly name: string;
@@ -67,19 +86,26 @@ export function requireSites(sites: unknown): void {
   if (!isUsable) throw invalidApproval('sites must list exact https sites such as "https://shop.example"');
 }
 
-/** Throws `invalid_approval` unless this is a click or a text on an element. */
+function isShownElement(value: unknown): boolean {
+  const { role, name, state } = (value ?? {}) as Partial<Record<string, unknown>>;
+  const isStateUsable = state === undefined || typeof state === "string";
+  return typeof role === "string" && typeof name === "string" && isStateUsable;
+}
+
+/** Throws `invalid_approval` unless this is a click or a text on an element that a person saw. */
 export function requireExactAction(value: unknown): void {
-  const { action, targetRef, text, pressEnter } = (value ?? {}) as Partial<Record<string, unknown>>;
+  const { action, targetRef, element, text, pressEnter } = (value ?? {}) as Partial<Record<string, unknown>>;
   const isClick = action === "click";
   const isText =
     action === "typeText" && typeof text === "string" && (pressEnter === undefined || typeof pressEnter === "boolean");
   if (typeof targetRef !== "string" || !(isClick || isText)) {
     throw invalidApproval("only must be one click or one text, with the targetRef of its element");
   }
+  if (!isShownElement(element)) throw invalidApproval("only must hold the element that the person saw");
 }
 
 /** One text for each step, so that two are equal only if every part of them is. */
-function keyOf(step: ExactAction, { role, name, state }: NamedElement): string {
+function keyOf(step: ActionStep, { role, name, state }: NamedElement): string {
   const details = step.action === "click" ? [] : [step.text, step.pressEnter === true];
   return JSON.stringify([step.action, step.targetRef, role, name, state ?? null, ...details]);
 }
@@ -97,7 +123,7 @@ export interface WantedStep {
   readonly sessionId: string;
   /** Every site that must have a yes: the page's own, and those of the frames that the element is in. */
   readonly sites: readonly string[];
-  readonly step: ExactAction;
+  readonly step: ActionStep;
   readonly element: NamedElement;
 }
 

@@ -58,7 +58,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface ElementClick`: An element to click.
 - `interface ElementTarget`: An element to act on, with what must still be true of it at that moment.
 - `interface EndedHandoff`: How a handoff ended.
-- `type ExactAction`: One click or one text, exactly as a person saw it.
+- `type ExactAction`: One click or one text, with the element as the person saw it.
 - `type HandoffOutcome`: What came of a handoff that the person calls finished: the step is done (`confirmed`), it isn't (`not_done`), or nobody can tell (`unknown`).
 - `interface HandoffState`: Whether it is the person's turn on the page that a profile shows, for `setHandoffState()`.
 - `interface HandoffTarget`: The page to hand over, for `handOver()`.
@@ -80,6 +80,7 @@ The sections of README.md and every public export, generated from this package's
 - `interface ScrollResult`: What came of scrolling.
 - `interface SecretStore`: An app's store for the passwords of websites, each under a handle such as `shop`.
 - `interface SessionReadySignal`: What a shell can say about a sign-in.
+- `interface ShownElement`: An element as the agent read it, for a question to a person.
 - `interface SnapshotNode`: One element of a page.
 - `interface SnapshotOptions`: What to read, for `snapshotAccessibility()`.
 - `interface StoredPassword`: A password with the one site that may get it.
