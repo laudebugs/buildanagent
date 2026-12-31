@@ -7,6 +7,8 @@ import {
   checkDone,
   checkRefused,
   DELETE,
+  frameOf,
+  inEachProfile,
   LATE_CHANGES,
   LATE_CHANGES_OF_USE,
   type LateChange,
@@ -18,7 +20,7 @@ import {
   targetIn,
 } from "./action-steps.js";
 import { rejectionOf } from "./checks.js";
-import type { FakeFrame, FakePage } from "./fake-shell.js";
+import type { FakePage } from "./fake-shell.js";
 import {
   COPYCAT,
   check,
@@ -37,8 +39,6 @@ import {
   type ShellUnderTest,
   serveAndOpen,
 } from "./suite.js";
-
-const frameOf = (site: string): FakeFrame => ({ url: `${site}/mugs`, nodes: NODES });
 
 async function actsInFrames(underTest: ShellUnderTest, action: PageAction): Promise<void> {
   const page: FakePage = { url: `${MALL}/offers`, frames: [frameAround(PARTNER, frameOf(SHOP))] };
@@ -303,7 +303,7 @@ async function survivesFrameMove(
   });
 }
 
-async function actsNotOnceAborted(
+export async function actsNotOnceAborted(
   underTest: ShellUnderTest,
   action: PageAction,
   partition: BrowserPartition,
@@ -319,7 +319,11 @@ async function actsNotOnceAborted(
   check(rejection !== undefined, `${action.method} resolved although its signal had aborted`);
 }
 
-async function stopsActing(underTest: ShellUnderTest, action: PageAction, partition: BrowserPartition): Promise<void> {
+export async function stopsActing(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
   const target = targetIn(await openAndSnapshot(underTest, shopPage(), partition), partition, action.element);
   await checkStopsForGood(
     (signal) => action.act(underTest, { ...target, signal }),
@@ -395,16 +399,18 @@ export const sharedChecks = (action: PageAction): readonly NamedCheck[] => [
     `${action.method} goes on at an obstacle that doesn't stop it`,
     (underTest) => actsAtOtherObstacle(underTest, action),
   ],
+  [
+    `${action.method} works on an http page in the public profile`,
+    (underTest) => actsOnHttpInPublic(underTest, action),
+  ],
   ...refusalChecks(action, REFUSALS),
-  [`${action.method} stops when its signal aborts`, (underTest) => stopsActing(underTest, action, "auth")],
+  ...inEachProfile(`${action.method} stops when its signal aborts`, (underTest, partition) =>
+    stopsActing(underTest, action, partition),
+  ),
 ];
 
 /** What clicking and typing share, and scrolling doesn't. */
 export const usingChecks = (action: PageAction): readonly NamedCheck[] => [
   [`${action.method} reaches an element in a frame inside another`, (underTest) => actsInFrames(underTest, action)],
-  [
-    `${action.method} works on an http page in the public profile`,
-    (underTest) => actsOnHttpInPublic(underTest, action),
-  ],
   ...refusalChecks(action, REFUSALS_OF_USE),
 ];

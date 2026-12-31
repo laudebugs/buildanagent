@@ -12,11 +12,15 @@ import {
   type SnapshotNode,
   type TextEntryDone,
 } from "../adapter.js";
-import type { FakePage, FakePageChange } from "./fake-shell.js";
+import type { FakeFrame, FakePage, FakePageChange } from "./fake-shell.js";
 import {
+  abortAfter,
+  addressesOf,
   check,
   type ElementName,
   isSameElementAs,
+  MALL,
+  type NamedCheck,
   openAndSnapshot,
   pause,
   QUIET_MS,
@@ -24,6 +28,7 @@ import {
   recordReports,
   SHOP,
   type ShellUnderTest,
+  serveAndOpen,
 } from "./suite.js";
 
 export const TEXT = "blue mug, 300 ml";
@@ -81,6 +86,13 @@ export const PROFILES: readonly BrowserPartition[] = ["auth", "public"];
 /** Completes the name of a case. Most cases run in the `auth` profile, so only the other one is named. */
 export const profileSuffix = (partition: BrowserPartition) => (partition === "public" ? " in the public profile" : "");
 
+/** One case for each profile. `check` gets the profile that the case acts in. */
+export const inEachProfile = (
+  name: string,
+  check: (underTest: ShellUnderTest, partition: BrowserPartition) => Promise<void>,
+): readonly NamedCheck[] =>
+  PROFILES.map((partition) => [`${name}${profileSuffix(partition)}`, (underTest) => check(underTest, partition)]);
+
 /** The three methods in one shape, so that all face the same cases. */
 export interface PageAction {
   readonly method: "clickElement()" | "enterText()" | "scrollPage()";
@@ -107,6 +119,16 @@ export const ENTERING: PageAction = {
   act: ({ shell }, target) => shell.enterText({ ...target, text: TEXT, pressEnter: false }),
   reached: async (underTest) => (await underTest.typed()).map(({ field }) => field),
   isRemembered: true,
+};
+
+/** The same, with Enter afterwards. It has reached the page also when only Enter did. */
+export const ENTERING_WITH_ENTER: PageAction = {
+  ...ENTERING,
+  act: ({ shell }, target) => shell.enterText({ ...target, text: TEXT, pressEnter: true }),
+  reached: async (underTest, partition) => [
+    ...(await ENTERING.reached(underTest, partition)),
+    ...(await underTest.enterPressedIn()),
+  ],
 };
 
 export const SCROLLING: PageAction = {
@@ -175,11 +197,22 @@ export async function checkAnswerMatchesPage(
 }
 
 /** Opens a page and clicks one of its elements. */
-export async function clickOn(underTest: ShellUnderTest, page: FakePage, element: ElementName): Promise<ClickDone> {
-  const snapshot = await openAndSnapshot(underTest, page, "auth");
-  const answer = await underTest.shell.clickElement(targetIn(snapshot, "auth", element));
+export async function clickOn(
+  underTest: ShellUnderTest,
+  page: FakePage,
+  element: ElementName,
+  partition: BrowserPartition = "auth",
+): Promise<ClickDone> {
+  const snapshot = await openAndSnapshot(underTest, page, partition);
+  const answer = await underTest.shell.clickElement(targetIn(snapshot, partition, element));
   check(answer.isDone, `clickElement() refused "${element.name}": ${answer.isDone ? "" : answer.reason}`);
   return answer;
+}
+
+interface EntryOptions {
+  readonly text?: string;
+  readonly pressEnter?: boolean;
+  readonly partition?: BrowserPartition;
 }
 
 /** Opens a page and types into one of its fields. */
@@ -187,10 +220,10 @@ export async function enterInto(
   underTest: ShellUnderTest,
   page: FakePage,
   element: ElementName,
-  { text = TEXT, pressEnter = false }: { readonly text?: string; readonly pressEnter?: boolean } = {},
+  { text = TEXT, pressEnter = false, partition = "auth" }: EntryOptions = {},
 ): Promise<TextEntryDone> {
-  const snapshot = await openAndSnapshot(underTest, page, "auth");
-  const target = targetIn(snapshot, "auth", element);
+  const snapshot = await openAndSnapshot(underTest, page, partition);
+  const target = targetIn(snapshot, partition, element);
   const answer = await underTest.shell.enterText({ ...target, text, pressEnter });
   check(answer.isDone, `enterText() refused "${element.name}": ${answer.isDone ? "" : answer.reason}`);
   return answer;
@@ -249,14 +282,78 @@ export const LATE_CHANGES_OF_FIELD: readonly LateChange[] = [
 
 export const CART: FakePage = { url: `${SHOP}/cart`, nodes: [{ role: "heading", name: "Cart" }] };
 
-/** Checks that the profile shows `url`, and that the shell has reported nothing but its load. */
-export async function checkOpened(underTest: ShellUnderTest, url: string, act: () => Promise<unknown>): Promise<void> {
-  const reports = recordReports(underTest.shell);
+const OTHER_PROFILE = { auth: "public", public: "auth" } as const;
+/** What the other profile shows while a case acts. */
+const NEWS: FakePage = { url: `${MALL}/news`, nodes: [{ role: "heading", name: "News" }] };
+
+/** Opens and reads a page in a profile, and another page in the other profile, which must stay there. */
+export async function openInBothProfiles(
+  underTest: ShellUnderTest,
+  page: FakePage,
+  partition: BrowserPartition,
+): Promise<PageSnapshot> {
+  // Both at once, because a slow shell needs the time of a case for the rest.
+  const [snapshot] = await Promise.all([
+    openAndSnapshot(underTest, page, partition),
+    serveAndOpen(underTest, NEWS, OTHER_PROFILE[partition]),
+  ]);
+  return snapshot;
+}
+
+/**
+ * Checks that an action opens `url` in its profile, that the shell reports nothing but this load, and that the other
+ * profile keeps the page from `openInBothProfiles()`.
+ */
+export async function checkOpens(
+  underTest: ShellUnderTest,
+  url: string,
+  partition: BrowserPartition,
+  act: () => Promise<unknown>,
+): Promise<void> {
+  const { shell } = underTest;
+  const reports = recordReports(shell);
   await act();
   const reported = reports.map((report) => `${report.partition} ${report.change} ${report.url}`).join(", ");
-  check(reported === `auth loaded ${url}`, `when the call resolved, the shell had reported ${reported || "nothing"}`);
-  const snapshot = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  check(snapshot.url === url, `the profile shows ${snapshot.url}, not ${url}`);
+  const isRight = reported === `${partition} loaded ${url}`;
+  check(isRight, `when the call resolved, the shell had reported ${reported || "nothing"}`);
+  const [shown, other] = await Promise.all([
+    shell.snapshotAccessibility({ partition }),
+    shell.snapshotAccessibility({ partition: OTHER_PROFILE[partition] }),
+  ]);
+  check(shown.url === url, `the ${partition} profile shows ${shown.url}, not ${url}`);
+  check(
+    other.url === NEWS.url,
+    `the ${OTHER_PROFILE[partition]} profile shows ${other.url}, although nothing acted there`,
+  );
+}
+
+const SLOW: FakePage = { url: `${SHOP}/slow`, loadsSlowly: true };
+/** A page with `loadsSlowly` takes about 100 ms, so it would have come by then. */
+const SLOW_LOAD_LIMIT_MS = 150;
+
+/** The page that an action opens still loads when the signal aborts. It must not come once the call has rejected. */
+export async function opensNothingOnceStopped(
+  underTest: ShellUnderTest,
+  action: PageAction,
+  partition: BrowserPartition,
+): Promise<void> {
+  await underTest.servePage(SLOW);
+  const opens = { [action.element.name]: { opens: SLOW.url } };
+  const page = shopPage({ onClick: opens, onEnter: opens });
+  const target = targetIn(await openAndSnapshot(underTest, page, partition), partition, action.element);
+  const reports = recordReports(underTest.shell);
+  const { wasRunning, rejection } = await abortAfter(QUIET_MS, (signal) =>
+    action.act(underTest, { ...target, signal }),
+  );
+  check(
+    wasRunning,
+    `${action.method} resolved while the page that it opened loaded: it must wait for the load, and servePage() must honour loadsSlowly`,
+  );
+  check(rejection !== undefined, `${action.method} resolved although its signal aborted while a page loaded`);
+  await pause(SLOW_LOAD_LIMIT_MS);
+  check(reports.length === 0, `after ${action.method} had rejected, the shell reported ${addressesOf(reports)}`);
+  const { url } = await underTest.shell.snapshotAccessibility({ partition });
+  check(url === page.url, `after ${action.method} had rejected, the profile shows ${url}`);
 }
 
 export const SHOW: ElementName = { role: "button", name: "Show password" };
@@ -278,6 +375,8 @@ export const DELIVERY = {
   fieldKinds: { [COUNTRY.name]: "list" },
   choices: { [COUNTRY.name]: ["Norway", "Sweden"] },
 } as const satisfies FakePage;
+
+export const frameOf = (site: string): FakeFrame => ({ url: `${site}/mugs`, nodes: NODES });
 
 /** The effects that a page can set off without a new click. A browser opens a file picker only for a click. */
 export const LATE_EFFECTS = PREVENTED_EFFECTS.filter((effect) => effect !== "file_picker");

@@ -580,13 +580,14 @@ test("a setup that serves every button as a file field fails the cases for an or
     [
       "blindUploadApprovedFile() uploads nothing into a button that isn't a file field",
       // A click on a file field opens a file picker, so the button does nothing of its own.
-      "clickElement() reports the page that it opened before it resolves",
-      "clickElement() opens a new window's page in the same window",
+      ...inEachProfile("clickElement() reports the page that it opened before it resolves"),
+      ...inEachProfile("clickElement() opens a new window's page in the same window"),
       "clickElement() waits for the page that it opened",
-      "clickElement() stops the effect download and says so",
-      "clickElement() stops the effect dialog and says so",
-      "clickElement() stops the effect other_app and says so",
-      "clickElement() stops the effect new_window and says so",
+      ...inEachProfile("clickElement() opens nothing more once it has rejected"),
+      ...inEachProfile("clickElement() stops the effect download and says so"),
+      ...inEachProfile("clickElement() stops the effect dialog and says so"),
+      ...inEachProfile("clickElement() stops the effect other_app and says so"),
+      ...inEachProfile("clickElement() stops the effect new_window and says so"),
       "clickElement() names no effect when it stopped none",
       "clickElement() says when the page that it opened failed to load",
     ],
@@ -646,6 +647,12 @@ const FORGOTTEN_FIELDS: readonly { field: string; forget(page: FakePage): FakePa
         "clickElement() waits for the page that it opened",
       ],
       error: /it must wait for the load, and servePage\(\) must honour neverLoads$/,
+    },
+    {
+      field: "loadsSlowly",
+      forget: ({ loadsSlowly: _forgotten, ...page }) => page,
+      cases: casesOf("opens nothing more once it has rejected", USING_METHODS).flatMap(inEachProfile),
+      error: /it must wait for the load, and servePage\(\) must honour loadsSlowly$/,
     },
   ];
 

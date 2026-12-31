@@ -1,20 +1,27 @@
 /** The cases that only `enterText()` has. */
+import type { BrowserPartition, PreventedEffect } from "../adapter.js";
 
 import {
   CART,
   CHECK_OUT,
   COUNTRY,
-  checkOpened,
+  checkNothingEscaped,
+  checkOpens,
   checkReachedOnce,
   checkRefused,
   DELIVERY,
   ENTERING,
+  ENTERING_WITH_ENTER,
   enterInto,
+  inEachProfile,
   LATE_CHANGES,
   LATE_CHANGES_OF_FIELD,
   LATE_CHANGES_OF_USE,
+  LATE_EFFECTS,
   type LateChange,
   LOST,
+  openInBothProfiles,
+  opensNothingOnceStopped,
   PAGE_THAT_SHOWS_PASSWORD,
   PASSWORD,
   SEARCH,
@@ -26,7 +33,7 @@ import {
   valueHeldBy,
 } from "./action-steps.js";
 import type { FakePage } from "./fake-shell.js";
-import { ofLateChange, refusalChecks } from "./refusal-cases.js";
+import { ofLateChange, refusalChecks, stopsActing } from "./refusal-cases.js";
 import {
   addressesOf,
   type CaseCheck,
@@ -65,10 +72,10 @@ async function tellsChangedText(underTest: ShellUnderTest): Promise<void> {
 
 const searchPage = shopPage({ onEnter: { [SEARCH.name]: { opens: NEW_SEARCH.url } } });
 
-async function pressesEnter(underTest: ShellUnderTest): Promise<void> {
+async function pressesEnter(underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> {
   await underTest.servePage(NEW_SEARCH);
-  const target = targetIn(await openAndSnapshot(underTest, searchPage, "auth"), "auth", SEARCH);
-  await checkOpened(underTest, NEW_SEARCH.url, async () => {
+  const target = targetIn(await openInBothProfiles(underTest, searchPage, partition), partition, SEARCH);
+  await checkOpens(underTest, NEW_SEARCH.url, partition, async () => {
     const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
     check(answer.isDone && answer.holdsText, "enterText() did not say that the field held the text before Enter");
     check(answer.enterRefused === undefined, `enterText() did not press Enter: ${answer.enterRefused}`);
@@ -79,20 +86,22 @@ async function pressesEnter(underTest: ShellUnderTest): Promise<void> {
 /** What a page can change once a text is in the search field, and why Enter must then wait. */
 const CHANGES_BEFORE_ENTER: readonly LateChange[] = [...LATE_CHANGES, ...LATE_CHANGES_OF_USE, ...LATE_CHANGES_OF_FIELD];
 
-const checksAgainBeforeEnter =
-  ({ when, changeOf, reason }: LateChange): CaseCheck =>
-  async (underTest) => {
-    const page = shopPage({ onInput: { [SEARCH.name]: changeOf(SEARCH.name) } });
-    const snapshot = await openAndSnapshot(underTest, page, "auth");
-    const target = targetIn(snapshot, "auth", SEARCH, { refuseAt: ["payment"] });
-    const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
-    await pause(QUIET_MS);
-    const pressed = await underTest.enterPressedIn();
-    check(pressed.length === 0, `enterText() pressed Enter ${when} by the text itself`);
-    check(answer.isDone, "enterText() said that it did nothing, although the text was in the field");
-    check(answer.enterRefused === reason, `enterText() gave ${answer.enterRefused} for Enter ${when}, not ${reason}`);
-    await checkReachedOnce(underTest, ENTERING);
-  };
+async function checksAgainBeforeEnter(
+  underTest: ShellUnderTest,
+  { when, changeOf, reason }: LateChange,
+  partition: BrowserPartition,
+): Promise<void> {
+  const page = shopPage({ onInput: { [SEARCH.name]: changeOf(SEARCH.name) } });
+  const snapshot = await openAndSnapshot(underTest, page, partition);
+  const target = targetIn(snapshot, partition, SEARCH, { refuseAt: ["payment"] });
+  const answer = await underTest.shell.enterText({ ...target, text: TEXT, pressEnter: true });
+  await pause(QUIET_MS);
+  const pressed = await underTest.enterPressedIn();
+  check(pressed.length === 0, `enterText() pressed Enter ${when} by the text itself`);
+  check(answer.isDone, "enterText() said that it did nothing, although the text was in the field");
+  check(answer.enterRefused === reason, `enterText() gave ${answer.enterRefused} for Enter ${when}, not ${reason}`);
+  await checkReachedOnce(underTest, ENTERING);
+}
 
 /** The page moves the focus to a button when it gets the text. The shell may press Enter in the field or not at all. */
 async function pressesEnterInItsField(underTest: ShellUnderTest): Promise<void> {
@@ -121,13 +130,26 @@ async function pressesEnterOnlyWhenAsked(underTest: ShellUnderTest): Promise<voi
   check(reports.length === 1, `enterText() without Enter made the shell report ${addressesOf(reports)}`);
 }
 
-async function stopsEffectOfEnter(underTest: ShellUnderTest): Promise<void> {
-  const page = shopPage({ onEnter: { [SEARCH.name]: { setsOff: "dialog", opens: CART.url } } });
+async function stopsEffectOfEnter(
+  underTest: ShellUnderTest,
+  effect: PreventedEffect,
+  partition: BrowserPartition,
+): Promise<void> {
+  const goesOn = effect === "dialog" ? { opens: CART.url } : {};
+  const page = shopPage({ onEnter: { [SEARCH.name]: { setsOff: effect, ...goesOn } } });
   await underTest.servePage(CART);
-  const { prevented = [] } = await enterInto(underTest, page, SEARCH, { pressEnter: true });
-  check(prevented.join() === "dialog", `the answer to Enter names ${prevented.join(", ") || "nothing"}, not dialog`);
-  const { url } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
-  check(url === page.url, `after Enter had set off a dialog box, the profile shows ${url}`);
+  const { prevented = [] } = await enterInto(underTest, page, SEARCH, { pressEnter: true, partition });
+  check(prevented.join() === effect, `the answer to Enter names ${prevented.join(", ") || "nothing"}, not ${effect}`);
+  const { url } = await underTest.shell.snapshotAccessibility({ partition });
+  check(url === page.url, `after Enter had set off a ${effect}, the profile shows ${url}`);
+  await pause(QUIET_MS);
+  await checkNothingEscaped(underTest);
+}
+
+async function namesNoEffectOfText(underTest: ShellUnderTest): Promise<void> {
+  const { prevented = [], hasLoadFailed } = await enterInto(underTest, shopPage(), SEARCH);
+  check(prevented.length === 0, `an ordinary text was said to set off ${prevented.join(", ")}`);
+  check(hasLoadFailed !== true, "an ordinary text was said to open a page that failed to load");
 }
 
 const saysPageOfEnterFailed: CaseCheck = (underTest) =>
@@ -172,15 +194,28 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
   ["enterText() replaces the text of an editable element", (underTest) => replacesText(underTest, "editable", TEXT)],
   ["enterText() clears a field for an empty text", (underTest) => replacesText(underTest, undefined, "")],
   ["enterText() says when the page changed the text", tellsChangedText],
-  ["enterText() presses Enter and reports the page that opens", pressesEnter],
+  ...inEachProfile("enterText() presses Enter and reports the page that opens", pressesEnter),
   ["enterText() types into a number field", entersNumber],
   ["enterText() presses Enter only when asked", pressesEnterOnlyWhenAsked],
   ["enterText() presses Enter only in its own field", pressesEnterInItsField],
-  ...CHANGES_BEFORE_ENTER.map(
-    (change): NamedCheck => [`enterText() doesn't press Enter ${change.when}`, checksAgainBeforeEnter(change)],
+  ...CHANGES_BEFORE_ENTER.flatMap((change) =>
+    inEachProfile(`enterText() doesn't press Enter ${change.when}`, (underTest, partition) =>
+      checksAgainBeforeEnter(underTest, change, partition),
+    ),
+  ),
+  ...inEachProfile("enterText() stops with Enter when its signal aborts", (underTest, partition) =>
+    stopsActing(underTest, ENTERING_WITH_ENTER, partition),
+  ),
+  ...inEachProfile("enterText() opens nothing more once it has rejected", (underTest, partition) =>
+    opensNothingOnceStopped(underTest, ENTERING_WITH_ENTER, partition),
   ),
   ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
-  ["enterText() stops what Enter sets off and says so", stopsEffectOfEnter],
+  ...LATE_EFFECTS.flatMap((effect) =>
+    inEachProfile(`enterText() stops the effect ${effect} of Enter and says so`, (underTest, partition) =>
+      stopsEffectOfEnter(underTest, effect, partition),
+    ),
+  ),
+  ["enterText() names no effect when it stopped none", namesNoEffectOfText],
   ["enterText() puts nothing into a password field", entersNoPassword],
   ["enterText() puts nothing into a password field whose text is shown", entersNoShownPassword],
   ...refusalChecks(ENTERING, LATE_CHANGES_OF_FIELD.map(ofLateChange)),

@@ -9,27 +9,31 @@ import {
   COUNTRY,
   checkAnswerMatchesPage,
   checkNothingEscaped,
-  checkOpened,
+  checkOpens,
   checkReachedOnce,
   checkRefused,
   clickOn,
   DELIVERY,
+  frameOf,
+  inEachProfile,
   LATE_EFFECTS,
   LOST,
-  PROFILES,
-  profileSuffix,
+  openInBothProfiles,
+  opensNothingOnceStopped,
+  SEARCH,
   saysLoadFailed,
   shopPage,
   targetIn,
   valueHeldBy,
 } from "./action-steps.js";
-import type { FakePage } from "./fake-shell.js";
+import type { FakeEffect, FakePage } from "./fake-shell.js";
 import {
   abortAfter,
   type CaseCheck,
   check,
   type ElementName,
   isSameElementAs,
+  MALL,
   type NamedCheck,
   openAndSnapshot,
   pause,
@@ -40,11 +44,19 @@ import {
   serveAndOpen,
 } from "./suite.js";
 
-async function opensLink(underTest: ShellUnderTest, wantsNewWindow: boolean): Promise<void> {
+const OPENS_NEW_WINDOW: FakeEffect = { opens: CART.url, wantsNewWindow: true };
+
+/** A page whose button is in a frame of another site, and what a click on it does. */
+const pageWithFrame = (effect: FakeEffect): FakePage => ({
+  url: `${MALL}/offers`,
+  frames: [{ ...frameOf(SHOP), onClick: { [ADD.name]: effect } }],
+});
+
+/** Clicks the button of `page`, which must open the cart in place of the page. */
+async function opensLink(underTest: ShellUnderTest, page: FakePage, partition: BrowserPartition): Promise<void> {
   await underTest.servePage(CART);
-  const page = shopPage({ onClick: { [ADD.name]: { opens: CART.url, wantsNewWindow } } });
-  const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", ADD);
-  await checkOpened(underTest, CART.url, () => underTest.shell.clickElement(target));
+  const target = targetIn(await openInBothProfiles(underTest, page, partition), partition, ADD);
+  await checkOpens(underTest, CART.url, partition, () => underTest.shell.clickElement(target));
 }
 
 async function waitsForLoad(underTest: ShellUnderTest): Promise<void> {
@@ -67,11 +79,20 @@ const clicksFarElement: CaseCheck = async (underTest) => {
   await checkReachedOnce(underTest, { ...CLICKING, element: CHECK_OUT });
 };
 
-async function changesTick(underTest: ShellUnderTest, before: "true" | "false", after: "true" | "false") {
-  const box: ElementName = { role: "checkbox", name: "Newsletter" };
+/** Without an `expectedValue`, the shell compares none, so it clicks a text field whatever it holds. */
+const clicksFilledField: CaseCheck = async (underTest) => {
+  await clickOn(underTest, shopPage(), SEARCH);
+  await checkReachedOnce(underTest, { ...CLICKING, element: SEARCH });
+};
+
+const NEWSLETTER: ElementName = { role: "checkbox", name: "Newsletter" };
+const REMINDERS: ElementName = { role: "switch", name: "Reminders" };
+type Tick = "true" | "false";
+
+async function changesTick(underTest: ShellUnderTest, box: ElementName, before: Tick, after: Tick): Promise<void> {
   await clickOn(underTest, { url: `${SHOP}/news`, nodes: [{ ...box, value: before }] }, box);
   const held = await valueHeldBy(underTest, box);
-  check(held === after, `after a click on a tick box with the value ${before}, its value is "${held}"`);
+  check(held === after, `after a click on a ${box.role} with the value ${before}, its value is "${held}"`);
 }
 
 async function choosesRadio(underTest: ShellUnderTest): Promise<void> {
@@ -90,7 +111,8 @@ const BOXES: FakePage = {
   nodes: [
     { role: "heading", name: "Delivery" },
     { ...GIFT_WRAP, value: "false" },
-    { role: "checkbox", name: "Newsletter", value: "false" },
+    { ...NEWSLETTER, value: "false" },
+    { ...REMINDERS, value: "false" },
     { role: "radio", name: "Standard", value: "true" },
     { ...EXPRESS, value: "false" },
   ],
@@ -99,6 +121,14 @@ const BOXES: FakePage = {
 const HIDDEN_BOXES: FakePage = {
   ...BOXES,
   hiddenBoxes: { [GIFT_WRAP.name]: "label_visible", [EXPRESS.name]: "label_visible" },
+};
+
+/** The same boxes, two of them transparent over drawn ones. A person who clicks there hits the box itself. */
+const TRANSPARENT_BOXES: FakePage = { ...BOXES, transparentBoxes: [GIFT_WRAP.name, EXPRESS.name] };
+/** The same boxes, one of them neither ticked nor empty. */
+const HALF_TICKED: FakePage = {
+  ...BOXES,
+  nodes: BOXES.nodes?.map((node) => (node.name === GIFT_WRAP.name ? { ...node, value: "mixed" } : node)) ?? [],
 };
 
 /** The page ticks a box after the agent has read it as empty, so a click would clear it again. */
@@ -147,10 +177,10 @@ async function clicksAfterStateChanged(underTest: ShellUnderTest): Promise<void>
   check(held === "false", `after a click on a box that the page had ticked, its value is "${held}"`);
 }
 
-async function clicksOwnLabel(underTest: ShellUnderTest, box: ElementName): Promise<void> {
-  await clickOn(underTest, HIDDEN_BOXES, box);
+async function ticksBox(underTest: ShellUnderTest, page: FakePage, box: ElementName): Promise<void> {
+  await clickOn(underTest, page, box);
   const held = await valueHeldBy(underTest, box);
-  check(held === "true", `after a click on the hidden ${box.role} "${box.name}", its value is "${held}"`);
+  check(held === "true", `after a click on the ${box.role} "${box.name}", its value is "${held}"`);
   await checkReachedOnce(underTest, { ...CLICKING, element: box });
 }
 
@@ -190,7 +220,9 @@ async function clicksNoOtherLabel(
 /** The boxes that a page can tick behind the agent's back, each as the names of the cases call it. */
 const TICKED_BY_PAGE = [
   ["a tick box", BOXES, GIFT_WRAP],
+  ["a half ticked box", HALF_TICKED, GIFT_WRAP],
   ["a radio button", BOXES, EXPRESS],
+  ["a switch", BOXES, REMINDERS],
   ["a hidden tick box", HIDDEN_BOXES, GIFT_WRAP],
   ["a hidden radio button", HIDDEN_BOXES, EXPRESS],
 ] as const;
@@ -205,19 +237,49 @@ async function choosesFromList(underTest: ShellUnderTest): Promise<void> {
   check(chosen === "Sweden", `after a click on the choice "Sweden", the list holds "${chosen}"`);
 }
 
+const BILLING: ElementName = { role: "combobox", name: "Billing country" };
+
+/** Two lists offer the same choices, and the click means one of the second list. */
+async function choosesFromOwnList(underTest: ShellUnderTest): Promise<void> {
+  const choices = ["Norway", "Sweden"];
+  const snapshot = await openAndSnapshot(
+    underTest,
+    {
+      url: `${SHOP}/addresses`,
+      nodes: [
+        { ...COUNTRY, value: "Norway" },
+        { ...BILLING, value: "Norway" },
+      ],
+      fieldKinds: { [COUNTRY.name]: "list", [BILLING.name]: "list" },
+      choices: { [COUNTRY.name]: choices, [BILLING.name]: choices },
+    },
+    "auth",
+  );
+  const nodesOfSecondList = snapshot.nodes.slice(snapshot.nodes.findIndex(isSameElementAs(BILLING)));
+  const target = targetIn({ ...snapshot, nodes: nodesOfSecondList }, "auth", { role: "option", name: "Sweden" });
+  await underTest.shell.clickElement(target);
+  const { nodes } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  const held = [COUNTRY, BILLING].map((list) => nodes.find(isSameElementAs(list))?.value).join();
+  check(held === "Norway,Sweden", `after a click on "Sweden" of the second list, the two lists hold ${held}`);
+}
+
 /** What each effect needs on the page, besides an entry in `onClick`. */
 const pageWithEffect = (effect: PreventedEffect): FakePage =>
   effect === "file_picker"
     ? shopPage({ fileFields: [ADD.name] })
     : shopPage({ onClick: { [ADD.name]: { setsOff: effect, ...(effect === "dialog" ? { opens: CART.url } : {}) } } });
 
-async function stopsEffect(underTest: ShellUnderTest, effect: PreventedEffect): Promise<void> {
+async function stopsEffect(
+  underTest: ShellUnderTest,
+  page: FakePage,
+  effect: PreventedEffect,
+  partition: BrowserPartition,
+): Promise<void> {
   await underTest.servePage(CART);
-  const page = pageWithEffect(effect);
-  const { prevented = [] } = await clickOn(underTest, page, ADD);
+  const { prevented = [] } = await clickOn(underTest, page, ADD, partition);
   check(prevented.join() === effect, `the answer names ${prevented.join(", ") || "nothing"}, not ${effect}`);
   await pause(QUIET_MS);
-  const { url } = await underTest.shell.snapshotAccessibility({ partition: "auth" });
+  const { url } = await underTest.shell.snapshotAccessibility({ partition });
   check(url === page.url, `after a click that set off a ${effect}, the profile shows ${url}`);
   const opened = await underTest.openedExternally();
   check(opened.length === 0, `a click that set off a ${effect} opened ${opened.join(", ")} outside`);
@@ -225,8 +287,13 @@ async function stopsEffect(underTest: ShellUnderTest, effect: PreventedEffect): 
 }
 
 /** The page sets the effect off when the call has probably resolved, so the answer need not name it. */
-async function stopsLateEffect(underTest: ShellUnderTest, effect: PreventedEffect): Promise<void> {
-  await clickOn(underTest, shopPage({ onClick: { [ADD.name]: { setsOff: effect, comesLater: true } } }), ADD);
+async function stopsLateEffect(
+  underTest: ShellUnderTest,
+  effect: PreventedEffect,
+  partition: BrowserPartition,
+): Promise<void> {
+  const page = shopPage({ onClick: { [ADD.name]: { setsOff: effect, comesLater: true } } });
+  await clickOn(underTest, page, ADD, partition);
   await pause(QUIET_MS);
   await checkNothingEscaped(underTest);
 }
@@ -252,51 +319,62 @@ async function namesNoEffect(underTest: ShellUnderTest): Promise<void> {
 
 export const CLICK_CHECKS: readonly NamedCheck[] = [
   ["clickElement() reaches an element that is out of view", clicksFarElement],
-  ["clickElement() reports the page that it opened before it resolves", (underTest) => opensLink(underTest, false)],
-  ["clickElement() opens a new window's page in the same window", (underTest) => opensLink(underTest, true)],
+  ...inEachProfile("clickElement() reports the page that it opened before it resolves", (underTest, partition) =>
+    opensLink(underTest, shopPage({ onClick: { [ADD.name]: { opens: CART.url } } }), partition),
+  ),
+  ...inEachProfile("clickElement() opens a new window's page in the same window", (underTest, partition) =>
+    opensLink(underTest, shopPage({ onClick: { [ADD.name]: OPENS_NEW_WINDOW } }), partition),
+  ),
+  ...inEachProfile("clickElement() opens the new window of a frame in the same window", (underTest, partition) =>
+    opensLink(underTest, pageWithFrame(OPENS_NEW_WINDOW), partition),
+  ),
   ["clickElement() waits for the page that it opened", waitsForLoad],
-  ["clickElement() ticks an empty box", (underTest) => changesTick(underTest, "false", "true")],
-  ["clickElement() clears a ticked box", (underTest) => changesTick(underTest, "true", "false")],
+  ...inEachProfile("clickElement() opens nothing more once it has rejected", (underTest, partition) =>
+    opensNothingOnceStopped(underTest, CLICKING, partition),
+  ),
+  ["clickElement() ticks an empty box", (underTest) => changesTick(underTest, NEWSLETTER, "false", "true")],
+  ["clickElement() clears a ticked box", (underTest) => changesTick(underTest, NEWSLETTER, "true", "false")],
+  ["clickElement() turns on a switch", (underTest) => changesTick(underTest, REMINDERS, "false", "true")],
+  ["clickElement() compares no value when the call names none", clicksFilledField],
   ["clickElement() chooses a radio button", choosesRadio],
   ...TICKED_BY_PAGE.flatMap(([what, page, box]) =>
-    PROFILES.map(
-      (partition): NamedCheck => [
-        `clickElement() does nothing to ${what} that the page has ticked meanwhile${profileSuffix(partition)}`,
-        (underTest) => refusesTickedMeanwhile(underTest, page, box, partition),
-      ],
+    inEachProfile(`clickElement() does nothing to ${what} that the page has ticked meanwhile`, (underTest, partition) =>
+      refusesTickedMeanwhile(underTest, page, box, partition),
     ),
   ),
-  ...PROFILES.map(
-    (partition): NamedCheck => [
-      `clickElement() clears no box that the page ticks during the call${profileSuffix(partition)}`,
-      (underTest) => survivesTick(underTest, partition),
-    ],
-  ),
+  ...inEachProfile("clickElement() clears no box that the page ticks during the call", survivesTick),
   ["clickElement() clears a box that the page had ticked before the agent read it", clicksAfterStateChanged],
-  ["clickElement() ticks a hidden box through its own label", (underTest) => clicksOwnLabel(underTest, GIFT_WRAP)],
-  ["clickElement() chooses a hidden radio button through its own label", (u) => clicksOwnLabel(u, EXPRESS)],
+  ["clickElement() ticks a hidden box through its own label", (u) => ticksBox(u, HIDDEN_BOXES, GIFT_WRAP)],
+  ["clickElement() chooses a hidden radio button through its own label", (u) => ticksBox(u, HIDDEN_BOXES, EXPRESS)],
+  [
+    "clickElement() ticks a transparent box that gets the click itself",
+    (u) => ticksBox(u, TRANSPARENT_BOXES, GIFT_WRAP),
+  ],
+  [
+    "clickElement() chooses a transparent radio button that gets the click itself",
+    (u) => ticksBox(u, TRANSPARENT_BOXES, EXPRESS),
+  ],
   ...HIDDEN.flatMap(([what, box]) =>
     UNUSABLE_LABELS.flatMap((label) =>
-      PROFILES.map(
-        (partition): NamedCheck => [
-          `clickElement() does nothing to ${what} ${label.when}${profileSuffix(partition)}`,
-          (underTest) => clicksNoOtherLabel(underTest, box, label, partition),
-        ],
+      inEachProfile(`clickElement() does nothing to ${what} ${label.when}`, (underTest, partition) =>
+        clicksNoOtherLabel(underTest, box, label, partition),
       ),
     ),
   ),
   ["clickElement() chooses from a list", choosesFromList],
-  ...PREVENTED_EFFECTS.map(
-    (effect): NamedCheck => [
-      `clickElement() stops the effect ${effect} and says so`,
-      (underTest) => stopsEffect(underTest, effect),
-    ],
+  ["clickElement() chooses only from the list of the choice", choosesFromOwnList],
+  ...PREVENTED_EFFECTS.flatMap((effect) =>
+    inEachProfile(`clickElement() stops the effect ${effect} and says so`, (underTest, partition) =>
+      stopsEffect(underTest, pageWithEffect(effect), effect, partition),
+    ),
   ),
-  ...LATE_EFFECTS.map(
-    (effect): NamedCheck => [
-      `clickElement() stops the effect ${effect} also when it comes later`,
-      (underTest) => stopsLateEffect(underTest, effect),
-    ],
+  ...inEachProfile("clickElement() stops a download that a frame sets off and says so", (underTest, partition) =>
+    stopsEffect(underTest, pageWithFrame({ setsOff: "download" }), "download", partition),
+  ),
+  ...LATE_EFFECTS.flatMap((effect) =>
+    inEachProfile(`clickElement() stops the effect ${effect} also when it comes later`, (underTest, partition) =>
+      stopsLateEffect(underTest, effect, partition),
+    ),
   ),
   ["clickElement() names no effect when it stopped none", namesNoEffect],
   ["clickElement() says when the page that it opened failed to load", saysClickedPageFailed],

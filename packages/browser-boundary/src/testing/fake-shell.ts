@@ -111,12 +111,18 @@ export interface FakePage {
   readonly unusable?: Readonly<Record<string, "disabled" | "covered" | "read_only">>;
   /**
    * The tick boxes and radio buttons that the page hides behind a drawn one, by their accessible names. Each still stands
-   * in a snapshot, but can't be clicked itself. The value says what label it has: its own, which can be seen
+   * in a snapshot, but a click at its place doesn't reach it, as with `pointer-events: none`. The value says what label it has: its own, which can be seen
    * (`label_visible`) or not (`label_hidden`), or none. Then `labelOf` names the other box of the page to which a visible
    * label belongs that stands beside this one and has this one's name as its text. An entry in `unusable` for such a box
    * means its label too.
    */
   readonly hiddenBoxes?: Readonly<Record<string, "label_visible" | "label_hidden" | { readonly labelOf: string }>>;
+  /**
+   * The accessible names of the tick boxes and radio buttons that the page lays over a drawn one, so transparent that
+   * nobody sees them, as with `opacity: 0`. A click there reaches the box itself. None has a label. The fake clicks them
+   * as any other box.
+   */
+  readonly transparentBoxes?: readonly string[];
   /**
    * How many times the height of the window the page has. The default is 1. The page's last element is in its last
    * window, and all others are in the first.
@@ -151,6 +157,8 @@ export interface FakePage {
    * action has begun, so that the move falls between the shell's check and what it does.
    */
   readonly movesDuringCall?: boolean;
+  /** True for a page whose server answers about 100 ms late. */
+  readonly loadsSlowly?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
   /** True for a page whose load fails, as it does when the network breaks off. */
@@ -159,6 +167,11 @@ export interface FakePage {
 
 /** A frame inside a page or inside another frame, with elements of its own. */
 export interface FakeFrame extends Pick<FakePage, "url" | "nodes" | "fileFields" | "maxLengths" | "frames"> {
+  /**
+   * What a click on an element of the frame does, as `FakePage.onClick` says it for the page. The suite uses only
+   * `setsOff`, and `opens` together with `wantsNewWindow`.
+   */
+  readonly onClick?: FakePage["onClick"];
   /**
    * True for a frame that is sandboxed without `allow-same-origin`, as `<iframe sandbox>` does it. A browser gives it
    * no site, whatever its address says, and none to the frames inside it.
@@ -236,11 +249,15 @@ interface OpenElement {
   node: SnapshotNode;
 }
 
-/** The elements of a document and of every frame below it. */
-const elementsOf = ({ elements, frames }: OpenDocument): readonly OpenElement[] => [
-  ...elements,
-  ...frames.flatMap(elementsOf),
+/** A document and that of every frame below it. */
+const documentsIn = (document: OpenDocument): readonly OpenDocument[] => [
+  document,
+  ...document.frames.flatMap(documentsIn),
 ];
+
+/** The elements of a document and of every frame below it. */
+const elementsOf = (document: OpenDocument): readonly OpenElement[] =>
+  documentsIn(document).flatMap(({ elements }) => elements);
 
 /** The addresses of frames whose content comes from the page around them, so a browser gives them its site. */
 const ADDRESSES_WITHOUT_SITE: readonly string[] = ["about:blank", "about:srcdoc"];
@@ -278,6 +295,21 @@ function scriptedNodes(script: FakePage | FakeFrame): readonly Omit<SnapshotNode
 
 /** As many redirects as Chromium follows before it gives up. A page may move by itself as often. */
 const MAX_REDIRECTS = 20;
+
+/** How long a page with `loadsSlowly` takes. */
+const SLOW_LOAD_MS = 100;
+
+/** Waits for a page with `loadsSlowly`. When `signal` aborts meanwhile, it rejects at once. */
+function slowAnswer(signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, SLOW_LOAD_MS);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
 
 /** Settles only when `signal` aborts, as a page that never loads does. */
 function abortOf(signal: AbortSignal | undefined): Promise<never> {
@@ -342,6 +374,7 @@ class ScriptedShell implements FakeShell {
     signal?.throwIfAborted();
     const scripted = this.pageAfterRedirects(url);
     if (scripted.neverLoads) return abortOf(signal);
+    if (scripted.loadsSlowly) await slowAnswer(signal);
     if (scripted.failsToLoad) throw new Error(`${url} failed to load`);
     const { page } = this.openWithMoves(partition, scripted);
     return { finalUrl: page.url, status: page.status ?? 200, obstacles: page.obstacles ?? [] };
@@ -419,7 +452,8 @@ class ScriptedShell implements FakeShell {
     this.clicked.push(name);
     if (element.isFileField) return { isDone: true, prevented: ["file_picker"] };
     this.tickOrChoose(open, element);
-    return this.carryOut(open.page.onClick?.[name], target);
+    const { script } = documentsIn(open.document).find(({ elements }) => elements.includes(element)) ?? open.document;
+    return this.carryOut(script.onClick?.[name], target);
   }
 
   async enterText({ text, pressEnter, ...target }: TextEntry): Promise<TextEntryDone | ActionRefused> {
