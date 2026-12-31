@@ -2,7 +2,7 @@
 
 This log checks the claims that the weekly update to `ai` 7.1.17 changes in the [reference](../../reference/vercel-ai-sdk/README.md), the [harness README](../../../verify/vercel-ai-sdk/README.md), the skill, the guides and the comparison docs. Package claims were read on 2026-12-31 in the installed packages. Docs claims were read in the mirror at tag `ai@7.1.17` (`767773c`). Rows about the book's chapters are in each chapter's own log.
 
-**Totals:** 18 claims: 9 ✅, 9 ✏️, 0 ⚠️.
+**Totals:** 19 claims: 10 ✅, 9 ✏️, 0 ⚠️.
 
 | # | Claim | Verdict | Source and reason |
 | --- | --- | --- | --- |
