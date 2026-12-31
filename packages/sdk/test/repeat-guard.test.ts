@@ -194,6 +194,20 @@ describe("a tool has as many open writes as a run keeps", () => {
     const same = { tool: comparing({ lookUp }), input: { to: "person 7" }, allowed: NONE };
     assert.equal((await settleOrDecide(open, same, run)).kind, "found");
   });
+
+  test("a write that is found stays open until a stopped call has named it", async () => {
+    const lookUp: LookUp = async ({ to }) => outcome(to < "person 2" ? "applied" : "unknown");
+    const open = new OpenWrites(many(100));
+    const { run } = lookUpRun(new AbortController().signal);
+    const callTo = (to: string) =>
+      settleOrDecide(open, { tool: comparing({ lookUp }), input: { to }, allowed: NONE }, run);
+    const stopped = await callTo("person 0");
+    assert.deepEqual(stopped.kind === "found" && stopped.inEffect.map(({ callId }) => callId), ["m0"]);
+    open.settleFound();
+    assert.equal((await callTo("person 0")).kind, "run");
+    const other = await callTo("person 1");
+    assert.deepEqual(other.kind === "found" && other.inEffect.map(({ callId }) => callId), ["m1"]);
+  });
 });
 
 describe("a person decides", () => {

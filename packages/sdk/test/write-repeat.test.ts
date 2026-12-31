@@ -354,17 +354,14 @@ describe("a person is asked", () => {
 });
 
 describe("a tool has 100 open writes", () => {
-  const openWrites = Array.from(
-    { length: 100 },
-    (_, index): OpenWrite => ({
-      callId: `m${index}`,
-      tool: operation,
-      input: { to: `person ${index} ${"x".repeat(1000)}` },
-      outcome: "unknown",
-      retry: "reconcile_first",
-      at: "2026-12-29T00:00:00.000Z",
-    }),
-  );
+  const openWrites = Array.from({ length: 100 }, (_, index): OpenWrite & { input: Input } => ({
+    callId: `m${index}`,
+    tool: operation,
+    input: { to: `person ${index} ${"x".repeat(1000)}` },
+    outcome: "unknown",
+    retry: "reconcile_first",
+    at: "2026-12-29T00:00:00.000Z",
+  }));
   const allDifferent = { safeToRepeat: (first: Input, second: Input) => first.to !== second.to };
 
   test("the next call is refused when nobody can be asked, and none is dropped", async () => {
@@ -386,6 +383,42 @@ describe("a tool has 100 open writes", () => {
 
     const allowed = await resumed(tool, result.context, { resolutions }, [email("c2", BOB)]);
     assert.deepEqual([idsOf(ran), allowed.result.context.openWrites], [["c1", "c2"], undefined]);
+  });
+
+  test("a retry of a write that another call's look-up found is stopped, although that call ran", async () => {
+    const lookUp: NonNullable<ToolEffect<Input>["lookUp"]> = async (input) =>
+      writeOutcome({ kind: input.to === openWrites[0]?.input.to ? "applied" : "unknown", operation, next });
+    const { tool, ran } = mailer([], { ...allDifferent, lookUp });
+    const retry = (callId: string) => email(callId, openWrites[0]?.input);
+    const { events, result } = await start(tool, [email("c1"), retry("c2"), retry("c3")], { openWrites });
+    assert.equal(reasonOf(events, "c2"), "FIRST_WRITE_FOUND");
+    assert.deepEqual(idsOf(ran), ["c1", "c3"]);
+    assert.equal(result.context.openWrites?.length, 99);
+  });
+
+  test("a yes doesn't settle a write that was found while the person decided", async () => {
+    const [first, ...others] = openWrites;
+    assert.ok(first);
+    let answers = 0;
+    // The first look-up of each write gives no answer, so a person is asked. The later ones find it.
+    const lookUp = async () => {
+      answers += 1;
+      return writeOutcome({ kind: answers > 100 ? "applied" : "unknown", operation, next });
+    };
+    const { tool, ran } = mailer([], { ...allDifferent, lookUp }, { executionMode: "sequential" });
+    const gate: Interceptors = { beforeToolCall: () => ({ decision: "allow" }) };
+    const { interceptors } = answering("allow");
+    const planned = calls([operation, ADA, "c1"], [operation, first.input, "c2"]);
+    const { events, result } = await start(tool, [planned, email("c3", others[0]?.input)], {
+      openWrites,
+      interceptors: composeInterceptors(gate, interceptors),
+    });
+    assert.deepEqual(
+      ["c2", "c3"].map((id) => reasonOf(events, id)),
+      ["FIRST_WRITE_FOUND", "FIRST_WRITE_FOUND"],
+    );
+    assert.deepEqual(idsOf(ran), ["c1"]);
+    assert.equal(result.context.openWrites?.length, 98);
   });
 
   test("a look-up that never answers holds the call for one time limit, not for a hundred", async () => {

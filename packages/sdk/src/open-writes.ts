@@ -108,8 +108,8 @@ export class OpenWrites {
   readonly #writes = new Map<string, OpenWrite>();
   /** The inputs of this run's own calls that have no JSON form, by the call's id. */
   readonly #unstoredInputs = new Map<string, unknown>();
-  /** The ids of the writes that a look-up found in effect, until the model has read of them. */
-  readonly #found = new Set<string>();
+  /** The writes that a look-up found in effect, by id: whether a result has told the model so. */
+  readonly #found = new Map<string, "found" | "told">();
 
   /** `earlier` holds the open writes that the run starts with. */
   constructor(earlier: readonly OpenWrite[] = []) {
@@ -176,31 +176,41 @@ export class OpenWrites {
     for (const write of writes) if (this.#writes.has(write.callId)) this.#writes.set(write.callId, write);
   }
 
-  isOpen({ callId }: OpenWrite): boolean {
-    return this.#writes.has(callId);
-  }
-
   /** Forgets the open writes of these calls, because a person or a look-up has settled them. */
   settle(callIds: readonly string[]): void {
     for (const callId of callIds) this.#writes.delete(callId);
   }
 
+  /** Settles the writes that a person allowed a call to repeat, but none that was found since: they didn't know of it. */
+  settleAllowed(callIds: Iterable<string>): void {
+    this.settle([...callIds].filter((callId) => !this.#found.has(callId)));
+  }
+
   /**
-   * Marks writes that a look-up found in effect. They stay open until the model has read of them, because it planned the
-   * other calls of its message without knowing.
+   * Marks writes that a look-up found in effect. Each stays open until the model has read of it, so that a call that
+   * repeats it is stopped.
    */
   markFound(callIds: readonly string[]): void {
-    for (const callId of callIds) this.#found.add(callId);
+    for (const callId of callIds) if (!this.#found.has(callId)) this.#found.set(callId, "found");
+  }
+
+  /** Marks found writes that the result of a stopped call names. */
+  markTold(callIds: readonly string[]): void {
+    for (const callId of callIds) this.#found.set(callId, "told");
   }
 
   isFound({ callId }: OpenWrite): boolean {
     return this.#found.has(callId);
   }
 
-  /** Settles the writes that were found, because every call that the model planned without knowing has its result. */
+  /**
+   * Settles the found writes that the model was told of, once every call that it planned without knowing has its result.
+   * The others stay, because nothing would stop a call that repeats one of them.
+   */
   settleFound(): void {
-    this.settle([...this.#found]);
-    this.#found.clear();
+    const told = [...this.#found].flatMap(([callId, state]) => (state === "told" ? [callId] : []));
+    this.settle(told);
+    for (const callId of told) this.#found.delete(callId);
   }
 
   /** Every open write, in the order in which they were made. */

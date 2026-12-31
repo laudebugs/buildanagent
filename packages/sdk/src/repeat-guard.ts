@@ -169,6 +169,7 @@ export async function settleOrDecide(
   if (retried !== undefined) return { kind: "same_key", write: retried };
   if (foundBefore.length > 0) {
     run.onSettled(foundBefore);
+    open.markTold(idsOf(foundBefore));
     const unresolved = repeated.filter((write) => !open.isFound(write));
     return { kind: "found", inEffect: foundBefore, notInEffect: [], unresolved };
   }
@@ -178,7 +179,10 @@ export async function settleOrDecide(
   const inEffect = results.inEffect.filter(mayRepeat);
   const notInEffect = results.notInEffect.filter(mayRepeat);
   const unresolved = isFull() ? results.unresolved : results.unresolved.filter(mayRepeat);
-  if (inEffect.length > 0) return { kind: "found", inEffect, notInEffect, unresolved: unresolved.filter(mayRepeat) };
+  if (inEffect.length > 0) {
+    open.markTold(idsOf(inEffect));
+    return { kind: "found", inEffect, notInEffect, unresolved: unresolved.filter(mayRepeat) };
+  }
   if (unresolved.length === 0) return { kind: "not_in_effect", writes: notInEffect };
   // A new question shows the allowed writes too, because its yes takes the place of the earlier one.
   return { kind: "unresolved", writes: [...open.ofTool(tool).filter(isAllowed), ...unresolved] };
@@ -323,7 +327,7 @@ export class RepeatGuard {
     return hasJsonForm(sent) ? sent : null;
   }
 
-  /** Settles the writes that a look-up found, once every call that the model planned without knowing has its result. */
+  /** Settles the found writes that the model read of, once every call that it planned without knowing has its result. */
   settleFound(): void {
     this.#open.settleFound();
   }
@@ -366,7 +370,7 @@ export class RepeatGuard {
    */
   started({ call, tool, input }: GuardedCall, keyCallId: string): (result: ToolResult | undefined) => void {
     if (keyCallId !== call.callId) this.#send(call, [keyCallId], "first_key");
-    this.#open.settle([...(this.#allowedBy.get(call.callId) ?? [])]);
+    this.#open.settleAllowed(this.#allowedBy.get(call.callId) ?? []);
     if (tool.effect === undefined) return () => {};
     const run = { tool, callId: keyCallId, input: frozenCopy(input), startedAt: this.#setup.now() };
     return (result) => this.#open.note({ ...run, ended: runEndOf(result) });
