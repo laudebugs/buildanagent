@@ -671,6 +671,8 @@ class ListedSitesBroker implements BrowserBroker {
   /** Aborts when the broker is closed. */
   readonly #closing = new AbortController();
   readonly #allowances = new ActionAllowances();
+  /** The snapshots that still run. What one finds isn't remembered when its session was ended meanwhile. */
+  readonly #runningSnapshots = new Set<{ readonly sessionId: string; isSessionEnded: boolean }>();
   /** Counts the looks at a page, in the order they began. A result of `navigate()` is a look too. */
   #lookCount = 0;
   /** Counts the steps of both profiles, so no number is used twice. */
@@ -770,6 +772,8 @@ class ListedSitesBroker implements BrowserBroker {
     signal,
   }: AgentSnapshotOptions): Promise<AgentPageSnapshot> => {
     requireSession({ sessionId });
+    const running = { sessionId, isSessionEnded: false };
+    this.#runningSnapshots.add(running);
     return this.#run({ signal, partition }, async (stop) => {
       const profile = this.#profileOf(partition);
       this.#requireNotLeft(profile.views.current);
@@ -782,10 +786,12 @@ class ListedSitesBroker implements BrowserBroker {
       const readable = view === "withoutFields" ? withoutFieldContents(snapshot) : snapshot;
       const shown = redactSnapshot(readable, this.#withPasswords(secrets));
       // After a move, nobody knows which page the elements belong to.
-      if (!hasMoved && !stop.aborted) profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
+      if (!hasMoved && !stop.aborted && !running.isSessionEnded) {
+        profile.readElements.remember(sessionId, snapshot.nodes, shown.nodes);
+      }
       const isPartlyRemembered = snapshot.nodes.length > MAX_READ_ELEMENTS;
       return { ...withStepNumbers(shown, found), ...(isPartlyRemembered ? { isPartlyRemembered } : {}) };
-    });
+    }).finally(() => this.#runningSnapshots.delete(running));
   };
 
   readonly fillPassword = async ({ partition, targetRef, handle, signal }: PasswordFill): Promise<void> => {
@@ -919,6 +925,7 @@ class ListedSitesBroker implements BrowserBroker {
     this.#allowances.withdraw(sessionId, sites);
     if (sites !== undefined) return;
     for (const { readElements } of Object.values(this.#profiles)) readElements.forgetSession(sessionId);
+    for (const running of this.#runningSnapshots) if (running.sessionId === sessionId) running.isSessionEnded = true;
   };
 
   readonly readSessionReadySignal = async (host: string, { signal }: CallOptions = {}): Promise<SessionReadySignal> =>

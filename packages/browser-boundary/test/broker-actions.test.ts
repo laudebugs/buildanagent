@@ -372,6 +372,33 @@ describe("what a session has read", () => {
     assert.deepEqual(shell.clicked, ["Add to cart"]);
   });
 
+  test("isn't brought back by a snapshot that began before the session ended", async () => {
+    const answered = Promise.withResolvers<void>();
+    let isSlow = false;
+    const { broker, click, clickAsOther, look, shell } = await setUpTwo({
+      partition: "public",
+      changeShell: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          if (isSlow) await answered.promise;
+          return fake.snapshotAccessibility(options);
+        },
+      }),
+    });
+    isSlow = true;
+    const looks = [look(), look(OTHER)];
+    await flush();
+    broker.withdrawActions({ sessionId: SESSION });
+    isSlow = false;
+    answered.resolve();
+    await Promise.all(looks);
+    await rejects(click(), "element_not_found");
+    assertUntouched(shell);
+    await clickAsOther();
+    await look();
+    await click();
+    assert.equal(shell.clicked.length, 2);
+  });
+
   test("stays when only the yes for a site is taken back", async () => {
     const { broker, click } = await setUpTwo();
     broker.withdrawActions({ sessionId: SESSION, sites: [SHOP] });
@@ -671,6 +698,30 @@ describe("a yes for one step", () => {
     await click();
     assert.deepEqual(shell.clicked, ["Add to cart"]);
     await rejects(click(), "approval_required");
+  });
+
+  test("it doesn't come back when it was taken back or the page loaded while the step ran", async () => {
+    for (const end of ["withdraw", "load"] as const) {
+      const refused = Promise.withResolvers<{ isDone: false; reason: "not_usable" }>();
+      const started = Promise.withResolvers<void>();
+      const { broker, click, look } = await setUpStep({
+        changeShell: (fake) => ({
+          snapshotAccessibility: (options) => withFixedRefs(fake, options),
+          clickElement: () => {
+            started.resolve();
+            return refused.promise;
+          },
+        }),
+      });
+      const clicked = rejects(click(), "element_not_usable");
+      await started.promise;
+      if (end === "withdraw") broker.withdrawActions({ sessionId: SESSION, sites: [SHOP] });
+      else await broker.navigate({ partition: "auth", url: mugs().url });
+      refused.resolve({ isDone: false, reason: "not_usable" });
+      await clicked;
+      await look();
+      await rejects(click(), "approval_required");
+    }
   });
 
   test("it is used up when nobody knows whether the step happened", async () => {
