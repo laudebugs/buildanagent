@@ -193,8 +193,11 @@ export async function settleOrDecide(
   return { kind: "unresolved", writes: [...open.ofTool(tool).filter(isAllowed), ...unresolved] };
 }
 
+/** What a reason says of an earlier write. */
+type NamedWrite = Pick<OpenWrite, "tool" | "outcome" | "applied">;
+
 /** Why a person is asked about a call that may repeat `writes`, which are open writes of one tool. */
-export function repeatReason(writes: readonly OpenWrite[]): string {
+export function repeatReason(writes: readonly NamedWrite[]): string {
   const { unknown, partial, partialWithEffects, several, full } = REPEATS.reasons;
   const [write] = writes;
   const tool = write?.tool ?? "";
@@ -206,6 +209,18 @@ export function repeatReason(writes: readonly OpenWrite[]): string {
   if (write.applied === undefined) return fillTemplate(partial, { tool });
   // A request can't be signed with a reason that isn't well formed, and these texts are the tool's.
   return fillTemplate(partialWithEffects, { tool, applied: write.applied.join("; ").toWellFormed() });
+}
+
+/** The gate's own reason, when it gave one, and on a new line why a person is asked about `writes`. */
+export function withRepeatReason(gateReason: string | undefined, writes: readonly NamedWrite[]): string {
+  return gateReason ? `${gateReason}\n${repeatReason(writes)}` : repeatReason(writes);
+}
+
+/** The gate's own reason in what `withRepeatReason()` made of it and `writes`, or `undefined` when it gave none. */
+function withoutRepeatReason(reason: string | undefined, writes: readonly NamedWrite[]): string | undefined {
+  const added = repeatReason(writes);
+  if (reason === added) return undefined;
+  return reason?.endsWith(`\n${added}`) ? reason.slice(0, -added.length - 1) : reason;
 }
 
 /** The result of a call that was refused, because it may repeat a write and nobody can be asked. */
@@ -358,13 +373,16 @@ export class RepeatGuard {
     this.#allowedBy.delete(callId);
   }
 
-  /** The reason that the gate gave in `request`, without what it says of the writes it shows, which must still be open. */
-  gateReasonOf({ reason, repeatOf: repeated = [] }: SignedPendingRequest): string | undefined {
-    const ofRepeat = repeatReason(
-      this.list().filter((write) => repeated.some(({ callId }) => callId === write.callId)),
-    );
-    if (reason === ofRepeat) return undefined;
-    return reason?.endsWith(`\n${ofRepeat}`) ? reason.slice(0, -ofRepeat.length - 1) : reason;
+  /** The reason that the gate gave in `request`, without what it says of the writes it shows. */
+  gateReasonOf({ reason, repeatOf: repeated }: SignedPendingRequest): string | undefined {
+    if (repeated === undefined) return reason;
+    const open = new Map(this.list().map((write) => [write.callId, write]));
+    // A look-up may have changed the outcome since, so it comes from the request. Only the list holds the effects.
+    const shown = repeated.map(({ callId, tool, outcome }) => {
+      const { applied } = open.get(callId) ?? {};
+      return { tool, outcome, ...(applied === undefined ? {} : { applied }) };
+    });
+    return withoutRepeatReason(reason, shown);
   }
 
   /**

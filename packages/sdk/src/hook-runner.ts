@@ -51,8 +51,8 @@ import {
   type RepeatDecision,
   type RepeatGuard,
   refusedResult,
-  repeatReason,
   stillOpenText,
+  withRepeatReason,
 } from "./repeat-guard.js";
 import type { Clock } from "./testing/determinism.js";
 import { preparedSchemaOf } from "./tools/define.js";
@@ -240,8 +240,7 @@ function termsOf(decision: AllowDecision | AskDecision): GateTerms {
 
 /** The question about a call that may repeat `writes`. The gate's own reason comes first. */
 function repeatAsk(terms: GateTerms, writes: readonly OpenWrite[]): AskDecision {
-  const reason = repeatReason(writes);
-  return { ...terms, decision: "ask", reason: terms.reason ? `${terms.reason}\n${reason}` : reason };
+  return { ...terms, decision: "ask", reason: withRepeatReason(terms.reason, writes) };
 }
 
 /** The input that a call would run with, or `undefined` when the gate's `replacement` doesn't pass the tool's schema. */

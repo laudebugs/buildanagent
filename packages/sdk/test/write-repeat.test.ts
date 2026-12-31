@@ -1131,6 +1131,25 @@ describe("the run pauses for the question", () => {
     assert.match(asksAgain?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
   });
 
+  test("and also when a look-up has learned more of the first write since the first question", async () => {
+    let lookUps = 0;
+    const lookUp = async () => {
+      lookUps += 1;
+      return writeOutcome({ kind: lookUps === 3 ? "partial" : "unknown", operation, next });
+    };
+    const { tool } = mailer([lost, lost], { lookUp }, { executionMode: "sequential" });
+    const gate: Interceptors = {
+      beforeToolCall: ({ callId }) =>
+        callId === "c1" ? { decision: "allow" } : { decision: "ask", reason: "Emails need a yes." },
+    };
+    const message = calls([operation, BOB, "c2"], [operation, BOB, "c3"], [operation, BOB, "c4"]);
+    const { result } = await start(tool, [email("c1"), message], { interceptors: gate });
+    const resolutions = pendingOf(result).map(({ id }) => ({ requestId: id, decision: "allow" as const }));
+    const again = await resumed(tool, result.context, { resolutions });
+    const second = pendingOf(again.result).find(({ callId }) => callId === "c3");
+    assert.match(second?.reason ?? "", /^Emails need a yes\.\nAn earlier "send_email" call[^\n]*$/);
+  });
+
   test("a changed card of one call doesn't cancel the yes to another one", async () => {
     const { tool, ran } = mailer([lost]);
     let total = 0;
