@@ -32,6 +32,8 @@ Each profile has a list of its own. A site is a host, and `*.wiki.example` cover
 
 The broker checks an address before it opens, after its redirects and whenever the shell reports a new one. It checks the address of each snapshot too. While a profile shows a page off its list, a snapshot fails with `egress_host_blocked`. Once a listed site is back, the agent can go on. A person can therefore sign in through another company's page and return.
 
+When a page fails to load, the call fails with `shell_failed`. The next snapshot then has `hasLoadFailed` and no elements, so the agent reads that the page didn't load and can't click anything there.
+
 A redirect in the drawer can go unnoticed for a while. `setDrawerState` still succeeds when a redirect there leaves the list, and the next snapshot fails.
 
 The `auth` profile opens `https` only, and `public` opens `http` as well. Neither opens `file:`, `data:` or any other kind of address.
@@ -252,7 +254,7 @@ The person can end on another listed site. The broker still checks the cookie of
 | The page asks for neither, and the cookie is missing | `not_done` | `unknown` |
 | The page asks for neither, and the cookie was there before | `unknown` | `unknown` |
 
-A page that still asks comes first, because some sites set their cookie before they ask for a second code. A cookie from before proves nothing, because an expired sign-in can leave one behind. The result is also `unknown` for a page off your list, and when the shell fails. For a site without an entry, it is `unknown` once the page asks for neither. A human check that ends on another site is `unknown` too.
+A page that still asks comes first, because some sites set their cookie before they ask for a second code. A cookie from before proves nothing, because an expired sign-in can leave one behind. The result is also `unknown` for a page off your list, for a page that failed to load, and when the shell fails. For a site without an entry, it is `unknown` once the page asks for neither. A human check that ends on another site is `unknown` too.
 
 #### What the agent may read afterwards
 
@@ -432,6 +434,12 @@ A password field stays marked with `isPassword` when a button such as "Show pass
 An element in a frame lists the sites of its frames in `frames`, outermost first. Take each site from the browser itself, and never from the frame's address. A frame sandboxed without `allow-same-origin` has no site, whatever its address says, and neither has a frame inside it. Write `null` as a text for such a frame, and for one whose site you can't tell.
 
 A whole page can lack a site too, when its server sends it with `Content-Security-Policy: sandbox` without `allow-same-origin`. Sites often do that with files from their users. Set `isWithoutSite` in the snapshot of such a page, and of one whose site you can't tell.
+
+### A page that failed to load is empty
+
+When a load fails, the page before it is gone. The profile then shows an empty page at the address that failed, whoever started the load. Report that address as `loaded`, before the call rejects or resolves. In the next snapshot, name it as `url`, set `hasLoadFailed` to true, and list no elements and no obstacles. Leave out the browser's own error page too, with its "Reload" button. The agent then reads that the page didn't load, and has nothing to click.
+
+A load that its signal stopped isn't a failed one, and neither is a download.
 
 ### A password goes only to the site it belongs to
 

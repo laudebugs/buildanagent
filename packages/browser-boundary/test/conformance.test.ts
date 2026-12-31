@@ -591,6 +591,7 @@ test("a setup that serves every button as a file field fails the cases for an or
       ...namesInEachProfile("clickElement() stops the effect new_window and says so"),
       "clickElement() names no effect when it stopped none",
       "clickElement() says when the page that it opened failed to load",
+      "clickElement() leaves nothing of the page before when the page that it opened failed to load",
     ],
   );
 });

@@ -20,6 +20,7 @@ The sections of README.md and every public export, generated from this package's
   - [An obstacle is something that only a person can do](README.md#an-obstacle-is-something-that-only-a-person-can-do)
   - [The window tells the person that it is their turn](README.md#the-window-tells-the-person-that-it-is-their-turn)
   - [A snapshot still holds the page's secrets](README.md#a-snapshot-still-holds-the-pages-secrets)
+  - [A page that failed to load is empty](README.md#a-page-that-failed-to-load-is-empty)
   - [A password goes only to the site it belongs to](README.md#a-password-goes-only-to-the-site-it-belongs-to)
   - [An action happens only on the element that the agent read](README.md#an-action-happens-only-on-the-element-that-the-agent-read)
   - [A signal stops a call that hangs](README.md#a-signal-stops-a-call-that-hangs)

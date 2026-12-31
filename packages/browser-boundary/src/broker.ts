@@ -1088,6 +1088,7 @@ class ListedSitesBroker implements BrowserBroker {
     const { snapshot, blocked } = await this.#lookInTime(partition, stop);
     this.#requireReadable(blocked, partition, undefined);
     if (profile.showing !== shown) throw new Error("the page moved while the broker looked at it");
+    if (snapshot.hasLoadFailed) throw new Error("the page failed to load, so nobody can see what it asks for");
     const origin = snapshot.isWithoutSite === true ? "null" : new URL(snapshot.url).origin;
     return { origin, obstacles: snapshot.obstacles };
   }

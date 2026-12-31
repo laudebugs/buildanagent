@@ -87,16 +87,21 @@ function readNode(value: unknown): SnapshotNode {
   };
 }
 
-/** The answer of `snapshotAccessibility()`. */
+/**
+ * The answer of `snapshotAccessibility()`. It keeps no element and no obstacle of a page that failed to load, because a
+ * shell can list those of the browser's own error page.
+ */
 export function readSnapshot(value: unknown): PageSnapshot {
-  const { url, isWithoutSite, nodes, isTruncated, obstacles } = fieldsOf(value, "the snapshot");
-  return {
+  const { url, isWithoutSite, hasLoadFailed, nodes, isTruncated, obstacles } = fieldsOf(value, "the snapshot");
+  const snapshot: PageSnapshot = {
     url: textOf(url, "the snapshot's address"),
     ...(isWithoutSite === undefined ? {} : { isWithoutSite: booleanOf(isWithoutSite, "isWithoutSite") }),
+    ...(hasLoadFailed === undefined ? {} : { hasLoadFailed: booleanOf(hasLoadFailed, "hasLoadFailed") }),
     nodes: listOf(nodes, "the snapshot's elements").map(readNode),
     isTruncated: booleanOf(isTruncated, "isTruncated"),
     obstacles: readObstacles(obstacles),
   };
+  return snapshot.hasLoadFailed ? { ...snapshot, nodes: [], isTruncated: false, obstacles: [] } : snapshot;
 }
 
 /** `=` ends a cookie's name and `;` ends its value, so a text with either is more than a name. */

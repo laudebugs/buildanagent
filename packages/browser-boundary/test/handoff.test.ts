@@ -829,6 +829,14 @@ describe("checking what a person did", () => {
     assert.equal(await check(broker), expected);
   });
 
+  test("a human check is unknown while its page fails to load, because nobody can see whether it is gone", async () => {
+    const { broker, shell } = setUp({ pages: [pageWith({ kind: "captcha" })] });
+    await handOverPage(broker, `${SHOP}/obstacle`);
+    shell.servePage({ url: CART.url, failsToLoad: true });
+    await assert.rejects(personOpens(shell, CART.url));
+    assert.equal(await check(broker), "unknown");
+  });
+
   test("a human check on a page off the list is unknown", async () => {
     const { broker, shell } = setUp({ pages: [pageWith({ kind: "captcha" })] });
     await handOverPage(broker, `${SHOP}/obstacle`);

@@ -150,6 +150,11 @@ export interface PageSnapshot {
    * A server can sandbox a whole page, often one that holds a file from a user. Left out for every other page.
    */
   readonly isWithoutSite?: boolean;
+  /**
+   * True when the shown page failed to load, for example because the network was down. `url` is then the address that
+   * failed, and the page has no elements and no obstacles. Left out for every other page.
+   */
+  readonly hasLoadFailed?: boolean;
   /** The elements, in the page's order. */
   readonly nodes: readonly SnapshotNode[];
   /** True when the page has more elements than `nodes` holds. */
@@ -389,6 +394,9 @@ export interface BrowserShellAdapter {
   /**
    * Opens a page in one profile, and resolves once it has loaded. It loads the page anew each time, also when the
    * profile shows that address already or only the fragment differs. Nothing that a person typed there stays.
+   *
+   * When the load fails, it rejects. The profile then shows an empty page at the address that failed, and the next
+   * snapshot says so with `hasLoadFailed`.
    */
   readonly navigate: (target: NavigateTarget) => Promise<NavigateResult>;
 
@@ -411,6 +419,9 @@ export interface BrowserShellAdapter {
    *
    * The report of a load or a change that a call caused comes before the call resolves or rejects. The broker relies on
    * that: a report that comes later makes it take the page for a new one.
+   *
+   * A load that fails counts as a load of the address that failed, because the page before it is gone. A load that the
+   * signal stopped doesn't, and neither does one that turns out to be a file to save.
    *
    * A page can change its own history without a load. The shell reports that when the address changes, a new fragment
    * included, and reports nothing when the address stays the same.

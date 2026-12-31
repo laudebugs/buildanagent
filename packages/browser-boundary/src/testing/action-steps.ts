@@ -11,6 +11,7 @@ import {
   type ScrollDone,
   type SnapshotNode,
   type TextEntryDone,
+  type VerifiedOrigin,
 } from "../adapter.js";
 import type { FakeFrame, FakePage, FakePageChange } from "./fake-shell.js";
 import {
@@ -387,6 +388,36 @@ export async function checkNothingEscaped(underTest: ShellUnderTest): Promise<vo
 }
 
 export const LOST: FakePage = { url: `${SHOP}/lost`, failsToLoad: true };
+
+/** After a failed load, the profile shows nothing of the page before, and the snapshot says why it is empty. */
+export async function checkShowsFailedLoad(
+  { shell }: ShellUnderTest,
+  reports: readonly VerifiedOrigin[],
+  partition: BrowserPartition,
+): Promise<void> {
+  const last = reports.at(-1);
+  check(last?.url === LOST.url, `a load failed, but the shell last reported ${last?.url} and not ${LOST.url}`);
+  check(last.change === "loaded", `a load that failed was reported with the change ${last.change}, not "loaded"`);
+  check(last.partition === partition, `a load that failed was reported for the ${last.partition} profile`);
+  const { url, nodes, obstacles, hasLoadFailed } = await shell.snapshotAccessibility({ partition });
+  check(url === LOST.url, `after a failed load, the snapshot names ${url}, not ${LOST.url}`);
+  check(hasLoadFailed === true, "the snapshot doesn't say that the page failed to load");
+  const left = nodes.map(({ role, name }) => `${role} "${name}"`);
+  check(left.length === 0, `the snapshot of a page that failed to load lists ${left.join(", ")}`);
+  check(obstacles.length === 0, "the snapshot of a page that failed to load names an obstacle");
+}
+
+/** Lets a call open a page that fails to load. `open` names the call and makes it, and `partition` is its profile. */
+export async function showsFailedLoad(
+  underTest: ShellUnderTest,
+  partition: BrowserPartition,
+  open: (page: FakePage) => Promise<unknown>,
+): Promise<void> {
+  await underTest.servePage(LOST);
+  const reports = recordReports(underTest.shell);
+  await open(shopPage({ obstacles: [{ kind: "captcha" }] }));
+  await checkShowsFailedLoad(underTest, reports, partition);
+}
 
 /** The click or Enter arrived, but the page that it opened failed to load. The answer must say both. */
 export async function saysLoadFailed(

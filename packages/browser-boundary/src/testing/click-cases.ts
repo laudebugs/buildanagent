@@ -23,6 +23,7 @@ import {
   SEARCH,
   saysLoadFailed,
   shopPage,
+  showsFailedLoad,
   targetIn,
   valueHeldBy,
 } from "./action-steps.js";
@@ -303,6 +304,11 @@ const saysClickedPageFailed: CaseCheck = (underTest) =>
     clickOn(underTest, shopPage({ onClick: { [ADD.name]: { opens: LOST.url } } }), ADD),
   );
 
+const showsFailedPageOfClick: CaseCheck = (underTest) =>
+  showsFailedLoad(underTest, "auth", (page) =>
+    clickOn(underTest, { ...page, onClick: { [ADD.name]: { opens: LOST.url } } }, ADD),
+  );
+
 async function choosesNotFromDisabledList(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { ...DELIVERY, unusable: { [COUNTRY.name]: "disabled" } };
   const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", { role: "option", name: "Sweden" });
@@ -378,5 +384,9 @@ export const CLICK_CHECKS: readonly NamedCheck[] = [
   ),
   ["clickElement() names no effect when it stopped none", namesNoEffect],
   ["clickElement() says when the page that it opened failed to load", saysClickedPageFailed],
+  [
+    "clickElement() leaves nothing of the page before when the page that it opened failed to load",
+    showsFailedPageOfClick,
+  ],
   ["clickElement() chooses nothing from a disabled list", choosesNotFromDisabledList],
 ];

@@ -42,6 +42,13 @@ const hiddenBoxCases = (reason: string) =>
 const ALL_BOXES = ["a tick box", "a half ticked box", "a radio button", "a switch", ...HIDDEN];
 const TICKED_DURING_CALL = namesInEachProfile("clickElement() clears no box that the page ticks during the call");
 
+const failedLoadCases = [
+  ...namesInEachProfile("snapshotAccessibility() shows only that a page failed to load, after navigate()"),
+  "snapshotAccessibility() shows only that a page failed to load, after setDrawerState()",
+  "clickElement() leaves nothing of the page before when the page that it opened failed to load",
+  "enterText() leaves nothing of the page before when the page that Enter opened failed to load",
+];
+
 /** Each mistake of the second shell, with the cases that must catch it. */
 export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
   comparesHostOnly: ["blindInsertText() types nothing on the same host over http"],
@@ -311,6 +318,13 @@ export const MISTAKES: Readonly<Record<Mistake, readonly string[]>> = {
     "clickElement() says when the page that it opened failed to load",
     "enterText() says when the page that Enter opened failed to load",
   ],
+  keepsPageAfterFailedLoad: failedLoadCases,
+  showsErrorPageOfBrowser: failedLoadCases,
+  hidesFailedLoadInSnapshot: failedLoadCases,
+  leavesFailedLoadUnreported: failedLoadCases,
+  saysLaterPagesFailed: namesInEachProfile(
+    "snapshotAccessibility() shows only that a page failed to load, after navigate()",
+  ),
   hidesFailedLoad: [
     "clickElement() says when the page that it opened failed to load",
     "enterText() says when the page that Enter opened failed to load",

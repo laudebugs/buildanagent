@@ -144,6 +144,11 @@ export type Mistake =
   | "stopsEffectsOnlyDuringCall"
   | "rejectsAfterFailedLoad"
   | "hidesFailedLoad"
+  | "keepsPageAfterFailedLoad"
+  | "showsErrorPageOfBrowser"
+  | "hidesFailedLoadInSnapshot"
+  | "leavesFailedLoadUnreported"
+  | "saysLaterPagesFailed"
   | "typesIntoShownPassword"
   | "choosesFromDisabledList"
   | "refusesNumberFields"
@@ -229,6 +234,7 @@ class OwnShell implements BrowserShellAdapter {
   readonly escapedEffects: PreventedEffect[] = [];
   private readonly open = new Map<BrowserPartition, OpenPage>();
   private readonly everOpened: OpenPage[] = [];
+  private hasEverFailed = false;
   private readonly left: OpenPage[] = [];
   private readonly cookies = new Map<string, Set<string>>();
   private readonly lastReported = new Map<BrowserPartition, string>();
@@ -300,6 +306,7 @@ class OwnShell implements BrowserShellAdapter {
     return {
       url: open.page.url,
       ...(this.isWithoutSite(open.page) ? { isWithoutSite: true } : {}),
+      ...(this.saysLoadFailed(open.page) ? { hasLoadFailed: true } : {}),
       nodes: this.has("reversesElements") ? shown.reverse() : shown,
       isTruncated: this.has("alwaysSaysCut") ? maxNodes !== undefined : isCut,
       obstacles: this.named(this.obstaclesOn(open)),
@@ -504,6 +511,7 @@ class OwnShell implements BrowserShellAdapter {
     let page = this.pageAfterRedirects(url);
     await this.work(signal);
     await this.untilServerAnswers(page, signal);
+    if (page.failsToLoad) return this.failToLoad(partition, page.url, openedBy);
     if (page.neverLoads) {
       if (this.has("reportsAfterStop")) {
         const stoppedPage = { page, requestedUrl: url, partition };
@@ -517,6 +525,16 @@ class OwnShell implements BrowserShellAdapter {
     if (page.needsCookie !== undefined && !jar.has(page.needsCookie)) page = { url: page.url, status: 401 };
     for (const name of Object.keys(page.cookies ?? {})) jar.add(name);
     if (this.has("countsRefs")) this.refCount = 0;
+    const open = this.show(partition, page, url, openedBy);
+    this.report(open);
+    if (page.movesTo !== undefined && !page.movesDuringCall) this.moveSoon(open);
+    if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
+    return open;
+  }
+
+  /** Puts a page in the place of the one that the profile shows. */
+  private show(partition: BrowserPartition, page: FakePage, url: string, openedBy: OpenPage["openedBy"]): OpenPage {
+    const shown = this.open.get(partition);
     const nodes = this.elementsOf(page).map((node) => ({ ...node, ref: this.newRef() }));
     this.keepTypedText(nodes, shown, page, openedBy);
     const open: OpenPage = {
@@ -532,15 +550,22 @@ class OwnShell implements BrowserShellAdapter {
     if (shown !== undefined) this.left.push(shown);
     this.open.set(partition, open);
     this.everOpened.push(open);
-    this.report(open);
-    if (page.movesTo !== undefined && !page.movesDuringCall) this.moveSoon(open);
-    if (page.changesAddressTo !== undefined) this.changeAddressSoon(open, page.changesAddressTo);
     return open;
   }
 
-  private async untilServerAnswers({ loadsSlowly, failsToLoad, url }: FakePage, signal: AbortSignal | undefined) {
+  /** Shows an empty page at the address that failed, as a browser shows a page of its own there. */
+  private failToLoad(partition: BrowserPartition, url: string, openedBy: OpenPage["openedBy"]): never {
+    this.hasEverFailed = true;
+    if (!this.has("keepsPageAfterFailedLoad")) {
+      const nodes = this.has("showsErrorPageOfBrowser") ? [{ role: "button", name: "Reload" }] : [];
+      const open = this.show(partition, { url, failsToLoad: true, nodes }, url, openedBy);
+      if (!this.has("leavesFailedLoadUnreported")) this.report(open);
+    }
+    throw new LoadError(url);
+  }
+
+  private async untilServerAnswers({ loadsSlowly }: FakePage, signal: AbortSignal | undefined) {
     if (loadsSlowly) await Promise.race([sleep(SLOW_LOAD_MS), this.untilAborted(signal)]);
-    if (failsToLoad) throw new LoadError(url);
   }
 
   /** Puts the fields' texts into the page when it opens over itself, as a browser can do for a reload. */
@@ -612,6 +637,11 @@ class OwnShell implements BrowserShellAdapter {
     return jar;
   }
 
+  private saysLoadFailed({ failsToLoad = false }: FakePage): boolean {
+    if (this.has("hidesFailedLoadInSnapshot")) return false;
+    return failsToLoad || (this.hasEverFailed && this.has("saysLaterPagesFailed"));
+  }
+
   private isWithoutSite(page: FakePage): boolean {
     return page.isSandboxed === true && !this.has("trustsPageAddress");
   }
@@ -627,7 +657,8 @@ class OwnShell implements BrowserShellAdapter {
       const label = this.traits.hasLabels && node.role === "textbox" ? [{ role: "StaticText", name: node.name }] : [];
       return [...label, node, ...(choices?.[node.name] ?? []).map((name) => ({ role: "option", name }))];
     });
-    const own = [{ role: "RootWebArea", name: "Document" }, ...nodes];
+    const isEmpty = "failsToLoad" in source && source.failsToLoad === true;
+    const own = isEmpty ? nodes : [{ role: "RootWebArea", name: "Document" }, ...nodes];
     const framed = (source.frames ?? []).flatMap((frame) => {
       const isSandboxed = isInSandbox || frame.isSandboxed === true;
       const isWithoutSite = isSandboxed && !this.has("trustsFrameAddress");

@@ -681,6 +681,43 @@ const lookAt = (url: string, externalUrl?: string): PageSnapshot => ({
   obstacles: externalUrl === undefined ? [] : [{ kind: "oauth", externalUrl }],
 });
 
+describe("a page that fails to load", () => {
+  const LOST: FakePage = { url: `${SHOP}/lost`, failsToLoad: true };
+  const EMPTY = { url: LOST.url, hasLoadFailed: true, nodes: [], isTruncated: false, obstacles: [] };
+
+  test("shows the agent only that it didn't load, until another page has loaded", async () => {
+    const { broker } = setUp({ pages: [CART, LOST] });
+    await openAuth(broker, CART.url);
+    await rejects(openAuth(broker, LOST.url), "shell_failed");
+    assert.deepEqual(await readAuth(broker), EMPTY);
+    await openAuth(broker, CART.url);
+    const { hasLoadFailed, nodes } = await readAuth(broker);
+    assert.deepEqual([hasLoadFailed, nodes.length], [undefined, 1]);
+  });
+
+  test("gives the agent nothing to click, also when the shell lists the browser's own error page", async () => {
+    const { broker } = setUp({
+      change: () => ({
+        snapshotAccessibility: async () => ({
+          ...EMPTY,
+          nodes: [{ ref: "e1", role: "button", name: "Reload" }],
+          isTruncated: true,
+          obstacles: [{ kind: "login", externalUrl: "https://accounts.example/" }],
+        }),
+      }),
+    });
+    assert.deepEqual(await readAuth(broker), EMPTY);
+  });
+
+  test("is held back when the shell doesn't say clearly whether the load failed", async () => {
+    const { broker } = setUp({
+      change: () => ({ snapshotAccessibility: async () => ({ ...EMPTY, hasLoadFailed: "no" as unknown as boolean }) }),
+    });
+    await openAuth(broker, CART.url);
+    await rejects(readAuth(broker), "snapshot_not_cleaned");
+  });
+});
+
 describe("openExternal()", () => {
   test("opens an https page of a site on either list", async () => {
     const { broker, shell } = setUp({ options: { sites: { public: ["news.example"], auth: ["shop.example"] } } });

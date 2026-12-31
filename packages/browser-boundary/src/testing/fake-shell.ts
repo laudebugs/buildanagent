@@ -161,7 +161,10 @@ export interface FakePage {
   readonly loadsSlowly?: boolean;
   /** True for a page that never finishes loading. */
   readonly neverLoads?: boolean;
-  /** True for a page whose load fails, as it does when the network breaks off. */
+  /**
+   * True for a page whose load fails, as it does when the network breaks off. The profile then shows an empty page at
+   * its address.
+   */
   readonly failsToLoad?: boolean;
 }
 
@@ -379,7 +382,10 @@ class ScriptedShell implements FakeShell {
     const scripted = this.pageAfterRedirects(url);
     if (scripted.neverLoads) return abortOf(signal);
     if (scripted.loadsSlowly) await slowAnswer(signal);
-    if (scripted.failsToLoad) throw new Error(`${url} failed to load`);
+    if (scripted.failsToLoad) {
+      this.openFailed(partition, scripted);
+      throw new Error(`${url} failed to load`);
+    }
     const { page } = this.openWithMoves(partition, scripted);
     return { finalUrl: page.url, status: page.status ?? 200, obstacles: page.obstacles ?? [] };
   }
@@ -421,6 +427,7 @@ class ScriptedShell implements FakeShell {
     return {
       url: page.url,
       ...(document.site === "null" ? { isWithoutSite: true } : {}),
+      ...(page.failsToLoad ? { hasLoadFailed: true } : {}),
       nodes: nodes.slice(0, maxNodes),
       isTruncated: maxNodes !== undefined && nodes.length > maxNodes,
       obstacles: obstaclesOn(page),
@@ -553,6 +560,11 @@ class ScriptedShell implements FakeShell {
       }
     });
     return first;
+  }
+
+  /** Shows an empty page at the address that failed to load. */
+  private openFailed(partition: BrowserPartition, { url }: FakePage): void {
+    this.open(partition, { url, failsToLoad: true });
   }
 
   /** The page as the profile gets it: with status 401 and empty when it asks for a cookie the profile lacks. */
@@ -724,7 +736,11 @@ class ScriptedShell implements FakeShell {
     const { opens, setsOff, comesLater } = effect ?? {};
     if (setsOff !== undefined) return comesLater ? { isDone: true } : { isDone: true, prevented: [setsOff] };
     if (opens !== undefined) {
-      if (this.pageAfterRedirects(opens).failsToLoad) return { isDone: true, hasLoadFailed: true };
+      const opened = this.pageAfterRedirects(opens);
+      if (opened.failsToLoad) {
+        this.openFailed(partition, opened);
+        return { isDone: true, hasLoadFailed: true };
+      }
       await this.navigate({ partition, url: opens, ...(signal === undefined ? {} : { signal }) });
     }
     return { isDone: true };

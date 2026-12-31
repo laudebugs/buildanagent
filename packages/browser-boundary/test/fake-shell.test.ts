@@ -385,8 +385,8 @@ test("a page whose load fails rejects when a call opens it, and is named in the 
   const nodes = [{ role: "link", name: "Lost" }];
   const { shell, target } = await openShop({ nodes, onClick: { Lost: { opens: lost } } });
   shell.servePage({ url: lost, failsToLoad: true });
-  await assert.rejects(shell.navigate({ partition: "auth", url: lost }), { message: `${lost} failed to load` });
   assert.deepEqual(await shell.clickElement(target("Lost")), { isDone: true, hasLoadFailed: true });
+  await assert.rejects(shell.navigate({ partition: "auth", url: lost }), { message: `${lost} failed to load` });
 });
 
 test("changePage() changes elements, their use and the obstacles, and keeps every ref", async () => {

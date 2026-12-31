@@ -27,6 +27,7 @@ import {
   SHOW,
   saysLoadFailed,
   shopPage,
+  showsFailedLoad,
   TEXT,
   targetIn,
   valueHeldBy,
@@ -180,6 +181,11 @@ const saysPageOfEnterFailed: CaseCheck = (underTest) =>
     enterInto(underTest, shopPage({ onEnter: { [SEARCH.name]: { opens: LOST.url } } }), SEARCH, { pressEnter: true }),
   );
 
+const showsFailedPageOfEnter: CaseCheck = (underTest) =>
+  showsFailedLoad(underTest, "auth", (page) =>
+    enterInto(underTest, { ...page, onEnter: { [SEARCH.name]: { opens: LOST.url } } }, SEARCH, { pressEnter: true }),
+  );
+
 async function entersNoPassword(underTest: ShellUnderTest): Promise<void> {
   const page: FakePage = { url: `${SHOP}/sign-in`, nodes: [{ ...PASSWORD, isPassword: true }] };
   const target = targetIn(await openAndSnapshot(underTest, page, "auth"), "auth", PASSWORD);
@@ -238,6 +244,10 @@ export const TEXT_CHECKS: readonly NamedCheck[] = [
     opensNothingOnceStopped(underTest, ENTERING_WITH_ENTER, partition),
   ),
   ["enterText() says when the page that Enter opened failed to load", saysPageOfEnterFailed],
+  [
+    "enterText() leaves nothing of the page before when the page that Enter opened failed to load",
+    showsFailedPageOfEnter,
+  ],
   ...PREVENTED_EFFECTS.flatMap((effect) =>
     inEachProfile(`enterText() stops the effect ${effect} of Enter and says so`, (underTest, partition) =>
       stopsEffectOfEnter(underTest, effect, partition),

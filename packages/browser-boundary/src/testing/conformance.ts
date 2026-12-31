@@ -17,6 +17,7 @@ import {
 import { type BrowserBroker, createBrowserBroker } from "../broker.js";
 import { isBrowserBoundaryError } from "../errors.js";
 import { ACTION_CHECKS } from "./action-cases.js";
+import { inEachProfile, LOST, showsFailedLoad } from "./action-steps.js";
 import { rejectionOf, textIn } from "./checks.js";
 import type { FakePage } from "./fake-shell.js";
 import { memorySecretStore } from "./memory-secret-store.js";
@@ -373,6 +374,23 @@ async function callsEveryListener(underTest: ShellUnderTest): Promise<void> {
   const beforeRemoval = urls.slice(0, 2).join();
   check(heard.removedLater.join() === beforeRemoval, `the other listener heard ${heard.removedLater.join(", ")}`);
 }
+
+const showsFailedNavigation = async (underTest: ShellUnderTest, partition: BrowserPartition): Promise<void> => {
+  const { shell } = underTest;
+  await showsFailedLoad(underTest, partition, async (page) => {
+    await serveAndOpen(underTest, page, partition);
+    await rejectionOf(shell.navigate({ partition, url: LOST.url }));
+  });
+  const { hasLoadFailed, nodes } = await openAndSnapshot(underTest, SIGN_IN_PAGE, partition);
+  check(hasLoadFailed !== true, "a page that loaded after a failed one was said to have failed");
+  check(nodes.length > 0, "a page that loaded after a failed one has no elements");
+};
+
+const showsFailedDrawerPage: CaseCheck = (underTest) =>
+  showsFailedLoad(underTest, "auth", async (page) => {
+    await serveAndOpen(underTest, page, "auth");
+    await rejectionOf(underTest.shell.setDrawerState({ visible: true, url: LOST.url }));
+  });
 
 async function removesListener(underTest: ShellUnderTest): Promise<void> {
   const url = `${SHOP}/after-removal`;
@@ -1308,6 +1326,11 @@ const CHECKS: readonly NamedCheck[] = [
   ["snapshotAccessibility() names the sites of the frames that an element is in", namesFrames],
   ["snapshotAccessibility() names a frame without a site as null", namesFrameWithoutSite],
   ["snapshotAccessibility() says that a page has no site", namesPageWithoutSite],
+  ...inEachProfile(
+    "snapshotAccessibility() shows only that a page failed to load, after navigate()",
+    showsFailedNavigation,
+  ),
+  ["snapshotAccessibility() shows only that a page failed to load, after setDrawerState()", showsFailedDrawerPage],
   ["snapshotAccessibility() cuts a long page and says so", cutsSnapshots],
   ["snapshotAccessibility() says that a page within the limit is whole", saysWhole],
   [

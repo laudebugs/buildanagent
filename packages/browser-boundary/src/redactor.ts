@@ -103,10 +103,11 @@ export function redactSnapshot(snapshot: PageSnapshot, secrets: readonly string[
     ...(isPassword === undefined ? {} : { isPassword }),
     ...(frames === undefined ? {} : { frames: frames.map(clean) }),
   });
-  const { url, isWithoutSite, nodes, isTruncated, obstacles } = snapshot;
+  const { url, isWithoutSite, hasLoadFailed, nodes, isTruncated, obstacles } = snapshot;
   return {
     url: clean(url),
     ...(isWithoutSite === undefined ? {} : { isWithoutSite }),
+    ...(hasLoadFailed === undefined ? {} : { hasLoadFailed }),
     nodes: nodes.map(cleanNode),
     isTruncated,
     obstacles: cleanObstacles(obstacles, clean),
