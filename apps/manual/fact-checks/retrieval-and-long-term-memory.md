@@ -217,17 +217,25 @@ The chapter's Key points section restates claims the sections above already back
 | 143 | Exercise 2's rewording starts the scratch file from a copy of the example, where it said to copy the `bm25` function into a scratch file; the queries, the Acme filter, recall@3 and the count of the other eight are the exercise's own | § Exercises, 2 | ✅ | Compared with the text before T86b (git history of this chapter): same task and the same two numbers; the copy is the route T86a's Risks set for scratch files. Rows 117 and 124 above still hold |
 | 144 | Exercise 3: the order BM25 gives for "my export stopped, quota full" over Acme is kb-01 then kb-10, and reciprocal rank fusion with a vector list of kb-01, kb-09, kb-10 gives kb-01, kb-10, kb-09 at k = 60 (0.0328, 0.0320, 0.0161) and at k = 0 (2.0, 0.8333, 0.5) | § Exercises, 3 | ✅ | Rerun on 2026-11-30 with a scratch file made from the `bm25` region of `17-keyword-retrieval.ts` over the Acme documents (kb-01 5.82, kb-10 3.14), then deleted. It repeats row 118 for the rewording of the step, which keeps the lists and the two values of k |
 
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 145 | The blocks render as they stand on each call; the agent keeps the first rendering, so a write reaches the prompt only on the next instance | § Memory, note | ✏️ | Corrects row 78. `freezeSystemPrompt()` moved from `ContextBlocks` to Think's `Context`, and `ContextBlocks` "no longer takes a prompt store; `renderSystemPrompt()` renders the blocks as they stand" ([Context, at `@cloudflare/think@0.26.1`](https://github.com/cloudflare/agents/blob/@cloudflare/think@0.26.1/docs/think/context.md), "What changed"). The example's `systemPrompt()` keeps the first rendering, and its checks pass: the first instance's prompt lacks the fact before and after the write, and the next instance's holds it |
+| 146 | The context API is experimental and "may change between releases", and Cloudflare documents it only for Think | § Memory | ✏️ | Context, the same page: "Think's context API may change between releases while it stabilizes". The standalone `docs/agents/context.md` is gone at `agents@0.38.0`, and the mirrored `harnesses/think/context.mdx:16` says "Context is experimental, and only Think uses it". `agents/context` still exports the blocks |
+| 147 | The search block is still an FTS5 table with the Porter stemmer, and its search returns ranked matches | § Memory and § Files | ✅ | Rows 81 and 108, checked again in `agents@0.38.0`: `tokenize='porter unicode61'` in the context code, and `11-context-memory.ts` finds "Thursdays" for "deploying thursday" |
+
 ## Re-checked on LangChain 1.6.13 (2026-12-31)
 
 | # | Claim | Where | Verdict | Source and reason |
 | --- | --- | --- | --- | --- |
-| 145 | `InMemoryStore` from `langchain` is a key-value store without `search()`, core's tool runtime declares that type, and LangGraph's store takes an `embeddings` object in its `index` | [[lst:remember]], [[lst:store-langchain]] | ✅ | `langchain/dist/index.d.ts:51` imports the class from `@langchain/core/stores`; `@langchain/core` 1.5.6 `dist/tools/types.d.ts:377` declares `BaseStore`; `@langchain/langgraph-checkpoint` is still 1.2.3. `verify/langchain/examples/09-long-term-store.ts` and `11-store-recall-expire.ts` pass |
+| 148 | `InMemoryStore` from `langchain` is a key-value store without `search()`, core's tool runtime declares that type, and LangGraph's store takes an `embeddings` object in its `index` | [[lst:remember]], [[lst:store-langchain]] | ✅ | `langchain/dist/index.d.ts:51` imports the class from `@langchain/core/stores`; `@langchain/core` 1.5.6 `dist/tools/types.d.ts:377` declares `BaseStore`; `@langchain/langgraph-checkpoint` is still 1.2.3. `verify/langchain/examples/09-long-term-store.ts` and `11-store-recall-expire.ts` pass |
 
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 131 |
-| ✏️ corrected | 4 (rows 11, 27, 36 and 127) |
+| ✅ confirmed | 132 |
+| ✏️ corrected | 6 (rows 11, 27, 36, 127, 145 and 146) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 145 |
+| Total | 148 |

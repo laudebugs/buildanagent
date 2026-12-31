@@ -3,8 +3,8 @@
   "example": "05-think",
   "file": "verify/cloudflare-agents/examples/05-think.ts",
   "harness": "verify/cloudflare-agents",
-  "pin": "agents@0.34.0",
-  "mock": "ai@7.0.180",
+  "pin": "agents@0.38.0",
+  "mock": "ai@7.1.17",
   "events": [
     {
       "kind": "request",
@@ -207,6 +207,10 @@
             {
               "type": "text",
               "text": "Classify ticket T-1."
+            },
+            {
+              "type": "text",
+              "text": "The tools you can call changed since earlier in this conversation.\nRemoved: read, ls, find, grep, write, edit, delete, lookupTicket, purgeTicket. Do not call them, and disregard their earlier descriptions."
             }
           ]
         }
@@ -230,6 +234,11 @@
     {
       "kind": "check",
       "message": "beforeTurn's activeTools: [] removed every tool for the structured turn",
+      "pass": true
+    },
+    {
+      "kind": "check",
+      "message": "Think tells the model, in the next user message, which tools it can no longer call",
       "pass": true
     },
     {
