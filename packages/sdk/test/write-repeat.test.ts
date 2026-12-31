@@ -674,6 +674,22 @@ describe("a tool has 100 open writes", () => {
       assert.match(textOf(checked.result, "c2"), /Closed\./);
     });
 
+    test("leaves a call that the gate asked about waiting, also when the run goes on without that gate", async () => {
+      const { tool, ran } = mailer([], allDifferent);
+      for (const terms of [{ policyVersion: "policy-1" }, { reason: "Emails need a yes." }]) {
+        const asks: Interceptors = {
+          beforeToolCall: ({ callId }) => (callId === "c2" ? { decision: "ask", ...terms } : { decision: "allow" }),
+        };
+        const { result } = await start(tool, [planned], { openWrites, interactive: true, interceptors: asks });
+        for (const interceptors of [{}, asks]) {
+          const again = await resumed(tool, result.context, { ...yesTo(pendingOf(result)[0]), interceptors });
+          assert.deepEqual(waitingIn(again.result), ["c2", "c3"]);
+          assert.deepEqual(pendingOf(again.result)[0], pendingOf(result)[1]);
+        }
+      }
+      assert.deepEqual(new Set(idsOf(ran)), new Set(["c1"]));
+    });
+
     test("lets a covered call run with the input that its request signed", async () => {
       const { tool, ran } = mailer([], allDifferent);
       const both = calls([operation, ADA, "c1"], [operation, CAROL, "c2"]);

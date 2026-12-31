@@ -422,11 +422,13 @@ export class RepeatGuard {
   }
 
   /**
-   * Whether only the limit holds the call that `request` asks about: the gate had no reason of its own, and the call may
-   * repeat none of the open writes. A yes to another call of its message then covers it.
+   * Whether, as far as `request` shows, only the limit holds its call: the gate gave no reason and no policy version, and
+   * the call may repeat none of the open writes. A yes to another call of its message then covers it. The request doesn't
+   * show that a gate asked without either, so the gate has to be asked again.
    */
   isHeldByLimitAlone({ tool, input }: GuardedCall, request: SignedPendingRequest): boolean {
-    if (!showsFullList(request) || this.gateReasonOf(request) !== undefined) return false;
+    const hasGateTerms = request.policyVersion !== undefined || this.gateReasonOf(request) !== undefined;
+    if (!showsFullList(request) || hasGateTerms) return false;
     return this.#open.repeatedBy(tool, input).writes.length === 0;
   }
 
