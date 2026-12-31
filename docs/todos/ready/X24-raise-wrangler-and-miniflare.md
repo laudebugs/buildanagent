@@ -12,14 +12,16 @@
 | Size | S (under 200 changed lines, without the lockfile) |
 | PR | — |
 
+**Dependency note:** start once a `wrangler` that is at least a week old brings a `miniflare` with `ws` 8.23.4 or later. No release does as of 2026-12-31: the latest `wrangler`, 4.177.0, brings the latest `miniflare`, 5.20261217.1, which pins `ws` 8.23.1. Four newer high advisories cover that version, and `ws` 8.23.4 is the first to fix them all.
+
 ## Goal
 
-Raise the two parents that still bring a weak `ws`, and delete the overrides that stand in for the fix. GHSA-37g9-w4hg-h9qr (high) was closed in December 2026 with overrides, because raising the parents changes more. The owner allows that only if the parents follow, and nothing raises these two by itself: `sdk-updates.yml` covers `verify/` only.
+Raise the two parents that still bring a weak `ws`, and delete the overrides that stand in for the fix. In December 2026, overrides closed five high advisories. For the first, a fixed parent existed, but raising it would have changed more than an override does. For the other four, no parent release has the fix. The parents must still follow, and nothing raises these two by itself: `sdk-updates.yml` covers `verify/` only.
 
 ## Context
 
-- [CI §3b](../../plans/ci.md#3b-dependency-security-x2-added-2026-11-18), step 2: the owner's exception and its conditions.
-- `pnpm-workspace.yaml`, the `miniflare@…>ws` overrides: the alert and the first fixed releases. These are `wrangler` 4.171.0 and `miniflare` 5.20261201.0-beta.
+- [CI §3b](../../plans/ci.md#3b-dependency-security-x2-added-2026-11-18), step 2: when an override is allowed, and when it must go.
+- `pnpm-workspace.yaml`, the `miniflare@…>ws` overrides: the alerts, and the `ws` that `miniflare` must pin.
 - `wrangler` 4.160.1 is a pin of `apps/docs`, `apps/manual` and `apps/site`. It brings `miniflare` 5.20261110.1-beta, and it deploys all three sites.
 - `miniflare` 5.20261103.0-beta is a pin of `packages/sdk`, `packages/harness` and `packages/agent-safety`, for their tests only.
 
@@ -33,7 +35,7 @@ Raise the two parents that still bring a weak `ws`, and delete the overrides tha
 
 **Out of scope** (name the todo that covers it):
 
-- `miniflare` in `verify/cloudflare-agents`. The SDK update to `agents` 0.38.0 raised it to 5.20261217.1 and removed its override.
+- `miniflare` in `verify/cloudflare-agents`, and its override for 5.20261217.1. The harness's weekly SDK update moves the pin. Whoever finishes that pull request rewrites or deletes the override, because the workflow can't edit `pnpm-workspace.yaml`.
 
 ## Target files
 
@@ -47,9 +49,9 @@ Raise the two parents that still bring a weak `ws`, and delete the overrides tha
 
 ## Steps
 
-- [ ] Pick the newest `wrangler` that is at least a week old and at 4.171.0 or later, and the `miniflare` that it pins. Read the release notes from 4.160.1 on.
+- [ ] Pick the newest `wrangler` that is at least a week old and whose `miniflare` pins `ws` 8.23.4 or later. Use that same `miniflare` version in the packages. Read the release notes from 4.160.1 on.
 - [ ] Raise the six pins, delete the two overrides and run `pnpm install`.
-- [ ] Check in the lockfile that no `ws` below 8.23.0 is left under `miniflare`.
+- [ ] Check in the lockfile that no `ws` below 8.23.4 is left under `miniflare`.
 - [ ] Check again what the repository says about Wrangler 4.160.1: `git grep -n "4\.160\.1"` lists the places. The guard's comment on the config search and the shape of the preview URLs matter most, because the deploys depend on them.
 - [ ] Run the verification below, then open the pull request, whose previews exercise `wrangler preview`.
 
