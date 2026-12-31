@@ -3,7 +3,7 @@ name: openai-agents-sdk
 description: Use when writing, reviewing or testing TypeScript that imports `@openai/agents` (Agent, run, Runner, tool, handoffs, guardrails, needsApproval, RunState, sessions, outputType, SandboxAgent, ScriptedModel). Gives the verified setup, the approval-and-resume flow, the gotchas from our fact-check, and how to test offline with ScriptedModel.
 ---
 
-# OpenAI Agents SDK (`@openai/agents@0.22.0`)
+# OpenAI Agents SDK (`@openai/agents@0.25.0`)
 
 The SDK runs an in-process loop with handoffs, input/output/tool guardrails, approvals that survive a restart, and sessions. Any `ModelProvider` can drive it, but tracing exports every run to OpenAI by default. Full reference: [`docs/reference/openai-agents-sdk/guide.md`](../../../docs/reference/openai-agents-sdk/guide.md); verified examples: [`verify/openai-agents-sdk/examples/`](../../../verify/openai-agents-sdk/examples/).
 
@@ -46,7 +46,7 @@ if (first.interruptions.length) {
 - **A run returns `finalOutput` and `lastAgent`**; `instructions` become the system instructions. Only `name` is required.
 - **`tool()` parameters are Zod-parsed** before `execute()`, and the result goes back in the next request.
 - **`needsApproval` pauses the run** with `interruptions`; `RunState` serialises to JSON; `approve()` runs the tool once, `reject()` never, and the model still finishes.
-- **Guardrails:** input guardrails run for the first agent, output guardrails for the last; tripwires throw `InputGuardrailTripwireTriggered` / `OutputGuardrailTripwireTriggered`. Set `runInParallel: false` so a tripped input guardrail stops the run before any model call:
+- **Guardrails:** input guardrails run for the first agent only, unless you set `runHandoffInputGuardrails: true` on the run (0.24.0, not in the docs), and output guardrails for the last; tripwires throw `InputGuardrailTripwireTriggered` / `OutputGuardrailTripwireTriggered`. Set `runInParallel: false` so a tripped input guardrail stops the run before any model call:
 
   ```ts
   const noInjection: InputGuardrail = {           // InputGuardrail is exported by @openai/agents
@@ -70,7 +70,10 @@ if (first.interruptions.length) {
 - **Hosted tools, tool search, server-side sessions and compaction sessions** need OpenAI's Responses API.
 - **Sandbox agents expose `exec_command`, `write_stdin` and `view_image` as ordinary function tools.** A test model must deny them by name.
 - **Keep paused `RunState` on the server**; the restored state is trusted.
-- **Undocumented items:** the `compaction_item_created` stream event and the `InvalidToolInputError` and `SystemError` classes.
+- **Saved prompts are gone.** The `prompt` option still type-checks, but OpenAI's Responses API rejects it since 2026-11-30. Put the text in `instructions`.
+- **Local MCP tools** ask for approval through the agent's `mcpConfig.toolNeedsApproval` (0.24.0), not through `needsApproval`. Approve after `RunState.fromString()`, not before saving: a saved approval doesn't count for these calls, but a saved rejection does.
+- **Docker refuses `inContainerMountStrategy()`** for storage mounts since 0.24.0, although the docs still list it.
+- **On no docs page:** `runHandoffInputGuardrails`, `mcpConfig.toolNeedsApproval`, `cooperativeCancellation`, `failureStage`, the A2A classes in `@openai/agents-extensions/a2a`, the `compaction_item_created` stream event, and the `InvalidToolInputError` and `SystemError` classes. Read the typings for these.
 
 ## Test offline
 

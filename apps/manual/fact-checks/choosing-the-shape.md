@@ -171,11 +171,36 @@ The chapter's Key points section restates claims the sections above already back
 | 116 | Exercise 2: with `billing.asTool({ toolName, toolDescription })` as the triage agent's tool in place of the handoff, and one shared `ScriptedModel` whose script lists the triage call to the tool, then the billing answer, then the triage answer, the run makes 3 model calls, `lastAgent` is the triage agent, and the billing text is the tool's result in the triage agent's last request | § Exercises, 2 | ✅ | The same scratch file: `model.calls.length` was 3, `lastAgent.name` "Triage agent", and the last request held a `function_call_result` for `ask_billing` with the billing text; `assertComplete()` passed. Confirms row 90. The script must list the answers in the order the calls happen, because the two agents share the one model in `03-handoff.ts` |
 | 117 | Exercise 3: `12-subagent-as-tool.ts` already prints its token totals with `console.log`, and the exercise has the reader press Run to read the subagent's totals, then total the router's and the handoff's on paper | § Exercises, 3 | ✅ | `verify/openai-agents-sdk/examples/12-subagent-as-tool.ts`, region `usage`: `console.log("orchestrator … tokens")`; the playground's Console view is row 172 of [`tools.md`'s log](tools.md) |
 
+## Re-checked on ADK 2.7.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 118 | As of December 2026, ADK 2.7.0 deprecates the sequential agent in favour of graph-based workflows and says so when you construct one | § Workflow | ✅ | Row 51, checked again: `dist/esm/agents/sequential_agent.js:189` in `@google/adk@2.7.0`, and `verify/google-adk/examples/02-workflow-agents.ts` passes |
+
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 119 | Pi's TypeScript SDK creates and controls agent sessions in process | § Who owns the loop | ✅ | Row 7, checked again: `how-pi-works.md` is identical at `v1.5.2` and `v1.11.0` |
+
+## Re-checked on Cloudflare Agents 0.38.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 120 | Cloudflare's chat agent runs a `streamText` call that the developer writes | § Who owns the loop | ✅ | Row 9, checked again at `agents@0.38.0`: [Chat agents](https://github.com/cloudflare/agents/blob/agents@0.38.0/docs/agents/chat-agents.md), the `onChatMessage` example and line 128; `04-chat-agent.ts` passes |
+
+## Re-checked on OpenAI Agents SDK 0.25.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 121 | When the model calls a handoff's tool, the specialist becomes the active agent until another handoff or the end of the run | § Handoff | ✏️ | Corrects row 60, which followed the page's older "for the rest of the turn". [Agent Orchestration](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/multi-agent.md) at v0.25.0, line 32: "A handoff makes the specialist the active agent until another handoff or the end of the run." |
+| 122 | The chapter's other claims about this SDK hold on 0.25.0 | § Handoff, § Mechanism, § Tokens | ✅ | The [handoffs](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/handoffs.mdx), [tools](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/tools.mdx) and [results](https://github.com/openai/openai-agents-js/blob/v0.25.0/docs/src/content/docs/guides/results.mdx) pages were compared between v0.22.0 and v0.25.0. The tool name keeps the agent name's case, `asTool()` still takes one `input`, and the results page now words row 77's sentence as "`result.state.usage` tracks request counts and token totals for the run". `03-handoff.ts` and `12-subagent-as-tool.ts` pass, and their transcripts differ only in the recorded pin |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 97 |
-| ✏️ corrected | 1 (rows 22) |
+| ✅ confirmed | 101 |
+| ✏️ corrected | 2 (rows 22 and 121) |
 | ⚠️ unverified, our reasoning or an absence, marked as ours in the text | 19 |
-| Total | 117 |
+| Total | 122 |

@@ -84,6 +84,7 @@ export class HelpDesk extends Think<Env> {
       tools: (first?.tools ?? []).map((t) => t.name).sort(),
       lastTools: (this.mock.requests.at(-1)?.tools ?? []).map((t) => t.name),
       bodies: this.bodies,
+      lastMessage: JSON.stringify(this.mock.requests.at(-1)?.prompt.at(-1)),
       lastFormat: this.mock.requests.at(-1)?.responseFormat?.type,
     };
   }
@@ -110,6 +111,10 @@ export async function test(env: Env, _h: Harness) {
   const verdict = await agent.ask("Classify ticket T-1.", { verdict: true });
   r = await agent.report();
   check(r.lastTools.length === 0, "beforeTurn's activeTools: [] removed every tool for the structured turn");
+  check(
+    r.lastMessage.includes("Removed: ") && r.lastMessage.includes("purgeTicket"),
+    "Think tells the model, in the next user message, which tools it can no longer call",
+  );
   check(r.lastFormat === "json", "beforeTurn's output asked the model for JSON");
   const out = verdict.output as z.infer<typeof Verdict> | undefined;
   check(verdict.status === "completed" && out?.severity === "high", "TurnResult.output holds the parsed object");

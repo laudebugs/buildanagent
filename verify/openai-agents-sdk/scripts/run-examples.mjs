@@ -10,7 +10,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { liveMode } from "../../../scripts/live/harness.mjs";
 import { transcriptRun } from "../../../scripts/transcripts/write.mjs";
 import { realtimeNeedsConnection } from "./realtime-classifier.mjs";
@@ -24,6 +24,9 @@ const liveRun = liveMode();
 const TIMEOUT_MS = Number(process.env.EXAMPLE_TIMEOUT_MS ?? 60000);
 const CONCURRENCY = Number(process.env.EXAMPLE_CONCURRENCY ?? 4);
 const root = resolve(".");
+const repoRoot = resolve(root, "../..");
+// Results are committed, so they name files from the repo root and never by this machine's checkout path.
+const stripRepoRoot = (text) => text.replaceAll(`${repoRoot}/`, "");
 // Resolve tsx from the workspace (pnpm keeps shared dev tools at the repo root).
 const TSX = import.meta.resolve("tsx");
 
@@ -112,7 +115,8 @@ const OFFLINE_GIT = clones ? await offlineGitHub() : ownExamples ? {} : { GIT_AL
 async function runOne(t) {
   const code = await readFile(t.file, "utf8");
   const ext = needsExternal(code);
-  if (ext) return { ...t, outcome: "skipped", reason: ext };
+  const file = relative(repoRoot, t.file);
+  if (ext) return { ...t, file, outcome: "skipped", reason: ext };
   // Sandbox examples mount sibling folders relative to the working directory, so they run from
   // their own folder (inside gitignored extracted/); everything else runs in a fresh temp dir.
   const cwd = /localDir\(|LocalDir|local_dir/.test(code)
@@ -176,12 +180,13 @@ async function runOne(t) {
         : "ran-no-model";
   return {
     ...t,
+    file,
     outcome,
     exit: result.exit,
     ms: Date.now() - started,
     modelCalls,
     blockedHost: blocked,
-    tail: (liveRun?.redact ?? String)(result.out.trim().split("\n").slice(-8).join("\n").slice(-1200)),
+    tail: (liveRun?.redact ?? String)(stripRepoRoot(result.out).trim().split("\n").slice(-8).join("\n").slice(-1200)),
   };
 }
 

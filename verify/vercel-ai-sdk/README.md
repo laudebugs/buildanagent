@@ -1,6 +1,6 @@
 # verify/vercel-ai-sdk
 
-Offline verification harness for the Vercel AI SDK docs and our examples, pinned to `ai@7.0.173`. No API key is needed: every model call goes to `MockLanguageModelV4` from `ai/test`.
+Offline verification harness for the Vercel AI SDK docs and our examples, pinned to `ai@7.1.17`. No API key is needed: every model call goes to `MockLanguageModelV4` from `ai/test`.
 
 ## How it works
 
@@ -27,7 +27,7 @@ A transcript holds no usage, and it names each model `model-1`, `model-2` and so
 
 Recording only reads what the mock already holds, so it changes no verdict. The writer replaces the run's own directories, and the ids, timestamps and durations the SDK generated, with placeholders. An id the mock's script chose stays as written, and so does everything else an example scripts, such as a tool's input. Two runs on any machine therefore write the same bytes.
 
-Commit the transcripts with the change that alters them, unlike a regenerated `run-examples.json`, which holds local paths and is restored before committing. CI's results-drift check fails when a committed transcript differs from the one a fresh run writes, and the book's replays read these files ([replays](../../apps/manual/README.md#a-replay-steps-through-a-recorded-run)).
+Commit the transcripts with the change that alters them, unlike a regenerated `run-examples.json`, which differs on every run in its durations. Restore that file unless an example's result changed. CI's results-drift check fails when a committed transcript differs from the one a fresh run writes, and the book's replays read these files ([replays](../../apps/manual/README.md#a-replay-steps-through-a-recorded-run)).
 
 ## A live run sends one example to a real provider
 

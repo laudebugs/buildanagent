@@ -1,13 +1,13 @@
 [
   {
-    "id": "docs__2__0__index__01",
+    "id": "docs__2__0__adk-typescript__01",
     "kind": "block",
-    "page": "docs/2.0/index.md",
-    "line": 262,
-    "source": "docs/2.0/index.md:262",
+    "page": "docs/2.0/adk-typescript.md",
+    "line": 97,
+    "source": "docs/2.0/adk-typescript.md:97",
     "ext": "ts",
     "title": null,
-    "file": "docs__2__0__index__01.ts",
+    "file": "docs__2__0__adk-typescript__01.ts",
     "lines": 8,
     "importsSdk": false,
     "complete": false,
@@ -483,8 +483,8 @@
     "id": "docs__agents__models__google-gemini__index__01",
     "kind": "block",
     "page": "docs/agents/models/google-gemini/index.md",
-    "line": 38,
-    "source": "docs/agents/models/google-gemini/index.md:38",
+    "line": 39,
+    "source": "docs/agents/models/google-gemini/index.md:39",
     "ext": "ts",
     "title": null,
     "file": "docs__agents__models__google-gemini__index__01.ts",
@@ -720,8 +720,8 @@
     "id": "docs__artifacts__index__08",
     "kind": "block",
     "page": "docs/artifacts/index.md",
-    "line": 980,
-    "source": "docs/artifacts/index.md:980",
+    "line": 1000,
+    "source": "docs/artifacts/index.md:1000",
     "ext": "ts",
     "title": null,
     "file": "docs__artifacts__index__08.ts",
@@ -737,8 +737,8 @@
     "id": "docs__artifacts__index__09",
     "kind": "block",
     "page": "docs/artifacts/index.md",
-    "line": 1138,
-    "source": "docs/artifacts/index.md:1138",
+    "line": 1158,
+    "source": "docs/artifacts/index.md:1158",
     "ext": "ts",
     "title": null,
     "file": "docs__artifacts__index__09.ts",
@@ -754,8 +754,8 @@
     "id": "docs__artifacts__index__10",
     "kind": "block",
     "page": "docs/artifacts/index.md",
-    "line": 1229,
-    "source": "docs/artifacts/index.md:1229",
+    "line": 1249,
+    "source": "docs/artifacts/index.md:1249",
     "ext": "ts",
     "title": null,
     "file": "docs__artifacts__index__10.ts",
@@ -1457,8 +1457,8 @@
     "id": "docs__graphs__routes__02",
     "kind": "block",
     "page": "docs/graphs/routes.md",
-    "line": 202,
-    "source": "docs/graphs/routes.md:202",
+    "line": 230,
+    "source": "docs/graphs/routes.md:230",
     "ext": "ts",
     "title": null,
     "file": "docs__graphs__routes__02.ts",
@@ -1511,6 +1511,47 @@
     "elided": false,
     "errors": [],
     "status": "pass"
+  },
+  {
+    "id": "docs__human-input__user-choice__01",
+    "kind": "block",
+    "page": "docs/human-input/user-choice.md",
+    "line": 51,
+    "source": "docs/human-input/user-choice.md:51",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__human-input__user-choice__01.ts",
+    "lines": 12,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__human-input__user-choice__02",
+    "kind": "block",
+    "page": "docs/human-input/user-choice.md",
+    "line": 203,
+    "source": "docs/human-input/user-choice.md:203",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__human-input__user-choice__02.ts",
+    "lines": 77,
+    "importsSdk": true,
+    "complete": true,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 31,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'rootAgent'."
+      }
+    ],
+    "status": "fragment"
   },
   {
     "id": "docs__integrations__adk-connector__01",
@@ -2087,6 +2128,54 @@
     "status": "pass"
   },
   {
+    "id": "docs__integrations__crewai__01",
+    "kind": "block",
+    "page": "docs/integrations/crewai.md",
+    "line": 98,
+    "source": "docs/integrations/crewai.md:98",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__crewai__01.ts",
+    "lines": 34,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__crewai__02",
+    "kind": "block",
+    "page": "docs/integrations/crewai.md",
+    "line": 209,
+    "source": "docs/integrations/crewai.md:209",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__crewai__02.ts",
+    "lines": 18,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
     "id": "docs__integrations__e2a__01",
     "kind": "block",
     "page": "docs/integrations/e2a.md",
@@ -2130,6 +2219,40 @@
     "title": null,
     "file": "docs__integrations__enterprise-web-search__01.ts",
     "lines": 10,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__firecrawl__01",
+    "kind": "block",
+    "page": "docs/integrations/firecrawl.md",
+    "line": 127,
+    "source": "docs/integrations/firecrawl.md:127",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__firecrawl__01.ts",
+    "lines": 23,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__firecrawl__02",
+    "kind": "block",
+    "page": "docs/integrations/firecrawl.md",
+    "line": 155,
+    "source": "docs/integrations/firecrawl.md:155",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__firecrawl__02.ts",
+    "lines": 24,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -2360,8 +2483,8 @@
     "id": "docs__integrations__google-api-toolsets__09",
     "kind": "block",
     "page": "docs/integrations/google-api-toolsets.md",
-    "line": 599,
-    "source": "docs/integrations/google-api-toolsets.md:599",
+    "line": 601,
+    "source": "docs/integrations/google-api-toolsets.md:601",
     "ext": "ts",
     "title": null,
     "file": "docs__integrations__google-api-toolsets__09.ts",
@@ -2377,8 +2500,8 @@
     "id": "docs__integrations__google-api-toolsets__10",
     "kind": "block",
     "page": "docs/integrations/google-api-toolsets.md",
-    "line": 639,
-    "source": "docs/integrations/google-api-toolsets.md:639",
+    "line": 643,
+    "source": "docs/integrations/google-api-toolsets.md:643",
     "ext": "ts",
     "title": null,
     "file": "docs__integrations__google-api-toolsets__10.ts",
@@ -2400,6 +2523,40 @@
     "title": null,
     "file": "docs__integrations__google-developer-knowledge__01.ts",
     "lines": 24,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__google-maps__01",
+    "kind": "block",
+    "page": "docs/integrations/google-maps.md",
+    "line": 83,
+    "source": "docs/integrations/google-maps.md:83",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__google-maps__01.ts",
+    "lines": 13,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__google-maps__02",
+    "kind": "block",
+    "page": "docs/integrations/google-maps.md",
+    "line": 218,
+    "source": "docs/integrations/google-maps.md:218",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__google-maps__02.ts",
+    "lines": 23,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -2476,6 +2633,144 @@
     "status": "pass"
   },
   {
+    "id": "docs__integrations__langchain-tool__01",
+    "kind": "block",
+    "page": "docs/integrations/langchain-tool.md",
+    "line": 83,
+    "source": "docs/integrations/langchain-tool.md:83",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__langchain-tool__01.ts",
+    "lines": 27,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      },
+      {
+        "line": 4,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@langchain/core/tools' or its corresponding type declarations."
+      },
+      {
+        "line": 8,
+        "code": 7031,
+        "kind": "context",
+        "message": "Binding element 'unitPrice' implicitly has an 'any' type."
+      },
+      {
+        "line": 8,
+        "code": 7031,
+        "kind": "context",
+        "message": "Binding element 'quantity' implicitly has an 'any' type."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__langchain-tool__02",
+    "kind": "block",
+    "page": "docs/integrations/langchain-tool.md",
+    "line": 222,
+    "source": "docs/integrations/langchain-tool.md:222",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__langchain-tool__02.ts",
+    "lines": 17,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__langgraph-agent__01",
+    "kind": "block",
+    "page": "docs/integrations/langgraph-agent.md",
+    "line": 114,
+    "source": "docs/integrations/langgraph-agent.md:114",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__langgraph-agent__01.ts",
+    "lines": 38,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@langchain/google/node' or its corresponding type declarations."
+      },
+      {
+        "line": 11,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@langchain/langgraph' or its corresponding type declarations."
+      },
+      {
+        "line": 22,
+        "code": 7006,
+        "kind": "context",
+        "message": "Parameter 'state' implicitly has an 'any' type."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__langgraph-agent__02",
+    "kind": "block",
+    "page": "docs/integrations/langgraph-agent.md",
+    "line": 203,
+    "source": "docs/integrations/langgraph-agent.md:203",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__langgraph-agent__02.ts",
+    "lines": 45,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 3,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@langchain/google/node' or its corresponding type declarations."
+      },
+      {
+        "line": 11,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@langchain/langgraph' or its corresponding type declarations."
+      },
+      {
+        "line": 22,
+        "code": 7006,
+        "kind": "context",
+        "message": "Parameter 'state' implicitly has an 'any' type."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
     "id": "docs__integrations__linear__01",
     "kind": "block",
     "page": "docs/integrations/linear.md",
@@ -2502,6 +2797,57 @@
     "title": null,
     "file": "docs__integrations__linear__02.ts",
     "lines": 24,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__load-web-page__01",
+    "kind": "block",
+    "page": "docs/integrations/load-web-page.md",
+    "line": 100,
+    "source": "docs/integrations/load-web-page.md:100",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__load-web-page__01.ts",
+    "lines": 13,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__load-web-page__02",
+    "kind": "block",
+    "page": "docs/integrations/load-web-page.md",
+    "line": 134,
+    "source": "docs/integrations/load-web-page.md:134",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__load-web-page__02.ts",
+    "lines": 10,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__load-web-page__03",
+    "kind": "block",
+    "page": "docs/integrations/load-web-page.md",
+    "line": 151,
+    "source": "docs/integrations/load-web-page.md:151",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__load-web-page__03.ts",
+    "lines": 21,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -2787,6 +3133,113 @@
     "elided": false,
     "errors": [],
     "status": "pass"
+  },
+  {
+    "id": "docs__integrations__tool-call-integrity__01",
+    "kind": "block",
+    "page": "docs/integrations/tool-call-integrity.md",
+    "line": 130,
+    "source": "docs/integrations/tool-call-integrity.md:130",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__tool-call-integrity__01.ts",
+    "lines": 40,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "docs__integrations__tool-call-integrity__02",
+    "kind": "block",
+    "page": "docs/integrations/tool-call-integrity.md",
+    "line": 372,
+    "source": "docs/integrations/tool-call-integrity.md:372",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__tool-call-integrity__02.ts",
+    "lines": 6,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 5,
+        "code": 18004,
+        "kind": "context",
+        "message": "No value exists in scope for the shorthand property 'secretKey'. Either declare one or provide an initializer."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__tool-call-integrity__03",
+    "kind": "block",
+    "page": "docs/integrations/tool-call-integrity.md",
+    "line": 448,
+    "source": "docs/integrations/tool-call-integrity.md:448",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__tool-call-integrity__03.ts",
+    "lines": 5,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'newKey'."
+      },
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'oldKey'."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "docs__integrations__tool-call-integrity__04",
+    "kind": "block",
+    "page": "docs/integrations/tool-call-integrity.md",
+    "line": 496,
+    "source": "docs/integrations/tool-call-integrity.md:496",
+    "ext": "ts",
+    "title": null,
+    "file": "docs__integrations__tool-call-integrity__04.ts",
+    "lines": 8,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [
+      {
+        "line": 4,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'oldSession'."
+      },
+      {
+        "line": 5,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'sessionService'."
+      },
+      {
+        "line": 6,
+        "code": 2304,
+        "kind": "context",
+        "message": "Cannot find name 'newSession'."
+      }
+    ],
+    "status": "fragment"
   },
   {
     "id": "docs__integrations__windsor-ai__01",
@@ -4075,8 +4528,8 @@
     "id": "docs__tools-custom__function-tools__01",
     "kind": "block",
     "page": "docs/tools-custom/function-tools.md",
-    "line": 789,
-    "source": "docs/tools-custom/function-tools.md:789",
+    "line": 791,
+    "source": "docs/tools-custom/function-tools.md:791",
     "ext": "ts",
     "title": null,
     "file": "docs__tools-custom__function-tools__01.ts",
@@ -4139,8 +4592,8 @@
     "id": "docs__tools-custom__mcp-tools__index__02",
     "kind": "block",
     "page": "docs/tools-custom/mcp-tools/index.md",
-    "line": 309,
-    "source": "docs/tools-custom/mcp-tools/index.md:309",
+    "line": 348,
+    "source": "docs/tools-custom/mcp-tools/index.md:348",
     "ext": "ts",
     "title": null,
     "file": "docs__tools-custom__mcp-tools__index__02.ts",
@@ -4156,8 +4609,8 @@
     "id": "docs__tools-custom__mcp-tools__index__03",
     "kind": "block",
     "page": "docs/tools-custom/mcp-tools/index.md",
-    "line": 376,
-    "source": "docs/tools-custom/mcp-tools/index.md:376",
+    "line": 448,
+    "source": "docs/tools-custom/mcp-tools/index.md:448",
     "ext": "ts",
     "title": null,
     "file": "docs__tools-custom__mcp-tools__index__03.ts",
@@ -4173,8 +4626,8 @@
     "id": "docs__tools-custom__mcp-tools__index__04",
     "kind": "block",
     "page": "docs/tools-custom/mcp-tools/index.md",
-    "line": 430,
-    "source": "docs/tools-custom/mcp-tools/index.md:430",
+    "line": 525,
+    "source": "docs/tools-custom/mcp-tools/index.md:525",
     "ext": "ts",
     "title": null,
     "file": "docs__tools-custom__mcp-tools__index__04.ts",
@@ -4478,6 +4931,63 @@
       }
     ],
     "status": "fragment"
+  },
+  {
+    "id": "snippet__snippets__a2a__a2a_basic__agent",
+    "kind": "snippet",
+    "page": "examples/typescript/snippets/a2a/a2a_basic/agent.ts",
+    "line": 1,
+    "source": "adk-docs/examples/typescript/snippets/a2a/a2a_basic/agent.ts",
+    "ext": "ts",
+    "pages": [
+      "docs/a2a/quickstart-consuming-typescript.md:121"
+    ],
+    "file": "snippet__snippets__a2a__a2a_basic__agent.ts",
+    "lines": 51,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "snippet__snippets__a2a__a2a_basic__callbacks",
+    "kind": "snippet",
+    "page": "examples/typescript/snippets/a2a/a2a_basic/callbacks.ts",
+    "line": 1,
+    "source": "adk-docs/examples/typescript/snippets/a2a/a2a_basic/callbacks.ts",
+    "ext": "ts",
+    "pages": [
+      "docs/a2a/quickstart-consuming-typescript.md:178 [callbacks]"
+    ],
+    "file": "snippet__snippets__a2a__a2a_basic__callbacks.ts",
+    "lines": 36,
+    "importsSdk": true,
+    "complete": false,
+    "probe": false,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "snippet__snippets__a2a__a2a_basic__remote_a2a__check_prime_agent",
+    "kind": "snippet",
+    "page": "examples/typescript/snippets/a2a/a2a_basic/remote_a2a/check_prime_agent.ts",
+    "line": 1,
+    "source": "adk-docs/examples/typescript/snippets/a2a/a2a_basic/remote_a2a/check_prime_agent.ts",
+    "ext": "ts",
+    "pages": [
+      "docs/a2a/quickstart-consuming-typescript.md:75"
+    ],
+    "file": "snippet__snippets__a2a__a2a_basic__remote_a2a__check_prime_agent.ts",
+    "lines": 48,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
   },
   {
     "id": "snippet__snippets__agents__custom-agent__storyflow_agent",
@@ -4933,7 +5443,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/data-handling/structured_access.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/data-handling.md:505 [structured-access]"
+      "docs/graphs/data-handling.md:510 [structured-access]"
     ],
     "file": "snippet__snippets__graphs__data-handling__structured_access.ts",
     "lines": 70,
@@ -4990,7 +5500,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/custom_run_ids.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:704 [custom-execution-ids]"
+      "docs/graphs/dynamic.md:960 [custom-execution-ids]"
     ],
     "file": "snippet__snippets__graphs__dynamic__custom_run_ids.ts",
     "lines": 65,
@@ -5009,7 +5519,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/data_handling.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:332 [data-handling]"
+      "docs/graphs/dynamic.md:428 [data-handling]"
     ],
     "file": "snippet__snippets__graphs__dynamic__data_handling.ts",
     "lines": 58,
@@ -5047,7 +5557,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/human_input.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:595 [human-input]"
+      "docs/graphs/dynamic.md:810 [human-input]"
     ],
     "file": "snippet__snippets__graphs__dynamic__human_input.ts",
     "lines": 61,
@@ -5066,7 +5576,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/loop_route.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:456 [loop-route]"
+      "docs/graphs/dynamic.md:601 [loop-route]"
     ],
     "file": "snippet__snippets__graphs__dynamic__loop_route.ts",
     "lines": 84,
@@ -5085,8 +5595,8 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/nodes.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:160 [node-forms]",
-      "docs/graphs/dynamic.md:253 [workflows]"
+      "docs/graphs/dynamic.md:192 [node-forms]",
+      "docs/graphs/dynamic.md:330 [workflows]"
     ],
     "file": "snippet__snippets__graphs__dynamic__nodes.ts",
     "lines": 53,
@@ -5105,7 +5615,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/parallel_route.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:519 [parallel-route]"
+      "docs/graphs/dynamic.md:685 [parallel-route]"
     ],
     "file": "snippet__snippets__graphs__dynamic__parallel_route.ts",
     "lines": 64,
@@ -5124,7 +5634,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/dynamic/sequence_route.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/dynamic.md:385 [sequence-route]"
+      "docs/graphs/dynamic.md:512 [sequence-route]"
     ],
     "file": "snippet__snippets__graphs__dynamic__sequence_route.ts",
     "lines": 69,
@@ -5200,7 +5710,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/index/get_started.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/index.md:117 [get-started]"
+      "docs/graphs/index.md:113 [get-started]"
     ],
     "file": "snippet__snippets__graphs__index__get_started.ts",
     "lines": 80,
@@ -5219,7 +5729,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/index/process_pipeline.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/index.md:235 [process-pipeline]"
+      "docs/graphs/index.md:244 [process-pipeline]"
     ],
     "file": "snippet__snippets__graphs__index__process_pipeline.ts",
     "lines": 88,
@@ -5257,7 +5767,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/branches.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:284 [branches]"
+      "docs/graphs/routes.md:323 [branches]"
     ],
     "file": "snippet__snippets__graphs__routes__branches.ts",
     "lines": 67,
@@ -5276,7 +5786,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/fan_out_join.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:403 [fan-out-join]"
+      "docs/graphs/routes.md:460 [fan-out-join]"
     ],
     "file": "snippet__snippets__graphs__routes__fan_out_join.ts",
     "lines": 57,
@@ -5295,7 +5805,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/function_node.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:134 [function-node]"
+      "docs/graphs/routes.md:153 [function-node]"
     ],
     "file": "snippet__snippets__graphs__routes__function_node.ts",
     "lines": 52,
@@ -5314,7 +5824,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/loop_escalation.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:605 [loop-escalation]"
+      "docs/graphs/routes.md:684 [loop-escalation]"
     ],
     "file": "snippet__snippets__graphs__routes__loop_escalation.ts",
     "lines": 79,
@@ -5333,7 +5843,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/nested_workflow.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:511 [nested-workflow]"
+      "docs/graphs/routes.md:579 [nested-workflow]"
     ],
     "file": "snippet__snippets__graphs__routes__nested_workflow.ts",
     "lines": 95,
@@ -5352,7 +5862,7 @@
     "source": "adk-docs/examples/typescript/snippets/graphs/routes/sequence.ts",
     "ext": "ts",
     "pages": [
-      "docs/graphs/routes.md:211 [sequence]"
+      "docs/graphs/routes.md:239 [sequence]"
     ],
     "file": "snippet__snippets__graphs__routes__sequence.ts",
     "lines": 41,
@@ -5485,7 +5995,7 @@
     "source": "adk-docs/examples/typescript/snippets/skills/inline_skill.ts",
     "ext": "ts",
     "pages": [
-      "docs/skills/index.md:243 [full_example]"
+      "docs/skills/index.md:247 [full_example]"
     ],
     "file": "snippet__snippets__skills__inline_skill.ts",
     "lines": 37,
@@ -5543,7 +6053,7 @@
     "source": "adk-docs/examples/typescript/snippets/tools/function-tools/agent-as-a-tool-example.ts",
     "ext": "ts",
     "pages": [
-      "docs/tools-custom/function-tools.md:842"
+      "docs/tools-custom/function-tools.md:844"
     ],
     "file": "snippet__snippets__tools__function-tools__agent-as-a-tool-example.ts",
     "lines": 81,
@@ -5581,8 +6091,8 @@
     "source": "adk-docs/examples/typescript/snippets/tools/function-tools/long-running-function-tool-example.ts",
     "ext": "ts",
     "pages": [
-      "docs/tools-custom/function-tools.md:565 [define_long_running_function]",
-      "docs/tools-custom/function-tools.md:699"
+      "docs/tools-custom/function-tools.md:567 [define_long_running_function]",
+      "docs/tools-custom/function-tools.md:701"
     ],
     "file": "snippet__snippets__tools__function-tools__long-running-function-tool-example.ts",
     "lines": 212,
@@ -5696,6 +6206,22 @@
     "status": "pass"
   },
   {
+    "id": "js__samples__a2a__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/a2a/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/a2a/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__a2a__agent.ts",
+    "lines": 408,
+    "importsSdk": true,
+    "complete": true,
+    "probe": false,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
     "id": "js__samples__agents__agent",
     "kind": "sample",
     "page": "adk-js/samples/agents/agent.ts",
@@ -5703,7 +6229,23 @@
     "source": "adk-js/samples/agents/agent.ts",
     "ext": "ts",
     "file": "js__samples__agents__agent.ts",
-    "lines": 335,
+    "lines": 538,
+    "importsSdk": true,
+    "complete": true,
+    "probe": false,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
+    "id": "js__samples__apps__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/apps/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/apps/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__apps__agent.ts",
+    "lines": 245,
     "importsSdk": true,
     "complete": true,
     "probe": false,
@@ -5719,7 +6261,7 @@
     "source": "adk-js/samples/artifacts/agent.ts",
     "ext": "ts",
     "file": "js__samples__artifacts__agent.ts",
-    "lines": 233,
+    "lines": 303,
     "importsSdk": true,
     "complete": true,
     "probe": false,
@@ -5735,13 +6277,20 @@
     "source": "adk-js/samples/auth/agent.ts",
     "ext": "ts",
     "file": "js__samples__auth__agent.ts",
-    "lines": 161,
+    "lines": 308,
     "importsSdk": true,
     "complete": true,
     "probe": true,
     "elided": false,
-    "errors": [],
-    "status": "pass"
+    "errors": [
+      {
+        "line": 223,
+        "code": 2353,
+        "kind": "api",
+        "message": "Object literal may only specify known properties, and 'type' does not exist in type 'ExtendedOAuth2'."
+      }
+    ],
+    "status": "api-mismatch"
   },
   {
     "id": "js__samples__cli__agent",
@@ -5751,13 +6300,20 @@
     "source": "adk-js/samples/cli/agent.ts",
     "ext": "ts",
     "file": "js__samples__cli__agent.ts",
-    "lines": 260,
+    "lines": 455,
     "importsSdk": true,
     "complete": true,
     "probe": false,
     "elided": false,
-    "errors": [],
-    "status": "pass"
+    "errors": [
+      {
+        "line": 64,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-devtools' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
   },
   {
     "id": "js__samples__code_execution__agent",
@@ -5767,7 +6323,7 @@
     "source": "adk-js/samples/code_execution/agent.ts",
     "ext": "ts",
     "file": "js__samples__code_execution__agent.ts",
-    "lines": 178,
+    "lines": 190,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -5847,7 +6403,7 @@
     "source": "adk-js/samples/flows/agent.ts",
     "ext": "ts",
     "file": "js__samples__flows__agent.ts",
-    "lines": 473,
+    "lines": 990,
     "importsSdk": true,
     "complete": true,
     "probe": false,
@@ -5886,7 +6442,7 @@
     "source": "adk-js/samples/integrations/bigquery/agent.ts",
     "ext": "ts",
     "file": "js__samples__integrations__bigquery__agent.ts",
-    "lines": 86,
+    "lines": 98,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -5897,30 +6453,6 @@
         "code": 2307,
         "kind": "context",
         "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
-      },
-      {
-        "line": 71,
-        "code": 7031,
-        "kind": "context",
-        "message": "Binding element 'projectId' implicitly has an 'any' type."
-      },
-      {
-        "line": 71,
-        "code": 7031,
-        "kind": "context",
-        "message": "Binding element 'datasetId' implicitly has an 'any' type."
-      },
-      {
-        "line": 71,
-        "code": 7031,
-        "kind": "context",
-        "message": "Binding element 'tableId' implicitly has an 'any' type."
-      },
-      {
-        "line": 71,
-        "code": 7031,
-        "kind": "context",
-        "message": "Binding element 'credentials' implicitly has an 'any' type."
       }
     ],
     "status": "fragment"
@@ -5949,6 +6481,29 @@
     "status": "fragment"
   },
   {
+    "id": "js__samples__integrations__bigtable__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/integrations/bigtable/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/integrations/bigtable/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__integrations__bigtable__agent.ts",
+    "lines": 57,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 31,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
     "id": "js__samples__integrations__claude__agent",
     "kind": "sample",
     "page": "adk-js/samples/integrations/claude/agent.ts",
@@ -5964,6 +6519,75 @@
     "errors": [
       {
         "line": 30,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "js__samples__integrations__crewai__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/integrations/crewai/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/integrations/crewai/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__integrations__crewai__agent.ts",
+    "lines": 144,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 27,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "js__samples__integrations__langchain__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/integrations/langchain/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/integrations/langchain/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__integrations__langchain__agent.ts",
+    "lines": 127,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 26,
+        "code": 2307,
+        "kind": "context",
+        "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
+      }
+    ],
+    "status": "fragment"
+  },
+  {
+    "id": "js__samples__integrations__spanner__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/integrations/spanner/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/integrations/spanner/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__integrations__spanner__agent.ts",
+    "lines": 136,
+    "importsSdk": true,
+    "complete": true,
+    "probe": true,
+    "elided": false,
+    "errors": [
+      {
+        "line": 37,
         "code": 2307,
         "kind": "context",
         "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
@@ -5995,7 +6619,7 @@
     "source": "adk-js/samples/models/agent.ts",
     "ext": "ts",
     "file": "js__samples__models__agent.ts",
-    "lines": 138,
+    "lines": 175,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -6020,6 +6644,22 @@
     "status": "pass"
   },
   {
+    "id": "js__samples__plugins__agent",
+    "kind": "sample",
+    "page": "adk-js/samples/plugins/agent.ts",
+    "line": 1,
+    "source": "adk-js/samples/plugins/agent.ts",
+    "ext": "ts",
+    "file": "js__samples__plugins__agent.ts",
+    "lines": 177,
+    "importsSdk": true,
+    "complete": true,
+    "probe": false,
+    "elided": false,
+    "errors": [],
+    "status": "pass"
+  },
+  {
     "id": "js__samples__runners__agent",
     "kind": "sample",
     "page": "adk-js/samples/runners/agent.ts",
@@ -6027,7 +6667,7 @@
     "source": "adk-js/samples/runners/agent.ts",
     "ext": "ts",
     "file": "js__samples__runners__agent.ts",
-    "lines": 128,
+    "lines": 147,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -6043,7 +6683,7 @@
     "source": "adk-js/samples/sessions/agent.ts",
     "ext": "ts",
     "file": "js__samples__sessions__agent.ts",
-    "lines": 155,
+    "lines": 183,
     "importsSdk": true,
     "complete": true,
     "probe": false,
@@ -6088,14 +6728,14 @@
     "source": "adk-js/samples/tools/agent.ts",
     "ext": "ts",
     "file": "js__samples__tools__agent.ts",
-    "lines": 496,
+    "lines": 761,
     "importsSdk": true,
     "complete": true,
     "probe": false,
     "elided": false,
     "errors": [
       {
-        "line": 60,
+        "line": 83,
         "code": 2307,
         "kind": "context",
         "message": "Cannot find module '@google/adk-integrations' or its corresponding type declarations."
@@ -6159,7 +6799,7 @@
     "source": "adk-js/samples/tools/google_api_tool/agent.ts",
     "ext": "ts",
     "file": "js__samples__tools__google_api_tool__agent.ts",
-    "lines": 171,
+    "lines": 205,
     "importsSdk": true,
     "complete": true,
     "probe": false,
@@ -6175,7 +6815,7 @@
     "source": "adk-js/samples/tools/mcp_tool/agent.ts",
     "ext": "ts",
     "file": "js__samples__tools__mcp_tool__agent.ts",
-    "lines": 106,
+    "lines": 108,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -6191,7 +6831,7 @@
     "source": "adk-js/samples/tools/openapi_tool/agent.ts",
     "ext": "ts",
     "file": "js__samples__tools__openapi_tool__agent.ts",
-    "lines": 99,
+    "lines": 101,
     "importsSdk": true,
     "complete": true,
     "probe": true,
@@ -6207,7 +6847,7 @@
     "source": "adk-js/samples/tools/retrieval/agent.ts",
     "ext": "ts",
     "file": "js__samples__tools__retrieval__agent.ts",
-    "lines": 145,
+    "lines": 147,
     "importsSdk": true,
     "complete": true,
     "probe": true,

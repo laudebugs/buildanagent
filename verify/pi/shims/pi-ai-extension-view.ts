@@ -1,4 +1,4 @@
-// Mirrors packages/coding-agent/src/core/extensions/pi-ai-extension-view.ts (Pi v1.5.2):
+// Mirrors packages/coding-agent/src/core/extensions/pi-ai-extension-view.ts (Pi v1.11.0):
 // the "@earendil-works/pi-ai" module that Pi hands to extensions at run time is pi-ai's compat
 // entry plus TypeBox's Type, Static and TSchema and a StringEnum helper. Used only when
 // type-checking extension code; ordinary programs import the real package.

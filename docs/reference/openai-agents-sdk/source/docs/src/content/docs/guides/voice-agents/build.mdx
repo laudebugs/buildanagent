@@ -77,6 +77,10 @@ Additional `RealtimeSession` options you can set at construction time:
 | `toolErrorFormatter` | `ToolErrorFormatter` | Customize tool approval rejection messages returned to the model. |
 | `toolExecution` | `RealtimeToolExecutionConfig` | SDK-side execution settings for local realtime function tools. Set `preApprovalInputGuardrails: true` to run input guardrails before pending approval requests. |
 
+`RealtimeSession` makes a shallow copy of the `context` object's own enumerable properties and adds the session history. If you pass a class instance directly as `context`, the copy lacks the class's prototype methods, even if TypeScript allows calls to those methods.
+
+To keep those methods available to dynamic instructions and function tools, store the instance in a plain object. For example, pass `context: { tenant: new Tenant() }` and call `runContext.context.tenant.label()` on the original instance.
+
 `connect(...)` options:
 
 | Option | Type | Purpose |
@@ -121,15 +125,19 @@ Set `audio.input.turnDetection` to `null` if you want to manage turn boundaries 
 
 ### Interruptions
 
-When VAD is enabled, speaking over the agent can interrupt the current response. On the WebSocket transport, the SDK listens for `input_audio_buffer.speech_started`, truncates the assistant audio to what the user actually heard, and emits an `audio_interrupted` event. That event is especially useful when you manage playback yourself in WebSocket setups.
+When VAD is enabled, speaking over the agent can interrupt the current response. If your app plays audio from a WebSocket session, stop playback and discard queued audio for the interrupted response when the session emits `audio_interrupted`.
 
 <Code lang="typescript" code={audioInterruptedExample} />
 
-If you want to expose a manual stop button, call `interrupt()` yourself:
+To add a stop button, call `session.interrupt()` to request cancellation of the active response. This example assumes your app is already playing audio from a WebSocket session.
 
 <Code lang="typescript" code={sessionInterruptExample} />
 
-WebRTC and WebSocket both stop the in-progress response, but the low-level mechanics differ by transport. WebRTC clears buffered output audio for you. In WebSocket setups you still need to stop local playback yourself, and the local history updates when the corresponding truncation and conversation events come back from the transport.
+WebRTC clears buffered output audio for you. On WebSocket, the SDK uses elapsed time to estimate where to truncate the audio when it receives `input_audio_buffer.speech_started` or you call `session.interrupt()`. Local history updates when the corresponding events arrive. If you call `session.interrupt()` before any audio arrives, the SDK can request cancellation without emitting `audio_interrupted`.
+
+**Interrupting a response does not cancel a running function tool or undo its effects.**
+
+For example, assign each refund an operation ID before submitting it. If the user asks to stop a refund, acknowledge the request and use the ID to check the refund's status with your backend. Even if the backend has no record yet, the tool could still submit the refund. Wait until you know the outcome before reporting it or retrying.
 
 ### Text input
 
@@ -170,7 +178,7 @@ Similarly to regular agents, you can use handoffs to break your agent into multi
 
 Unlike regular agents, handoffs behave slightly differently for Voice Agents. When a handoff is performed, the ongoing session is updated with the new agent configuration in place. Because of this, the new agent automatically has access to the ongoing conversation history and input filters are currently not applied.
 
-Because the session stays live, the model for that session does not change during a handoff. Voice changes follow the underlying Realtime API rule: they only work before the session has produced audio output. Realtime handoffs are primarily for swapping between `RealtimeAgent` configurations on the same session; if you need to use a different model, for example a reasoning model like `gpt-5.4`, or delegate to a non-realtime backend agent, use [delegation through tools](#delegation-through-tools).
+Because the session stays live, the model for that session does not change during a handoff. Voice changes follow the underlying Realtime API rule: they only work before the session has produced audio output. Realtime handoffs are primarily for swapping between `RealtimeAgent` configurations on the same session; if you need to use a different model, for example a reasoning model like `gpt-6.2-sol`, or delegate to a non-realtime backend agent, use [delegation through tools](#delegation-through-tools).
 
 ### Tools
 
@@ -185,6 +193,12 @@ Responses-only tool options do not carry over to Voice agents. Function tool `ou
 Function tools run in the same environment as your `RealtimeSession`. This means if you are running your session in the browser, the tool executes in the browser. If you need to perform sensitive actions, call your backend from inside the tool and let the server do the privileged work.
 
 This lets a browser-side tool act as a thin backchannel to server-side logic. For example, [`examples/realtime-next`](https://github.com/openai/openai-agents-js/tree/main/examples/realtime-next) defines a `refundBackchannel` tool in the browser that forwards the request and current conversation history to `handleRefundRequest(...)` on the server, where a separate `Runner` can use a different agent or model to evaluate the refund before returning the result to the voice session.
+
+`RealtimeSession` passes `details` as the last argument to listeners for `agent_tool_start` and `agent_tool_end`. In TypeScript, check that `details.toolCall.type === 'function_call'` before reading `details.toolCall.callId`. If the transport omits the call ID or sends an empty string, the SDK uses the item ID when available.
+
+Match events by call ID within the same connection and for the same agent. Concurrent calls can share a tool name and arguments and finish in a different order. Leave events without a matching ID unpaired.
+
+If you reject a tool approval request, the session can emit both events without running the function. Neither event proves that the function ran or succeeded.
 
 #### Hosted MCP tools
 
@@ -269,7 +283,7 @@ As the conversation changes the session emits `history_updated`. If you need to 
 
 #### Limitations
 
-1. You cannot currently edit function tool calls after the fact.
+1. With the built-in OpenAI transports, `updateHistory()` lets you keep or remove existing function calls. You can't add or edit calls. Passing saved history to a new session won't restore the calls or their results.
 2. Assistant text in history depends on available transcripts, including `output_audio.transcript`.
 3. Responses truncated by interruption do not retain a final transcript.
 4. Input audio transcription is best treated as a rough guide to what the user said, not an exact copy of how the model interpreted the audio.

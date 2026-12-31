@@ -287,7 +287,7 @@ class MyAgent extends Agent {
 }
 ```
 
-Tasks are stored in the `cf_agents_queues` SQL table and are automatically flushed in sequence. If a task succeeds, it is automatically dequeued.
+Tasks are stored in the shared [Lifecycle job queue](/agents/runtime/lifecycle/job-queue/) (`cf_agents_jobs` SQL table; legacy `cf_agents_queues` rows are migrated and the old table is dropped automatically) and are automatically flushed in sequence. If a task succeeds, it is automatically dequeued. Use the SDK queue methods rather than querying internal tables directly.
 
 ### `this.schedule` and friends
 
@@ -324,7 +324,7 @@ class MyAgent extends Agent {
 }
 ```
 
-Schedules are stored in the `cf_agents_schedules` SQL table. Cron schedules automatically reschedule themselves after execution, while one-time schedules are deleted.
+Schedules are stored in the same [Lifecycle job queue](/agents/runtime/lifecycle/job-queue/) (`cf_agents_jobs` SQL table; legacy `cf_agents_schedules` rows are migrated and the old table is dropped automatically). Cron and interval schedules automatically reschedule themselves after execution, while one-time schedules are deleted. Use the SDK schedule methods rather than querying internal tables directly.
 
 ### `this.mcp` and friends
 
@@ -415,11 +415,34 @@ class MyAgent extends Agent {
 			console.error("Server error:", connectionOrError);
 		}
 
-		// Optionally throw to propagate the error
+		// Throw to replace the error. If onError returns, the original error
+		// continues, and for a request reaches onFetchError.
 		throw connectionOrError;
 	}
 }
 ```
+
+### `this.onFetchError`
+
+When an HTTP request or WebSocket upgrade fails, including a failed `onStart`, the Agent logs the error and sends a response that does not include it: `500 Internal Server Error`, or for an upgrade, a socket that closes with code `1011`. Override `onFetchError` to send something else, and return nothing to keep the default:
+
+```ts
+class MyAgent extends Agent<Env> {
+	onFetchError(request: Request, error: unknown) {
+		if (this.env.ENVIRONMENT !== "development") return;
+		const detail = error instanceof Error ? error.stack : String(error);
+		return new Response(detail, { status: 500 });
+	}
+}
+```
+
+Errors from `onStart`, `onRequest`, and `onConnect` pass through `onError` first. If `onError` throws, `onFetchError` receives what it threw. If `onError` returns, `onFetchError` receives the original error.
+
+For a [sub-agent](/agents/agent-class/sub-agents/), the object that accepts the request or socket answers it. A failed HTTP request reaches the child's `onFetchError`. A failed WebSocket upgrade reaches the parent's, because the parent accepts the socket and passes the connection to the child, even when the child's `onConnect` threw. If `onBeforeSubAgent` throws, no `onFetchError` runs, and the error reaches the caller of `fetch`.
+
+When the parent's `onFetchError` answers a child's failed upgrade, `error` is a copy that crossed from the child to the parent. It is still an `Error` with the same `name` and `message`, but it is no longer an instance of the child's error class, so `error instanceof MyError` is `false`. Check `error.name` instead.
+
+For the full behavior, refer to [Failed requests](/agents/runtime/lifecycle/#failed-requests).
 
 ### `this.destroy`
 

@@ -53,7 +53,7 @@ Because the description is the only instruction on the form, its wording changes
 A schema checks nothing by itself. It describes the boxes, so a model can still fill one wrongly, and each SDK checks the model's arguments against the schema before your function runs:
 
 - **Our SDK** first coerces three kinds of slip, such as `"42"` sent for a number, then validates the arguments with the Zod schema. A call that fails never reaches `execute`, and keys the schema does not declare are dropped.
-- **OpenAI Agents SDK** parses the arguments with the Zod schema, and it insists on its `strict`{checked=row-12} mode for a Zod schema, which makes the SDK reject arguments that do not match.
+- **OpenAI Agents SDK** parses the arguments with the Zod schema and rejects any that do not match. It also insists on its `strict`{checked=row-173} mode for a Zod schema, which asks the model to follow the schema exactly.
 - **ADK** applies the Zod object with `parse()`. A call that does not match never reaches `execute`, and keys the schema does not declare are dropped.
 - **Pi** first coerces common slips, such as `"42"` sent for a number, then validates against the schema.
 - **Claude Agent SDK** validates with Zod inside its in-process MCP server, so the handler receives checked arguments.

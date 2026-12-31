@@ -1,8 +1,8 @@
 {
   "repo": "https://github.com/vercel/ai",
-  "tag": "ai@7.0.173",
-  "commit": "0e8e0543aeda7d4dd4ce6eade0d5b7d5a43644c1",
-  "fetchedAt": "2026-11-22T21:29:32.515Z",
+  "tag": "ai@7.1.17",
+  "commit": "767773c5b112fe9242f846faa39306c03ec1a01c",
+  "fetchedAt": "2026-12-31T07:58:47.246Z",
   "dirs": [
     "content/docs/02-foundations/",
     "content/docs/03-agents/",

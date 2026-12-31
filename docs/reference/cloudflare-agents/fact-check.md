@@ -1,6 +1,6 @@
-# Cloudflare Agents docs: the SDK behaves as described, but its two doc sites drift from the 0.33.0 release
+# Cloudflare Agents docs: the SDK behaves as described, but its two doc sites drift from the 0.38.0 release
 
-A developer who copies an example from the Cloudflare Agents docs needs it to compile and run against the release npm installed. To test that promise, I checked two doc sources against `agents@0.33.0`, `@cloudflare/think@0.23.0` and `@cloudflare/ai-chat@0.12.2`, the latest npm releases at the 2026-11-04 cutoff, on `ai@7.0.173`. The first source is the `cloudflare/agents` repo's own docs, READMEs and 19 linked examples at the release tags. The second is `developers.cloudflare.com/agents/`, which renders `cloudflare/cloudflare-docs` from a branch, mirrored at commit `6897a9f` (2026-11-18). Together they hold 188 pages and 1,927 TypeScript blocks. Agents are Durable Objects, so every run happened inside Cloudflare's local runtime, `workerd@1.20261113.1`, through `miniflare@5.20261113.0-beta`. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/cloudflare-agents/`](../../../verify/cloudflare-agents/), with raw output in `verify/cloudflare-agents/results/`. The SDK held up well: 18 of 20 documented behaviors worked as written, no probed doc block failed in workerd, and every SDK member the docs call exists. The docs fared worse. Fifty-eight blocks disagree with the release, several pages use APIs that no release or branch contains, and five behaviors of the SDK and its types surprised us, two of them defaults.
+A developer who copies an example from the Cloudflare Agents docs needs it to compile and run against the release npm installed. To test that promise, I checked two doc sources against `agents@0.38.0`, `@cloudflare/think@0.26.1` and `@cloudflare/ai-chat@0.13.0`, on `ai@7.1.17`. The first source is the `cloudflare/agents` repo's own docs, READMEs and 20 linked examples at the release tags. The second is `developers.cloudflare.com/agents/`, which renders `cloudflare/cloudflare-docs` from a branch, mirrored at commit `e9e3246` (2026-12-24). Together they hold 195 pages with 2,019 TypeScript blocks. The first round ran on `agents@0.33.0` in November 2026, and the figures and findings below were checked again on 0.38.0 on 2026-12-29 ([what changed](#update-to-the-2026-12-29-pins)). Agents are Durable Objects, so every run happened inside Cloudflare's local runtime, `workerd@1.20261217.1`, through `miniflare@5.20261217.1`. Four automated tiers did the checking: type-checks, offline runs, an API-surface diff and behavioral tests. All of them live in [`verify/cloudflare-agents/`](../../../verify/cloudflare-agents/), with raw output in `verify/cloudflare-agents/results/`. The SDK held up well: 18 of 20 documented behaviors worked as written, no probed doc block failed in workerd, and every SDK member the docs call exists. The docs fared worse. Fifty-one blocks disagree with the release, two pages import names that no entry point exports, and five behaviors of the SDK and its types surprised us, two of them defaults.
 
 ## Reproduce the checks in three commands
 
@@ -11,74 +11,73 @@ pnpm run fetch-docs       # mirror both doc sources (committed; MIT, and CC-BY-4
 pnpm run verify           # extract -> type-check -> triage -> run docs examples in workerd -> API diff -> our tests
 ```
 
-The harness uses a miniflare beta on purpose. The newest stable miniflare before the cutoff, 4.20260730.0, predates the workerd that `agents@0.33.0` needs, and `wrangler@4.157.0`, the newest stable wrangler then, depended on `miniflare@5.20261103.0-beta` ([harness README](../../../verify/cloudflare-agents/README.md)). The triage step needs network to compare names with the `cloudflare/agents` main branch, and it leaves statuses unchanged when offline.
+The triage step needs network to compare names with the `cloudflare/agents` main branch, and it leaves statuses unchanged when offline.
 
-## Tier 1: 331 of 1,927 blocks compile as written, and 58 disagree with the package
+## Tier 1: 357 of 2,019 blocks compile as written, and 51 disagree with the package
 
 I compiled every TypeScript block against the pinned packages with `tsc` 7 in strict mode, using the package's own `agents/tsconfig` settings (`scripts/typecheck-examples.mjs`). A block that fails only because a name is defined elsewhere on its page, or because it imports a package outside the pinned set, counts as a fragment.
 
 | Source | Blocks | pass | fragment | syntax | other | ahead of release | api-mismatch |
 |---|---|---|---|---|---|---|---|
-| Repo `docs/agents` (50 pages) | 736 | 76 | 498 | 134 | 5 | 0 | 23 |
-| Repo `docs/think` (12 pages) | 186 | 21 | 100 | 62 | 0 | 0 | 3 |
+| Repo `docs/agents` (55 pages) | 777 | 80 | 522 | 148 | 5 | 0 | 22 |
+| Repo `docs/think` (13 pages) | 188 | 21 | 101 | 63 | 0 | 0 | 3 |
 | Repo and package READMEs | 71 | 15 | 39 | 14 | 0 | 0 | 3 |
-| cloudflare-docs pages | 934 | 219 | 591 | 83 | 10 | 2 | 29 |
-| **Total** | **1,927** | **331** | **1,228** | **293** | **15** | **2** | **58** |
+| cloudflare-docs pages | 983 | 241 | 611 | 96 | 10 | 2 | 23 |
+| **Total** | **2,019** | **357** | **1,273** | **321** | **15** | **2** | **51** |
 
-The 19 linked examples add 34 server-side files: 23 pass, and 11 are fragments that import packages outside the pinned set, such as `hono`, `chat` and `web-push`. The syntax blocks are deliberate snippets, such as option excerpts and bare method bodies. The 15 "other" blocks call undefined helpers, need modules outside the pin set such as `postal-mime` and `cloudflare:test`, or trip strict checks such as a missing return.
+The 20 linked examples add 38 server-side files: 27 pass, and 11 are fragments that import packages outside the pinned set, such as `hono`, `chat` and `web-push`. The syntax blocks are deliberate snippets, such as option excerpts and bare method bodies. The 15 "other" blocks call undefined helpers, need modules outside the pin set such as `postal-mime` and `cloudflare:test`, or trip strict checks such as a missing return.
 
-`scripts/ahead-of-release.mjs` marked two blocks `ahead-of-release`, because their missing names appear somewhere in main's sources. Neither holds on inspection. On main, `isUnauthorized` is still an internal helper, and `this.x402Client` is a field the block never declares, so both are doc errors (F11). Two of the script's api-mismatch blocks are not doc errors either. `scheduling.md:843` is an options excerpt (`new Scheduler({ callbacks?, retry?, … })`) whose `Scheduler` resolves to the DOM global, so its "Expected 0 arguments" is a syntax snippet's side effect. In `run-workflows.mdx:622`, `MyAgent` extends an `Agent` the block never imports, so "Type 'MyAgent' is missing the following properties from type 'Agent'" cascades from that missing import. The table keeps the script's counts, and the 58 in the heading counts the two `ahead-of-release` blocks as mismatches and leaves out these two.
+`scripts/ahead-of-release.mjs` marked two blocks `ahead-of-release`, because their missing names appear somewhere in main's sources. Neither holds on inspection. On main, `isUnauthorized` is still an internal helper, and `this.x402Client` is a field the block never declares, so both are doc errors (F11). Two of the script's api-mismatch blocks are not doc errors either. `scheduling.md:844` is an options excerpt (`new Scheduler({ callbacks?, retry?, … })`) whose `Scheduler` resolves to the DOM global, so its "Expected 0 arguments" is a syntax snippet's side effect. In `run-workflows.mdx:626`, `MyAgent` extends an `Agent` the block never imports, so "Type 'MyAgent' is missing the following properties from type 'Agent'" cascades from that missing import. The table keeps the script's counts, and the 51 in the heading counts the two `ahead-of-release` blocks as mismatches and leaves out these two.
 
-`scripts/mismatch-causes.mjs` groups the 58 api-mismatch blocks by cause (`results/mismatch-causes.json`):
+`scripts/mismatch-causes.mjs` groups the 51 api-mismatch blocks by cause (`results/mismatch-causes.json`):
 
 | Cause | Errors | Finding |
 |---|---|---|
 | helper-not-shown | 12 | Blocks call helpers they never define |
-| call-shape | 12 | Arguments of the wrong shape in 8 blocks, including the `AgentClient` options (F11), plus the `Scheduler` options excerpt |
+| call-shape | 13 | Arguments of the wrong shape in 10 blocks, among them the `AgentClient` options (F11) and the `Scheduler` options excerpt |
 | untyped-client-or-row-state | 11 | F11 |
-| wrong-import-path | 11 | F7, F8, F12, and the Code Mode name `generateTypes` |
-| override-signature-mismatch | 9 | Overrides whose signatures drifted from the base class, including `formatAgentToolInput` (F11) |
-| unknown-payload | 8 | Fields read from an `unknown` payload without narrowing |
-| service-worker-globals | 6 | Push-notification pages typed against `window`, not a service worker |
-| workflow-cascade | 4 | F7 |
+| wrong-import-path | 2 | F7, and the Code Mode name `generateTypes` |
+| override-signature-mismatch | 7 | Overrides whose signatures drifted from the base class, including `formatAgentToolInput` (F11) |
+| unknown-payload | 7 | Fields read from an `unknown` payload without narrowing |
+| service-worker-globals | 9 | Push-notification pages typed against `window`, not a service worker |
+| workflow-cascade | 2 | F7 |
 | migration-before-code | 4 | Expected: the "before" code on migration pages |
 | ai-sdk-v3-provider-types | 3 | F9 |
 | typed-array-generics, workers-types-request-generic | 2 each | Type-parameter slips in push and webhook pages |
-| api-not-in-any-release | 2 | F13 |
 | route-handler-returns-null | 1 | F6 |
-| other | 2 | An OAuth provider object literal missing required members, and the `run-workflows.mdx:622` cascade |
+| other | 3 | An OAuth provider object literal missing required members, the `run-workflows.mdx:626` cascade, and `createBridgeProvider` in a deliberate "before" block (`think/tools.md:591`) |
 
-## Tier 2: 171 of 204 probed doc blocks ran in workerd, and none failed
+## Tier 2: 181 of 225 complete doc blocks ran in workerd, and none failed
 
-I ran every complete, type-clean block that exports something runnable, 204 in all, plus the 19 linked examples (`scripts/run-examples.mjs`). Each block ran unmodified in workerd. The harness bundled it with esbuild, bound every Agent class it exports as a SQLite-backed Durable Object, and pointed `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
+The runner takes every complete, type-clean block that exports something it can start, 225 in all, plus the 20 linked examples (`scripts/run-examples.mjs`). It skips the 39 blocks that need something the harness lacks. It bundles every other block, unmodified, with esbuild, binds every Agent class the block exports as a SQLite-backed Durable Object, and runs the block in workerd with `@ai-sdk/openai`, `@ai-sdk/anthropic`, `workers-ai-provider` and `agents/models/ai-sdk` pointed at `MockLanguageModelV4`. A doc block has no assertions, so the runner probes it. It sends each Agent one request, sends each chat agent one user message, and sends each `McpAgent` an MCP `initialize`.
 
 | Outcome | Doc blocks | Linked examples | Notes |
 |---|---|---|---|
-| ran, model called | 14 | 3 | Chat agents, model pages, Code Mode, resumable streams |
-| ran, no model call | 157 | 9 | Agents that served the probe without a 5xx |
+| ran, model called | 12 | 3 | Chat agents, model pages, Code Mode, resumable streams |
+| ran, no model call | 169 | 10 | Agents that served the probe without a 5xx |
 | loaded | 2 | 0 | Modules that export nothing the probe can call |
 | needs-network | 3 | 0 | MCP servers on the internet, such as `mcp.github.com`, refused by the harness |
 | needs-binding | 0 | 3 | Browser Rendering, R2 or a secret the example's wrangler config names |
-| skipped | 28 | 4 | Bindings the harness lacks (8), credentials (7), voice, payments and chat platforms (5), packages outside the pin set (4), Browser Rendering (3), Workflows (2), `declare` placeholders (2), OAuth (1) |
+| skipped | 39 | 4 | Bindings the harness lacks (13), credentials (10), voice, payments and chat platforms (5), Browser Rendering (5), Workflows (3), `declare` placeholders (2), OAuth (1) |
 | error | 0 | 0 | |
 
 The probe is shallow. It never calls a block's own RPC methods, so "ran, no model call" means the block started and served its requests, not that every method in it works. The mock model calls only tools that a block defines. It refuses tools whose names suggest host access, such as `bash`, `write`, `edit` and `delete`, which also keeps it away from Think's workspace tools.
 
-## Tier 3: every SDK member the docs call exists, but eight imported names and one option do not
+## Tier 3: every SDK member the docs call exists, but four imported names and one option do not
 
 A script compares the names the docs use with the packages' declarations (`scripts/factcheck-api.mjs`, `results/factcheck-api.json`):
 
 | Surface | Docs | Package | Differences |
 |---|---|---|---|
-| `this.…` members on `Agent`, `AIChatAgent`, Think and `McpAgent` | 149 names used | 161, 216, 312 and 184 members | None missing from the SDK. The 32 names the bases lack are 30 helpers the blocks never define, `this._refreshState` (F8) and `this.x402Client` (F11) |
-| Imports from SDK modules | 214 names in 72 modules | | 8 names not exported: `AgentWorkflow`, `AgentWorkflowEvent` and `AgentWorkflowStep` from `agents` (F7), `isUnauthorized` and `isTransportNotImplemented` (F11), `Workspace` from Think (F8), and `defineScheduledTasks` and `defineMessengers` (F13) |
-| Subpath exports | | | 3 subpaths no release exports, all `agents/experimental/memory/…` (F12) |
-| `Agent.options` defaults (`agents/routing.md`) | 3 options | 7 in `AgentStaticOptions` | `sendIdentityOnConnect: true` and `hungScheduleTimeoutSeconds: 30` match. The documented `hibernate` option does not exist (F10) |
-| Public members no page mentions | | | 1 on `Agent`, 5 on `AIChatAgent`, 17 on Think and 16 on `McpAgent`, such as `onAgentToolStart` and Think's `deleteSubmission` |
+| `this.…` members on `Agent`, `AIChatAgent`, Think and `McpAgent` | 153 names used | 163, 206, 292 and 186 members | None missing from the SDK. The 30 names the bases lack are 28 helpers the blocks never define, `this._refreshState`, which its page does define (F8), and `this.x402Client` (F11) |
+| Imports from SDK modules | 217 names in 72 modules | | 4 names not exported: `AgentWorkflow` from `agents` (F7), `isUnauthorized` and `isTransportNotImplemented` (F11), and `createBridgeProvider` from Think, in a deliberate "before" block |
+| Subpath exports | | | None missing (F12 is resolved) |
+| `Agent.options` defaults (`agents/routing.md`) | 3 options | 12 in `AgentStaticOptions` | `sendIdentityOnConnect: true` and `hungScheduleTimeoutSeconds: 30` match. The documented `hibernate` option does not exist (F10) |
+| Public members no page mentions | | | 1 on `Agent`, 2 on `AIChatAgent`, 14 on Think and 16 on `McpAgent`, such as `onAgentToolStart` and Think's `deleteSubmission` |
 
 ## Tier 4: 18 of 20 documented claims held, and two doc patterns failed
 
-Nine programs in `verify/cloudflare-agents/examples/` assert documented behavior in workerd, and all nine pass offline. Doc pages are under `source/agents/docs/` unless marked `cf/`.
+Nine of the 13 programs in `verify/cloudflare-agents/examples/` assert the claims below in workerd, and all 13 pass offline. Doc pages are under `source/agents/docs/` unless marked `cf/`.
 
 | Claim (doc page) | Test | Result |
 |---|---|---|
@@ -103,56 +102,56 @@ Nine programs in `verify/cloudflare-agents/examples/` assert documented behavior
 | After hibernation, `this.state`, SQL rows, `connection.state` and the WebSocket persist while memory resets (`agents/http-websockets.md`) | 08 | ✅ |
 | Think runs `needsApproval` tools and structured output together (`think/tools.md`, `think/lifecycle-hooks.md`) | 09 | ✅ |
 
-## Eighteen findings: five SDK and type surprises, six doc errors, four drifts from the release and three deprecations
+## Eighteen findings: 14 still hold on 0.38.0, and Cloudflare has resolved F8 and F12 to F14
 
 ### SDK behavior and types
 
-**F1. Think's `runTurn({ input, body })` drops `body`.** `RunTurnWait` declares `body?: Record<string, unknown>` (`@cloudflare/think/dist/index-DDnny6kt.d.ts:658`). But `_runTurnWait` in `think.js` forwards `options.body` only on the `continuation: true` path; the input path calls `_runProgrammaticMessagesTurn(id, messages, { signal, channel, captureOutput })` without it (`think.js:4976–5020`). `beforeTurn` therefore sees `ctx.body` as `undefined`. The lifecycle page's structured-output pattern gates on "a body flag set by the caller" (`think/lifecycle-hooks.md:357–376`), so that gate never fires for a programmatic turn. Example 05 asserts the drop; gating on an instance field works instead. Either the SDK should forward `body`, or the docs should say it applies only to client and continuation turns.
+**F1. Think's `runTurn({ input, body })` drops `body`.** `RunTurnWait` declares `body?: Record<string, unknown>` (`@cloudflare/think/dist/manager-D7pry5qG.d.ts:2350–2355`), but `runTurn` in `think.js` (from `:5786`) never passes it on when the caller waits for the turn, whether the turn is new or a continuation. Up to 0.24.0, the `continuation: true` path still forwarded it. `beforeTurn` therefore sees `ctx.body` as `undefined`. The lifecycle page's structured-output pattern gates on "a body flag set by the caller" (`think/lifecycle-hooks.md:369–373`), so that gate never fires for a programmatic turn. Example 05 asserts the drop for a new turn; gating on an instance field works instead. Either the SDK should forward `body`, or the docs should say it applies only to client turns.
 
-**F2. Materializing `initialState` fires `onStateChanged`.** On a new agent, the first read of `this.state` persists `initialState` through the same path as `setState` (`_state.set(this.initialState, "server")`, `agents/dist/src-DoGNJ4Ud.js:1609–1611`), and `onStateChanged(initialState, "server")` fires once. The docs say only "`initialState` is used and persisted" (`agents/state.md:86–90`), and they list the hook as a step of `setState()` (`state.md:134–139`). A hook that notifies people fires once per new agent with nothing changed. Example 01 asserts it, and the deprecated `onStateUpdate` behaves the same way.
+**F2. Materializing `initialState` fires `onStateChanged`.** On a new agent, the first read of `this.state` persists `initialState` through the same path as `setState` (`_state.set(this.initialState, "server")`, `agents/dist/src-DwQ4gJcy.js:2577`), and `onStateChanged(initialState, "server")` fires once. The docs say only "`initialState` is used and persisted" (`agents/state.md:88`), and they list the hook as a step of `setState()` (`state.md:137–139`). A hook that notifies people fires once per new agent with nothing changed. Example 01 asserts it, and the deprecated `onStateUpdate` behaves the same way.
 
-**F3. `sendIdentityOnConnect` defaults to `true`, so instance names reach every WebSocket client.** The default is documented (`agents/routing.md:872`) and matches the package. Instance names are often user or tenant ids, and every connecting client receives one unless the class sets `static options = { sendIdentityOnConnect: false }`. The SDK warns once per class, and only when the URL path hides the name, as with custom routing (`agents/dist/src-DoGNJ4Ud.js:2105–2110`). Example 09 logs that warning. With identity off, `addMcpServer` throws unless you pass a `callbackPath`, because the default callback URL would expose the name (`src-DoGNJ4Ud.js:6718`).
+**F3. `sendIdentityOnConnect` defaults to `true`, so instance names reach every WebSocket client.** The default is documented (`agents/routing.md:882`) and matches the package. Instance names are often user or tenant ids, and every connecting client receives one unless the class sets `static options = { sendIdentityOnConnect: false }`. The SDK warns once per class, and only when the URL path hides the name, as with custom routing (`agents/dist/src-DwQ4gJcy.js:2955–2960`). Example 09 logs that warning. With identity off, `addMcpServer` throws unless you pass a `callbackPath`, because the default callback URL would expose the name (`src-DwQ4gJcy.js:1777`).
 
-**F4. Think offers the model `write`, `edit` and `delete` on every turn.** With two tools from `getTools()`, the model in example 05 was offered `delete`, `edit`, `find`, `grep`, `lookupTicket`, `ls`, `purgeTicket`, `read` and `write`. The docs state it: "Think adds Computer's AI SDK tools to every turn with no configuration" (`think/tools.md:3`, `:23`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host. They still give the model mutating tools by default, so a gated agent must limit them with `activeTools` or block them in `beforeToolCall`.
+**F4. Think offers the model `write`, `edit` and `delete` on every turn.** With two tools from `getTools()`, the model in example 05 was offered `delete`, `edit`, `find`, `grep`, `lookupTicket`, `ls`, `purgeTicket`, `read` and `write`. The docs state it: "Think adds Computer's AI SDK tools to every turn with no configuration" (`think/tools.md:3`, `:24`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host. They still give the model mutating tools by default, so a gated agent must limit them with `activeTools` or block them in `beforeToolCall`.
 
 **F5. RPC stub types turn some results into `never` (a workers-types issue).** `getAgentByName()` returns a `DurableObjectStub`, whose method results pass through `@cloudflare/workers-types`' RPC serialization types. A result that contains `unknown` becomes `never`, as happens with `UIMessage[]` from `this.messages` and with `TurnResult.output`. A deeply nested result, such as an AI SDK prompt message, fails with TS2589, "Type instantiation is excessively deep and possibly infinite". I reproduced both under TypeScript 5.9.3 and 7.0.2 with identical errors, and a plain `Agent` subclass whose method returns `{ x: unknown }` or `UIMessage[]` shows the same collapse. Chat agents hit it most, because their messages are `UIMessage`s. The examples type such stubs by hand with `rpc<T>()` (`examples/lib/check.ts`).
 
 ### Doc errors: code that does not work as written
 
-**F6. The Agent class page's routing fallback never reaches its 404.** `cf/agent-class/index.mdx:202` returns `routeAgentRequest(request, env) || new Response("Not found", { status: 404 })` without `await`. A Promise is always truthy, so the handler returns the promise, which resolves to `null` for a non-agent path. The type checker flags it (`Promise<Response | null>` is not assignable to `Promise<Response> | Response`), and example 01 shows the `null` at run time. The Think page awaits first, correctly (`think/index.md:57`).
+**F6. The Agent class page's routing fallback never reaches its 404.** `cf/agent-class/index.mdx:200–204` returns `routeAgentRequest(request, env) || new Response("Not found", { status: 404 })` without `await`. A Promise is always truthy, so the handler returns the promise, which resolves to `null` for a non-agent path. The type checker flags it (`Promise<Response | null>` is not assignable to `Promise<Response> | Response`), and example 01 shows the `null` at run time. The Think page awaits first, correctly (`think/index.md:57–58`).
 
-**F7. Workflow classes are imported from `agents`, which does not export them.** `agents/human-in-the-loop.md:57–58` and `packages/agents/README.md:410` import `AgentWorkflow`, `AgentWorkflowEvent` and `AgentWorkflowStep` from `"agents"`. Only `agents/workflows` exports them, in 0.33.0 and on main, as `agents/workflows.md:56–57` shows. The error cascades into `waitForApproval` and `reportProgress` "not existing" on the workflow class.
+**F7. The package README imports `AgentWorkflow` from `agents`, which does not export it.** Only `agents/workflows` exports the class (`packages/agents/README.md:409`; `agents/workflows.md:58–59` imports it correctly). The error cascades into `reportProgress` "not existing" on the workflow class. The human-in-the-loop page had the same mistake in 0.33.0 and is now fixed.
 
-**F8. A Think page imports `Workspace` from Think and calls an undeclared method.** `think/multi-chat.md:78` imports `Workspace` from `@cloudflare/think`, but it comes from `@cloudflare/computer` (`think/tools.md:23`), and Think 0.23.0 does not re-export it. The same page calls `this._refreshState()` (`:97`), which no package declares.
+**F8. (Resolved in 0.38.0) A Think page imported `Workspace` from Think.** `think/multi-chat.md` now imports it from `@cloudflare/computer`, where it lives. Its call to `this._refreshState()` was reported as undeclared, but the page defines that method itself (`:152`).
 
-**F9. The `AIChatAgent` guardrail middleware uses AI SDK v3 provider types.** `cf/agent-class/communication-channels/chat/chat-agents.mdx:1527` types the middleware as `LanguageModelV3Middleware` and destructures `text` from `doGenerate()`. The `agents` package peers on `@ai-sdk/provider` ^4, where the current type is `LanguageModelV4Middleware` with a required `specificationVersion: 'v4'` (`ai` re-exports it as `LanguageModelMiddleware` with that field optional), and generate results carry `content`, not `text`. The block fails with TS2741, TS2339 and TS2322.
+**F9. The `AIChatAgent` guardrail middleware uses AI SDK v3 provider types.** `cf/agent-class/communication-channels/chat/chat-agents.mdx:1741` (and `agents/chat-agents.md:1641`) types the middleware as `LanguageModelV3Middleware` and destructures `text` from `doGenerate()`. The `agents` package peers on `@ai-sdk/provider` ^4, where the current type is `LanguageModelV4Middleware` with a required `specificationVersion: 'v4'` (`ai` re-exports it as `LanguageModelMiddleware` with that field optional), and generate results carry `content`, not `text`. The block fails with TS2741, TS2339 and TS2322.
 
-**F10. Three pages document a `hibernate` option that does not exist.** `agents/routing.md:871`, `cf/agent-class/routing.mdx:108` and `cf/agent-class/internals.mdx:479` list `static options = { hibernate: false }`, the last two saying it keeps the agent in memory while clients are connected. `AgentStaticOptions` in 0.33.0 has no `hibernate` field, the bundle never reads one, and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:411`). I found this one while re-checking the draft findings.
+**F10. Four pages document a `hibernate` option that does not exist.** `agents/routing.md:881` and `cf/agent-class/internals.mdx:502` list `hibernate` with the default `true`. `cf/agent-class/routing.mdx:108` and `cf/agent-class/websockets.mdx:74` say that `false` keeps the agent in memory. `AgentStaticOptions` in 0.38.0 has no such field (`agents/dist/agent-options-U5A2BeHS.d.ts:92`), and main has none either. A static `options` object accepts the extra key without a type error, so the setting is silently ignored. Another page agrees with the package: "there is no non-hibernating mode" (`agents/http-websockets.md:414`).
 
 **F11. Five smaller slips.**
 - *Override return type:* the `formatAgentToolInput` override returns `{ role: "user", … }` from a method, which gets no contextual type from the base class, so `role` widens to `string` and fails TS2416. It appears three times: `agents/agent-tools.md:90`, `packages/ai-chat/README.md:209` and `cf/agent-class/agent-tools.mdx:68`. Annotate the return type as `UIMessage` or write `"user" as const`.
 - *Untyped client state:* `useAgent` and `new AgentClient` without a state type parameter give `state: {}`, so reads such as `agent.state?.players` fail (11 errors in 7 blocks, including `agents/state.md`, `client-sdk.md` and `getting-started.md`).
-- *Missing `host`:* the vanilla `AgentClient` example in `packages/agents/README.md:390` omits `host`, which `AgentClientOptions` requires through `PartySocketOptions`.
-- *Unexported MCP helpers:* `cf/model-context-protocol/apis/client-api.mdx:1242` imports `isUnauthorized` and `isTransportNotImplemented` from `"agents"`. Both are internal helpers in the 0.33.0 bundle and in main's `mcp/client/errors.ts`, and no entry point exports them.
+- *Missing `host`:* the vanilla `AgentClient` example in `packages/agents/README.md:390` still omits `host`, which `AgentClientOptions` requires through `PartySocketOptions`.
+- *Unexported MCP helpers:* `cf/model-context-protocol/apis/client-api.mdx:1360` imports `isUnauthorized` and `isTransportNotImplemented` from `"agents"`. Both are internal helpers in the 0.38.0 bundle and in main's `mcp/client/errors.ts`, and no entry point exports them.
 - *Undeclared field:* `cf/tools/payments/x402/pay-from-agents-sdk.mdx:27` assigns and reads `this.x402Client` without declaring it on the class.
 
 ### Docs that drift from the release
 
-**F12. The memory concepts page imports subpaths no release exports.** `cf/concepts/conversation-state-and-memory.mdx` imports `agents/experimental/memory/session` (lines 34, 80 and 166), `…/memory/utils/compaction-helpers` (342) and `…/memory/utils` (371). None is in the 0.33.0 exports map or on main at `1a450e7`. The page warns that these paths "may change before graduation" (`:23`), and they already have.
+**F12. (Resolved) The memory concepts page imported subpaths no release exports.** Cloudflare has removed the page, and no mirrored page imports `agents/experimental/memory/…` any more.
 
-**F13. Two Think pages use APIs that exist in no release and not on main.** `cf/harnesses/think/scheduled-tasks.mdx:18` imports `defineScheduledTasks` from `@cloudflare/think`, and `cf/harnesses/think/messengers.mdx:32` imports `defineMessengers` from `@cloudflare/think/messengers`. Neither name appears in 0.23.0 or in main's sources. The repo's Think page describes a different scheduled-task API, `getScheduledTasks()` returning `ThinkScheduledTasks` (`think/index.md`, "Scheduled Tasks").
+**F13. (Resolved) Two Think pages used APIs that exist in no release.** The scheduled-tasks and messengers pages now use `getScheduledTasks()` and `getMessengers()`, which Think has.
 
-**F14. Two Think pages link an example that no longer exists.** `cf/harnesses/think/tools.mdx:401` and `cf/harnesses/think/index.mdx:390` link `github.com/cloudflare/agents/tree/main/examples/assistant`, which is absent at the tag and on main. The repo's own page links a pinned "last version" commit instead (`think/multi-chat.md:23`, `:576`).
+**F14. (Resolved) Two Think pages linked an example that no longer exists.** The links to the `assistant` example now name a pinned commit.
 
-**F15. The repo docs on main differ from the tag, and the npm package ships the tag's docs.** At main `1a450e7`, 19 `docs/agents` pages and 5 `docs/think` pages differ from the release tags (`diff -rq` against a main checkout). The `docs/` folder inside the `agents@0.33.0` npm package matches the tag mirror exactly, so the tag is the right baseline for a reader on the release. Several pages link `tree/main` URLs, which take readers to the branch instead.
+**F15. The repo docs on main differ from the tag, and the npm package ships the tag's docs.** At main `3540cc6` (2026-12-29), a `diff -rq` against the release tags lists 34 `docs/agents` pages and 5 `docs/think` pages. The `docs/` folder inside the `agents@0.38.0` npm package matches the tag mirror exactly, so the tag is the right baseline for a reader on the release. Several pages link `tree/main` URLs, which take readers to the branch instead.
 
 ### Deprecations the docs still teach
 
-**F16. `needsApproval` on `tool()` is deprecated in ai 7, and the approval docs build on it.** `agents/human-in-the-loop.md:187–245`, `agents/chat-agents.md:1100` and `think/tools.md:163` all use it. The ai 7 declaration is `@deprecated` ("Tool approval is handled on a `generateText` / `streamText` level now", `@ai-sdk/provider-utils`). It still works in 0.33.0: examples 06 and 09 show approval running the tool once and denial skipping it.
+**F16. `needsApproval` on `tool()` is deprecated in ai 7, and the approval docs build on it.** `agents/human-in-the-loop.md:202–242`, `agents/chat-agents.md:1171` and `think/tools.md:162` all use it. The ai 7 declaration is `@deprecated` ("Tool approval is handled on a `generateText` / `streamText` level now", `@ai-sdk/provider-utils`). It still works in 0.38.0: examples 06 and 09 show approval running the tool once and denial skipping it.
 
-**F17. `McpAgent` is deprecated in favor of `createMcpHandler`, and several pages still teach it.** The deprecation is stated in `agents/mcp-servers.md:277–293`, and `cf/model-context-protocol/apis/agent-api.mdx` carries a deprecation banner. Old servers still work: four `McpAgent` doc blocks on that page and the `webmcp` example initialized through `serve("/mcp")` in the probe. Example 07 verifies the replacement, a `createMcpHandler` server and an `addMcpServer` client.
+**F17. `McpAgent` is deprecated in favor of `createMcpHandler`, and several pages still teach it.** `agents/mcp-servers.md:279` states the deprecation, adding that MCP SDK v1, which `McpAgent` needs, is now an optional peer dependency, so npm no longer installs it. The Cloudflare docs page `cf/model-context-protocol/apis/agent-api.mdx` carries a deprecation banner too. Old servers still work: four `McpAgent` doc blocks on that page and the `webmcp` example initialized through `serve("/mcp")` in the probe. Example 07 verifies the replacement, a `createMcpHandler` server and an `addMcpServer` client.
 
-**F18. `workers-ai-provider` is deprecated on npm, yet Think depends on it and the docs import it.** Version 4.0.1, the latest, reads "Deprecated. Use createAI from agents/models/ai-sdk" on the npm registry. `@cloudflare/think@0.23.0` lists `workers-ai-provider ^4.0.0` as a dependency, `think/getting-started.md:32` says "Think bundles workers-ai-provider", and 16 import sites in 13 mirrored files use `createWorkersAI`.
+**F18. `workers-ai-provider` is deprecated on npm, yet Think depends on it and the docs import it.** Version 4.0.1, the latest, reads "Deprecated. Use createAI from agents/models/ai-sdk" on the npm registry. `@cloudflare/think@0.26.1` lists `workers-ai-provider ^4.0.0` as a dependency, `think/getting-started.md:32` says "Think bundles workers-ai-provider", and 16 import sites in 13 mirrored files use `createWorkersAI`.
 
 ## Corrections to the draft findings
 
@@ -191,10 +190,21 @@ The moved packages touch three claims and the runtime. I re-read each against th
 
 The `streamText` default `stopWhen = isStepCount(1)`, sits at `dist/index.d.ts:4024` and `dist/index.js:9355` in this harness's copy of `ai@7.0.173`. `COMPAT_DATE` in `scripts/workerd.mjs` stays `2026-11-03`: workerd accepts any date up to its own release, and every result above came from that setting, so I did not change what the harness tests.
 
+## Update to the 2026-12-29 pins
+
+The weekly update moved the harness to `agents@0.38.0`, `@cloudflare/think@0.26.1`, `@cloudflare/ai-chat@0.13.0` and `ai@7.1.17`, with `miniflare@5.20261217.1` as the runtime. An earlier update had moved `agents` to 0.34.0 without this page, so the comparison here is with the 0.33.0 release that the page described until now. I mirrored both doc sources again, reran `pnpm run verify`, and re-read every finding against the installed packages. The numbers above come from that run, and [its log](../../plans/reviews/fact-check-cloudflare-agents-0-38-0.md) lists each claim that changed.
+
+Three changes break code that worked on 0.33.0:
+- **Think and `agents` move together.** Think 0.23.0 accepts `agents@0.38.0` as a peer, yet it imports names that `agents/chat` no longer exports, so a bundle of the two fails. Think 0.26.1 needs `agents` 0.38.0 or later and `@cloudflare/computer` 0.10.
+- **`ContextBlocks` no longer freezes the prompt.** `freezeSystemPrompt()`, `refreshSystemPrompt()` and `reminder()` moved to `Context`, Think's context bound to a session (`think/context.md`, "What changed"). `ContextBlocks` keeps `renderSystemPrompt()`, which renders the blocks as they stand, so example 11 now keeps the first rendering itself.
+- **A model stream can stay open behind the voice pipeline.** `withVoice` stops reading a reply at the end of its text until the speech has drained. Up to 7.1.13, `ai` read ahead and closed the model's stream anyway; since 7.1.14 it does not. Example 13 relied on the old timing for one of its checks, so its test now reads the stream to its end itself.
+
+Think also tells the model when a conversation's tools change: it adds a note to the next user message, such as "The tools you can call changed since earlier in this conversation." The transcripts of examples 05 and 09 show it.
+
 ## What we could not verify
 
 Five areas stayed outside the offline harness:
-- **Workflows.** `AgentWorkflow`, `runWorkflow` and `waitForApproval` need a Workflows binding, which the harness does not configure, so two doc blocks were skipped and no example covers the S6 plan's "workflows with human pause and resume". Miniflare has a `workflows` option, so this is feasible follow-up work.
+- **Workflows.** `AgentWorkflow`, `runWorkflow` and `waitForApproval` need a Workflows binding, which the harness does not configure, so three doc blocks were skipped and no example covers the S6 plan's "workflows with human pause and resume". Miniflare has a `workflows` option, so this is feasible follow-up work.
 - **Platform services.** Containers, Browser Rendering, voice, x402 payments, email, the chat-platform messengers and OAuth MCP flows all need services or credentials.
 - **Real models.** The mock model shows that the loop, tools and persistence work, not how a provider behaves.
 - **Deployed behavior.** Eviction in Miniflare imitates hibernation; Cloudflare's own idle timing (about ten seconds, per `agents/http-websockets.md`) was not measured.
@@ -202,4 +212,4 @@ Five areas stayed outside the offline harness:
 
 ## Verdict: trust the behavior, and read the repo docs at the release tag
 
-The Cloudflare Agents SDK does what its docs describe. State, SQL, scheduling, routing, hibernation, both chat loops, tool approval and MCP all held in workerd, and no probed doc block failed. The docs are where readers lose time. They span two sites that render branches, not the release, so pages import subpaths and helpers that 0.33.0 lacks (F7, F11–F13), document an option it ignores (F10), and teach three deprecated APIs (F16–F18). Two defaults deserve a deliberate choice before launch: identity sent to clients (F3) and Think's mutating workspace tools (F4). Read the repo docs at the tag that matches your version, compile each copied example against it, await `routeAgentRequest`, and rerun `pnpm run verify` at each upgrade to catch the next drift.
+The Cloudflare Agents SDK does what its docs describe. State, SQL, scheduling, routing, hibernation, both chat loops, tool approval and MCP all held in workerd, and no probed doc block failed. The docs are where readers lose time. They span two sites that render branches, not the release, so pages import names that 0.38.0 does not export (F7, F11), document an option it ignores (F10), and teach three deprecated APIs (F16–F18). Two defaults deserve a deliberate choice before launch: identity sent to clients (F3) and Think's mutating workspace tools (F4). Read the repo docs at the tag that matches your version, compile each copied example against it, await `routeAgentRequest`, and rerun `pnpm run verify` at each upgrade to catch the next drift.

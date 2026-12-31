@@ -237,11 +237,30 @@ The Key points section restates what each section of the chapter already claims,
 | 149 | Exercise 1: the loop in the exercise (writer and reviewer, the reviewer with `EXIT_LOOP`, `maxIterations: 3`) makes 2, 4 and 6 model calls when the reviewer approves the first draft, the second draft or none; calling `exit_loop` ends the iteration with no further model call, and the workflow's sequential run makes 2 | § Exercises, 1 | ✅ | A scratch block appended to `verify/google-adk/examples/02-workflow-agents.ts` run on 2026-11-30, then restored: writer and reviewer requests were 1+1, 2+2 and 3+3. Confirms row 76 |
 | 150 | The copy of the block that the `workflow` listing shows goes to the end of the file, below the file's own checks, and the loop test is elsewhere in the same file, so the step says "the loop test in the same file" and not "further down" | § Exercises, 1 | ✅ | `verify/google-adk/examples/02-workflow-agents.ts`: the `sequential` region comes first and the loop test after the parallel block, so a copy at the end of the file lies below both |
 
+## Re-checked on ADK 2.7.0 (2026-12-29)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 151 | As of December 2026, ADK 2.7.0 marks `SequentialAgent` deprecated and logs a warning, and it ships no test model | § A workflow, § Without a key | ✅ | Rows 20 and 68, checked again on `@google/adk@2.7.0`: `verify/google-adk/examples/02-workflow-agents.ts` passes, and no class in `dist/types` is named Fake, Mock or Scripted |
+
+## Re-checked on Pi 1.11.0 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 152 | The example wrote no system prompt and defined no tool, yet its one request carries a system prompt that Pi assembled from seven sections, from a preamble to the working directory, and four tools | § A harness | ✏️ | Corrects row 92, which counted six on the older release. `verify/pi/results/transcripts/01-hello-session.json`, recorded on 1.11.0, lists `preamble`, `tools`, `rules`, `docs`, `project_context`, `model` and `cwd`. Pi's `CHANGELOG.md`, 1.9.1: "The system prompt now names the model it is sent to in a `model` section" |
+| 153 | As of December 2026, a Pi session starts with `read`, `bash`, `edit` and `write` by default, and Pi's quoted description of itself, its context, its session and its loop is unchanged | § A harness, § Key points | ✅ | Rows 45, 46, 49, 50, 88, 89, 90 and 91, checked again: the example's check "default active tools are read, bash, edit, write" passes on 1.11.0, and `how-pi-works.md` is identical at `v1.5.2` and `v1.11.0`. Read at the tag: [`coding-agent/docs/how-pi-works.md`](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/how-pi-works.md) |
+
+## Re-checked on the AI SDK 7.1.17 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 154 | The chapter's claims about `generateText` and its default of one step, and the quote from the testing guide, hold at 7.1.17 | § One call, § The loop, § Without a key, glossary | ✅ | Rows 7, 37, 65, 66 and 73, checked again on the pages mirrored at tag `ai@7.1.17` under `docs/reference/vercel-ai-sdk/source/content/docs/`: `07-reference/01-ai-sdk-core/01-generate-text.mdx` has the seven finish reasons, the `stopWhen` sentence and "Default: isStepCount(1)", and `03-ai-sdk-core/55-testing.mdx` has both quoted sentences and `MockLanguageModelV4`. Row 73 is wrong on one side point: the page does say "repeatable and deterministic", on line 22, and the row's claim holds without it |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 136 |
-| ✏️ corrected | 10 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135 and 137) |
+| ✅ confirmed | 139 |
+| ✏️ corrected | 11 (rows 26, 42, 61, 70, 85, 86, 98, 134, 135, 137 and 152) |
 | ⚠️ unverified, our judgement or recommendation, marked as ours in the text | 4 (rows 11, 41, 63 and 97) |
-| Total | 150 |
+| Total | 154 |

@@ -1,5 +1,5 @@
 // A request-aware scripted model for ADK doc examples, built on @google/adk's own BaseLlm.
-// @google/adk@2.5.0 ships no fake or mock model (its record/replay model lives in the adk-js repo's tests,
+// @google/adk@2.7.0 ships no fake or mock model (its record/replay model lives in the adk-js repo's tests,
 // not in the package), so this subclasses BaseLlm, the seam ADK's own tests use.
 // Behaviour per call (mirrors the other harnesses):
 //   1. If `set_model_response` (ADK's structured-output tool when an agent has tools and an outputSchema)
