@@ -6,9 +6,9 @@
 
 Breaking Changes: `ToolContext` has a new required field, `ownCallId`. If you build a `ToolContext` yourself, for example in a test, add it. A call that may repeat a write with an unknown outcome also no longer runs unchecked.
 
-A tool with `effect: { kind: "write" }` throws, returns `isError: true` without an `outcome`, or reports `unknown` or `partial`. Nobody then knows whether the write went out. Until now, the next call of that tool simply ran, and an email or a payment could go out twice. Within a run, and the runs that continue it, the SDK now holds that call:
+When a tool with `effect: { kind: "write" }` throws, returns `isError: true` without an `outcome`, or reports `unknown` or `partial`, nobody knows whether the write went out. Until now, the next call of that tool simply ran, and an email or a payment could go out twice. Within a run, and the runs that continue it, the SDK now holds that call:
 
-- It asks the tool's new `effect.lookUp`, with a limit of 30 seconds or your `lookUpTimeoutMs`. A write that it finds also stops the other calls of that message.
+- It asks the tool's new `effect.lookUp`, with a limit of 30 seconds or your `lookUpTimeoutMs`. A write that it finds also stops the other calls of that message that may repeat it.
 - Without a clear answer, it asks a person. The approval request lists and signs the earlier calls in `repeatOf`. A yes counts for that one call, so if the call never starts, the next one asks again.
 - When nobody can be asked, it refuses the call with the reason `POSSIBLE_REPEAT`, and the model goes on.
 
@@ -18,7 +18,7 @@ A tool with `effect: { kind: "write" }` throws, returns `isError: true` without 
 
 An identical retry of a call whose outcome allows `same_key` now runs under the first call's effect key: `ctx.callId` is the first call's id, and the new `ctx.ownCallId` is the call's own.
 
-**Store the whole `context` of a result.** Its new `openWrites` lists the writes that aren't settled, with the input that each tool ran with, whatever the stop reason, and `continueRun()` keeps the protection with it. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
+**Store the whole `context` of a result, protected like the messages.** Its new `openWrites` lists the writes that aren't settled, with the input that each tool ran with, whatever the stop reason, and `continueRun()` keeps the protection with it. A new `run()` with the old messages as `history` takes the list in its new `openWrites` option.
 
 A run reports each held call with a `write_repeat` event, and `CAPABILITIES` lists `repeat_protection_v1`. `DEFAULTS_HASH` changes, because the model reads new texts.
 
