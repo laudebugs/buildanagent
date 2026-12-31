@@ -186,7 +186,7 @@ Willison names the combination that turns an injection into a leak: an agent wit
 - An approval is more than a click: it is a pause saved as data, a decision that arrives later, and a rule for what that decision may cover. An approval is also one gate among several.
 - Our SDK, the AI SDK, the OpenAI Agents SDK and LangChain each end the run with the gated call still pending. Each keeps the paused run in a different place, so your code saves the pause and a later run resumes from the saved copy.
 - On our SDK, the AI SDK, the OpenAI Agents SDK and LangChain alike, the tool does not run before the decision, it runs exactly once after an approval, and a rejection never runs it.
-- A saved approval must cover exactly the call the reviewer saw: in our November 2026 test, an edited saved call ran on the AI SDK 7.0.173, with no secret set, and on the OpenAI Agents SDK 0.22.0, and it still works on 0.25.0.
+- A saved approval must cover exactly the call the reviewer saw: in our November 2026 test, an edited saved call ran on the AI SDK 7.0.173, with no secret set, and on the OpenAI Agents SDK 0.22.0, and the OpenAI edit still works on 0.25.0.
 - Our SDK signs every pause it writes and rejected the answer to an edited call, though the signature protects the decision, not the reviewer's judgment.
 - A safe SDK, or a safe server around an unsafe one, binds the decision to the exact call, checks the call again when the run resumes, learns who decided from the session, and lets a decision count once.
 - A guardrail is a check beside the agent that looks at one place: the user's input, the model's final answer or a tool call about to run. OpenAI's guide recommends several together, and an approval is the one that asks a person.

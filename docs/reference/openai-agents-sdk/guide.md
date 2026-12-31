@@ -53,7 +53,7 @@ console.log(result.finalOutput);
 
 Only `name` is required. The docs table marks `instructions` required too, but `AgentOptions` makes it optional, and the SDK's JSDoc only "strongly recommends" it (fact-check, F2). Per-run options such as `maxTurns`, `session`, `signal` and `context` go to `run()`, and runner-wide defaults such as `modelProvider`, `tracingDisabled` and the guardrails go to `new Runner(...)` (`running-agents.mdx`).
 
-By default, a function tool that exceeds its `timeoutMs` can keep working after the run has moved on or failed. Since 0.25.0 a non-streaming run can pass `cooperativeCancellation: true`, and the runner then waits for a timed-out tool to settle. It also checks for cancellation between the runner's steps, and you must pass it again when you resume a run. In a scratch run, we gave a tool a 100 ms limit and 400 ms of work. By default the run rejected while the tool was still working. With the option, it rejected after the tool had finished. A tool that ignores its abort signal can hold such a run open forever, so give each tool a way to stop. The option is in the typings and on no docs page (`agents-core dist/run.d.ts`).
+By default, a function tool that exceeds its `timeoutMs` can keep working after the run has moved on or failed. Since 0.25.0 a non-streaming run can pass `cooperativeCancellation: true`, and the runner then waits for a timed-out tool to settle. The runner also checks for cancellation between its steps. Pass the option again when you resume a run. In a scratch run, we gave a tool a 100 ms limit and 400 ms of work. By default the run rejected while the tool was still working. With the option, it rejected after the tool had finished. A tool that ignores its abort signal can hold such a run open forever, so give each tool a way to stop. The option is in the typings and on no docs page (`agents-core dist/run.d.ts`).
 
 ## 5. Function tools run your code; hosted tools run on OpenAI
 
@@ -209,7 +209,7 @@ pnpm install && pnpm --filter @buildanagent/verify-openai-agents-sdk test
 | `08-max-turns.ts` | `MaxTurnsExceededError` and its `state` |
 | `09-triage-agent.ts` | The capstone, combining all of the above |
 
-The harness holds five more, `10` to `14`, which back the book.
+The harness holds five more, `10` to `14`, written for the book.
 
 ## Conclusion: own the gates and the defaults, and the SDK does the rest
 
