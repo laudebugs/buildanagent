@@ -1,5 +1,5 @@
 // Shared helpers for the verified ADK examples: assertions, a scripted model and a run helper.
-// @google/adk@2.5.0 ships no fake model, so ScriptedLlm subclasses its BaseLlm, the seam ADK's own
+// @google/adk@2.7.0 ships no fake model, so ScriptedLlm subclasses its BaseLlm, the seam ADK's own
 // tests use. Each test passes a script: a function from the request (and call number) to the response.
 import type { BaseLlmConnection, Event, LlmRequest, LlmResponse, Runner } from "@google/adk";
 import { BaseLlm } from "@google/adk";

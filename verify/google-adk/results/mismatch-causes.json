@@ -45,5 +45,12 @@
       "docs__integrations__zespan__01"
     ],
     "example": "docs/integrations/zespan.md:163 Type '(city: string) => object' is not assignable to type 'ToolUnion'."
+  },
+  "call-shape": {
+    "errors": 1,
+    "files": [
+      "js__samples__auth__agent"
+    ],
+    "example": "adk-js/samples/auth/agent.ts:222 Object literal may only specify known properties, and 'type' does not exist in type 'ExtendedOAuth2'."
   }
 }
