@@ -284,7 +284,7 @@ A step is a look at the page, a read of its cookies, or a change of what the win
 - **`onHandoffEnd` and `releaseHandoff`** fail with `shell_failed`, but the profile is open already.
 - **`restoreHandoffs`** fails with `shell_failed`, and the profiles stay locked.
 
-Two reads fail no call. When the cookies can't be read before a handoff, the handoff goes on. A new cookie then can't confirm the sign-in, so it ends `unknown` instead of `confirmed`. When the page can't be read after a restart, the window gets no address for the step.
+Two reads fail no call. When the cookies can't be read before a handoff, the handoff goes on. A new cookie then can't confirm the sign-in, so it ends `unknown` instead of `confirmed`. When the page can't be read after a restart, a cancel can close more pages than needed.
 
 A slow window can show a handoff that has failed by then. The broker tells it again that the turn is over, and hides what fields hold until a page loads anew.
 
@@ -292,7 +292,7 @@ If the window can't end a handoff, it may go on asking the person to type, altho
 
 #### An address with a secret goes only to the window
 
-The details are signed, stored in the log and sent to connected programs. If the address to open outside holds a known secret, the details leave it out, and only the window gets it. An address of more than 2,048 characters is left out too, because a signed request can't hold it.
+The details are signed, stored in the log and sent to connected programs. If the address to open outside holds a known secret, the details leave it out, and only the window gets it. After a restart, the window doesn't have it either. An address of more than 2,048 characters is left out too, because a signed request can't hold it.
 
 #### After a restart, the app names the handoffs that still wait
 
@@ -302,7 +302,7 @@ A new broker knows no handoff. Store `hadLoginCookie` with the handoff's id. Tak
 await broker.restoreHandoffs(waiting);
 ```
 
-The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a new cookie can't confirm a sign-in, so it ends `unknown` instead of `confirmed`. When the details hold no address, the broker looks at the page once. If the page asks for a step of the same kind on the same site, the window gets the address that it names now, unless it names several. The broker can't tell whether that is the step that was handed over, so the window can show the address of another company. The agent sees nothing of that. The broker opens no page, so bring the window's page back first.
+The profiles are locked as soon as you make the call, so make it before the agent can use the broker. Without `hadLoginCookie`, a new cookie can't confirm a sign-in, so it ends `unknown` instead of `confirmed`. When the details hold no address, the window shows none either, because the broker can't tell which step of the page it was. The person then goes on from the page itself. The broker opens no page, so bring the window's page back first.
 
 Pass only handoffs that still wait. If you restore one that has already ended, its profile stays locked until you call `releaseHandoff` with its id.
 

@@ -1572,54 +1572,20 @@ describe("after a restart", () => {
     assert.equal(await broker.checkHandoff({ id: "c1" }), "unknown");
   });
 
-  test("an address that held a secret comes from the page, and the agent sees nothing of it", async () => {
-    const externalUrl = `https://accounts.example/?t=${SECRET}`;
+  test.each([
+    ["one that held a secret", `https://accounts.example/?t=${SECRET}`],
+    ["one that may not open", "http://accounts.example/"],
+  ])("the window shows no address when the details hold none, as for %s", async (_what, externalUrl) => {
     const setup = { pages: [pageWith({ kind: "oauth", externalUrl })] };
     const { broker, shell, waiting } = await restarted(setup, `${SHOP}/obstacle`);
     assert.equal(waiting.details.externalUrl, undefined);
-    assert.equal(await broker.restoreHandoffs([waiting]), undefined);
-    assert.equal(shell.shownHandoffs[0]?.obstacle?.externalUrl, externalUrl);
+    await broker.restoreHandoffs([waiting]);
+    assert.deepEqual(shell.shownHandoffs, [{ partition: "auth", site: SHOP, obstacle: { kind: "oauth" } }]);
   });
 
-  test.each([
-    ["asks for something else", { ...pageWith({ kind: "login", externalUrl: "https://accounts.example/" }) }],
-    ["is off the list", { ...STRANGER, obstacles: [{ kind: "oauth", externalUrl: "https://evil.test/login" }] }],
-    ["names an address that may not open", pageWith({ kind: "oauth", externalUrl: "http://accounts.example/" })],
-  ] as const)("a page that %s gives the window no address", async (_what, page) => {
+  test("the window doesn't show another company's address when the step is gone", async () => {
+    const page = pageWith({ kind: "oauth", externalUrl: "https://id.example/" });
     const { broker, shell } = setUp({ pages: [page] });
-    await personOpens(shell, page.url);
-    await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
-    assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "oauth" });
-  });
-
-  test.each([
-    ["beside other obstacles gives the window its address", ["https://a.example/"], "https://a.example/"],
-    [
-      "with two of the kind gives none, because nobody knows which",
-      ["https://a.example/", "https://b.example/"],
-      undefined,
-    ],
-  ] as const)("a page %s", async (_what, addresses, expected) => {
-    const obstacles: Obstacle[] = [
-      { kind: "login" },
-      ...addresses.map((externalUrl) => ({ kind: "oauth", externalUrl }) as const),
-      { kind: "payment", externalUrl: "https://pay.example/" },
-    ];
-    const { broker, shell } = setUp({ pages: [{ ...CART, obstacles }] });
-    await personOpens(shell, CART.url);
-    await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
-    assert.equal(shell.shownHandoffs[0]?.obstacle?.externalUrl, expected);
-  });
-
-  test("a page of another site gives the window no address", async () => {
-    const page: FakePage = {
-      url: "https://b.example/",
-      obstacles: [{ kind: "oauth", externalUrl: "https://b-idp.example/" }],
-    };
-    const { broker, shell } = setUp({
-      pages: [page],
-      options: { sites: { public: [], auth: ["shop.example", "b.example"] } },
-    });
     await personOpens(shell, page.url);
     await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }]);
     assert.deepEqual(shell.shownHandoffs[0]?.obstacle, { kind: "oauth" });
@@ -1629,9 +1595,16 @@ describe("after a restart", () => {
     ["nothing follows", false],
     ["another handoff follows", true],
   ])("a handoff that ends while it is restored isn't shown, when %s", async (_what, isFollowed) => {
-    const secrets = Promise.withResolvers<readonly string[]>();
+    const read = Promise.withResolvers<void>();
     let waits = false;
-    const { broker, shell, calls } = setUp({ options: { secrets: () => (waits ? secrets.promise : []) } });
+    const { broker, shell, calls } = setUp({
+      change: (fake) => ({
+        snapshotAccessibility: async (options) => {
+          if (waits) await read.promise;
+          return fake.snapshotAccessibility(options);
+        },
+      }),
+    });
     await personOpens(shell, LOGIN.url);
     waits = true;
     const restoring = broker.restoreHandoffs([{ handoffId: "c1", details: LOGIN_DETAILS }]);
@@ -1640,26 +1613,10 @@ describe("after a restart", () => {
     if (isFollowed) await broker.handOver({ partition: "auth", handoffId: "c2" });
     const shownBefore = [...shell.shownHandoffs];
     calls.length = 0;
-    secrets.resolve([]);
+    read.resolve();
     await restoring;
     assert.ok(!calls.includes("setHandoffState"));
     assert.deepEqual(shell.shownHandoffs, shownBefore);
-  });
-
-  test("an address that can hold a secret stays out of the error while the secrets can't be read", async () => {
-    const externalUrl = `https://accounts.example/?t=${SECRET}`;
-    const { broker, shell } = setUp({
-      pages: [pageWith({ kind: "oauth", externalUrl })],
-      options: { secrets: () => Promise.reject(new Error("vault locked")) },
-      change: () => ({
-        setHandoffState: ({ obstacle }) => Promise.reject(new Error(`can't show ${obstacle?.externalUrl}`)),
-      }),
-    });
-    await personOpens(shell, `${SHOP}/obstacle`);
-    const waiting = [{ handoffId: "c1", details: { ...LOGIN_DETAILS, obstacle: "oauth" } }];
-    const { cause } = await rejects(broker.restoreHandoffs(waiting), "shell_failed");
-    assert.doesNotMatch(String(cause), /4711/);
-    assert.match(String(cause), /left out/);
   });
 
   test("a new broker shows an open page without what its fields hold, until it loads anew", async () => {
@@ -1747,6 +1704,14 @@ describe("after a restart", () => {
     await broker.restoreHandoffs([{ handoffId: "c1", details: { ...LOGIN_DETAILS, externalUrl } }]);
     assert.equal(shell.shownHandoffs[0]?.obstacle?.externalUrl, externalUrl);
     assert.deepEqual(calls, ["setHandoffState"]);
+  });
+
+  test("a page that can't be read doesn't stop a restore", async () => {
+    const { broker, shell } = setUp({
+      change: () => ({ snapshotAccessibility: () => Promise.reject(new Error("the tab crashed")) }),
+    });
+    await broker.restoreHandoffs([{ handoffId: "c1", details: LOGIN_DETAILS }]);
+    assert.equal(shell.shownHandoffs.length, 1);
   });
 
   test("a window that fails leaves the profile locked, and the app can try again", async () => {

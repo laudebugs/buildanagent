@@ -282,9 +282,8 @@ export interface BrowserBroker {
   readonly onHandoffEnd: (end: EndedHandoff) => Promise<void>;
   /**
    * Locks the profiles again after a restart, and shows the handoffs in the window. Pass each handoff that still waits.
-   * If the details hold no address, the broker looks at the page once. If the page asks for a step of the same kind on
-   * the same site, the window gets the address that it names now, unless it names several. The broker can't tell whether
-   * that is the step that was handed over. It opens no page, so bring the page back first.
+   * If the details hold no address, the window shows none either, because the broker can't tell which step of the page
+   * it was. The broker opens no page, so bring the page back first.
    *
    * It rejects with `invalid_handoff`, and locks nothing, when an entry is broken or a profile would get two handoffs.
    * When the shell fails, it rejects with `shell_failed`, and the profiles stay locked.
@@ -1061,34 +1060,18 @@ class ListedSitesBroker implements BrowserBroker {
     return this.#shellStep(stop, (signal) => this.#look({ partition, maxNodes: 0 }, signal));
   }
 
-  /** Shows a handoff again after a restart, unless it has ended by then. */
+  /**
+   * Shows a handoff again after a restart, unless it has ended by then. When its details hold no address, the window gets
+   * none, because nobody knows which step of the page it was.
+   */
   async #showRestored(handoff: Handoff, stop: AbortSignal): Promise<void> {
     const { details, obstacle } = handoff;
-    if (obstacle.externalUrl !== undefined) return this.#showHandoff(details, obstacle, stop, []);
-    const secrets = await this.#readSecrets(stop).catch(() => undefined);
-    const obstacleToShow = await this.#withAddressOfPage(handoff, stop);
-    if (this.#profiles[details.partition].handoff !== handoff) return;
-    try {
-      await this.#showHandoff(details, obstacleToShow, stop, secrets ?? []);
-    } catch (error) {
-      if (secrets !== undefined || !isBrowserBoundaryError(error)) throw error;
-      // The shell can repeat the address in its error.
-      throw withoutCause(error);
+    if (obstacle.externalUrl === undefined) {
+      // The look only teaches the broker the page's address, so that a cancel closes no more pages than it must.
+      await this.#lookInTime(details.partition, stop).catch(() => undefined);
+      if (this.#profiles[details.partition].handoff !== handoff) return;
     }
-  }
-
-  /**
-   * The obstacle of a handoff, with the address that its page names now if the page asks for a step of the same kind.
-   * That can be another step, because the details say only that they hold no address. With several steps of the kind, it
-   * leaves the address out.
-   */
-  async #withAddressOfPage({ details, obstacle }: Handoff, stop: AbortSignal): Promise<Obstacle> {
-    // The person can do without the address, so a page that can't be read only leaves it out.
-    const page = await this.#pageNow(details.partition, stop).catch(() => undefined);
-    const sameKind = page?.origin === details.site ? page.obstacles.filter(({ kind }) => kind === obstacle.kind) : [];
-    const externalUrl = sameKind.length === 1 ? sameKind[0]?.externalUrl : undefined;
-    if (externalUrl === undefined || !mayBeStep(externalUrl)) return obstacle;
-    return { ...obstacle, externalUrl: new URL(externalUrl).href };
+    await this.#showHandoff(details, obstacle, stop, []);
   }
 
   /**
