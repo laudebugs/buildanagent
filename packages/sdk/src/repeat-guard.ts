@@ -131,12 +131,16 @@ async function lookUpAll(
   if (run.signal.aborted) return undefined;
   const withFinding = (kind: Finding["kind"]) => writes.filter((_, index) => findings[index]?.kind === kind);
   const inEffect = withFinding("in_effect");
-  const notInEffect = withFinding("not_in_effect");
+  // A write that another call has settled meanwhile stays as that call left it, whatever this look-up showed.
+  const isUnsettled = (write: OpenWrite) => !open.isFound(write) && !open.isRetried(write);
+  const notInEffect = withFinding("not_in_effect").filter(isUnsettled);
   const settled = writes.filter((write) => inEffect.includes(write) || notInEffect.includes(write));
   if (settled.length > 0) run.onSettled(settled);
   open.markFound(idsOf(inEffect));
   open.settle(idsOf(notInEffect));
-  const unresolved = findings.flatMap((finding) => (finding.kind === "open" ? [finding.write] : []));
+  const unresolved = findings.flatMap((finding) =>
+    finding.kind === "open" && isUnsettled(finding.write) ? [finding.write] : [],
+  );
   open.update(unresolved);
   return { inEffect, notInEffect, unresolved };
 }

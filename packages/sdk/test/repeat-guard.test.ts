@@ -112,6 +112,26 @@ describe("a call doesn't run", () => {
     assert.deepEqual(open.list(), []);
   });
 
+  test("when another call's look-up finds the write first, whatever its own then shows", async () => {
+    for (const late of ["not_found", outcome("unknown")] as const) {
+      const open = new OpenWrites([first]);
+      const { run } = lookUpRun(new AbortController().signal);
+      let answer: (result: typeof late) => void = () => {};
+      const slow = lookingUp(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const waiting = settleOrDecide(open, { tool: slow, input: CAROL, allowed: NONE }, run);
+      await settleOrDecide(open, { tool: answers(outcome("applied")), input: CAROL, allowed: NONE }, run);
+      answer(late);
+      // Nothing is settled by it, so the caller looks again and finds the write marked.
+      assert.deepEqual(await waiting, { kind: "not_in_effect", writes: [] });
+      assert.equal((await settleOrDecide(open, { tool: slow, input: CAROL, allowed: NONE }, run)).kind, "found");
+    }
+  });
+
   test("when only one of two writes is found, and the other stays open", async () => {
     const open = new OpenWrites([first, second]);
     const { run } = lookUpRun(new AbortController().signal);
