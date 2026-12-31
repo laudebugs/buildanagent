@@ -279,7 +279,8 @@ export interface BrowserBroker {
    * - `element_not_usable`: the element is disabled or covered, or it is such a box and the agent wasn't shown its state.
    *   After a handoff, the snapshots of a page show no states until it loads anew.
    *
-   * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. A
+   * `shell_failed` means that nobody knows whether the click was done, unless the message says that nothing was. With
+   * `snapshot_not_cleaned`, the shell gave no readable page before the click, and nothing was done. A
    * click can open a page of any site. If that site isn't listed, it has got the request, and the agent reads nothing
    * of the page. Fills, texts, clicks and scrolls in one profile run one after another.
    */
@@ -499,6 +500,13 @@ const refused = (reason: string) => new BrowserBoundaryError("egress_host_blocke
 
 const notCleaned = (message: string, cause: unknown) =>
   new BrowserBoundaryError("snapshot_not_cleaned", message, { cause });
+
+/** Throws the error of a look before an action, and says that nothing was done yet. */
+function rethrowAsNothingDone(error: unknown): never {
+  if (!isBrowserBoundaryError(error) || !["shell_failed", "snapshot_not_cleaned"].includes(error.code)) throw error;
+  const message = "The browser couldn't show the page before the action. Nothing was done. Take a new snapshot.";
+  throw new BrowserBoundaryError(error.code, message, { cause: error.cause });
+}
 
 const storeFailed = (cause: unknown) =>
   new BrowserBoundaryError("secret_store_failed", "The password store gave no usable answer, so nothing was typed.", {
@@ -1261,7 +1269,7 @@ class ListedSitesBroker implements BrowserBroker {
     const profile = this.#profiles[partition];
     this.#requireReadable(profile.showing?.blocked, partition, undefined);
     const request = { partition, ...(maxNodes === undefined ? {} : { maxNodes }) };
-    const look = (signal: AbortSignal) => this.#look(request, signal);
+    const look = (signal: AbortSignal) => this.#look(request, signal).catch(rethrowAsNothingDone);
     const { snapshot, view, blocked } = await this.#shellStep(stop, look, "Nothing was done.");
     this.#requireReadable(blocked, partition, undefined);
     this.#requireNotLeft(view);

@@ -1335,6 +1335,27 @@ describe("a shell that fails", () => {
     assert.match((await clicked).message, /Nobody knows whether the action was done/);
   });
 
+  test.each([
+    ["rejects", "shell_failed", () => Promise.reject(new Error("the tab crashed"))],
+    ["finds no readable page", "snapshot_not_cleaned", async () => ({ nodes: "none" })],
+  ] as const)("a look that %s says that nothing was done", async (_what, code, answer) => {
+    let isBroken = false;
+    const { broker, click, typeText, shell } = await setUp({
+      changeShell: (fake) => ({
+        snapshotAccessibility: (options) => (isBroken ? (answer() as never) : fake.snapshotAccessibility(options)),
+      }),
+    });
+    isBroken = true;
+    const scroll = () => broker.scroll({ sessionId: SESSION, partition: "auth", direction: "down" });
+    for (const act of [click, typeText, scroll]) {
+      const error = await rejects(act(), code);
+      assert.match(error.message, /Nothing was done/);
+      assert.doesNotMatch(error.message, /part of what was asked/);
+      assert.ok(error.cause);
+    }
+    assertUntouched(shell);
+  });
+
   test("a look that hangs fails after the limit, and nothing was done", async () => {
     let hangs = false;
     const { click, shell } = await setUp({
