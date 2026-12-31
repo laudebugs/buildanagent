@@ -164,20 +164,20 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 
 **How an action runs.** The caller names the element's `ref`, the role and the name that the agent read, the state of a tick box, the sites, and the obstacles that stop the action. The shell compares the element and its sites with the page in one step with the action, and the obstacles and covers as late as it can. `isDone: false` with a reason means that nothing was clicked, typed or pressed. A rejection means that nobody knows, and nothing of the call may follow after it.
 
-**Several obstacles on one page.** The owner decided that a snapshot names them all, the order, what counts as done, and the last two points below. The rest is the builder's proposal:
+**Several obstacles on one page.** The owner decided that a snapshot names them all, the order, and that a sign-in counts as done although a payment is still open. The owner also decided that a step without an address isn't replaced by another company's sign-in, and that a restart shows no address that the request doesn't hold. The rest is the builder's proposal:
 
 - The broker lists them in one order, whatever order the shell gives: `login`, `oauth`, `mfa`, `captcha`, `payment`. The steps of a sign-in come first, because signing in often changes the rest of the page. A human check comes after them, because it is often a part of their form. A payment is last.
 - Two obstacles of one kind both count when they open different addresses, such as the sign-ins through two companies. Each step has its own number.
 - A handoff is about one obstacle. Without more, it is the first one that may be handed over in the profile, so in `public` it is the `captcha`. A tool can name another one in `obstacle`. The signed request and the window name only that one.
 - When the person says "finished", only the obstacle that was handed over is judged. A sign-in is confirmed although a payment remains, and a human check although a sign-in remains. A sign-in still needs that the page asks for no other sign-in step and no human check. The next snapshot names what is left, and the agent can hand it over then.
-- An obstacle without a step's number, passed on from a snapshot as it is, hands over the one without a number. When each obstacle of the kind has a number, the handoff is refused, because each can be another step than the one that the agent read.
-- After a restart, the window shows the address from the signed request, or none. The broker still looks at the page once then, but only to learn its address for a later cancel.
 
 **Proposals by the builder, which the owner was not asked about:**
 
+- An obstacle without a step's number hands over the first one without a number. When each obstacle of the kind has a number, the handoff is refused, because each can be another step than the one that the agent read.
+- After a restart, the broker still looks at the page once when the signed request holds no address. It only learns the page's address for a later cancel.
 - The five reasons are `element_gone`, `element_changed`, `site_changed`, `obstacle` and `not_usable`. When several hold, a shell gives any of them.
 - `prevented` lists what the shell stopped: `download`, `dialog`, `file_picker`, `other_app` or `new_window`. `dialog` covers everything that the browser itself shows and that waits for an answer: a question for a permission, the print window, a passkey or its own payment sheet too.
-- A shell stops a file picker at all times too, as the other effects.
+- A shell stops a file picker at all times too, like a download or a dialog box.
 - An empty new window that gets its address later stays hidden, and the address opens in place of the shown page.
 - A box is hidden when a click at its place doesn't reach it.
 - A shell clicks no link inside a hidden box's label.
@@ -195,6 +195,18 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 - Scrolling to a disabled or covered element works.
 - `movesDuringFill` and `movesDuringFillTo` are now `movesDuringCall` and `movesDuringCallTo`.
 
+**Still open, for the owner.** The review of 2026-12-31 found these. Nothing was changed for them:
+
+- Two steps without a number look the same, for example two sign-ins with an `http` address. A handoff can then be about the other one. Should it be refused, should the addresses be compared, or is it enough to document this?
+- A tool that names only the kind of an obstacle is refused when that obstacle has a number, even if it is the only one of its kind. Should it be handed over then?
+- After a cancelled handoff, a page that fails to load stays closed. The agent reads that a person cancelled, and not that the page didn't load. Should it read about the failed load?
+- On a page that failed to load, `handOver()` says that the page asks for nothing that only a person can do. Should it say that the page didn't load?
+- After a restart, the broker looks at the page only when the signed request holds no address, and before the window tells the person. Should it look after every restart and tell the person first, or not look at all?
+- Enter isn't pressed after any change of the text. The owner's answer names only a shortened text. Should the rule cover every change?
+- When the person says "finished" on a page that didn't load, the result is `unknown`. Is that right?
+- A failed load is reported as an ordinary `loaded`, and the broker drops what a shell lists for that page. Is that right?
+- The names in the table below.
+
 **Names that nobody has approved yet.** The owner approved the broker's names in the ninety-eighth round, and those listed under 2026-12-31. No question has named these:
 
 | Where | Names |
@@ -205,7 +217,7 @@ A shell can now click, scroll and type ordinary text through `clickElement()`, `
 | Reasons | `element_gone`, `element_changed`, `site_changed`, `obstacle`, `not_usable` |
 | Stopped effects | `download`, `dialog`, `file_picker`, `other_app`, `new_window` |
 | Types and lists | `ElementTarget`, `ElementClick`, `TextEntry`, `WindowScroll`, `PageScroll`, `ActionRefused`, `ActionRefusal`, `ActionDone`, `ClickDone`, `TextEntryDone`, `ScrollDone`, `PreventedEffect`, `ACTION_REFUSALS`, `PREVENTED_EFFECTS` |
-| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `obstacles`, `hiddenBoxes` with `label_visible`, `label_hidden` and `labelOf`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
+| `FakePage` | `choices`, `onClick`, `onEnter`, `onInput`, `unusable` with `disabled`, `covered` and `read_only`, `heightInWindows`, `changesDuringCall`, `hiddenBoxes` with `label_visible`, `label_hidden` and `labelOf`, `failsToLoad`, `movesDuringCall`, and in a frame `movesDuringCallTo` |
 | `FakeEffect` | `opens`, `wantsNewWindow`, `setsOff`, `comesLater`, `showsPassword` |
 | `FakePageChange` | `elements`, `unusable`, `obstacle`, `movesFocusTo` |
 | `FakeShell` | `changePage()`, `clicked`, `enterPressedIn`, `scrollPosition()` |

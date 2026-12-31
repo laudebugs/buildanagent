@@ -347,9 +347,9 @@ export interface TextEntryDone extends ActionDone {
   readonly holdsText: boolean;
   /**
    * Why the shell didn't press Enter although it was asked to. The text is in the field, but something changed before
-   * Enter, for example because the page answered the text with a payment form. When only the text is another one, it is
-   * `element_changed`, so that the agent looks again first. Left out when the shell pressed Enter, and when it wasn't
-   * asked to.
+   * Enter, for example because the page answered the text with a payment form. When only the text has changed,
+   * the reason is `element_changed`, so that the agent looks again first. Left out when the shell pressed Enter, and
+   * when it wasn't asked to.
    */
   readonly enterRefused?: ActionRefusal;
 }
@@ -528,8 +528,8 @@ export interface BrowserShellAdapter {
    * field holds exactly `text`. If one fails, it leaves the field as it is, doesn't press Enter, and gives the reason in
    * `enterRefused`. Enter goes to this field only, also when the page has moved the focus to another element.
    *
-   * The shell doesn't wait for a page that is slow to answer the text. So Enter can come right before a payment form that
-   * the page shows a moment later.
+   * The shell doesn't wait for a page that is slow to answer the text. So Enter can come right before the page shows a
+   * payment form or rewrites the text.
    */
   readonly enterText: (entry: TextEntry) => Promise<TextEntryDone | ActionRefused>;
 

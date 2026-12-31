@@ -96,10 +96,7 @@ export interface NumberedObstacle {
   readonly stepNumber: number | undefined;
 }
 
-/**
- * The obstacle that a tool asked for, or `undefined` when the page doesn't have it. One without a number is never taken
- * for one that has a number, because that can be the sign-in of another company.
- */
+/** The obstacle that a tool asked for, or `undefined` when the page doesn't have it. */
 const findWanted = (
   found: readonly NumberedObstacle[],
   wanted: NonNullable<HandoffTarget["obstacle"]>,
