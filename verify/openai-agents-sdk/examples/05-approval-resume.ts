@@ -108,34 +108,41 @@ function setupMcp() {
   const { agent, executed } = setupMcp();
   const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
   const pending = first?.interruptions[0];
-  check(first !== undefined && pending !== undefined, "a local MCP call pauses under mcpConfig.toolNeedsApproval");
+  check(pending !== undefined, "a local MCP call pauses under mcpConfig.toolNeedsApproval");
 
-  first.state.approve(pending);
-  const approvedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
-  const pausedAgain = await runner.run(agent, approvedBeforeSaving).catch(onBadReply);
+  let savedAgain: string | undefined; // the state at the second pause; it stays undefined when the run doesn't pause again
+  if (first !== undefined && pending !== undefined) {
+    first.state.approve(pending);
+    const approvedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
+    const resumed = await runner.run(agent, approvedBeforeSaving).catch(onBadReply);
+    if (resumed?.interruptions.length === 1) savedAgain = JSON.stringify(resumed.state);
+  }
   check(
-    pausedAgain?.interruptions.length === 1 && executed.length === 0,
+    savedAgain !== undefined && executed.length === 0,
     "an approval saved with the run doesn't count: the run pauses again and the MCP tool never ran",
   );
 
-  const restored = await RunState.fromString(agent, JSON.stringify(pausedAgain.state));
-  for (const call of restored.getInterruptions()) restored.approve(call);
-  const finished = await runner.run(agent, restored).catch(onBadReply);
+  let finished = false;
+  if (savedAgain !== undefined) {
+    const restored = await RunState.fromString(agent, savedAgain);
+    for (const call of restored.getInterruptions()) restored.approve(call);
+    finished = (await runner.run(agent, restored).catch(onBadReply))?.interruptions.length === 0;
+  }
   check(JSON.stringify(executed) === JSON.stringify(["A-1"]), "approved after restoring, the MCP tool executes once");
-  check(finished?.interruptions.length === 0, "the resumed run finishes");
+  check(finished, "the resumed run finishes");
 }
 // d) MCP: a rejection given before saving survives.
 {
   const { agent, executed } = setupMcp();
   const first = await runner.run(agent, "Refund order A-1").catch(onBadReply);
   const pending = first?.interruptions[0];
-  check(first !== undefined && pending !== undefined, "the MCP call pauses again in a new run");
+  check(pending !== undefined, "the MCP call pauses again in a new run");
 
-  first.state.reject(pending);
-  const rejectedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
-  const finished = await runner.run(agent, rejectedBeforeSaving).catch(onBadReply);
-  check(
-    finished?.interruptions.length === 0 && executed.length === 0,
-    "a saved rejection counts: the run finishes and the MCP tool never ran",
-  );
+  let finished = false;
+  if (first !== undefined && pending !== undefined) {
+    first.state.reject(pending);
+    const rejectedBeforeSaving = await RunState.fromString(agent, JSON.stringify(first.state));
+    finished = (await runner.run(agent, rejectedBeforeSaving).catch(onBadReply))?.interruptions.length === 0;
+  }
+  check(finished && executed.length === 0, "a saved rejection counts: the run finishes and the MCP tool never ran");
 }

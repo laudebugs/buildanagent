@@ -253,13 +253,13 @@
     },
     {
       "kind": "check",
-      "line": 116,
+      "line": 120,
       "message": "an approval saved with the run doesn't count: the run pauses again and the MCP tool never ran",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 123,
+      "line": 129,
       "model": "model-3",
       "repeated": 2,
       "messages": [
@@ -286,7 +286,7 @@
     },
     {
       "kind": "response",
-      "line": 123,
+      "line": 129,
       "model": "model-3",
       "message": {
         "role": "assistant",
@@ -301,19 +301,19 @@
     },
     {
       "kind": "check",
-      "line": 124,
+      "line": 131,
       "message": "approved after restoring, the MCP tool executes once",
       "pass": true
     },
     {
       "kind": "check",
-      "line": 125,
+      "line": 132,
       "message": "the resumed run finishes",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 130,
+      "line": 137,
       "model": "model-4",
       "repeated": 0,
       "messages": [
@@ -333,7 +333,7 @@
     },
     {
       "kind": "response",
-      "line": 130,
+      "line": 137,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -352,13 +352,13 @@
     },
     {
       "kind": "check",
-      "line": 132,
+      "line": 139,
       "message": "the MCP call pauses again in a new run",
       "pass": true
     },
     {
       "kind": "request",
-      "line": 136,
+      "line": 145,
       "model": "model-4",
       "repeated": 2,
       "messages": [
@@ -380,7 +380,7 @@
     },
     {
       "kind": "response",
-      "line": 136,
+      "line": 145,
       "model": "model-4",
       "message": {
         "role": "assistant",
@@ -395,7 +395,7 @@
     },
     {
       "kind": "check",
-      "line": 137,
+      "line": 147,
       "message": "a saved rejection counts: the run finishes and the MCP tool never ran",
       "pass": true
     }
