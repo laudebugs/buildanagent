@@ -25,6 +25,7 @@ const CONCURRENCY = Number(process.env.EXAMPLE_CONCURRENCY ?? 4);
 const root = resolve(".");
 const repoRoot = resolve(root, "../..");
 // Results are committed, so they name files from the repo root and never by this machine's checkout path.
+// Temp paths in `tail` stay; the drift check ignores that field.
 const stripRepoRoot = (text) => text.replaceAll(`${repoRoot}/`, "");
 // Resolve tsx from the workspace (pnpm keeps shared dev tools at the repo root).
 const TSX = import.meta.resolve("tsx");
@@ -64,9 +65,9 @@ await mkdir("results", { recursive: true });
 
 async function runOne(t) {
   const code = await readFile(t.file, "utf8");
-  const file = relative(repoRoot, t.file);
+  const repoFile = relative(repoRoot, t.file);
   const ext = needsExternal(code);
-  if (ext) return { ...t, file, outcome: "skipped", reason: ext };
+  if (ext) return { ...t, file: repoFile, outcome: "skipped", reason: ext };
   const cwd = await mkdtemp(join(tmpdir(), `pi-ex-${t.id}-`));
   await cp(join(root, "fixtures"), cwd, { recursive: true });
   const agentDir = join(cwd, ".pi-agent");
@@ -124,7 +125,7 @@ async function runOne(t) {
         : "ran-no-model";
   return {
     ...t,
-    file,
+    file: repoFile,
     outcome,
     blockedHost: blocked,
     exit: result.exit,
