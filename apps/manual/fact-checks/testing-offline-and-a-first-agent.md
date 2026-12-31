@@ -164,11 +164,17 @@ T92a replaced the reads that stopped a local run early with guards. It added fou
 | --- | --- | --- | --- | --- |
 | 86 | ADK 2.7.0 ships no test model, as of December 2026 | § A mock replaces the provider | ✅ | Rows 5 and 41, checked again: no class in the `dist/types` of `@google/adk@2.7.0` is named Fake, Mock or Scripted |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 87 | LangChain's `fakeModel()` scripts a tool turn and a text turn, and its capstone uses `humanInTheLoopMiddleware`, `responseFormat` and a `recursionLimit` of 12 | [[lst:mock-langchain]], [[lst:gate-langchain]] | ✅ | `verify/langchain/examples/03-human-in-the-loop.ts` and `10-triage-agent.ts` pass on 1.6.13 |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 74 |
+| ✅ confirmed | 75 |
 | ✏️ corrected | 8 (rows 10 and 39, correcting the draft's claim about the four mock listings; rows 48, 53 and 54, the cap's scope; row 56, the version quoted; row 74, the count check; row 78, the count of marked checks) |
 | ⚠️ unverified, an illustration or our reading, marked as ours in the text | 4 (rows 2, 25, 38 and 73) |
-| Total | 86 |
+| Total | 87 |

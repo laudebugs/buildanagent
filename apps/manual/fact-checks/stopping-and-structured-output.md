@@ -278,11 +278,17 @@ The chapter's prose was shortened and its three section headings reworded; no cl
 | --- | --- | --- | --- | --- |
 | 163 | With the Claude Agent SDK's `maxBudgetUsd`, running subagents can push spend further past the cap before they stop | § A cap | ✏️ | [How the agent loop works](https://code.claude.com/docs/en/agent-sdk/agent-loop), "Budget headroom", fetched 2026-12-29: "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop." The chapter quoted only the first half of the sentence (row 25) |
 
+## Re-checked on LangChain 1.6.13 (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 164 | LangChain's default limit of 25 super-steps allowed 13 model calls, a limit of 5 allowed 3, and the run throws `GraphRecursionError` | [[lst:cap-langchain]], [[tbl:default-caps]] | ✅ | `verify/langchain/examples/06-recursion-limit.ts` passes, and `factcheck-api.json` reads a default of 25 in the package |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 143 |
+| ✅ confirmed | 144 |
 | ✏️ corrected | 13 (rows 7, 22, 38, 46, 65, 83, 85, 88, 96, 107, 117, 123 and 163) |
 | ⚠️ unverified, our recommendation, marked as ours in the text | 7 (rows 26, 63, 81, 93, 116, 135 and 141) |
-| Total | 163 |
+| Total | 164 |
