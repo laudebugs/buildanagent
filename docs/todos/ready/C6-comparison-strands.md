@@ -16,7 +16,7 @@ Extend `docs/comparison/feature-table.md` (through its generator), `deep-compari
 ## Context
 
 - The Strands reference from S9b
-- The generator `scripts/comparison/build-feature-table.py` and its source. Don't run it before `C7` is done: as of 2026-12-31 it deletes rows from the published table
+- The generator `scripts/comparison/build-feature-table.py` and its source. As of 2026-12-31, running it deletes rows from the published table. `C7` plans the repair; whether `C6` waits for it is the owner's open question
 
 ## Scope
 

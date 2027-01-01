@@ -12,7 +12,7 @@
 | Size | S |
 | PR | — |
 
-**Dependency note:** The owner answers the open question below before the work starts.
+**Dependency note:** The owner answers the first open question below before the work starts.
 
 ## Goal
 
@@ -33,8 +33,8 @@ Make it safe to update the feature table. `docs/comparison/feature-table.md` is 
 - **Why.** Two pull requests on 2026-11-19 changed only the published table. #56 split the "Memory" row and added "research report" to the sentence, and #67 added the other two rows.
 - **Why nobody noticed.** No script in `package.json` and no workflow runs the generator or compares the two files.
 - **What the generator lacks.** Its tokens cover a guide's section, a whole fact-check page and a section of the gap report. They don't cover research reports or single sections of a fact-check. The four rows hold 17 links of the first kind and 5 of the second. The generator copies an ordinary Markdown link unchanged, so the source can hold these links without a new token.
-- **The cost.** Later updates, such as #592 and #595, edited the published table by hand, and their changes to these rows never reached the source.
-- `C6` adds a Strands column "through its generator". Run before this repair, that step would delete the rows.
+- **The cost.** Later updates, such as #592 and #595, edited the published table by hand, and their changes to the voice and A2A rows never reached the source.
+- `C6` adds a Strands column "through its generator". Running it today would delete the rows.
 
 ## Scope
 
@@ -49,21 +49,21 @@ Make it safe to update the feature table. `docs/comparison/feature-table.md` is 
 
 ## Target files
 
-These depend on the owner's answer.
+These depend on which of the three ways the owner chooses ([described below](#risks-and-open-questions)).
 
 | File | Ways 1 and 2 | Way 3 |
 | --- | --- | --- |
 | `scripts/comparison/feature-table.src.md` | The sentence and the four rows | Deleted |
 | `scripts/comparison/build-feature-table.py` | New tokens (way 2 only) | Deleted |
-| `scripts/ci/`, `.github/workflows/ci.yml` | The check that the table is current, with its test | No change |
+| `scripts/ci/feature-table.test.mjs` | (new) The check that the table is current | No change |
 | `scripts/ci/markdown-links.mjs` and its test | No change | The exception for `.src.md` files removed |
 
 ## Steps
 
-- [ ] Get the owner's answer to the open question.
+- [ ] Get the owner's answer to the first open question.
 - [ ] Run the generator in a copy and compare again. List any difference that isn't in the table above.
 - [ ] Make the repair without changing the published table.
-- [ ] For ways 1 and 2, add the check and see it fail on a changed row before you restore the row.
+- [ ] For ways 1 and 2, add the check: a test that copies the files the generator reads into a temporary folder, runs the generator there and compares its output with the published table. CI already runs every `scripts/ci/*.test.mjs`. See the test fail on a changed row before you restore the row.
 - [ ] Say in the comparison plan how to edit the table from now on.
 
 ## Edge cases (must be covered)
@@ -71,7 +71,7 @@ These depend on the owner's answer.
 | Input | Expected |
 | --- | --- |
 | Ways 1 and 2: someone edits only the published table | The check fails and names the command to run |
-| Ways 1 and 2: someone edits only the source | The same |
+| Ways 1 and 2: someone edits only the source | The check fails and names the command to run |
 | Ways 1 and 2: a guide's heading changes, and a generated link with it | The check fails until the table is generated again |
 | A cell holds braces that aren't a token, such as `/a2a/{assistant_id}` | The braces stay as written |
 
@@ -88,6 +88,7 @@ Ways 1 and 2: a test for each of the first three edge cases, in a temporary copy
 ## Verification
 
 ```sh
+python3 scripts/comparison/build-feature-table.py # ways 1 and 2 only
 git diff --exit-code origin/main -- docs/comparison/feature-table.md
 node --test scripts/ci/*.test.mjs
 pnpm check
@@ -99,14 +100,14 @@ pnpm test
 
 ## Docs to update
 
-The [comparison plan](../../plans/sdk-comparison.md), `C6`'s steps if the generator goes away, and `AGENTS.md` if CI gains a check.
+The [comparison plan](../../plans/sdk-comparison.md), `C6`'s steps and `S11`'s target files if the generator goes away, and `AGENTS.md` if CI gains a check.
 
 ## Risks and open questions
 
 **How should the two files be repaired?** The owner decides.
 
 1. **Copy the rows into the source as they are, and add a CI check.** We tried the copy on 2026-12-31: with the sentence and the four rows pasted in, links included, the generator writes the published table byte for byte. The pasted rows keep their long links, so a renamed heading means fixing those by hand.
-2. **Do the same, but teach the generator the missing links first.** Research reports and sections of a fact-check get short tokens too. The source then stays readable, and one place holds each address. The generator grows a little.
+2. **Do the same, but teach the generator the missing links first.** Research reports and sections of a fact-check get short tokens too. The source then stays readable, and one place holds each address.
 3. **Delete the source and the generator, and edit the published table directly.** One file can't disagree with itself. Every link is then written out in full by hand, including those of the Strands column. The link check still catches a broken one.
 
 **Recommendation: way 2.** Every future edit happens in one readable file, and CI catches a forgotten step. Eight cells repeat one address of the voice report and seven repeat one of the A2A report, so tokens pay off at once.

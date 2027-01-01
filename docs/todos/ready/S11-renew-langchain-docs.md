@@ -14,14 +14,14 @@
 
 ## Goal
 
-Check LangChain's docs as they are now, not as they were on 2026-11-17. Our copy is that old, so our reference judges pages that LangChain has since changed. The owner decided on 2026-12-31 to renew it.
+Check LangChain's docs as they are now, not as they were on 2026-11-17. Since then LangChain has changed 31 of the 44 pages we copied, so our reference judges outdated text. The owner decided on 2026-12-31 to renew it.
 
 ## Context
 
 - [The reference's README](../../reference/langchain/README.md#upgrading-the-pinned-version): the steps for an upgrade. This todo does the part about the docs; the packages can stay at their pins.
 - [The harness's README](../../../verify/langchain/README.md): what each script does and which results to commit.
 - `verify/langchain/scripts/fetch-docs.mjs`: `COMMIT` pins `9d9747d` of `langchain-ai/docs`, and `LANGCHAIN` and `LANGGRAPH` list the 44 pages. The repository has no release tags, so the commit is the only version there is.
-- **How old the copy is.** On 2026-12-31 their `main` was 1,031 commits ahead of ours. All 44 pages still existed under the same paths.
+- **How old the copy is.** On 2026-12-31 their `main` was 1,031 commits ahead of ours. All 44 pages still existed under the same paths, 31 of them with changes, and so did the 97 snippets they import, 76 of them with changes.
 - **One known error.** Our copy recommends `streamEvents()` with `version: "v3"`, which LangChain has since deprecated. The live docs carry a notice ([update section](../../reference/langchain/fact-check.md#update-to-langchain1613-2026-12-31)).
 - **Why it needs a pull request of its own.** The weekly SDK update can't follow a repository without tags, and the last one (#593) kept the old copy. A newer copy changes most counts in the reference and its fact-check.
 
@@ -48,10 +48,13 @@ Check LangChain's docs as they are now, not as they were on 2026-11-17. Our copy
 | `docs/reference/langchain/{README,guide,fact-check}.md` | The commit, the counts, the findings and a dated update section |
 | `README.md`, `docs/comparison/deep-comparison.md` | The counts they repeat |
 | `docs/comparison/feature-table.md`, `scripts/comparison/feature-table.src.md` | The "Docs accuracy" row, in both files |
+| `THIRD-PARTY-NOTICES.md` | The commit in the licence record of the copy |
+| `docs/comparison/typescript-gaps.md` | Its sources name the old commit. Decide whether that is a dated record of what was compared; if so, leave it |
 | `docs/guides/agent-sdk.md`, `.agents/skills/langchain/SKILL.md` | Any advice that rests on a changed page |
 
 ## Steps
 
+- [ ] Get the owner's answers to the open questions below.
 - [ ] Choose the newest commit of `langchain-ai/docs` `main` on the day you start. Set `COMMIT` and the date beside it.
 - [ ] Run `fetch-docs`. Read the diff of the copied pages, and look for pages that now belong in the lists.
 - [ ] Run `verify`, and compare each result with the committed one, block by block.
@@ -102,7 +105,7 @@ The files above, and the plan's todo table.
 
 The owner decides both.
 
-- **Should this wait for `S12`?** Both change the guide, the fact-check and the skill. We recommend doing `S12` first if its pull request is already open, because the counts are then checked once against the newer packages. Otherwise this todo can start at any time.
+- **Should this wait for `S12`?** Both change the guide, the fact-check and the skill. We recommend doing `S12` first if its pull request is already open, because the counts are then checked once against the newer packages. Otherwise neither has to wait for the other.
 - **Should the manual's sources move to the new commit?** Five sources in `apps/manual/src/data/sources.json` link to pages at `9d9747d`. We recommend leaving them: the links keep working, and they show the text that the chapters were checked against. Moving them means checking those chapters again.
 
 ## Definition of done
