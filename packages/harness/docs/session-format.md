@@ -265,7 +265,7 @@ An answer to a pending request, written before it takes effect. The answer of a 
 
 A turn with no `turn_end` still runs or was cut off by a crash. If it holds an `allow`, that call may have run, so its request doesn't wait any more. A resume therefore gives a crashed turn its `turn_end` before it writes the answers.
 
-An allowed call can keep waiting, because an earlier question or handoff of its step has no answer yet. Its `allow` then stays valid and isn't written again. A resume is given it with the answer, so it counts as held by that turn too.
+An allowed call can keep waiting, because an earlier question or handoff of its step has no answer yet. Its `allow` then stays valid and isn't written again. The resume that brings the answer uses it. If that turn has no `turn_end`, the call may have run.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
