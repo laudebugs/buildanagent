@@ -279,6 +279,9 @@ describe("a tool that returns an outcome and also asks a question", () => {
     readonly steps?: ConstructorParameters<typeof ScriptedModel>[0];
     readonly signer?: ApprovalSigner;
     readonly interceptors?: HarnessOptions["interceptors"];
+    readonly wrap?: HarnessOptions["wrap"];
+    /** Stops the turn that the answer resumes. */
+    readonly signal?: AbortSignal;
   }
 
   /** A harness of its own, as each process has. By default its tool must not run, and its model ends the turn. */
@@ -287,12 +290,20 @@ describe("a tool that returns an outcome and also asks a question", () => {
     steps = [say("Done.")],
     signer = hmacSigner(FIXTURE_KEYS),
     interceptors = {},
+    wrap,
   }: Asking = {}) {
     const registry = createToolRegistry();
     registry.register({ name: "order", source: "builtin", definition: orderTool({ execute }) as never });
     const adapter = new ScriptedModel(steps);
     const model = createModel({ adapter, id: "scripted-model", retries: 0 }) as Model;
-    return createHarness({ registry, model, system: "s", signer, interceptors });
+    return createHarness({
+      registry,
+      model,
+      system: "s",
+      signer,
+      interceptors,
+      ...(wrap === undefined ? {} : { wrap }),
+    });
   }
 
   /** Runs the turn whose calls each run `execute` once. */
@@ -316,7 +327,8 @@ describe("a tool that returns an outcome and also asks a question", () => {
     const session = await open(backend);
     const by = "ada";
     const resolution = answer === "Yes" ? { requestId, answer, by } : { requestId, decision: answer, by };
-    await createApprovals(harnessFor(asking)).resolve(session, [resolution]);
+    const { signal } = asking ?? {};
+    await createApprovals(harnessFor(asking)).resolve(session, [resolution], signal === undefined ? {} : { signal });
     await session.close();
   }
 
@@ -479,6 +491,22 @@ describe("a tool that returns an outcome and also asks a question", () => {
     const backend = await askingTurn(() => askAfter("applied"));
     await runAgain(backend, returning(kind));
     assert.equal((await resultOf(backend)).outcome, kind);
+  });
+
+  test("stays that of the first run when a stop keeps the second from starting", async () => {
+    const backend = await askingTurn(() => askAfter("applied"));
+    const stop = new AbortController();
+    const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+      ...definition,
+      async execute(input, ctx) {
+        stop.abort();
+        return definition.execute(input, ctx);
+      },
+    });
+    await runAgain(backend, failure, { wrap, signal: stop.signal });
+    const { outcome, details } = await resultOf(backend);
+    assert.equal(outcome, "applied");
+    assert.equal((details as { failure: { kind: string } }).failure.kind, "not_run");
   });
 
   test("is not_applied when the last run says so and no earlier run applied", async () => {

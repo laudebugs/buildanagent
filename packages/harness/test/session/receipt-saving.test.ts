@@ -224,6 +224,21 @@ describe("a turn whose receipt can't be signed", () => {
     assert.equal(itemsOf(receipt, "check")[0]?.status, undefined);
   });
 
+  test("tells the app too when what its checks said can't be saved, and stays done", async () => {
+    const { session, harness, backend, failures } = await setUp(exporting(), { signer });
+    const append = backend.store.append.bind(backend.store);
+    backend.store.append = async (key, entries, options) => {
+      if (entries.some(({ type }) => type === "receipt_data")) throw new Error("the disk is full");
+      return append(key, entries, options);
+    };
+    const { stopReason } = await go(session, await withChecks(harness, ["export"], [YES]));
+    assert.equal(stopReason, "done");
+    assert.deepEqual(
+      failures.map(({ error }) => String(error)),
+      ["Error: no key", "Error: the disk is full"],
+    );
+  });
+
   test.each([
     ["the signer fails", { signer }],
     ["the secrets can't be read", { secrets: () => Promise.reject(new Error("the vault is locked")) }],

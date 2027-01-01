@@ -126,8 +126,8 @@ const NOT_USED = "Your answer was not used.";
  * Stops the session's turns and says on standard error what still waits for the person, once nobody is asked any more.
  * The stop also ends a resume that is still applying the person's last answers. A step whose answer it cut off may
  * wait again, and an approved call may be cancelled before it runs, so both get a line that says the answer was not
- * used. The log decides which, so it is read after the stop. With `--json` nothing is said, as in
- * `noteWaitingHandoffs()`.
+ * used. An approval that is kept for a call behind an open question or handoff is not called unused. The log decides
+ * which, so it is read after the stop. With `--json` nothing is said, as in `noteWaitingHandoffs()`.
  */
 export async function stopAndNoteWaiting({ host, out, watch }: Live): Promise<void> {
   watch.stop();
@@ -135,7 +135,11 @@ export async function stopAndNoteWaiting({ host, out, watch }: Live): Promise<vo
   if (out.json) return;
   const hasAnswered = (requestId: string) => watch.hasAnswered(requestId);
   for (const { tool } of callsNotRun(path, hasAnswered)) out.note(`${visible(tool)} was not run. ${NOT_USED}`, {});
-  for (const { request } of waiting) {
+  for (const { request, held } of waiting) {
+    if (held === true) {
+      out.note(`${visible(request.tool)} is approved. It runs once the question or step before it is done.`, {});
+      continue;
+    }
     out.note(`${waitingText(request)}${hasAnswered(request.id) ? `. ${NOT_USED}` : ""}`, {});
   }
 }

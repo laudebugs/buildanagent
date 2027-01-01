@@ -108,15 +108,15 @@ export function reportedOutcome(kind: OutcomeKind, tool: string, when: "beforePe
 }
 
 /**
- * The result the model reads for a verified handoff and its verified report. `input` is the call's own. The result has no
- * `outcome`, because a handoff proves none; its details hold the kind that the tool reported.
+ * How a verified handoff with a verified report ended, and the result the model reads for it. `input` is the call's own.
+ * The result has no `outcome`, because a handoff proves none; its details hold the kind that the tool reported.
  */
 export async function handoffResult(
   request: SignedPendingRequest,
   { report, by }: Extract<Resolution, { report: unknown }>,
   input: unknown,
   ctx: HandoffContext,
-): Promise<ToolResult> {
+): Promise<{ readonly result: ToolResult; readonly ending: ReportedEnding }> {
   const ending = report === "finished" ? await checkedEnding(request, input, ctx) : "cancelled";
   const { callId, tool, id: handoffId } = request;
   const handoff = request.handoff as HandoffDetails;
@@ -128,7 +128,7 @@ export async function handoffResult(
   const { outcome } = request;
   const reported = outcome === undefined ? "" : `${reportedOutcome(outcome, request.tool, "beforePerson")} `;
   const person = textOf(by);
-  return {
+  const result: ToolResult = {
     content: [{ type: "text", text: reported + text }],
     ...(ending === "confirmed" ? {} : { isError: true }),
     details: {
@@ -139,6 +139,7 @@ export async function handoffResult(
       ...(person === undefined ? {} : { by: person }),
     },
   };
+  return { result, ending };
 }
 
 /** A handoff that no person is asked about, and the call that returned it. */

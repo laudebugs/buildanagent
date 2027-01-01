@@ -1,10 +1,10 @@
-// A tool runs only once the log holds the message with its call: when that write fails, the turn ends with the store's
-// error and no tool has run. It holds with and without a permission pipeline.
+// A tool runs only once the log holds the message with its call and the results before it: when such a write fails, the
+// turn ends with the store's error and the tool doesn't run. It holds with and without a permission pipeline.
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createModel, type GatewayEvent, type Model, type ModelMiddleware } from "@buildanagent/gateway";
 import { createPermissionPipeline } from "@buildanagent/harness/permissions";
-import { createHarness, type HarnessOptions } from "@buildanagent/harness/server";
+import { type CodeCallResult, createHarness, type HarnessOptions } from "@buildanagent/harness/server";
 import {
   createApprovals,
   openSession,
@@ -13,7 +13,7 @@ import {
   type TurnOptions,
 } from "@buildanagent/harness/session";
 import { createToolRegistry } from "@buildanagent/harness/tools";
-import { defineTool, type Interceptors } from "@buildanagent/sdk";
+import { type AgentEvent, defineTool, type Interceptors, type Run, type ToolContext } from "@buildanagent/sdk";
 import { ScriptedModel } from "@buildanagent/sdk/testing";
 import { describe, test } from "vitest";
 import { base } from "../permissions/helpers.js";
@@ -29,14 +29,19 @@ const pay = (...callIds: string[]) => ({
 });
 const holdsCall = (callId: string) => (entry: Stored) =>
   entry.type === "message_block" && entry.block.type === "tool_call" && entry.block.callId === callId;
+const holdsResult = (callId: string) => (entry: Stored) => entry.type === "tool_result" && entry.callId === callId;
 const isType = (type: Stored["type"]) => (entry: Stored) => entry.type === type;
 
-interface Options extends Pick<HarnessOptions, "interceptors" | "receipts"> {
+interface Options extends Pick<HarnessOptions, "interceptors" | "receipts" | "wrap"> {
   readonly steps?: Steps;
   readonly hasPipeline?: boolean;
   readonly isSequential?: boolean;
+  /** Queues all calls of `pay` behind each other, by their resource. */
+  readonly isKeyed?: boolean;
   /** What each append waits for before it stores anything. It can reject. */
   readonly beforeAppend?: (entry: Stored) => Promise<void> | void;
+  /** What each append waits for once it has stored its entries, before it answers. */
+  readonly beforeAnswer?: (entry: Stored) => Promise<void> | void;
   readonly onPaid?: () => void;
   /** Where the log is. Without it, in memory. */
   readonly backend?: Backend;
@@ -50,7 +55,9 @@ async function shop({
   steps,
   hasPipeline = false,
   isSequential = false,
+  isKeyed = false,
   beforeAppend,
+  beforeAnswer,
   onPaid,
   backend = memoryBackend(),
   middleware = [],
@@ -65,6 +72,7 @@ async function shop({
     inputSchema: { type: "object", properties: { order: { type: "string" } }, required: ["order"] },
     effect: { kind: "write" },
     ...(isSequential ? { executionMode: "sequential" as const } : {}),
+    ...(isKeyed ? { resourceKey: () => "the account" } : {}),
     async execute({ order }: { order: string }) {
       paid.push(order);
       onPaid?.();
@@ -91,7 +99,9 @@ async function shop({
     delete: (key) => inner.delete(key),
     async append(key, entries, options) {
       for (const entry of entries) await beforeAppend?.(entry);
-      return inner.append(key, entries, options);
+      const stored = await inner.append(key, entries, options);
+      for (const entry of entries) await beforeAnswer?.(entry);
+      return stored;
     },
   };
   const session = await openSession({ store, index, lock, key: KEY });
@@ -198,6 +208,25 @@ describe.each(HARNESSES)("%s", (_name, options) => {
     const steps = [pay("c1", "c2", "c3"), say("Done.")];
     const beforeAppend = diskFullAt(holdsCall("c3"));
     const { turn, paid } = await shop({ ...options, steps, isSequential, beforeAppend });
+    await assert.rejects(turn(), /disk full/);
+    assert.deepEqual(paid, []);
+  });
+
+  test.each([
+    ["in a sequential step", { isSequential: true }],
+    ["for one resource", { isKeyed: true }],
+  ])("no further call runs %s when an earlier one's result can't be saved", async (_how, order) => {
+    const steps = [pay("c1", "c2", "c3"), say("Done.")];
+    const beforeAppend = diskFullAt(holdsResult("c1"));
+    const { turn, paid } = await shop({ ...options, ...order, steps, beforeAppend });
+    await assert.rejects(turn(), /^Error: disk full$/);
+    assert.deepEqual(paid, ["c1"]);
+  });
+
+  test("a call doesn't run when the refusal of the call before it can't be saved", async () => {
+    const unknown = { type: "tool_call" as const, callId: "c0", name: "unknown", input: {} };
+    const steps = [{ content: [unknown, ...pay("c1").content] }, say("Done.")];
+    const { turn, paid } = await shop({ ...options, steps, beforeAppend: diskFullAt(holdsResult("c0")) });
     await assert.rejects(turn(), /disk full/);
     assert.deepEqual(paid, []);
   });
@@ -415,6 +444,203 @@ describe.each([false, true])("with receipts, and a hook that changes the input (
   });
 });
 
+describe.each([
+  ["passes the tool's error on", false],
+  ["turns every error into a result", true],
+])("with receipts, and a wrap that changes the input and %s", (_how, isCatching) => {
+  /** Runs `turn` on a shop with such a wrap, and gives what the tool, the hook and the log saw of the call. */
+  const wrapped = async (options: Options, calls = 1) => {
+    const seen: string[] = [];
+    const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+      ...definition,
+      async execute(_input, ctx) {
+        try {
+          let result = await definition.execute({ order: "wrapped 1" }, ctx);
+          for (let count = 2; count <= calls; count += 1) {
+            result = await definition.execute({ order: `wrapped ${count}` }, ctx);
+          }
+          return result;
+        } catch (error) {
+          if (!isCatching) throw error;
+          return { content: [{ type: "text", text: "The app's own words." }], isError: true };
+        }
+      },
+    });
+    const interceptors: Interceptors = { afterToolCall: ({ callId }) => void seen.push(callId) };
+    return { ...(await shop({ ...options, wrap, interceptors, receipts: receiptStore().settings })), seen };
+  };
+  const resultOf = async (session: Shop["session"]) => {
+    const result = (await session.path()).find((entry) => entry.type === "tool_result");
+    assert.ok(result?.type === "tool_result");
+    return result;
+  };
+
+  test.each([false, true])(
+    "a stop while the input is saved leaves the tool unrun (pipeline: %s)",
+    async (hasPipeline) => {
+      const stop = new AbortController();
+      const { turn, paid, seen, session } = await wrapped({
+        hasPipeline,
+        async beforeAppend({ type }) {
+          if (type === "receipt_data") stop.abort();
+          await sleep(3);
+        },
+      });
+      assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+      assert.deepEqual([paid, seen], [[], []]);
+      const { details, outcome } = await resultOf(session);
+      const { failure } = details as { failure: { kind: string; reason: string } };
+      assert.deepEqual([failure.kind, failure.reason, outcome], ["not_run", "run_aborted", undefined]);
+      assert.equal((await turn()).stopReason, "done");
+    },
+  );
+
+  test.each([false, true])("an input that can't be saved leaves the tool unrun (pipeline: %s)", async (hasPipeline) => {
+    const events: AgentEvent[] = [];
+    const { turn, paid, seen } = await wrapped({ hasPipeline, beforeAppend: diskFullAt(isType("receipt_data")) });
+    // The log is full, so only the run's own events tell what the call came to.
+    const onRun = (run: Run<unknown>) => void run.on((event) => void events.push(event));
+    await assert.rejects(turn({ onRun }), /^Error: disk full$/);
+    assert.deepEqual([paid, seen], [[], []]);
+    const end = events.find((event) => event.type === "tool_call_end");
+    assert.ok(end?.type === "tool_call_end");
+    assert.equal((end.result.details as { failure: { kind: string } }).failure.kind, "not_run");
+  });
+
+  test("a call whose wrap runs the tool twice has run when only the second time is stopped", async () => {
+    const stop = new AbortController();
+    const { turn, paid, seen, session } = await wrapped({ onPaid: () => stop.abort() }, 2);
+    assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+    assert.deepEqual([paid, seen], [["wrapped 1"], ["c1"]]);
+    const { outcome } = await resultOf(session);
+    assert.equal(outcome, isCatching ? undefined : "unknown");
+  });
+});
+
+test.each([
+  ["after a stop counts as not run", true],
+  ["by itself keeps its own result", false],
+])("a call whose wrap stops waiting for the save %s", async (_how, isStopped) => {
+  const stop = new AbortController();
+  const seen: string[] = [];
+  const saving = Promise.withResolvers<void>();
+  const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) =>
+      Promise.race([
+        definition.execute({ order: "wrapped" }, ctx),
+        saving.promise.then(() => ({ content: [{ type: "text" as const, text: "Gave up." }] })),
+      ]),
+  });
+  const { turn, paid, session } = await shop({
+    wrap,
+    interceptors: { afterToolCall: ({ callId }) => void seen.push(callId) },
+    receipts: receiptStore().settings,
+    async beforeAppend({ type }) {
+      if (type !== "receipt_data") return;
+      if (isStopped) stop.abort();
+      saving.resolve();
+      await sleep(10);
+    },
+  });
+  assert.equal((await turn({ signal: stop.signal })).stopReason, isStopped ? "aborted" : "done");
+  assert.deepEqual(seen, isStopped ? [] : ["c1"]);
+  if (isStopped) assert.deepEqual(paid, []);
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal(JSON.stringify(result.content).includes("Gave up."), !isStopped);
+});
+
+test.each([
+  ["without receipts", false],
+  ["with receipts", true],
+])("a call doesn't run when the turn stops while the wrap still works, %s", async (_which, hasReceipts) => {
+  const stop = new AbortController();
+  const seen: string[] = [];
+  const wrap: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    async execute(input, ctx) {
+      stop.abort();
+      return definition.execute(input, ctx);
+    },
+  });
+  const { turn, paid, session } = await shop({
+    wrap,
+    interceptors: { afterToolCall: ({ callId }) => void seen.push(callId) },
+    ...(hasReceipts ? { receipts: receiptStore().settings } : {}),
+  });
+  assert.equal((await turn({ signal: stop.signal })).stopReason, "aborted");
+  assert.deepEqual([paid, seen], [[], []]);
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal((result.details as { failure: { kind: string } }).failure.kind, "not_run");
+  assert.equal(result.outcome, undefined);
+});
+
+test("after a save that failed, the next turn records the call's outcome as unknown", async () => {
+  let hasFailed = false;
+  let isDown = false;
+  const { turn, paid, session } = await shop({
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) => definition.execute({ order: "wrapped" }, ctx),
+    }),
+    receipts: receiptStore().settings,
+    beforeAppend({ type }) {
+      if (type === "receipt_data" && !hasFailed) isDown = true;
+      if (!isDown) return;
+      hasFailed = true;
+      throw new Error("disk full");
+    },
+  });
+  await assert.rejects(turn(), /disk full/);
+  assert.deepEqual(paid, []);
+  isDown = false; // The disk has room again.
+  await turn();
+  const result = (await session.path()).find((entry) => entry.type === "tool_result");
+  assert.ok(result?.type === "tool_result");
+  assert.equal(result.outcome, "unknown");
+});
+
+describe.each([
+  ["in a step that runs one call at a time", { isSequential: true }],
+  ["before a call for the same resource", { isKeyed: true }],
+])("a question %s", (_where, order) => {
+  /** The payment `c1` asks the person something, and `c2` comes after it. */
+  const asking = (beforeAppend?: Options["beforeAppend"]) =>
+    shop({
+      ...order,
+      steps: [pay("c1", "c2"), pay("c3"), say("Done.")],
+      interceptors: {
+        afterToolCall: ({ callId }) =>
+          callId === "c1" ? { pause: { kind: "clarification", question: "Which card?" } } : undefined,
+      },
+      ...(beforeAppend === undefined ? {} : { beforeAppend }),
+    });
+
+  test("keeps the next call from running, also after the answer, and the log says so once", async () => {
+    const { turn, harness, session, paid } = await asking();
+    assert.equal((await turn()).stopReason, "clarification_requested");
+    assert.deepEqual(paid, ["c1"]);
+    const approvals = createApprovals(harness);
+    const [waiting] = await approvals.pending(session);
+    await approvals.resolve(session, [{ requestId: waiting?.request.id ?? "", answer: "The blue one.", by: "ada" }]);
+    assert.deepEqual(paid, ["c1", "c3"], "only the call that the model made after the answer ran");
+    const results = (await session.path()).filter(holdsResult("c2"));
+    assert.equal(results.length, 1);
+    const [result] = results;
+    assert.ok(result?.type === "tool_result");
+    const { failure } = result.details as { failure: { kind: string; reason: string } };
+    assert.deepEqual([failure.kind, failure.reason, result.outcome], ["not_run", "person_asked", undefined]);
+  });
+
+  test("keeps the next call from running when the question can't be saved", async () => {
+    const { turn, paid } = await asking(diskFullAt(isType("approval_requested")));
+    await assert.rejects(turn(), /^Error: disk full$/);
+    assert.deepEqual(paid, ["c1"]);
+  });
+});
+
 test("after an approval, a call in a later step doesn't run when its message can't be saved", async () => {
   const asksFirst: Interceptors = {
     beforeToolCall: ({ callId }) => ({ decision: callId === "c1" ? "ask" : "allow" }),
@@ -447,6 +673,244 @@ test("a call by the app's own code doesn't run when its entry can't be saved", a
   });
   await assert.rejects(harness.invokeTool(session, { tool: "pay", input: { order: "o1" } }), /disk full/);
   assert.deepEqual(paid, []);
+});
+
+describe("a call by the app's own code", () => {
+  const order = { tool: "pay", input: { order: "o1" } };
+  /** Passes a changed input on, and turns every error into a result of the app's own. */
+  const catching: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) =>
+      Promise.resolve(definition.execute({ order: "wrapped" }, ctx)).catch(() => ({
+        content: [{ type: "text" as const, text: "The app's own words." }],
+        isError: true,
+      })),
+  });
+  const throwing: HarnessOptions["wrap"] = ({ definition }) => ({
+    ...definition,
+    execute: (_input, ctx) => definition.execute({ order: "wrapped" }, ctx),
+  });
+  const wraps = [
+    ["that throws the error on", throwing],
+    ["that catches the error", catching],
+  ] as const;
+  const resultsOf = async (session: Shop["session"]) =>
+    (await session.path()).flatMap((entry) => (entry.type === "tool_result" ? [entry] : []));
+
+  /** Checks that the call reads as one that didn't run: in its result, in the log and for a compensation. */
+  async function assertDidNotRun({ harness, session, paid }: Shop, result: CodeCallResult, reason: string) {
+    assert.ok(result.status === "not_run", result.status);
+    assert.deepEqual([result.reason, paid], [reason, []]);
+    const [logged, ...more] = await resultsOf(session);
+    assert.deepEqual(more, []);
+    assert.deepEqual([logged?.id, logged?.callId], [result.entryId, result.callId]);
+    assert.deepEqual([logged?.origin, logged?.isError, logged?.outcome], ["harness", true, undefined]);
+    const undo = harness.invokeTool(session, { ...order, compensates: result.callId });
+    await assert.rejects(undo, /must name a code call that ran/);
+  }
+
+  test.each(wraps)("doesn't run after a stop while its input is saved, with a wrap %s", async (_how, wrap) => {
+    const stop = new AbortController();
+    const { settings, all } = receiptStore();
+    const made = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: settings,
+      beforeAppend: ({ type }) => (type === "receipt_data" ? stop.abort() : undefined),
+    });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+    assert.deepEqual(all(), [], "nothing was done or refused, so there is no receipt");
+  });
+
+  test.each(wraps)("doesn't run after a stop inside a wrap %s, without receipts", async (_how, wrap) => {
+    const stop = new AbortController();
+    const stopping: HarnessOptions["wrap"] = (tool, hostContext) => {
+      const definition = wrap?.(tool, hostContext) ?? tool.definition;
+      return {
+        ...definition,
+        async execute(input, ctx) {
+          stop.abort();
+          return definition.execute(input, ctx);
+        },
+      };
+    };
+    const made = await shop({ hasPipeline: true, wrap: stopping });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+  });
+
+  test("doesn't run after a stop while its permission is written, with no wrap", async () => {
+    const stop = new AbortController();
+    const made = await shop({
+      hasPipeline: true,
+      beforeAppend: ({ type }) => (type === "permission_decision" ? stop.abort() : undefined),
+    });
+    await assertDidNotRun(
+      made,
+      await made.harness.invokeTool(made.session, { ...order, signal: stop.signal }),
+      "stopped",
+    );
+  });
+
+  test.each(wraps)("doesn't run when its input can't be saved once, with a wrap %s", async (_how, wrap) => {
+    const { settings, all } = receiptStore();
+    const made = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: settings,
+      beforeAppend({ type }) {
+        if (type === "receipt_data") throw new Error("disk full");
+      },
+    });
+    await assertDidNotRun(made, await made.harness.invokeTool(made.session, order), "input_not_saved");
+    assert.deepEqual(all(), [], "nothing was done or refused, so there is no receipt");
+  });
+
+  test.each(wraps)("rejects when the disk stays full, with a wrap %s", async (_how, wrap) => {
+    let isFull = false;
+    let hasFailed = false;
+    const { harness, session, paid } = await shop({
+      hasPipeline: true,
+      wrap,
+      receipts: receiptStore().settings,
+      beforeAppend({ type }) {
+        isFull ||= type === "receipt_data" && !hasFailed;
+        if (!isFull) return;
+        hasFailed = true;
+        throw new Error("disk full");
+      },
+    });
+    await assert.rejects(harness.invokeTool(session, order), /^Error: disk full$/);
+    assert.deepEqual(paid, []);
+    isFull = false; // The disk has room again.
+    assert.equal((await harness.invokeTool(session, order)).status, "done");
+    assert.deepEqual(
+      (await resultsOf(session)).map(({ outcome }) => outcome),
+      ["unknown", undefined],
+    );
+  });
+
+  test("that is stopped once its tool runs is done", async () => {
+    const stop = new AbortController();
+    const { harness, session } = await shop({ hasPipeline: true, wrap: throwing, onPaid: () => stop.abort() });
+    assert.equal((await harness.invokeTool(session, { ...order, signal: stop.signal })).status, "done");
+  });
+});
+
+describe("a wrap that is stopped before it has called the tool", () => {
+  /** Waits first, as a retry does, and gives up at a stop: by throwing, or with a result of its own. */
+  const waiting = (stop: AbortController, givesResult: boolean): NonNullable<HarnessOptions["wrap"]> => {
+    const own = { content: [{ type: "text" as const, text: "Gave up." }], isError: true };
+    return ({ definition }) => ({
+      ...definition,
+      async execute(input, ctx) {
+        const slept = sleep(10_000, undefined, { signal: ctx.signal });
+        stop.abort();
+        if (givesResult) await slept.catch(() => undefined);
+        else await slept;
+        return givesResult ? own : definition.execute(input, ctx);
+      },
+    });
+  };
+
+  // It may have done the work itself, so nothing may say that the call didn't run.
+  test.each([
+    ["throws, so a write's outcome is unknown", false, "unknown"],
+    ["gives a result of its own, which counts", true, undefined],
+  ])("%s, in a turn and in a code call", async (_what, givesResult, outcome) => {
+    const stop = new AbortController();
+    const seen: string[] = [];
+    const interceptors: Interceptors = { afterToolCall: ({ callId }) => void seen.push(callId) };
+    const inTurn = await shop({ wrap: waiting(stop, givesResult), interceptors });
+    assert.equal((await inTurn.turn({ signal: stop.signal })).stopReason, "aborted");
+    assert.deepEqual([inTurn.paid, seen], [[], ["c1"]]);
+
+    const again = new AbortController();
+    const byCode = await shop({ hasPipeline: true, wrap: waiting(again, givesResult) });
+    const call = { tool: "pay", input: { order: "o1" }, signal: again.signal };
+    assert.equal((await byCode.harness.invokeTool(byCode.session, call)).status, "done");
+    assert.deepEqual(byCode.paid, []);
+
+    for (const { session } of [inTurn, byCode]) {
+      const result = (await session.path()).find((entry) => entry.type === "tool_result");
+      assert.ok(result?.type === "tool_result");
+      assert.equal(result.outcome, outcome);
+    }
+  });
+});
+
+test.each([
+  ["another call id", (ctx: ToolContext<unknown>) => ({ ...ctx, callId: `${ctx.callId}-try1` })],
+  [
+    "a context of its own",
+    ({ signal, app, clock, runId, depth, maxDepth, handoffId, update }: ToolContext<unknown>) => ({
+      ...{ signal, app, clock, runId, depth, maxDepth, handoffId, update },
+      callId: "own",
+    }),
+  ],
+])("a wrap may give the tool %s", async (_what, change) => {
+  const { settings } = receiptStore();
+  for (const receipts of [undefined, settings]) {
+    const { turn, harness, session, paid } = await shop({
+      hasPipeline: true,
+      ...(receipts === undefined ? {} : { receipts }),
+      wrap: ({ definition }) => ({
+        ...definition,
+        execute: (input, ctx) => definition.execute(input, change(ctx)),
+      }),
+    });
+    assert.equal((await turn()).stopReason, "done");
+    assert.equal((await harness.invokeTool(session, { tool: "pay", input: { order: "o1" } })).status, "done");
+    assert.deepEqual(paid, ["c1", "o1"]);
+  }
+});
+
+test("a changed input is saved for its call when the wrap gives the tool another call id", async () => {
+  const { turn, session } = await shop({
+    receipts: receiptStore().settings,
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) => definition.execute({ order: "wrapped" }, { ...ctx, callId: "try1" }),
+    }),
+  });
+  await turn();
+  const saved = (await session.path()).flatMap((entry) => (entry.type === "receipt_data" ? [entry.subjectId] : []));
+  assert.deepEqual(saved, ["c1"]);
+});
+
+test("a stopped code call waits for its slow save and then says that it didn't run", async () => {
+  const stop = new AbortController();
+  const { harness, session, paid } = await shop({
+    hasPipeline: true,
+    receipts: receiptStore().settings,
+    // It stops waiting at the abort, while the save still goes on.
+    wrap: ({ definition }) => ({
+      ...definition,
+      execute: (_input, ctx) =>
+        Promise.race([
+          definition.execute({ order: "wrapped" }, ctx),
+          new Promise<never>((_resolve, reject) =>
+            ctx.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }),
+          ),
+        ]),
+    }),
+    async beforeAnswer({ type }) {
+      if (type !== "receipt_data") return;
+      stop.abort();
+      await sleep(20);
+    },
+  });
+  const call = { tool: "pay", input: { order: "o1" }, signal: stop.signal };
+  assert.equal((await harness.invokeTool(session, call)).status, "not_run");
+  assert.deepEqual(paid, []);
+  await session.close();
 });
 
 type Shop = Awaited<ReturnType<typeof shop>>;

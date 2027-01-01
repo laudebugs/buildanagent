@@ -10,6 +10,7 @@
  */
 import type { AssistantMessage, ModelContent } from "@buildanagent/gateway";
 import { messageOf, SdkError } from "../errors.js";
+import { isKeptBack } from "../gate-links.js";
 import type { Clock } from "../testing/determinism.js";
 import type { CanonicalApprovalCard } from "../vendor/agent-safety/card-hygiene.js";
 import type { HandoffDetails } from "../vendor/agent-safety/handoff-details.js";
@@ -93,6 +94,18 @@ export interface PipelineContext {
    * before the input was signed.
    */
   readonly approved?: boolean;
+  /**
+   * Whether the step that approved calls come from ran one call at a time. It then decides which later calls a question
+   * keeps waiting, and this batch runs one call at a time too. Only a batch that is `approved` uses it.
+   */
+  readonly stepOneAtATime?: boolean;
+  /**
+   * Receives an approved call that didn't run because it waits behind `asking`, a call that asked for a person. It gets
+   * no result, so the caller decides what becomes of it. Only a batch that is `approved` uses it.
+   */
+  onApprovedCallHeld?(call: ToolCall, asking: ToolCall): void;
+  /** Called when the calls of a message start one at a time, because of a sequential tool or a last check. */
+  onOneAtATime?(): void;
   /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
   beforeRunOf?(call: ToolCall, tool: AnyTool): BeforeRun | undefined;
   /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
@@ -106,10 +119,10 @@ export interface PipelineContext {
 
 /**
  * The last check of one call, made just before that call executes. `undefined` lets it run, `blocked` gives it a result
- * in its place, a pause holds it for a person as the gate's own would, and `"held"` leaves it without a result for the
- * caller to ask about again.
+ * in its place, a pause holds it for a person as the gate's own would, and `"card_changed"` leaves it without a result
+ * for the caller to ask about again.
  */
-export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "held" | undefined>;
+export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "card_changed" | undefined>;
 
 /** What a gate decides besides letting a call run unchanged. */
 export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | AllowedGate;
@@ -248,13 +261,30 @@ function checkResult(tool: string, result: unknown): ToolResult {
   return result as ToolResult;
 }
 
+/**
+ * True for a result that pauses its call instead of reaching the model. A handoff always does, because a tool that stops
+ * at a login rightly reports that nothing was applied. A question on an error result is dropped.
+ */
+export function needsPerson({ pause, isError }: ToolResult): boolean {
+  if (pause?.kind === "handoff") return true;
+  return pause !== undefined && isError !== true;
+}
+
 /** Tells the run about a handoff in `result`, which may be any value that a tool returned. */
 function noteHandoff(call: ToolCall, result: unknown, ctx: PipelineContext): void {
   const pause = (result as Partial<ToolResult> | null | undefined)?.pause;
   if (pause?.kind === "handoff") ctx.onHandoff?.(call, pause.handoff);
 }
 
-async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: PipelineContext): Promise<ToolResult> {
+/** What `execute()` returns for a call whose tool the harness kept from starting. */
+const KEPT_BACK = "kept_back";
+
+async function execute(
+  tool: AnyTool,
+  call: ToolCall,
+  input: unknown,
+  ctx: PipelineContext,
+): Promise<ToolResult | typeof KEPT_BACK> {
   const context = {
     runId: ctx.runId,
     callId: call.callId,
@@ -270,6 +300,7 @@ async function execute(tool: AnyTool, call: ToolCall, input: unknown, ctx: Pipel
   try {
     result = await tool.execute(input, context);
   } catch (error) {
+    if (isKeptBack(error)) return KEPT_BACK;
     ctx.onExecuted?.(call);
     const message = messageOf(error);
     const redacted = tool.redactErrors === true;
@@ -444,6 +475,27 @@ function isTrustedReadOnly(tool: AnyTool): boolean {
   return tool.firstParty === true && tool.annotations?.readOnlyHint === true && tool.effect === undefined;
 }
 
+/** A call's tool, and the key it queues by, if it has one. */
+interface Queued {
+  readonly tool: AnyTool;
+  readonly key: string | undefined;
+}
+
+/** `call`'s place in the queues of a step, with the input it runs with. */
+export function queuedOf(tool: AnyTool, input: unknown): Queued {
+  return { tool, key: resourceKeyOf(tool, input) };
+}
+
+/**
+ * Whether `later` waits behind `earlier`, a call before it in the same step: always in a step that runs one call at a
+ * time, and otherwise when they share a `resourceKey`. Read-only calls with one key run side by side.
+ */
+export function waitsBehind(later: Queued, earlier: Queued, stepOneAtATime: boolean): boolean {
+  if (stepOneAtATime) return true;
+  if (later.key === undefined || later.key !== earlier.key) return false;
+  return !(isTrustedReadOnly(later.tool) && isTrustedReadOnly(earlier.tool));
+}
+
 // Relays the run's cancellation to the signal the batch's tools receive, which a failing sibling can also fire.
 function batchController(runSignal: AbortSignal): { batch: AbortController; release(): void } {
   const batch = new AbortController();
@@ -453,8 +505,9 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
   return { batch, release: () => runSignal.removeEventListener("abort", relay) };
 }
 
-// Runs one ready call under the batch's signal, or returns undefined when its last check held it. A programmer error
-// cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
+// Runs one ready call under the batch's signal, or returns undefined when its last check left it without a result. A
+// programmer error cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels
+// nothing.
 async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
   const cancelled = () => notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
   // After an abort, nothing may be saved for a call that won't run.
@@ -463,7 +516,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     await ctx.beforeExecute?.(item.call, item.input);
     if (batch.signal.aborted) return cancelled();
     const stopped = await item.beforeRun?.();
-    if (stopped === "held") return undefined;
+    if (stopped === "card_changed") return undefined;
     if (stopped !== undefined && "paused" in stopped) {
       ctx.onPause?.(pausedCall(item.call, stopped));
       return undefined;
@@ -474,6 +527,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     // The check may have taken a while, such as a request to a shop for its price.
     if (batch.signal.aborted) return cancelled();
     const result = await execute(item.tool, item.call, item.input, { ...ctx, signal: batch.signal });
+    if (result === KEPT_BACK) return cancelled();
     if (ctx.after === undefined) return result;
     const replaced = await ctx.after({ call: item.call, tool: item.tool, input: item.input, result });
     noteHandoff(item.call, replaced, ctx);
@@ -484,19 +538,55 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
   }
 }
 
+/** The checked calls of one step on their way through `start()` and `deliver()`. */
+interface Batch {
+  readonly prepared: readonly Prepared[];
+  readonly ctx: PipelineContext;
+  /** Cancels every call of the step. */
+  readonly controller: AbortController;
+  /** The entry at an index resolves once every result before that index has been passed on. */
+  readonly resultsBeforePassedOn: readonly PromiseWithResolvers<void>[];
+}
+
 // Starts every ready call by the scheduling rules and returns, in model order, the promise of each call's result.
 function start(
-  prepared: readonly Prepared[],
+  { prepared, ctx, controller, resultsBeforePassedOn }: Batch,
   sequential: boolean,
-  ctx: PipelineContext,
-  batch: AbortController,
 ): (Promise<Settled<ToolResult | undefined>> | undefined)[] {
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
+  const unfinished = new Set<Prepared>(ready);
+  const askedPerson: Ready[] = [];
+  // A last check makes approved calls run one at a time even when their own step didn't, so `sequential` says nothing
+  // about that step.
+  const stepOneAtATime = ctx.approved === true ? ctx.stepOneAtATime === true : sequential;
+  const run = async (item: Ready) => {
+    // The run may fail to record a result, and then no further call may start. So this call first waits until every
+    // result before the first unfinished call is passed on. Later results can't be passed on yet, and it doesn't wait
+    // for them.
+    const firstUnfinished = prepared.findIndex((other) => unfinished.has(other));
+    if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
+    try {
+      const asking = askedPerson.find((earlier) => waitsBehind(item, earlier, stepOneAtATime));
+      if (asking !== undefined && !controller.signal.aborted) {
+        if (ctx.approved === true) {
+          ctx.onApprovedCallHeld?.(item.call, asking.call);
+          return undefined;
+        }
+        // The model planned this call without the person's answer, so it decides about the call again once it has that.
+        return notRun(item.call, item.tool, "person_asked");
+      }
+      const result = await runReady(item, ctx, controller);
+      if (result !== undefined && needsPerson(result)) askedPerson.push(item);
+      return result;
+    } finally {
+      unfinished.delete(item);
+    }
+  };
   const scheduled = schedule(
     ready.map((item) => ({
       ...(item.key === undefined ? {} : { key: item.key }),
       readOnly: isTrustedReadOnly(item.tool),
-      run: () => runReady(item, ctx, batch),
+      run: () => run(item),
     })),
     sequential,
   );
@@ -529,10 +619,13 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
 /**
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
- * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
- * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
- * it is in. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order, once
- * every call is gated. A call its last check held is left out too.
+ * call at a time, even when that call itself fails a check, and so does a call with a last check. Approved calls also
+ * run one at a time when their own step did. Calls that share a `resourceKey` queue in model order. Results reach
+ * `ctx.onResult` in model order, each as soon as every result before it is in, and a call that starts later waits until
+ * `ctx.onResult` is done with those it has. A call whose result asks for a person keeps the calls that wait behind it
+ * from running: every later one in a step that runs one call at a time, and otherwise the later ones with its
+ * `resourceKey`. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order,
+ * once every call is gated. A call whose card changed is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -563,10 +656,14 @@ async function runCalls(
   }
   const sequential =
     calls.some((call) => byName.get(call.name)?.executionMode === "sequential") ||
-    prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
-  const { batch, release } = batchController(ctx.signal);
+    prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined) ||
+    (ctx.approved === true && ctx.stepOneAtATime === true);
+  if (sequential) ctx.onOneAtATime?.();
+  const { batch: controller, release } = batchController(ctx.signal);
   try {
-    return await deliver(prepared, start(prepared, sequential, ctx, batch), ctx, batch);
+    const resultsBeforePassedOn = prepared.map(() => Promise.withResolvers<void>());
+    const batch: Batch = { prepared, ctx, controller, resultsBeforePassedOn };
+    return await deliver(batch, start(batch, sequential));
   } finally {
     release();
   }
@@ -577,21 +674,20 @@ async function runCalls(
 // that happened is recorded, and then the first error is thrown. A receiver that throws is a failed call too: it
 // cancels the siblings, and the results after it are still passed on.
 async function deliver(
-  prepared: readonly Prepared[],
+  { prepared, ctx, controller, resultsBeforePassedOn }: Batch,
   running: readonly (Promise<Settled<ToolResult | undefined>> | undefined)[],
-  ctx: PipelineContext,
-  batch: AbortController,
 ): Promise<ToolCallResult[]> {
   const results: ToolCallResult[] = [];
   let failure: { readonly error: unknown } | undefined;
   for (const [index, pending] of running.entries()) {
+    resultsBeforePassedOn[index]?.resolve();
     if (pending === undefined) continue;
     const settled = await pending;
     if (!settled.ok) {
       failure ??= { error: settled.error };
       continue;
     }
-    if (settled.value === undefined) continue; // Its last check held the call.
+    if (settled.value === undefined) continue; // Its last check left the call without a result.
     const item = prepared[index] as Prepared;
     const replaced = item.kind === "ready" && item.replaced ? { input: item.input } : {};
     const ran = item.kind === "ready" ? { ranWith: item.input } : {};
@@ -601,7 +697,7 @@ async function deliver(
       await ctx.onResult?.(entry);
     } catch (error) {
       failure ??= { error };
-      batch.abort(error);
+      controller.abort(error);
     }
   }
   if (failure !== undefined) throw failure.error;

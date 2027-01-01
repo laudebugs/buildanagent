@@ -193,13 +193,16 @@ test("input that ends after a question names it, and says that the answer was no
   assert.deepEqual(waitsIn(term.stderr.join("")), [`ask_user waits for your answer. ${LOST}`, WAITS.trim()]);
 });
 
+/** How many entries of `type` the session logs in `dir` hold. */
+const entriesIn = (dir: string, type: SessionEntry["type"]): number =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".jsonl"))
+    .reduce((count, name) => count + readFileSync(join(dir, name), "utf8").split(`"type":"${type}"`).length - 1, 0);
+
 test("a report that was already written when input ends is not called unused", async () => {
   const dir = fresh();
   const term = terminal(["Buy both", "f"]);
-  const isWritten = () =>
-    readdirSync(dir, { recursive: true, encoding: "utf8" })
-      .filter((name) => name.endsWith(".jsonl"))
-      .some((name) => readFileSync(join(dir, name), "utf8").includes('"approval_resolved"'));
+  const isWritten = () => entriesIn(dir, "approval_resolved") > 0;
   const io = {
     ...term.io,
     async readLine() {
@@ -211,6 +214,41 @@ test("a report that was already written when input ends is not called unused", a
   };
   await cli({ ...term, io }, dir, ["chat"], { model: scripted([bothCheckouts]).model, ...checkout() });
   assert.deepEqual(waitsIn(term.stderr.join("")), [WAITS.trim()]);
+});
+
+test("an approval that waits for a handoff is called approved when input ends", async () => {
+  const dir = fresh();
+  const ran: unknown[] = [];
+  const { tools = [] } = checkout();
+  const oneAtATime = tools.map((tool) => ({
+    ...tool,
+    definition: { ...tool.definition, executionMode: "sequential" as const },
+  }));
+  const options = {
+    tools: [...oneAtATime, recordingTool("refund", ran)],
+    rules: { ask: [{ tool: "checkout" }, { tool: "refund" }] },
+  };
+  const step = { content: [callTool("c1", "checkout", {}), callTool("c2", "refund", { id: "o1" })] };
+  const term = terminal(["Buy and refund", "y", "y"]);
+  const io = {
+    ...term.io,
+    async readLine() {
+      const line = await term.io.readLine();
+      // Input ends only once both approvals are in the log and the resume that took them has paused.
+      const isPaused = () =>
+        entriesIn(dir, "approval_resolved") === 2 && entriesIn(dir, "turn_end") === entriesIn(dir, "turn_start");
+      while (line === undefined && !isPaused()) await new Promise((resolve) => setTimeout(resolve, 5));
+      return line;
+    },
+  };
+  await cli({ ...term, io }, dir, ["chat"], { model: scripted([step]).model, ...options });
+  const stderr = term.stderr.join("");
+  assert.ok(!stderr.includes(LOST), stderr);
+  assert.ok(
+    stderr.includes(`${WAITS}refund is approved. It runs once the question or step before it is done.\n`),
+    stderr,
+  );
+  assert.deepEqual(ran, []);
 });
 
 /** A `refund` whose calls run one after the other. Its first call lasts until the run is cancelled. */

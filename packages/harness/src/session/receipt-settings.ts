@@ -43,8 +43,8 @@ export interface ReceiptSettings {
   readonly secrets: () => readonly string[] | Promise<readonly string[]>;
   /**
    * Hears of each failure. A receipt that `store` keeps refusing is reported once by each process, and one that a purge
-   * deleted before `store` had it is reported once. The harness doesn't
-   * await what it returns, and ignores an error it throws.
+   * deleted before `store` had it is reported once. One receipt can bring two failures: its own, and that the log
+   * couldn't keep what a later try needs. The harness doesn't await what it returns, and ignores an error it throws.
    */
   readonly onError: (failure: ReceiptFailure) => void;
   /**

@@ -11,7 +11,7 @@ import type { SessionEntry } from "@buildanagent/protocol";
 import type { CanonicalApprovalCard, Context, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
-import { openCallsOf } from "./open-calls.js";
+import { openCallsOf, PAUSES } from "./open-calls.js";
 
 type Block = Extract<SessionEntry, { type: "message_block" }>;
 type Pending = { role: "user" | "assistant"; id: string; blocks: Block[]; firstId: string };
@@ -117,6 +117,11 @@ export interface PendingApproval {
   readonly input: unknown;
   /** The card the request is bound to, when the harness has an `approvalCard` function. Show the approver this card. */
   readonly card?: CanonicalApprovalCard;
+  /**
+   * Set when a person has allowed the call already and it only waits for the answer to an open question or handoff.
+   * Don't ask about it again: `Approvals.resolve()` uses the approval once that answer comes.
+   */
+  readonly held?: true;
 }
 
 /** The waiting request that an `approval_requested` entry records. */
@@ -144,33 +149,57 @@ export function pendingApprovals(path: readonly SessionEntry[]): PendingApproval
       .filter(({ messageId }) => messageId === last.messageId)
       .map(({ requests }) => [requests[0]?.id, requests.at(-1)]),
   );
-  return path.flatMap(({ id }) => {
+  const waiting = path.flatMap(({ id }) => {
     const latest = latestByFirst.get(id);
     return latest === undefined || crashed.has(latest.request.id) ? [] : [pendingOf(latest)];
   });
+  // An allowed call gets a result or a new request from the run that is given the allow, unless it waits for an answer.
+  // Without an open question, such a request counts as unanswered, so that nobody waits for an answer that never comes.
+  if (waiting.every(({ request }) => request.kind === "approval")) return waiting;
+  const allowed = allowedRequests(path);
+  return waiting.map<PendingApproval>((entry) => (allowed.has(entry.request.id) ? { ...entry, held: true } : entry));
+}
+
+/** The ids of the requests whose latest answer allows the call. An answer that a quorum still waits on doesn't count. */
+export function allowedRequests(path: readonly SessionEntry[]): Set<string> {
+  const allowed = new Set<string>();
+  for (const entry of path) {
+    if (entry.type !== "approval_resolved" || entry.quorum !== undefined) continue;
+    const { resolution } = entry;
+    if ("decision" in resolution && resolution.decision === "allow") allowed.add(resolution.requestId);
+    else allowed.delete(resolution.requestId);
+  }
+  return allowed;
 }
 
 /**
  * The ids of the requests that a run was allowed and then died: the log ends in a turn that has no end, and an allow was
  * written for it. A resume gets its answers before it starts, and a run with `blockingApprovals()` while it waits. An
  * approved call may have run, so it is settled as a crash and not asked again, even when the run died before it
- * reached that call.
+ * reached that call. A resume is also given the allows of the calls that waited for an answer, which the log holds from
+ * an earlier resume.
  */
 export function crashedApprovals(path: readonly SessionEntry[]): Set<string> {
   const start = path.findLastIndex((entry) => entry.type === "turn_start");
   const turn = path[start];
   if (turn?.type !== "turn_start") return new Set();
   if (path.slice(start).some((entry) => entry.type === "turn_end")) return new Set();
-  // Only the allows this run was given: a deny or an answer runs nothing, and an earlier run's answers are its own.
-  // A resume writes its answers before its `turn_start`, so look back to the last end.
-  const since =
-    turn.mode === "continue" ? path.slice(0, start).findLastIndex((entry) => entry.type === "turn_end") : start;
-  return new Set(
-    path.slice(since + 1).flatMap((entry) => {
-      const answer = entry.type === "approval_resolved" && entry.quorum === undefined ? entry.resolution : undefined;
-      return answer !== undefined && "decision" in answer && answer.decision === "allow" ? [answer.requestId] : [];
-    }),
-  );
+  // Only allows count: a deny or an answer runs nothing. A resume writes its answers before its `turn_start`.
+  return allowedRequests(turn.mode === "continue" ? path : path.slice(start));
+}
+
+/**
+ * Whether the calls of the last assistant message ran one at a time, as the end of a turn that paused on them says.
+ * When the process died before it wrote such an end, nothing says so, and the step counts as one that did: an approved
+ * call then waits for an open question or handoff instead of running beside it.
+ */
+function lastMessageRanOneAtATime(path: readonly SessionEntry[]): boolean {
+  const last = path.findLastIndex((entry) => entry.type === "message_block" && entry.role === "assistant");
+  const pauses = path
+    .slice(last + 1)
+    .filter((entry) => entry.type === "turn_end")
+    .filter(({ stopReason }) => PAUSES.has(stopReason));
+  return pauses.length === 0 || pauses.some(({ stepOneAtATime }) => stepOneAtATime === true);
 }
 
 const isSignedReasoning = (entry: SessionEntry): boolean =>
@@ -264,6 +293,7 @@ export function contextWithStarts(path: readonly SessionEntry[]): {
   const starts = summary === undefined ? builder.starts : [null, ...builder.starts];
   const waiting = pendingApprovals(path);
   if (waiting.length === 0) return { context: { system, messages }, starts };
+  const isOneAtATime = lastMessageRanOneAtATime(path);
   const cards = waiting.flatMap(({ request, card }) => (card === undefined ? [] : [[request.id, card] as const]));
   return {
     context: {
@@ -272,6 +302,7 @@ export function contextWithStarts(path: readonly SessionEntry[]): {
       pending: waiting.map((entry) => entry.request),
       pendingInputs: Object.fromEntries(waiting.map((entry) => [entry.request.id, entry.input])),
       ...(cards.length === 0 ? {} : { pendingCards: Object.fromEntries(cards) }),
+      ...(isOneAtATime ? { stepOneAtATime: true } : {}),
     },
     starts,
   };

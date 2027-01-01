@@ -31,13 +31,14 @@ import { effectScope, sessionScope } from "./effect-scope.js";
 import { type EndSettings, tellAppOfEnd } from "./handoff-ends.js";
 import { hasPersonsYes } from "./persons-yes.js";
 import { policySessionFor } from "./receipt-memory.js";
-import { type ReceiptSaver, receiptSaverFor, savingInputs } from "./receipt-saving.js";
+import { type ReceiptSaver, receiptSaverFor, savingInputs, type WriteInOneGo } from "./receipt-saving.js";
 import { recordingReceipts } from "./receipt-writer.js";
 import { interruptedResult, mayHaveWritten } from "./resume.js";
 import { type ResolutionRecord, recordSessionStart } from "./runner.js";
 import type { Session } from "./session.js";
 import { findSticky, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
+import { ToolStarts } from "./tool-starts.js";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** An entry to write, without the fields the writer fills in. */
@@ -241,9 +242,53 @@ async function decide<H>(
 }
 
 /** What saves what the receipt of a code call needs, for a harness with receipts. */
-const saverOf = <H>(harness: Harness<H>, io: Io, signal: AbortSignal | undefined): ReceiptSaver | undefined =>
+const saverOf = <H>(
+  harness: Harness<H>,
+  io: Io,
+  signal: AbortSignal | undefined,
   // The code calls of a session run one after another, so nothing else writes in between.
-  receiptSaverFor(io.session, harness, signal, (work) => work((origin, body) => io.write(origin, body)));
+  writeInOneGo: WriteInOneGo = (work) => work((origin, body) => io.write(origin, body)),
+): ReceiptSaver | undefined => receiptSaverFor(io.session, harness, signal, writeInOneGo);
+
+/** The saves that a code call makes while the app's `wrap` runs. */
+class SavesInWrap {
+  readonly #io: Io;
+  readonly #failure = new AbortController();
+  #last: Promise<unknown> = Promise.resolve();
+
+  constructor(io: Io) {
+    this.#io = io;
+  }
+
+  /** Aborted by the first save that fails. */
+  get failed(): AbortSignal {
+    return this.#failure.signal;
+  }
+
+  /** Saves after the saves before it, because `wrap` may start its tool twice at once. */
+  readonly writeInOneGo: WriteInOneGo = (work) => {
+    const saving = this.#last.then(() => work((origin, body) => this.#io.write(origin, body)));
+    this.#last = saving.catch((error: unknown) => this.#failure.abort(error));
+    return saving;
+  };
+
+  /** Resolves once no save is under way. `wrap` can return before that, and nothing else may write until then. */
+  async settled(): Promise<void> {
+    await this.#last;
+  }
+}
+
+const NOT_RUN_TEXTS = {
+  stopped: "The call was stopped before its tool started, so the tool never ran.",
+  input_not_saved: "The input that the app gave the call couldn't be saved, so its tool never ran.",
+};
+
+/** Writes the error result of a call whose tool never started. The harness writes it, so the call reads as not run. */
+async function endNotRun(io: Io, call: CodeCallEntry, reason: keyof typeof NOT_RUN_TEXTS): Promise<CodeCallResult> {
+  const { callId, tool } = call;
+  const entry = await io.write("harness", { type: "tool_result", callId, tool, ...notRun(NOT_RUN_TEXTS[reason]) });
+  return { status: "not_run", callId, reason, entryId: entry.id };
+}
 
 /** Whether `content` is a list of text and image blocks, the only content a tool result may hold. */
 export const isContentList = (content: unknown): content is ToolResult["content"] =>
@@ -322,7 +367,8 @@ async function refuseHandoffAndTellApp<H>(
 
 /**
  * Runs the tool through the harness's wrapper with the host context, and writes its result. The harness's interceptors
- * and observers belong to a turn's model step, so they don't run here; the pipeline already decided the call.
+ * and observers belong to a turn's model step, so they don't run here; the pipeline already decided the call. After a
+ * stop, or a changed input that can't be saved, the tool doesn't start any more.
  */
 async function runTool<H>(
   harness: Harness<H>,
@@ -331,11 +377,14 @@ async function runTool<H>(
   call: CodeCallEntry,
   options: RunOptions<H> & { readonly effectKey: string },
 ): Promise<CodeCallResult> {
+  if (options.signal?.aborted) return endNotRun(io, call, "stopped");
+  const saves = new SavesInWrap(io);
+  const signal = options.signal === undefined ? saves.failed : AbortSignal.any([options.signal, saves.failed]);
   let handoffId: string | undefined;
   const ctx: ToolContext<unknown> = {
     runId: call.callId,
     callId: call.callId,
-    signal: options.signal ?? new AbortController().signal,
+    signal,
     depth: 0,
     maxDepth: MAX_DEPTH,
     clock: io.clock,
@@ -346,20 +395,25 @@ async function runTool<H>(
     },
     update: () => undefined,
   };
-  const saver = saverOf(harness, io, options.signal);
+  const saver = saverOf(harness, io, signal, saves.writeInOneGo);
   saver?.noteShown([call]);
-  const wrap = savingInputs(harness.wrap, saver);
+  const starts = new ToolStarts();
+  const wrap = savingInputs(harness.wrap, saver, starts);
   let ran: ToolRun;
-  // A wrapper that throws is recorded like a tool that throws, so the call that was let run still gets a result.
+  // A wrapper that throws is recorded like a tool that throws, so the allowed call still gets a result.
   try {
     const definition = wrap === undefined ? tool.definition : wrap(tool, options.hostContext as H);
-    const returned = await definition.execute(call.input, ctx);
+    const returned = await definition.execute(call.input, starts.watch(ctx));
     const handedOverCall = { callId: call.callId, tool: tool.canonicalName, handoffId: ctx.handoffId };
     const endSettings = { hostContext: options.hostContext, signal: ctx.signal };
     const result = withOutcome(await refuseHandoffAndTellApp(harness, handedOverCall, returned, endSettings));
     ran = { result, outcome: result.outcome?.kind };
   } catch (error) {
     ran = { result: thrownResult(tool, error), outcome: mayHaveWritten(tool) ? "unknown" : undefined };
+  }
+  await saves.settled();
+  if (starts.wasKeptBack(call.callId)) {
+    return endNotRun(io, call, saves.failed.aborted ? "input_not_saved" : "stopped");
   }
   const writer = {
     session: io.session,

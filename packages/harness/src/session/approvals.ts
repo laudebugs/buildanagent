@@ -34,7 +34,7 @@ import {
   POLICY_APPROVER,
   refuseReservedApprover,
 } from "./denial-lockout.js";
-import { type PendingApproval, pendingApprovals } from "./rebuild.js";
+import { allowedRequests, type PendingApproval, pendingApprovals } from "./rebuild.js";
 import { recordingReceipts } from "./receipt-writer.js";
 import { type ResolutionRecord, type ResumeOptions, resumeTurn, type TurnResult } from "./runner.js";
 import type { Session } from "./session.js";
@@ -141,7 +141,8 @@ export interface ApprovalsOptions extends DenialLockoutOptions {
 export interface Approvals<H = unknown> {
   /**
    * The requests of the session that still wait, each with the input its call would run with once approved: a paused
-   * turn's, then the code calls', in the order they asked.
+   * turn's, then the code calls', in the order they asked. An entry with `held: true` has its approval already and waits
+   * only for the answer to a question or a handoff, so don't ask about it again.
    */
   pending(session: Session): Promise<PendingApproval[]>;
   /**
@@ -149,10 +150,12 @@ export interface Approvals<H = unknown> {
    * quorum policy then decides each request: `met` goes to the SDK, which verifies the request's signature, call and
    * input, so a tampered request runs nothing and is asked again; `rejected` and `expired` become denials; `pending`
    * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the
-   * permission pipeline again, and a deny now turns the approval into a denial. Calling it with no answers evaluates
-   * the policy for every request of a paused turn, which is how such a request expires. It leaves a code call's request
-   * waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back
-   * `denied`.
+   * permission pipeline again, and a deny now turns the approval into a denial. An approved call that waits behind an
+   * open question or handoff runs only once that has its answer. Its approval stays valid, and the `resolve()` that
+   * brings the answer uses it. When the handoff is cancelled or wasn't done, the call doesn't run. Calling it with no
+   * answers evaluates the policy for every request of a paused turn, which is how such a request expires. It leaves a
+   * code call's request waiting: the policy decides that call when it is next answered, so a late allow for an expired
+   * call comes back `denied`.
    *
    * An answer to a code call's request resolves that call alone and returns a `CodeCallResult`. The request is checked
    * against its signature, the host context it binds, the call's recorded input and its card before anything is
@@ -339,12 +342,14 @@ function outcomeOf(
   requestId: string,
   answers: readonly Resolution[],
   fresh: readonly ResolutionRecord[],
+  isAllowInLog: boolean,
 ): { forRun?: Resolution; records: ResolutionRecord[] } {
   const latest = answers.at(-1);
   if (verdict === "met" && latest !== undefined) {
     const given = answers.findLast((answer) => !isDeny(answer)) ?? latest;
     // A verdict that flips with no new answer (a clock, a policy) still writes the answer the run is given, unmarked.
-    return { forRun: given, records: fresh.length > 0 ? [...fresh] : [{ resolution: given }] };
+    // An allow that is in the log unmarked isn't written again, because its call has only waited for another answer.
+    return { forRun: given, records: fresh.length > 0 || isAllowInLog ? [...fresh] : [{ resolution: given }] };
   }
   if (verdict === "rejected" || verdict === "expired") {
     // A person's own deny is already in the log; a refusal or an expiry by the policy gets an entry of its own.
@@ -360,14 +365,15 @@ function outcomeOf(
  * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets
  * its report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial for `rejected`
  * and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash of this resume never
- * counts them as given. The records returned are the entries to write, denials by the policy included, so the log tells
- * an expiry from any other refusal.
+ * counts them as given. `allowedInLog` holds the requests that the log already says were allowed. The records returned
+ * are the entries to write, denials by the policy included, so the log tells an expiry from any other refusal.
  */
 export async function settled(
   policy: QuorumPolicy,
   waiting: readonly Pick<PendingApproval, "request">[],
   earlier: ReadonlyMap<string, Resolution[]>,
   records: readonly ResolutionRecord[],
+  allowedInLog: ReadonlySet<string> = new Set(),
 ): Promise<{ forRun: Resolution[]; records: ResolutionRecord[] }> {
   const forRun: Resolution[] = [];
   const out: ResolutionRecord[] = [];
@@ -383,12 +389,21 @@ export async function settled(
     const answers = [...(earlier.get(request.id) ?? []), ...fresh.map((record) => record.resolution)].filter((answer) =>
       fitsRequest(request, answer),
     );
-    const outcome = outcomeOf(await policy.evaluate(request, answers), request.id, answers, fresh);
+    const verdict = await policy.evaluate(request, answers);
+    const outcome = outcomeOf(verdict, request.id, answers, fresh, allowedInLog.has(request.id));
     if (outcome.forRun !== undefined) forRun.push(outcome.forRun);
     out.push(...outcome.records);
   }
   return { forRun, records: out };
 }
+
+/** `settled()` for a paused turn: an approval in the log counts again while its call waits for another answer. */
+const settledWithLog = (
+  policy: QuorumPolicy,
+  waiting: readonly PendingApproval[],
+  path: readonly SessionEntry[],
+  records: readonly ResolutionRecord[],
+) => settled(policy, waiting, answersByRequest(path), records, allowedRequests(path));
 
 /** The harness and quorum policy each `Approvals` was made with, so a sandbox escalation shares them. */
 const made = new WeakMap<object, { readonly harness: Harness<never>; readonly quorum: QuorumPolicy }>();
@@ -457,7 +472,7 @@ export function createApprovals<H = unknown>(harness: Harness<H>, settings: Appr
       // written for it. The policy isn't asked about it either, because an answer it already has could let the call
       // run.
       const open = waiting.filter(({ request }) => !caseByLockedRequest.has(request.id));
-      const { forRun, records: toWrite } = await settled(policy, open, answersByRequest(path), records);
+      const { forRun, records: toWrite } = await settledWithLog(policy, open, path, records);
       const result = await resumeTurn(session, harness, { ...options, resolutions: forRun, records: toWrite });
       return { ...result, locked };
     },

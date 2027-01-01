@@ -116,6 +116,20 @@ Each decision answers one open decision in [guide §12][g12], in the same order,
 
 **Revision (plan review 2, 2026-11-19).** [ADR 0043](../decisions/0043-standalone-safety-core.md) (accepted) moves this decision's code into `@buildanagent/agent-safety` without changing its rules, fields or shapes. The package defines the `ApprovalSigner` interface, the signers `hmacSigner()` and `ephemeralSigner()`, `canonicalInputHash()`, and the `SignedPendingRequest` and `Resolution` types. `E1` builds the hash and `E3` the rest. The SDK re-exports all of them, so callers keep the import paths in §3.3, and B15 imports them instead of defining them. ADR 0043 does not list `SignedPendingRequest` and `Resolution`; the owner confirmed on 2026-11-19 that the package owns them too ([plan review 2 §6](reviews/plan-review-2.md#6-eleven-owner-actions-are-still-open-and-only-one-a-test-project-for-n50-touches-waves-15), action 2).
 
+**Revision (2026-12-31): an approval that comes before the answer.** The owner decided how an approved call and an open question or handoff of its step fit together (pull request 660):
+- An approved call that waits behind an open question or handoff runs only once that has its answer, and its approval stays valid. It waits behind every earlier one when the step ran one call at a time, and otherwise behind one with the same `resourceKey`.
+- The app sees that it waits. The SDK's paused results get `heldApprovals`, and an entry of `Approvals.pending()` gets `held`. The SDK doesn't store the approval, so its caller passes the resolution again.
+- The step's order is stored as `stepOneAtATime`, in `Context` and in the log's `turn_end` entry, because a resume can't tell that a `confirm` made a step run one call at a time.
+- If the person cancels the handoff, or `checkHandoff` finds that the step wasn't done, the approved call doesn't run. The model reads the not-run reason `person_asked` and decides again.
+- When calls are approved together and the first one then asks, the later ones keep their approvals and wait.
+
+The owner still has to decide five points. Until then, the code does what each one says:
+1. With `blockingApprovals()`, an approval is used up when an earlier call of the step then asks a question or hands over. The model has to make the call again.
+2. After a cancelled handoff, an approved call that wasn't settled with it can still run. A later approval runs it. If its tool was locked, it runs after the unlock without a new approval.
+3. When nobody can answer a question, because it can't be signed or its answer was invalid, the approvals of the calls behind it are used up.
+4. When a resume dies, a call that only waited counts as possibly run, and its approval is lost.
+5. Clients of the harness's server don't see the approvals that wait, so they can't take one back.
+
 ### D6. Our six moment-named interceptors, with run-level hooks as observers
 
 **Options.** Our names (`beforeModelCall`, `transformContext`, `afterModelCall`, `beforeToolCall`, `afterToolCall`, `shouldStop`) or LangChain's (`beforeModel`, `wrapToolCall`), and whether run-level hooks stay observers ([guide §12, decision 6][g12]).
@@ -423,7 +437,7 @@ type RunResult<S> =
   | DoneResult<S>
   | (ResultBase & { stopReason: "max_steps" | "budget" | "no_progress" | "aborted" | "error"; error?: RunError })
   | (ResultBase & { stopReason: "stopped"; stoppedBy: string })          // a shouldStop hook ended the run; its reason
-  | (ResultBase & { stopReason: "awaiting_approval" | "awaiting_handoff" | "clarification_requested"; pending: SignedPendingRequest[] });
+  | (ResultBase & { stopReason: "awaiting_approval" | "awaiting_handoff" | "clarification_requested"; pending: SignedPendingRequest[]; heldApprovals?: string[] });  // heldApprovals added 2026-12-31 (D5)
 // Revision: every variant carries usage, cost and a resumable context; only "done" carries output.
 interface RunError {
   kind: "overflow" | "quota" | "retryable" | "fatal" | "unknown_price" | "hook" | "app_mismatch" | "app_unhashable" | "request_unverified";  // the first four copy AssistantMessage.error.kind; the last three are a refused resume (B23 follow-up), and RejectionCause gains "app_mismatch"

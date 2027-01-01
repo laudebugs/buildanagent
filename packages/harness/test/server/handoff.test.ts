@@ -196,3 +196,32 @@ test("a step that waits for an approval and a handoff sends both, and goes on on
   await until(() => settledCount(seen) === 3, "the second resume to settle");
   assert.equal(settledMessages(seen)[2]?.result.stopReason, "done");
 });
+
+test("a client isn't asked again about an approval that waits for the end of a handoff", async () => {
+  const { client, dispatcher, seen, session, ran } = await paused([calls("checkout", "refund"), reply("Done.")], {
+    interceptors: { beforeToolCall: () => ({ decision: "allow", confirm: async () => undefined }) },
+  });
+  const [asked] = requestsOf(seen, "approval/request");
+  const [handoff] = handoffsOf(seen);
+  assert.ok(asked?.method === "approval/request" && handoff);
+  client.respond(asked, { resolutions: [{ requestId: asked.params.request.id, decision: "allow" }] });
+  await until(() => settledCount(seen) === 2, "the resume to settle");
+  assert.equal(settledMessages(seen)[1]?.result.stopReason, "awaiting_handoff");
+  assert.deepEqual(ran, ["checkout"]);
+  const { pending } = await client.request("approval/list", { session });
+  assert.deepEqual(
+    pending.map(({ kind }) => kind),
+    ["handoff"],
+  );
+  const reconnected = await init(inProcessTransport(dispatcher));
+  assert.deepEqual(
+    reconnected.pending.map(({ request }) => request.kind),
+    ["handoff"],
+  );
+  assert.equal(requestsOf(seen, "approval/request").length, 1);
+  const open = handoffsOf(seen).at(-1);
+  assert.ok(open);
+  client.respond(open, report(open, "finished"));
+  await until(() => settledCount(seen) === 3, "the second resume to settle");
+  assert.deepEqual(ran, ["checkout", "refund"]);
+});

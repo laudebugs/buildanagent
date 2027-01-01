@@ -44,7 +44,13 @@ import { HarnessError } from "../errors.js";
 import { skillOfRead } from "../extensions/skills.js";
 import type { Harness } from "../harness.js";
 import { markNeedsPersonsYes } from "../permissions/needs-persons-yes.js";
-import { waitsForAnswers, withBeforeExecute, withCallsThatRan, withOnAnswer } from "../permissions/sdk-links.js";
+import {
+  keptBackError,
+  waitsForAnswers,
+  withBeforeExecute,
+  withCallsThatRan,
+  withOnAnswer,
+} from "../permissions/sdk-links.js";
 import type { PolicyInput, PolicySession } from "../permissions/types.js";
 import type { ToolWrapper } from "../tools/types.js";
 import { cardRunOption, currentCardHash } from "./approval-cards.js";
@@ -74,6 +80,7 @@ import {
 import type { Session } from "./session.js";
 import { findSticky, marksNotRun, stickyDecision } from "./sticky.js";
 import type { EntryInput } from "./store.js";
+import { ToolStarts } from "./tool-starts.js";
 import { usedCallIds } from "./used-call-ids.js";
 
 /** One call to a `client_request` tool, as `TurnOptions.clientTool` receives it. */
@@ -313,9 +320,9 @@ export function withUnknownOutcome(result: ToolResult): ToolResult {
 function wrapperOf<H>(
   harness: Harness<H>,
   clientTool: ClientToolRunner | undefined,
-  { outcomes, saver }: Pick<TurnPlumbing, "outcomes" | "saver">,
+  { outcomes, saver, starts }: Pick<TurnPlumbing, "outcomes" | "saver" | "starts">,
 ): ToolWrapper<H> | undefined {
-  const wrap = savingInputs(harness.wrap, saver);
+  const wrap = savingInputs(harness.wrap, saver, starts);
   if (clientTool === undefined) return wrap;
   const inner: ToolWrapper<H> = wrap ?? ((tool) => tool.definition);
   return (tool, hostContext) => {
@@ -358,6 +365,31 @@ function notingOutcomes<H>(wrap: ToolWrapper<H> | undefined, outcomes: CallOutco
   };
 }
 
+/**
+ * `wrap`, but a call that the app's wrapper passed on to its tool after a stop counts as not run, whatever the wrapper
+ * then returned. Its run is taken out of `outcomes` again.
+ */
+function markingKeptBack<H>(
+  wrap: ToolWrapper<H>,
+  { outcomes, starts }: Pick<TurnPlumbing, "outcomes" | "starts">,
+): ToolWrapper<H> {
+  return (tool, hostContext) => {
+    const definition = wrap(tool, hostContext);
+    return {
+      ...definition,
+      async execute(input, ctx) {
+        const earlier = outcomes.get(ctx.callId);
+        const running = definition.execute(input, starts.watch(ctx));
+        await running.catch(() => undefined);
+        if (!starts.wasKeptBack(ctx.callId)) return running;
+        if (earlier === undefined) outcomes.delete(ctx.callId);
+        else outcomes.set(ctx.callId, earlier);
+        throw keptBackError();
+      },
+    };
+  };
+}
+
 /** Whether a registered tool is active under `harness.ablation`. */
 function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
   const ablation = harness.ablation;
@@ -377,9 +409,10 @@ function isToolEnabled<H>(harness: Harness<H>, canonicalName: string): boolean {
 function toolsOf<H>(
   harness: Harness<H>,
   options: Pick<TurnOptions<H>, "tools" | "hostContext" | "clientTool">,
-  plumbing: Pick<TurnPlumbing, "outcomes" | "saver">,
+  plumbing: Pick<TurnPlumbing, "outcomes" | "saver" | "starts">,
 ): ToolDefinition<unknown, unknown, unknown>[] {
-  const wrap = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
+  const noting = notingOutcomes(wrapperOf(harness, options.clientTool, plumbing), plumbing.outcomes);
+  const wrap = markingKeptBack(noting, plumbing);
   const all = harness.registry
     .definitions(wrap, options.hostContext as H)
     .filter((definition) => isToolEnabled(harness, definition.name));
@@ -705,6 +738,7 @@ class EventRecorder {
             runId: event.runId,
             stopReason: event.result.stopReason,
             steps: event.result.steps,
+            ...(event.result.context.stepOneAtATime === true ? { stepOneAtATime: true } : {}),
           },
           { mustOutlastProcess: event.result.stopReason === "aborted" },
         );
@@ -1116,6 +1150,8 @@ interface TurnPlumbing {
   readonly newId: () => string;
   /** What the run's calls did. */
   readonly outcomes: CallOutcomes;
+  /** Which of the run's calls have started their tools. */
+  readonly starts: ToolStarts;
   /** Saves what a receipt needs. `undefined` for a harness without receipts. */
   readonly saver: ReceiptSaver | undefined;
 }
@@ -1135,7 +1171,7 @@ function turnPlumbing<H>(
     () => stop.abort(),
   );
   const saver = receiptSaverFor(session, harness, signal, writer.writeInOneGo);
-  return { signal, newId, writer, outcomes: new Map(), saver };
+  return { signal, newId, writer, outcomes: new Map(), starts: new ToolStarts(), saver };
 }
 
 /**
@@ -1182,6 +1218,19 @@ async function runTurnWithCompletion<H>(
   return recordCompletion(session, harness, settings, start, options, result);
 }
 
+/** Tells the app of an entry that the log lacks. An error of the app's own is ignored, because the turn is over. */
+function reportLogError<H>(
+  { onLogError }: Harness<H>,
+  ...failure: Parameters<NonNullable<Harness<H>["onLogError"]>>
+): void {
+  try {
+    const returned: unknown = onLogError?.(...failure);
+    Promise.resolve(returned).catch(() => undefined);
+  } catch {
+    // The app's own report failed, and the turn must not.
+  }
+}
+
 /**
  * Runs the completion check after a `done` turn and writes its entry. The result's stop reason is left as it is, and a
  * check that throws (a sandbox error, a disposed sandbox) is recorded as a failed entry instead of losing the result.
@@ -1205,9 +1254,10 @@ async function recordCompletion<H>(
   let entry: SessionEntry;
   try {
     entry = await writer.write("harness", { type: "completion_check", ...outcome });
-  } catch {
+  } catch (error) {
     // A failed append (a lost lock, a store conflict) must not turn a `done` turn into a rejection: the turn's own
     // entries are written, and the result stands without the check's entry.
+    reportLogError(harness, error, { sessionId: session.key.sessionId, entry: "completion_check" });
     return result;
   }
   options.onCompletionCheck?.(entry);

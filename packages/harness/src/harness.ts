@@ -180,6 +180,19 @@ export interface HarnessOptions<H = unknown> {
    * from before it is reported only if somebody still answers it.
    */
   readonly onHandoffEnd?: HandoffEndListener;
+  /**
+   * Hears of a log entry that couldn't be written after its turn had ended, for example because the disk is full. The
+   * turn stays `done`, and `runTurn()` returns its result as usual. `entry` is the type of the lost entry. Today that is
+   * only `"completion_check"`, but expect further values. Without this function, nobody hears of it. A failure of
+   * receipts goes to `receipts.onError` instead.
+   *
+   * The harness doesn't wait for the function and ignores its errors.
+   */
+  readonly onLogError?: (
+    error: unknown,
+    // `string & {}` allows further values and keeps the known ones in an editor's suggestions.
+    failure: { readonly sessionId: string; readonly entry: "completion_check" | (string & {}) },
+  ) => void;
 }
 
 /** A tool call that the host's own code makes with `Harness.invokeTool()`, with no model step. */
@@ -198,7 +211,10 @@ export interface CodeCall<H = unknown> {
    * an effect key of its own. The `code_call` entry records the link.
    */
   readonly compensates?: string;
-  /** Aborts the call. An aborted signal before the call starts writes nothing; the tool receives it as `ctx.signal`. */
+  /**
+   * Aborts the call. An abort before the call writes nothing. An abort before an allowed tool starts ends the call
+   * `not_run`, unless your `wrap` never calls the tool. After that, the tool gets the abort through `ctx.signal`.
+   */
   readonly signal?: AbortSignal;
   /** The clock of the entries, the signed request and the tool's `ctx.clock`. Default the system clock. */
   readonly clock?: Clock;
@@ -212,9 +228,13 @@ export interface CodeCall<H = unknown> {
 /**
  * What a code call ended in.
  *
- * - `done`: the tool ran. `result` is the whole of what it returned, with a write outcome's sentence in front of its
- *   content, even when the call's `tool_result` entry holds it capped.
+ * - `done`: the tool ran, or your `wrap` ended without calling it, for example at a stop. `result` is the whole of
+ *   what came back, with a write outcome's sentence in front of its content, even when the call's `tool_result` entry
+ *   holds it capped.
  * - `denied`: the permission pipeline or a person refused the call. The tool never ran.
+ * - `not_run`: the call was allowed, but its tool never started, although your `wrap` called it or there is none.
+ *   `reason` is `stopped` when the call's `signal` came first, and `input_not_saved` when the harness writes receipts
+ *   and couldn't save the input that your `wrap` changed.
  * - `awaiting_approval`: a person must answer `pending` through `Approvals.resolve()`. It has no `entryId`.
  *
  * `entryId` is the id of the call's `tool_result` entry. `effectKey` is the call's effect identity: from the tool's
@@ -229,6 +249,12 @@ export type CodeCallResult =
       readonly effectKey: string;
     }
   | { readonly status: "denied"; readonly callId: string; readonly reason: string; readonly entryId: string }
+  | {
+      readonly status: "not_run";
+      readonly callId: string;
+      readonly reason: "stopped" | "input_not_saved";
+      readonly entryId: string;
+    }
   | {
       readonly status: "awaiting_approval";
       readonly callId: string;
@@ -250,11 +276,15 @@ export interface Harness<H = unknown> extends HarnessOptions<H> {
    * writes what the session lacks: a new session's header and environment stamp, and a result for each earlier code
    * call a crash left open.
    *
-   * The call ends one of three ways:
+   * The call ends one of four ways:
    *
    * - An allow runs the tool through the harness's `wrap` with `call.hostContext`, writes its `tool_result` and returns
    *   `done`. The harness's `context` policy caps the stored result, and the store's entry bound cuts it to fit, with
    *   its outcome kept.
+   * - A stop, or a changed input that can't be saved, before the tool starts keeps it from starting. The call then
+   *   writes an error `tool_result` and returns `not_run`. When that entry can't be written either, it rejects with the
+   *   store's error, and the session's next code call records the outcome as unknown. A `wrap` that never called the
+   *   tool may have done the work itself, so its call returns `done`, and a write whose `wrap` threw is `unknown`.
    * - A deny writes an error `tool_result` and returns `denied`.
    * - An ask that no sticky allowance covers writes an `approval_requested` entry, signed as `createPendingRequest()`
    *   signs it, and returns `awaiting_approval`. `Approvals.resolve()` answers it.

@@ -1487,7 +1487,7 @@
           "$ref": "#/$defs/shape-d6df0f1a8e"
         },
         {
-          "$ref": "#/$defs/shape-46b4d1e438"
+          "$ref": "#/$defs/shape-7227d52e23"
         },
         {
           "$ref": "#/$defs/shape-ea982aa870"
@@ -2105,7 +2105,7 @@
       "required": ["uncachedInput", "cacheRead", "cacheWrite", "output", "reasoning", "raw"],
       "additionalProperties": false
     },
-    "shape-46b4d1e438": {
+    "shape-7227d52e23": {
       "type": "object",
       "properties": {
         "id": {
@@ -2149,6 +2149,10 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "stepOneAtATime": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": ["id", "parentId", "seq", "timestamp", "origin", "type", "runId", "stopReason", "steps"],

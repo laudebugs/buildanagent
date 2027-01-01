@@ -22,6 +22,7 @@ import {
 } from "./receipt-memory.js";
 import { scrubbedMemory, turnsOf } from "./receipts.js";
 import type { Session } from "./session.js";
+import type { ToolStarts } from "./tool-starts.js";
 
 /** Writes to the log in one go: no entry of another writer comes between those that `work` appends. */
 export type WriteInOneGo = <T>(
@@ -158,19 +159,24 @@ export function receiptSaverFor<H>(
   return receipts === undefined ? undefined : new ReceiptSaver(session, new ReceiptHost(receipts, signal), write);
 }
 
-/** `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. */
+/**
+ * `wrap` with the input of each call saved right before its tool gets it, whatever `wrap` made of it. A stop until then
+ * keeps the tool from starting.
+ */
 export function savingInputs<H>(
   wrap: ToolWrapper<H> | undefined,
   saver: ReceiptSaver | undefined,
+  starts: ToolStarts,
 ): ToolWrapper<H> | undefined {
-  if (saver === undefined) return wrap;
+  // Without a `wrap`, the check right before the call is enough.
+  if (saver === undefined && wrap === undefined) return wrap;
   const savingFirst = (tool: RegisteredTool): RegisteredTool => ({
     ...tool,
     definition: {
       ...tool.definition,
       async execute(input, ctx) {
-        await saver.saveInput(ctx.callId, input);
-        return tool.definition.execute(input, ctx);
+        const save = async (callId: string, signal: AbortSignal) => saver?.saveInput(callId, input, signal);
+        return starts.start(ctx, save, async () => tool.definition.execute(input, ctx));
       },
     },
   });

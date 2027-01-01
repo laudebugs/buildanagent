@@ -43,6 +43,8 @@ export interface ResumeSetup {
   readonly cards: Readonly<Record<string, CanonicalApprovalCard>>;
   /** Asks current policy about each approved call, right before that call runs. */
   readonly recheck?: Recheck;
+  /** Whether the context says that its step ran one call at a time. */
+  readonly stepOneAtATime: boolean;
 }
 
 /** What the checks decided for one waiting call. */
@@ -61,7 +63,13 @@ export type Verdict =
       readonly cardCause?: () => Promise<ResolutionRejectionCause | undefined>;
     }
   /** A verified denial, answer or report: the model reads `result`. */
-  | { readonly kind: "result"; readonly call: ToolCall; readonly result: ToolResult }
+  | {
+      readonly kind: "result";
+      readonly call: ToolCall;
+      readonly result: ToolResult;
+      /** Whether it is a handoff whose step wasn't done: the person cancelled, or `checkHandoff` found so. */
+      readonly isUndoneHandoff: boolean;
+    }
   /** The request verified, and no resolution names it or it is a handoff whose answer doesn't fit: it still waits. */
   | {
       readonly kind: "wait";
@@ -114,6 +122,9 @@ function checkContext(context: unknown): asserts context is Context {
   }
   if (context.pendingCards !== undefined && !isObject(context.pendingCards)) {
     invalid("needs pendingCards to be an object of cards by request id");
+  }
+  if (context.stepOneAtATime !== undefined && typeof context.stepOneAtATime !== "boolean") {
+    invalid("needs stepOneAtATime to be true or false");
   }
 }
 
@@ -201,10 +212,11 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
   const open = matchOpenCalls(found?.calls ?? [], byCall);
   const known = new Set(open.map((entry) => entry.request.id));
   const unmatched = [...byId.keys()].filter((id) => !known.has(id));
+  const stepOneAtATime = context.stepOneAtATime === true;
   if (found === undefined || open.length === 0) {
     // Resolutions that name no request are still reported, and nothing runs for them.
     if (unmatched.length === 0) return undefined;
-    return { open: [], resolutions: byId, replayed, reported, unmatched, inputs: {}, cards: {} };
+    return { open: [], resolutions: byId, replayed, reported, unmatched, inputs: {}, cards: {}, stepOneAtATime };
   }
   return {
     message: found.message,
@@ -217,6 +229,7 @@ export function resumeSetupOf(context: unknown, resolutions: unknown, recheck: u
     // Untrusted, like the requests: a card counts only once its hash matches the one its request signs.
     cards: (context.pendingCards ?? {}) as Readonly<Record<string, CanonicalApprovalCard>>,
     ...(recheck === undefined ? {} : { recheck: recheck as Recheck }),
+    stepOneAtATime,
   };
 }
 
@@ -344,15 +357,17 @@ async function verdictOf(
       content: [{ type: "text", text: (resolution as { answer: string }).answer }],
       details: { requestId: request.id, ...(by === undefined ? {} : { by }) },
     };
-    return { kind: "result", call, result };
+    return { kind: "result", call, result, isUndoneHandoff: false };
   }
   if (request.kind === "handoff") {
     const reported = resolution as Extract<Resolution, { report: unknown }>;
-    return { kind: "result", call, result: await handoffResult(request, reported, input, ctx) };
+    const { result, ending } = await handoffResult(request, reported, input, ctx);
+    return { kind: "result", call, result, isUndoneHandoff: ending === "cancelled" || ending === "not_done" };
   }
   const decision = resolution as Extract<Resolution, { decision: unknown }>;
   if (decision.decision === "deny") {
-    return { kind: "result", call, result: denied(call.name, textOf(decision.reason), request.id, by) };
+    const result = denied(call.name, textOf(decision.reason), request.id, by);
+    return { kind: "result", call, result, isUndoneHandoff: false };
   }
   // The approved call runs with the input its request signs, never the transcript's arguments.
   const approved = { kind: "run", call: { ...call, input }, request, by } as const;

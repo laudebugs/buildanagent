@@ -10,6 +10,7 @@ const FROM_CONFIRM = Symbol.for("buildanagent.recheck.fromConfirm");
 const CALLS_THAT_RAN = Symbol.for("buildanagent.resume.callsThatRan");
 const ON_ANSWER = Symbol.for("buildanagent.blocking.onAnswer");
 const BEFORE_EXECUTE = Symbol.for("buildanagent.tools.beforeExecute");
+const KEPT_BACK = Symbol.for("buildanagent.tools.keptBack");
 const BLOCKING_HANDLER = Symbol.for("buildanagent.sdk.blockingApprovals");
 
 type Allow = Extract<GateDecision, { decision: "allow" }>;
@@ -73,6 +74,11 @@ export function withBeforeExecute(
 ): Interceptors {
   const linked = { ...hooks, [BEFORE_EXECUTE]: beforeExecute };
   return linked;
+}
+
+/** The error that a call's `execute` throws when its tool didn't start. The SDK then gives the call a not-run result. */
+export function keptBackError(): Error {
+  return Object.assign(new Error("the tool didn't start, because the call was cancelled first"), { [KEPT_BACK]: true });
 }
 
 /** Whether a run with these hooks waits for a person's answer, because `blockingApprovals()` is among them. */
