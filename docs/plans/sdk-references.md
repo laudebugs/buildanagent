@@ -1,6 +1,6 @@
 # Plan: a verified reference for every agent SDK, built with one repeatable process (Round S)
 
-- **Status:** In progress (S9 Strands Agents added 2026-11-18; S1–S8 done; S10, voice sections in three references, added 2026-11-19)
+- **Status:** In progress (S9 Strands Agents added 2026-11-18; S1–S8 done; S10, voice sections in three references, added 2026-11-19; `S11` and `S12`, both for LangChain, added 2026-12-31)
 - **Date:** 2026-11-18
 - **Asked for by:** the project owner (2026-11-18): fetch each SDK's docs, build a thorough reference, fact-check the docs, and find a way to verify the examples
 - **Builds on:**
@@ -133,6 +133,12 @@ The owner asked to document, for every SDK whose primary language isn't TypeScri
 
 The plan first left the realtime and voice agents out of scope (S3). The [voice research](../research/voice/voice-and-realtime.md#two-sdks-ship-a-voice-agent-two-ship-experimental-live-layers-and-four-leave-voice-to-the-builder) (U20) then found that the OpenAI Agents SDK and Cloudflare Agents ship a voice agent, and that Google ADK ships an experimental live layer whose TypeScript docs lag its code. The owner approved its change 6 on 2026-11-19 (owner decision 2026-11-19), so voice is now in scope for those three references. Todo S10 adds a voice and realtime section to each guide, with fact-check rows, and marks claims **[verified]** where the book's examples T46 and T47 have run them. The other five SDKs ship no voice agent as of November 2026, so their references need no section.
 
+### LangChain: a newer copy of the docs and a newer Claude model (added 2026-12-31)
+
+The owner made two decisions on 2026-12-31, and each has its own todo, because they land in different pull requests:
+- **Renew the copy of the docs (`S11`).** Our copy dates from 2026-11-17. LangChain's docs repository has no release tags, so the harness pins a commit and no weekly update moves it. A newer copy changes most counts in the reference and its fact-check.
+- **Move our examples and snippets from `claude-sonnet-4-6` to `claude-sonnet-5-6` (`S12`).** The weekly SDK update's pull request triggers this move when it brings `@langchain/anthropic` 1.6.11 or later. Before that version, a plain schema forces a tool call that Sonnet 5.6 rejects, according to Anthropic's docs ([F10](../reference/langchain/fact-check.md)).
+
 ## 5. Todos
 
 | ID | Title | Depends on |
@@ -154,6 +160,8 @@ The plan first left the realtime and voice agents out of scope (S3). The [voice 
 | S9a | Strands Agents: mirror, verification harness, behavioral examples and TS parity check (from 2026-11-20) | S8b, U10 |
 | S9b | Strands Agents: guide and fact-check, written and reviewed | S9a |
 | `S10` | Voice and realtime sections in the OpenAI, Cloudflare and ADK references (added 2026-11-19) | U20 |
+| `S11` | LangChain: renew the copy of the docs and check it again (added 2026-12-31) | None |
+| `S12` | LangChain: move our examples and snippets to Sonnet 5.6 (added 2026-12-31) | None; the weekly SDK update triggers it |
 
 ## 6. Risks
 
