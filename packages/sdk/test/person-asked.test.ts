@@ -374,6 +374,20 @@ describe("an approval that comes before the answer", () => {
     assert.throws(() => continueRun(context, { ...options, model: scripted([]).model }), /stepOneAtATime/);
   });
 
+  for (const [name, asking, answer] of [
+    ["the handoff wasn't done", HANDOFF, { report: "cancelled" }],
+    ["the question got no valid answer", QUESTION, { decision: "allow" }],
+  ] as const) {
+    test(`has as many start events as results when ${name}`, async () => {
+      const paused = await step([asking, PAY], { interceptors: gateFor("pay") });
+      const answers = [{ requestId: idOf(paused, "c1"), ...answer }, allowed(idOf(paused, "c2"))];
+      const { events } = await resume(paused, paused.options, answers);
+      const countOf = (type: AgentEvent["type"]) =>
+        events.filter((event) => event.type === type && "callId" in event && event.callId === "c2").length;
+      assert.equal(countOf("tool_call_start"), countOf("tool_call_end"));
+    });
+  }
+
   describe("beside another approved call that now asks", () => {
     test("stays valid until that call has its answer", async () => {
       const paused = await step([HANDOFF, PAY, ["pay", { order: 2 }, "c3"]], {

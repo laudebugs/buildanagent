@@ -981,6 +981,8 @@ interface ApprovedRun {
 interface BehindAsking {
   readonly verdict: Approved;
   readonly askingId: string;
+  /** Whether `tool_call_start` has gone out for it, because it waited while the approved calls ran. */
+  readonly hasStarted: boolean;
 }
 
 type Approved = Extract<Verdict, { kind: "run" }>;
@@ -1007,7 +1009,7 @@ async function runApproved(
     approved: true,
     stepOneAtATime: state.stepOneAtATime,
     onHeldApproval: ({ callId }, asking) =>
-      void behind.push({ verdict: verdictOf.get(callId) as Approved, askingId: asking.callId }),
+      void behind.push({ verdict: verdictOf.get(callId) as Approved, askingId: asking.callId, hasStarted: true }),
     beforeRunOf: ({ callId }, tool) => {
       const verdict = verdictOf.get(callId);
       if (verdict === undefined || (recheck === undefined && verdict.cardCause === undefined)) return undefined;
@@ -1062,6 +1064,11 @@ function isBehind(state: LoopState, setup: ResumeSetup, approved: Approved, earl
   return waitsBehind(queuedOf(tool, approved.call.input), queuedOf(earlierTool, earlierInput), false);
 }
 
+/** Sends the start event of a call that gets its result without running. */
+function announceStart(state: LoopState, { call }: Verdict): void {
+  state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input });
+}
+
 /** Gives an approved call that won't run the result which says that an earlier call asked for a person. */
 function recordNotRun(state: LoopState, { call }: Approved): void {
   const tool = state.setup.tools.find(({ name }) => name === call.name);
@@ -1085,11 +1092,11 @@ function sortApproved(state: LoopState, setup: ResumeSetup, verdicts: readonly V
     const before = holding.filter((earlier) => isBehind(state, setup, verdict, earlier));
     const asking = before.find(isAsking);
     if (before.some(isUndone)) {
-      const { callId, name, input } = verdict.call;
-      state.send({ type: "tool_call_start", callId, tool: name, input });
+      announceStart(state, verdict);
       recordNotRun(state, verdict);
-    } else if (asking !== undefined) behind.push({ verdict, askingId: asking.call.callId });
-    else free.push(verdict);
+    } else if (asking !== undefined) {
+      behind.push({ verdict, askingId: asking.call.callId, hasStarted: false });
+    } else free.push(verdict);
   }
   return { free, behind };
 }
@@ -1099,8 +1106,9 @@ function sortApproved(state: LoopState, setup: ResumeSetup, verdicts: readonly V
  * could be asked, there is no answer to wait for, so the model reads that the call didn't run.
  */
 function holdApproved(state: LoopState, setup: ResumeSetup, behind: readonly BehindAsking[]): void {
-  for (const { verdict, askingId } of behind) {
+  for (const { verdict, askingId, hasStarted } of behind) {
     if (!state.pending.some(({ callId, kind }) => callId === askingId && kind !== "approval")) {
+      if (!hasStarted) announceStart(state, verdict);
       recordNotRun(state, verdict);
       continue;
     }
@@ -1138,9 +1146,9 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   const { message } = setup;
   const of = <K extends Verdict["kind"]>(kind: K) =>
     verdicts.filter((verdict): verdict is Extract<Verdict, { kind: K }> => verdict.kind === kind);
-  for (const { call, result } of of("result")) {
-    state.send({ type: "tool_call_start", callId: call.callId, tool: call.name, input: call.input });
-    recordResult(state, { call, result });
+  for (const verdict of of("result")) {
+    announceStart(state, verdict);
+    recordResult(state, { call: verdict.call, result: verdict.result });
   }
   const asks: ToolCallResult[] = [];
   if (message === undefined) return undefined;
