@@ -33,6 +33,12 @@ export interface Context {
    * waiting request has a card.
    */
   readonly pendingCards?: Readonly<Record<string, CanonicalApprovalCard>>;
+  /**
+   * Whether the step that paused ran its calls one at a time, because of a sequential tool or a gate's `confirm`. A
+   * resume then keeps every approved call after an open question or handoff waiting, and otherwise only the ones with
+   * its `resourceKey`. A context without it counts as such a step when one of its tools is sequential.
+   */
+  readonly stepOneAtATime?: boolean;
 }
 
 /** Why a model call failed, copied from the failed message's `error`. */
@@ -142,6 +148,17 @@ export interface StoppedResult extends ResultBase {
   readonly stoppedBy: string;
 }
 
+/** What the results of a paused run share. */
+interface PausedResultBase extends ResultBase {
+  readonly pending: readonly SignedPendingRequest[];
+  /**
+   * The ids of the requests in `pending` that a person has allowed and whose calls still wait, in model order: each one
+   * comes behind a question or handoff that nobody has answered yet. Don't ask the person about them again. The context
+   * doesn't hold the approval, so pass the same `Resolution` again at the next `continueRun()`. Absent when none waits.
+   */
+  readonly heldApprovals?: readonly string[];
+}
+
 /**
  * A run that paused because a `beforeToolCall` gate returned `ask`. `pending` holds one signed request for each call
  * that waits, in model order; `context.pending` holds the same requests and `context.pendingInputs` the input each
@@ -151,32 +168,29 @@ export interface StoppedResult extends ResultBase {
  * `Resolution`, which checks it against its request and input before the call runs. When a tool asked a question or
  * handed off in the same step, its request is in `pending` too.
  */
-export interface AwaitingApprovalResult extends ResultBase {
+export interface AwaitingApprovalResult extends PausedResultBase {
   readonly stopReason: "awaiting_approval";
-  readonly pending: readonly SignedPendingRequest[];
 }
 
 /**
  * A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for
- * example to sign in. No call waits for an approval. `pending` holds one signed request of kind `handoff` for each such
+ * example to sign in. No call waits for an approval that nobody has given yet. `pending` holds one signed request of kind `handoff` for each such
  * call, in model order, with the site and what is in the way in `handoff`. The call has no result in the transcript.
  * Pass the person's report to `continueRun()` as `{ requestId, report: "finished" | "cancelled" }`, and the model reads
  * what `checkHandoff` found. When a tool asked a question in the same step, its request is in `pending` too.
  */
-export interface AwaitingHandoffResult extends ResultBase {
+export interface AwaitingHandoffResult extends PausedResultBase {
   readonly stopReason: "awaiting_handoff";
-  readonly pending: readonly SignedPendingRequest[];
 }
 
 /**
  * A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits
- * for an approval or a handoff. `pending` holds one signed request of kind `clarification` for each question, in model
+ * for a handoff or for an approval that nobody has given yet. `pending` holds one signed request of kind `clarification` for each question, in model
  * order, with the question in `question`. The asking call has no result in the transcript. Pass the user's answer to
  * `continueRun()` as `{ requestId, answer }`, and the model reads the answer as the call's result.
  */
-export interface ClarificationRequestedResult extends ResultBase {
+export interface ClarificationRequestedResult extends PausedResultBase {
   readonly stopReason: "clarification_requested";
-  readonly pending: readonly SignedPendingRequest[];
 }
 
 /** What a run returns. Check `stopReason` before you read the fields of one variant. */

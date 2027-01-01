@@ -775,7 +775,9 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  * verified with the run's `signer` against its call and its input in `context.pendingInputs`, then:
  *
  * - a verified `allow` runs the call once, with the input its request signs and without `beforeToolCall`, after
- *   `recheck` allows it and, with `approvalCard`, once its card is built again and matches the signed one;
+ *   `recheck` allows it and, with `approvalCard`, once its card is built again and matches the signed one. A call that
+ *   waits behind an open question or handoff doesn't run before the answer: the result names its request in
+ *   `heldApprovals`, and you pass its `allow` again with that answer;
  * - a verified `deny` gives the model an error result with the reason, and a verified `answer` reaches the model as
  *   the call's result;
  * - a verified `cancelled` report, or what `checkHandoff` found after a `finished` one, reaches the model as the call's
@@ -790,7 +792,8 @@ export function run<S = unknown, const T extends AnyTools = AnyTools>(
  * Settling the requests is not a step. When a call still waits, the run ends paused again without a model call, and
  * when none does and an approved call's result sets `terminate`, the run ends `done` without one.
  * Each request answers once per context, but the SDK can't see other processes: mark a request used in your store
- * before you resume it, so a second resume of the same stored context is refused there.
+ * before you resume it, so a second resume of the same stored context is refused there. An `allow` whose request is in
+ * `heldApprovals` isn't used yet.
  *
  * Throws an `SdkError` with code `invalid_run_options` for a context it can't read, for a context whose last
  * assistant message has a call with no result and no pending request, for a pending request whose call doesn't wait

@@ -94,6 +94,18 @@ export interface PipelineContext {
    * before the input was signed.
    */
   readonly approved?: boolean;
+  /**
+   * Whether the step that approved calls come from ran one call at a time. It then decides which later calls a question
+   * keeps waiting, and not how this batch runs. Only a batch that is `approved` uses it.
+   */
+  readonly stepOneAtATime?: boolean;
+  /**
+   * Receives an approved call that didn't run because it waits behind `asking`, a call that asked for a person. It gets
+   * no result, so the caller decides what becomes of it. Only a batch that is `approved` uses it.
+   */
+  onHeldApproval?(call: ToolCall, asking: ToolCall): void;
+  /** Called when the calls of a message start one at a time, because of a sequential tool or a last check. */
+  onOneAtATime?(): void;
   /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
   beforeRunOf?(call: ToolCall, tool: AnyTool): BeforeRun | undefined;
   /** Whether this call may use this tool. A call that may not gets the unknown-tool error. Without it, every call may. */
@@ -463,6 +475,27 @@ function isTrustedReadOnly(tool: AnyTool): boolean {
   return tool.firstParty === true && tool.annotations?.readOnlyHint === true && tool.effect === undefined;
 }
 
+/** A call's tool, and the key it queues by, if it has one. */
+interface Queued {
+  readonly tool: AnyTool;
+  readonly key: string | undefined;
+}
+
+/** `call`'s place in the queues of a step, with the input it runs with. */
+export function queuedOf(tool: AnyTool, input: unknown): Queued {
+  return { tool, key: resourceKeyOf(tool, input) };
+}
+
+/**
+ * Whether `later` waits behind `earlier`, a call before it in the same step: always in a step that runs one call at a
+ * time, and otherwise when they share a `resourceKey`. Read-only calls with one key run side by side.
+ */
+export function waitsBehind(later: Queued, earlier: Queued, stepOneAtATime: boolean): boolean {
+  if (stepOneAtATime) return true;
+  if (later.key === undefined || later.key !== earlier.key) return false;
+  return !(isTrustedReadOnly(later.tool) && isTrustedReadOnly(earlier.tool));
+}
+
 // Relays the run's cancellation to the signal the batch's tools receive, which a failing sibling can also fire.
 function batchController(runSignal: AbortSignal): { batch: AbortController; release(): void } {
   const batch = new AbortController();
@@ -522,9 +555,8 @@ function start(
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
   const askedPerson: Ready[] = [];
-  // In a sequential step every call waits for the one before it, and otherwise only the calls with its resource key do.
-  const waitsBehindAsking = (item: Ready) =>
-    sequential ? askedPerson.length > 0 : askedPerson.some(({ key }) => key !== undefined && key === item.key);
+  // Approved calls that are checked again run one at a time, whatever their own step did.
+  const stepOneAtATime = ctx.approved === true ? ctx.stepOneAtATime === true : sequential;
   const run = async (item: Ready) => {
     // The run may fail to record a result, and then no further call may start. So this call first waits until every
     // result before the first unfinished call is passed on. Later results can't be passed on yet, and it doesn't wait
@@ -532,8 +564,15 @@ function start(
     const firstUnfinished = prepared.findIndex((other) => unfinished.has(other));
     if (firstUnfinished > 0) await resultsBeforePassedOn[firstUnfinished]?.promise;
     try {
-      // The model planned this call without the person's answer, so it decides about the call again once it has that.
-      if (waitsBehindAsking(item) && !controller.signal.aborted) return notRun(item.call, item.tool, "person_asked");
+      const asking = askedPerson.find((earlier) => waitsBehind(item, earlier, stepOneAtATime));
+      if (asking !== undefined && !controller.signal.aborted) {
+        if (ctx.approved === true) {
+          ctx.onHeldApproval?.(item.call, asking.call);
+          return undefined;
+        }
+        // The model planned this call without the person's answer, so it decides about the call again once it has that.
+        return notRun(item.call, item.tool, "person_asked");
+      }
       const result = await runReady(item, ctx, controller);
       if (result !== undefined && needsPerson(result)) askedPerson.push(item);
       return result;
@@ -615,6 +654,7 @@ async function runCalls(
   const sequential =
     calls.some((call) => byName.get(call.name)?.executionMode === "sequential") ||
     prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
+  if (sequential) ctx.onOneAtATime?.();
   const { batch: controller, release } = batchController(ctx.signal);
   try {
     const resultsBeforePassedOn = prepared.map(() => Promise.withResolvers<void>());

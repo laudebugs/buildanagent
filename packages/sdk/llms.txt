@@ -49,6 +49,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - [End the run with `outputTool()`, or ask with `clarificationTool()`](README.md#end-the-run-with-outputtool-or-ask-with-clarificationtool)
 - [A step's tool calls run in parallel](README.md#a-steps-tool-calls-run-in-parallel)
   - [A question or a handoff holds back the calls that wait behind it](README.md#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it)
+  - [An approval that comes before the answer keeps its call waiting](README.md#an-approval-that-comes-before-the-answer-keeps-its-call-waiting)
 - [`SdkError` marks a mistake in your code](README.md#sdkerror-marks-a-mistake-in-your-code)
 - [Test against a strict scripted model](README.md#test-against-a-strict-scripted-model)
 - [`autoResponder()` drives an agent without a script, and never calls a host tool](README.md#autoresponder-drives-an-agent-without-a-script-and-never-calls-a-host-tool)
@@ -102,7 +103,7 @@ The sections of README.md, the guides in docs/ and every public export, generate
 - `interface CanonicalApprovalCard`: The card `buildCanonicalApprovalCard()` returns: show it to the approver and pass it to `signPending()`.
 - `canonicalInputHash()`: Hashes a tool input: the SHA-256 of its canonical JSON (RFC 8785), as 64 lowercase hex digits.
 - `CAPABILITIES`: The SDK's capability strings, in the order the README lists them.
-- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for an approval or a handoff.
+- `interface ClarificationRequestedResult`: A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits for a handoff or for an approval that nobody has given yet.
 - `clarificationTool()`: Defines a tool the model calls to ask the user a question.
 - `interface ClarificationToolOptions`: The options of `clarificationTool()`.
 - `composeInterceptors()`: Joins interceptor objects into one.

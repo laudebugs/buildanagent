@@ -48,7 +48,7 @@ A failed model call or a failing tool never makes a run throw. The run ends with
 - **`no_progress`**: the default progress policy found the model repeating a failing call, or a `shouldStop` hook ended the run with `{ stop: "no_progress", reason }`. `result.reason` says why.
 - **`budget`**: the next call could have taken the run past `budgetUsd`, so the run ended without making it. `result.spentUsd`, `result.projectedUsd` and `result.budgetUsd` give the numbers.
 - **`awaiting_approval`**: a `beforeToolCall` gate returned `ask`, so the call waits for a person. `result.pending` holds one signed request for each waiting call, as [the pause section](#a-gate-that-asks-ends-the-run-with-a-signed-pending-request) explains.
-- **`awaiting_handoff`**: a tool asked a person to take over the browser, and no call waits for an approval. `result.pending` holds a signed request of kind `handoff` for each such call, as [the handoff section](#a-tool-can-hand-the-browser-to-a-person) explains.
+- **`awaiting_handoff`**: a tool asked a person to take over the browser, and no call waits for an approval that nobody has given yet. `result.pending` holds a signed request of kind `handoff` for each such call, as [the handoff section](#a-tool-can-hand-the-browser-to-a-person) explains.
 - **`clarification_requested`**: a tool from `clarificationTool()` asked the user a question, and no call waits for an approval or a handoff. `result.pending` holds a signed request of kind `clarification` for each question, as [the clarification section](#end-the-run-with-outputtool-or-ask-with-clarificationtool) explains.
 
 `maxSteps` counts model calls, so an output call that fails its schema spends one of them. The tool calls of the last allowed response still run, so every call in the transcript has a result, except a paused call, which waits for a person.
@@ -344,7 +344,7 @@ const next = continueRun(context, { model, tools, signer, resolutions: [{ reques
 
 Before its first model call, the run checks every waiting call's stored request with its `signer`. The check verifies the signature under the request's `keyId`, then the `app` you passed against the request's `appHash`. Next it compares the call id and tool with the transcript's call, the input in `context.pendingInputs` with the signed hash, and the card in `context.pendingCards` with the signed card hash. Last, it checks that the resolution fits the request's kind. It checks every waiting call before any verdict, so a refusal comes before the first `recheck` or approved call. Two checks come later, right before an approved call runs: your `recheck`, and the [card the call would have now](#approvalcard-binds-what-the-person-saw-to-the-request). A handoff follows [rules of its own](#a-tool-can-hand-the-browser-to-a-person). Every other waiting call goes one of five ways:
 
-- **A verified `allow`** runs the call once, with the input its request signs, never the transcript's arguments. `beforeToolCall` isn't asked again, and `afterToolCall` still runs.
+- **A verified `allow`** runs the call once, with the input its request signs, never the transcript's arguments. `beforeToolCall` isn't asked again, and `afterToolCall` still runs. If the call waits behind an open question or handoff, it [runs only after the answer](#an-approval-that-comes-before-the-answer-keeps-its-call-waiting).
 - **A verified `deny`** gives the model an error result with the reason, and a verified `answer` reaches the model as the call's result.
 - **A request no resolution names** still waits. When any call still waits, the run ends paused again without a model call, so you can answer one call at a time.
 - **A request that can't be matched to the caller** stops the run. When the request carries an `appHash` and the `app` you passed is missing or has another canonical JSON, the run emits `resolution_rejected` with cause `app_mismatch`. It ends with an `error` result whose `error.kind` is `app_mismatch` (`app_unhashable` when the `app` you passed has no canonical form). In a run that has `app`, a request that fails its signature or shape check ends it the same way with `error.kind` `request_unverified`. The run still emits `run_end`, and no approved call runs. It does not ask again, because a new request would be signed for whoever resumed.
@@ -356,7 +356,7 @@ Pass `recheck` to run current policy right before each approved call runs. Appro
 
 `continueRun()` refuses a context it can't resume safely. It throws `invalid_run_options` for a context whose last assistant message has a call with no result and no pending request, because that call's pause record was lost, and silently answering it would hide the loss. It also throws for a pending request whose call doesn't wait in the context, and for malformed `pending`, `pendingInputs` or `resolutions`. Store `pending`, `pendingInputs` and `pendingCards` with the messages.
 
-A request is meant to be answered once, but the SDK can't see your other processes, so single use is your store's job. Mark a request used, atomically, before you call `continueRun()` with its answer, and refuse a second resume of the same stored context there. Within one call, two resolutions for one request are refused as `replayed`.
+A request is meant to be answered once, but the SDK can't see your other processes, so single use is your store's job. Mark a request used, atomically, before you call `continueRun()` with its answer, and refuse a second resume of the same stored context there. An approval whose request is in [`heldApprovals`](#an-approval-that-comes-before-the-answer-keeps-its-call-waiting) isn't used yet, so pass it again at the next resume. Within one call, two resolutions for one request are refused as `replayed`.
 
 ### `approvalCard` binds what the person saw to the request
 
@@ -393,7 +393,7 @@ const handoff: HandoffDetails = { site: "https://bank.example", obstacle: "login
 const result: ToolResult = { content: [], pause: { kind: "handoff", handoff } };
 ```
 
-The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. The calls that wait behind it [don't run](#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it). When the step also asked a question, the run still stops once, with both requests in `pending`. When a call waits for an approval too, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
+The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. The calls that wait behind it [don't run](#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it). When the step also asked a question, the run still stops once, with both requests in `pending`. When a call waits for an approval that nobody has given yet, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
 
 The handoff reaches the person whatever else the tool returned, a plain error included. It also does when an `afterToolCall` hook fails, and the model then never sees the tool's own result. When the tool also reported a write `outcome`, such as an order it placed before the login appeared, the request keeps the kind of that outcome in `outcome`. The kind is signed, so changing it makes the check fail, and the outcome's own texts stay out of the request.
 
@@ -679,12 +679,32 @@ Every tool gets a `ctx.signal` that fires when the run is aborted. It also fires
 
 Some calls wait for an earlier call of their step, and the model planned them without knowing that a person would be asked. So once a tool asks the user something or hands the browser to a person, the calls that wait behind it don't run. The model reads that they didn't run and that it can make them again once it has the answer. Their results carry `details.failure` with the kind `not_run` and the reason `person_asked`, and `afterToolCall` isn't called for them.
 
-- **In a step that runs one call at a time**, every later call is held back, except one that waits for an approval. That is a step with a sequential tool, a step in which a gate's allow has a `confirm`, and approved calls that a `recheck` or a card makes run one at a time.
+- **In a step that runs one call at a time**, every later call is held back, except one that waits for an approval. That is a step with a sequential tool, or one in which a gate's allow has a `confirm`. The paused context then has `stepOneAtATime: true`.
 - **In any other step**, only the later calls with the asking call's `resourceKey` are held back. Read-only calls with one key run side by side, so they aren't held back behind each other. After a handoff of the browser, for example, a click with the same key doesn't run. Calls with another key or none run as usual.
 - **An approval holds nothing back.** The run asks for it before the call runs, and the step's other calls run as usual, also when a `confirm` asks.
-- **A call that waits for an approval** isn't held back. If the approval comes before the answer, the call runs before the answer.
-- **A held-back call that a person had approved** uses up its approval. When the model makes the call again, your gate is asked again.
+- **A call that waits for an approval** keeps waiting beside the question or handoff, and gets no result.
 - **When the question or handoff can't be signed**, nobody is asked, and the calls behind it still don't run. The model reads both results and goes on.
+
+### An approval that comes before the answer keeps its call waiting
+
+A person can approve a call while an earlier question or handoff of its step is still open. If the call waits behind that one, by the rules above, it doesn't run yet. The run stops again with the call's request still in `pending` and the request's id in `heldApprovals`:
+
+```ts
+const context = await store.load(id);
+const allow = { requestId, decision: "allow" as const, by: "ana" };
+const early = await continueRun(context, { model, tools, signer, resolutions: [allow] }).result;
+if (early.stopReason === "awaiting_handoff" && early.heldApprovals?.includes(requestId)) {
+  // Store `allow`. Ask only about the handoff, and then pass both.
+  const handoff = early.pending.find(({ kind }) => kind === "handoff");
+  const report = { requestId: handoff?.id ?? "", report: "finished" as const };
+  await continueRun(early.context, { model, tools, signer, resolutions: [report, allow] }).result;
+}
+```
+
+- **The app keeps the approval.** A stored context holds no approval, because anyone who can write to your store could add one. Without the resolution, the next resume ends `awaiting_approval`.
+- **The stop reason names what is missing.** A held approval doesn't count as missing. So the run ends `awaiting_handoff` or `clarification_requested`, unless another call still needs an approval.
+- **A handoff that wasn't done keeps the call from running.** That is one that the person cancels, or for which `checkHandoff` finds `not_done`. The model planned the call for the page that the person was to make ready. It reads the `person_asked` result and decides again. After `unknown`, the call runs.
+- **Calls that are approved together follow the same rule.** If the first one then asks a question or hands over, the approvals of the calls behind it stay valid. If the question can't be signed, no answer will come, so those calls get the `person_asked` result.
 
 ## `SdkError` marks a mistake in your code
 

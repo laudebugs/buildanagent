@@ -6,11 +6,15 @@ import { buildCanonicalApprovalCard } from "@buildanagent/agent-safety";
 import {
   type AgentEvent,
   type ApprovalCardBuilder,
+  type Context,
+  type ContinueOptions,
   clarificationTool,
   continueRun,
   defineTool,
   type HandoffDetails,
   type Interceptors,
+  type Resolution,
+  type RunResult,
   run,
   type SignedPendingRequest,
   type ToolResult,
@@ -235,18 +239,198 @@ describe("after the answer", () => {
     assert.deepEqual(answered.sort(), ["c1", "c2"]);
     assert.deepEqual(paused.pay.inputs, [{ order: 1 }], "only the new call ran");
   });
+});
 
-  test("an approved call behind one that now asks doesn't run, and its approval isn't used later", async () => {
-    // Approved calls run one at a time when a card is checked before each.
+describe("an approval that comes before the answer", () => {
+  const SEQUENTIAL = { stepOneAtATime: true };
+  const gateFor = (...asked: string[]): Interceptors => ({
+    beforeToolCall: async ({ tool }) =>
+      asked.includes(tool) ? { decision: "ask", reason: "ask first" } : { decision: "allow" },
+  });
+  const allowed = (requestId: string) => ({ requestId, decision: "allow" as const });
+  const idOf = ({ result }: { result: RunResult }, callId: string) =>
+    pendingOf(result).find((request) => request.callId === callId)?.id ?? "";
+  const heldBy = ({ result }: { result: RunResult }) =>
+    "pending" in result
+      ? (result.heldApprovals ?? []).map((id) => result.pending.find((r) => r.id === id)?.callId)
+      : [];
+
+  /** Resumes `paused` in what could be another process, with the model's next answers in `script`. */
+  const resume = (
+    paused: { result: RunResult },
+    options: Omit<ContinueOptions, "model">,
+    resolutions: Resolution[],
+    script = [text("Done.")],
+  ) => {
+    const { model } = scripted(script);
+    return drive(continueRun(roundTrip(paused.result.context), { ...options, model, resolutions }));
+  };
+
+  for (const [name, entry, stopReason, answer] of [
+    ["question", QUESTION, "clarification_requested", { answer: "Large" }],
+    ["handoff", HANDOFF, "awaiting_handoff", { report: "finished" }],
+  ] as const) {
+    test(`runs its call only after the ${name}, and the same approval is enough`, async () => {
+      const paused = await step([entry, PAY], { interceptors: gateFor("pay") });
+      const allow = allowed(idOf(paused, "c2"));
+      const early = await resume(paused, paused.options, [allow], []);
+      assert.equal(early.result.stopReason, stopReason);
+      assert.deepEqual([heldBy(early), paused.pay.inputs], [["c2"], []]);
+
+      const again = await resume(early, paused.options, [], []);
+      assert.equal(again.result.stopReason, "awaiting_approval", "a stored context is no approval");
+      assert.deepEqual(heldBy(again), []);
+
+      const after = await resume(early, paused.options, [{ requestId: idOf(early, "c1"), ...answer }, allow]);
+      assert.equal(after.result.stopReason, "done");
+      assert.deepEqual(paused.pay.inputs, [{ order: 1 }]);
+    });
+  }
+
+  test("is told apart from one that is still missing", async () => {
+    const paused = await step([QUESTION, PAY, ["refund", { order: 1 }, "c3"]], {
+      interceptors: gateFor("pay", "refund"),
+    });
+    const early = await resume(paused, paused.options, [allowed(idOf(paused, "c2"))], []);
+    assert.equal(early.result.stopReason, "awaiting_approval");
+    assert.deepEqual(heldBy(early), ["c2"]);
+  });
+
+  test("runs its call at once when the call comes before the question", async () => {
+    const paused = await step([["pay", { order: 1 }, "c0"], QUESTION], { interceptors: gateFor("pay") });
+    const early = await resume(paused, paused.options, [allowed(idOf(paused, "c0"))], []);
+    assert.deepEqual([heldBy(early), paused.pay.inputs], [[], [{ order: 1 }]]);
+  });
+
+  test("keeps the card of its call", async () => {
     const approvalCard: ApprovalCardBuilder = async () =>
-      buildCanonicalApprovalCard({ action: "refund", merchantOrTarget: "Shop" });
-    const interceptors: Interceptors = { beforeToolCall: async () => ({ decision: "ask", reason: "ask first" }) };
-    const paused = await step([HANDOFF, PAY], { approvalCard, interceptors });
-    const resolutions = pendingOf(paused.result).map(({ id }) => ({ requestId: id, decision: "allow" as const }));
-    const { model } = scripted([]);
-    const next = await drive(continueRun(roundTrip(paused.result.context), { ...paused.options, model, resolutions }));
-    assert.deepEqual(waitingFor(pendingOf(next.result)), [["c1", "handoff"]]);
+      buildCanonicalApprovalCard({ action: "pay", merchantOrTarget: "Shop" });
+    const paused = await step([QUESTION, PAY], { approvalCard, interceptors: gateFor("pay") });
+    const allow = allowed(idOf(paused, "c2"));
+    const early = await resume(paused, paused.options, [allow], []);
+    assert.deepEqual(heldBy(early), ["c2"]);
+    await resume(early, paused.options, [{ requestId: idOf(early, "c1"), answer: "Large" }, allow]);
+    assert.deepEqual(paused.pay.inputs, [{ order: 1 }]);
+  });
+
+  test("loses to a denial that comes later", async () => {
+    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay") });
+    const early = await resume(paused, paused.options, [allowed(idOf(paused, "c2"))], []);
+    const denied = await resume(early, paused.options, [{ requestId: idOf(early, "c2"), decision: "deny" }], []);
+    assert.deepEqual(waitingFor(pendingOf(denied.result)), [["c1", "clarification"]]);
     assert.deepEqual(paused.pay.inputs, []);
-    assert.deepEqual(notRunReasons(next.events), { c2: "person_asked" });
+  });
+
+  for (const [name, report, found, runs] of [
+    ["was cancelled", "cancelled", "confirmed", false],
+    ["turns out not to be done", "finished", "not_done", false],
+    ["can't be checked", "finished", "unknown", true],
+  ] as const) {
+    test(`${runs ? "runs" : "doesn't run"} its call when the handoff ${name}`, async () => {
+      const paused = await step([HANDOFF, PAY], { interceptors: gateFor("pay") });
+      const answers = [{ requestId: idOf(paused, "c1"), report }, allowed(idOf(paused, "c2"))];
+      const next = await resume(paused, { ...paused.options, checkHandoff: async () => found }, answers);
+      assert.equal(next.result.stopReason, "done");
+      assert.deepEqual(paused.pay.inputs, runs ? [{ order: 1 }] : []);
+      assert.deepEqual(notRunReasons(next.events), runs ? {} : { c2: "person_asked" });
+    });
+  }
+
+  test("waits after a step that only a confirm made run one call at a time", async () => {
+    const interceptors: Interceptors = {
+      beforeToolCall: async ({ tool }) =>
+        tool === "pay"
+          ? { decision: "ask", reason: "ask first" }
+          : { decision: "allow", confirm: async () => undefined },
+    };
+    const paused = await step([QUESTION, PAY], { interceptors, isParallel: true });
+    assert.equal(paused.result.context.stepOneAtATime, true);
+    const early = await resume(paused, paused.options, [allowed(idOf(paused, "c2"))], []);
+    assert.deepEqual([heldBy(early), paused.pay.inputs], [["c2"], []]);
+    assert.equal(early.result.context.stepOneAtATime, true, "the next resume needs it too");
+  });
+
+  test("runs its call beside the question when the step's calls ran together", async () => {
+    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay"), isParallel: true });
+    assert.ok(!("stepOneAtATime" in paused.result.context));
+    // A recheck makes approved calls run one at a time, which says nothing about their own step.
+    const options = { ...paused.options, recheck: async () => "allow" as const };
+    const early = await resume(paused, options, [allowed(idOf(paused, "c2"))], []);
+    assert.deepEqual([heldBy(early), paused.pay.inputs], [[], [{ order: 1 }]]);
+  });
+
+  test("waits in a context from an earlier release when the step has a sequential tool", async () => {
+    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay") });
+    const { stepOneAtATime, ...older } = paused.result.context;
+    assert.deepEqual({ stepOneAtATime }, SEQUENTIAL);
+    const old = { result: { ...paused.result, context: older } };
+    assert.deepEqual(heldBy(await resume(old, paused.options, [allowed(idOf(paused, "c2"))], [])), ["c2"]);
+  });
+
+  test("is refused in a context whose stepOneAtATime is no boolean", async () => {
+    const { result, options } = await step([QUESTION, PAY], { interceptors: gateFor("pay") });
+    const context = { ...result.context, stepOneAtATime: "no" } as unknown as Context;
+    assert.throws(() => continueRun(context, { ...options, model: scripted([]).model }), /stepOneAtATime/);
+  });
+
+  describe("beside another approved call that now asks", () => {
+    test("stays valid until that call has its answer", async () => {
+      const paused = await step([HANDOFF, PAY, ["pay", { order: 2 }, "c3"]], {
+        interceptors: gateFor("checkout", "pay"),
+      });
+      const [first, second, third] = ["c1", "c2", "c3"].map((callId) => allowed(idOf(paused, callId)));
+      assert.ok(first && second && third);
+      const asked = await resume(paused, paused.options, [first, second, third], []);
+      assert.equal(asked.result.stopReason, "awaiting_handoff");
+      assert.deepEqual([heldBy(asked), paused.pay.inputs], [["c2", "c3"], []]);
+      assert.deepEqual(notRunReasons(asked.events), {});
+      await resume(asked, paused.options, [{ requestId: idOf(asked, "c1"), report: "finished" }, second, third]);
+      assert.deepEqual(paused.pay.inputs, [{ order: 1 }, { order: 2 }]);
+    });
+
+    test("is used up when that call's question can't be signed, because no answer will come", async () => {
+      const paused = await step([HANDOFF, PAY], {
+        checkout: checkoutTool("http://bank.example"),
+        interceptors: gateFor("checkout", "pay"),
+      });
+      const answers = ["c1", "c2"].map((callId) => allowed(idOf(paused, callId)));
+      const next = await resume(paused, paused.options, answers);
+      assert.equal(next.result.stopReason, "done");
+      assert.deepEqual(paused.pay.inputs, []);
+      assert.deepEqual(notRunReasons(next.events), { c2: "person_asked" });
+    });
+  });
+
+  test("waits for a call with the same resourceKey, and for no other", async () => {
+    const ran: string[] = [];
+    const click = defineTool({
+      name: "click",
+      description: "Clicks.",
+      inputSchema: { type: "object", properties: { id: { type: "string" }, on: { type: "string" } } },
+      resourceKey: ({ on }: { id: string; on: string }) => on,
+      async execute({ id }) {
+        if (id !== "asking") {
+          ran.push(id);
+          return { content: [] };
+        }
+        const handoff = { site: "https://shop.example", obstacle: "login", partition: "auth" } as const;
+        return { content: [], pause: { kind: "handoff" as const, handoff } };
+      },
+    });
+    const interceptors: Interceptors = {
+      beforeToolCall: async ({ callId }) =>
+        callId === "asking" ? { decision: "allow" } : { decision: "ask", reason: "ask first" },
+    };
+    const entries = [
+      ["asking", "browser"],
+      ["same", "browser"],
+      ["other", "file"],
+    ].map(([id = "", on]): Entry => ["click", { id, on }, id]);
+    const options = { tools: [click], signer: processSigner(), ...determinism(), interceptors };
+    const { model } = scripted([calls(...entries)]);
+    const paused = await drive(run({ model, system: "You shop.", input: "Go.", ...options }));
+    const answers = ["same", "other"].map((callId) => allowed(idOf(paused, callId)));
+    const early = await resume(paused, options, answers, []);
+    assert.deepEqual([heldBy(early), ran], [["same"], ["other"]]);
   });
 });
