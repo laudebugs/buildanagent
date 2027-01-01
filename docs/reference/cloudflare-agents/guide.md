@@ -120,6 +120,35 @@ On Think, `getSystemPrompt()` reaches the model as the system message, `getTools
 > **Gotcha.** `RunTurnWait` accepts a `body`, but `runTurn({ input, body })` never passes it to `beforeTurn`'s `ctx.body` (`think.js`). **[verified: 05]** The lifecycle page gates structured output on "a body flag set by the caller" (`think/lifecycle-hooks.md`), and that gate never fires for a programmatic turn. Gate on an instance field instead, as examples 05 and 09 do (fact-check F1).
 
 > **Gotcha.** Think adds workspace tools "to every turn with no configuration" (`think/tools.md`). With two tools from `getTools()`, the model in example 05 was offered nine: `read`, `ls`, `find`, `grep`, `write`, `edit` and `delete`, plus our two. **[verified: 05]** When the offered tools change during a conversation, Think adds a note about it to the next user message. **[verified: 05]** Keep the tool list the same on every turn, because after a change the next request misses the prompt cache (`think/tools.md`). The tools act on the agent's SQLite-backed virtual `/workspace`, not on the host, but they still let the model change files without any gate you wrote. Restrict them with `activeTools` in `beforeTurn`, or block them in `beforeToolCall` (fact-check F4).
+>
+> `activeTools` doesn't change the prompt. Think adds a list of capabilities to it, and that list still says "You can inspect and edit the agent workspace using the available file tools" when the model is offered none of them. **[verified: 11]** Think documents no option for that line alone. `beforeTurn` can return a `system` text that replaces the whole prompt (`think/lifecycle-hooks.md`), so you can return `ctx.system` without the line. In a trial, that removed the line and kept the memory block. Make the same edit to `ctx.system` on every turn, and don't cache the result, or a rebuilt prompt never reaches the model. The edit matches Think's own wording, so a new release can reword the line and leave your edit doing nothing.
+
+Think can also keep long-term memory, through an experimental API. You declare labelled blocks in `configureContext()`, and Think renders them into the system prompt and gives the model tools to write and search them (`think/context.md`). Think records the rendered blocks on the first turn and opens every later turn with the same text, also after an eviction, so the provider's prompt cache stays warm. **[verified: 11]** A write by the model is saved at once, but it reaches the prompt only when Think rebuilds it, for example after a compaction, after the messages are cleared, or when you call `this.context.refreshSystemPrompt()`. Example 11 runs the clearing **[verified: 11]**; the other two come from the docs. In a trial, deleting the message that the prompt was recorded on also rebuilt it.
+
+Some text reaches the model without a rebuild. A write from your code, such as `this.context.setBlock()`, is also sent to the model once, after the next user message, so it needs no refresh (`think/context.md`). Your own base prompt isn't recorded at all: Think records the rendered blocks, not `getSystemPrompt()`. It reads an override again on every turn and puts it above the blocks, so return the same text each time. A date in it, for example, breaks the prompt cache whenever it changes. We ran both cases in a trial on Think 0.26.1; example 11 doesn't include them.
+
+> **Gotcha.** Without Think, nothing keeps the prompt stable. `ContextBlocks` from `agents/context` renders the blocks as they stand on each call, so a write changes the prompt at once, and the next request misses the prompt cache. Render once and keep the result. **[verified: 11]**
+>
+> ```ts
+> import { Agent } from "agents";
+> import { AgentContextProvider, ContextBlocks } from "agents/context";
+>
+> export class Notebook extends Agent<Env> {
+>   private context = new ContextBlocks([
+>     { label: "memory", description: "Facts about the user", provider: new AgentContextProvider(this) },
+>   ]);
+>   private keptPrompt: string | undefined;
+>
+>   async systemPrompt() {
+>     this.keptPrompt ??= await this.context.renderSystemPrompt();
+>     return this.keptPrompt;
+>   }
+> }
+> ```
+>
+> Give the block a provider, because only Think supplies a default one, and the model can't write to a block without it. On each model call, pass `instructions: await this.systemPrompt()` and `tools: await this.context.tools()`, which holds `set_context`. **[verified: 11]**
+>
+> A class field lasts until the agent is evicted, and the next instance then renders the blocks afresh. To keep the prompt longer, store it in the agent's SQLite. You then decide yourself when to render it again, for example when a new conversation starts.
 
 ## 9. Tool approval reuses the AI SDK's `needsApproval`, and the client answers over the chat protocol
 
@@ -194,7 +223,7 @@ The run logged the identity warning from section 13, because the example keeps t
 pnpm install && pnpm --filter @buildanagent/verify-cloudflare-agents test
 ```
 
-## 15. Nine runnable examples back the [verified] claims
+## 15. Ten runnable examples back the [verified] claims
 
 | File | Demonstrates |
 |---|---|
@@ -207,6 +236,7 @@ pnpm install && pnpm --filter @buildanagent/verify-cloudflare-agents test
 | `07-mcp.ts` | `createMcpHandler`, `addMcpServer`, `listTools`, `callTool`, `getAITools` |
 | `08-hibernation.ts` | Eviction with hibernated WebSockets, and what survives it |
 | `09-triage-agent.ts` | The capstone, combining Think, approval and structured output |
+| `11-context-memory.ts` | Memory blocks on Think, the recorded prompt across an eviction, and `ContextBlocks` without Think |
 
 ## Conclusion: let the Durable Object hold the state, and set the defaults yourself
 

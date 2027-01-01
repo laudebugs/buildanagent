@@ -231,11 +231,27 @@ The chapter's Key points section restates claims the sections above already back
 | --- | --- | --- | --- | --- |
 | 148 | `InMemoryStore` from `langchain` is a key-value store without `search()`, core's tool runtime declares that type, and LangGraph's store takes an `embeddings` object in its `index` | [[lst:remember]], [[lst:store-langchain]] | ✅ | `langchain/dist/index.d.ts:51` imports the class from `@langchain/core/stores`; `@langchain/core` 1.5.6 `dist/tools/types.d.ts:377` declares `BaseStore`; `@langchain/langgraph-checkpoint` is still 1.2.3. `verify/langchain/examples/09-long-term-store.ts` and `11-store-recall-expire.ts` pass |
 
+## The Cloudflare listing moves to Think (2026-12-31)
+
+| # | Claim | Where | Verdict | Source and reason |
+| --- | --- | --- | --- | --- |
+| 149 | Think records the prompt it renders on the first turn, later turns open with the same text, and a write by the model reaches the prompt at a rebuild, for example after a compaction, after the messages are cleared, or on `refreshSystemPrompt()` | § Memory, note | ✏️ | Corrects rows 78 and 145, which described the earlier example's own copy, kept per instance. [Context, at `@cloudflare/think@0.26.1`](https://github.com/cloudflare/agents/blob/@cloudflare/think@0.26.1/docs/think/context.md), "What the model is sent": "Every later turn opens with the same text", and a refresh happens "after a compaction and after the history is cleared". `verify/cloudflare-agents/examples/11-context-memory.ts` checks that the prompt is identical on the next turn and that clearing rebuilds it. The compaction and the direct call are read, not run. The list isn't complete: in a trial, deleting the message that the prompt was recorded on also rebuilt it |
+| 150 | After an eviction the same conversation keeps the recorded prompt, without the fact, and its messages still hold the write; after the messages are cleared, the prompt holds the fact under MEMORY and "1 entries indexed." under NOTES | § Memory | ✏️ | Corrects row 80, where the new instance's prompt held the fact. Checks of `verify/cloudflare-agents/examples/11-context-memory.ts`, which also confirms that the eviction started a new instance; `results/transcripts/11-context-memory.json`, models 3 and 4 |
+| 151 | Think also offers workspace tools, and the listing limits the model to `set_context` and `search_context` | § Memory, note | ✅ | `activeTools` in the listing; the check of the offered tools fails without it. `verify/cloudflare-agents/examples/05-think.ts` shows the workspace tools |
+| 152 | A Think agent holds one conversation, so a separate chat is another agent and doesn't see these blocks | § Memory | ✅ | Multi-chat Applications (`docs/think/multi-chat.md`, mirrored at the same tag): "A Think instance holds exactly one conversation". The example's second agent name sees neither block's content |
+| 153 | Think keeps both blocks in the agent's own SQLite | § Memory | ✅ | Context, the table of providers: a block without a provider is "writable, stored in the agent's SQLite". The example reads both rows with `this.sql` |
+| 154 | A second agent name shows both block headers with no content, and the same query finds nothing | § Memory | ✏️ | Corrects the evidence of row 82, whose model-3 is now the turn after the eviction. The second agent is model-5 in `verify/cloudflare-agents/results/transcripts/11-context-memory.json`; the claim holds |
+| 155 | Think rebuilds the prompt after the messages are cleared because the provider's cached prefix is gone then, and the blocks survive the clearing | § Memory | ✏️ | The draft gave the removed tool call as the reason. Context, "What the model is sent": a rebuild "costs one prompt-cache miss, so Think does it where the cache is already gone: after a compaction and after the history is cleared". The example's new conversation has the fact in its prompt |
+| 156 | To share memory between a user's chats, store it on the directory and offer it through your own RPC methods | § Memory | ✅ | [Multi-chat applications, at `@cloudflare/think@0.26.1`](https://github.com/cloudflare/agents/blob/@cloudflare/think@0.26.1/docs/think/multi-chat.md): "Think does not ship a cross-Durable-Object context provider; to share memory, store it on the directory and expose it through your own RPC." Read, not run |
+| 157 | A plain agent can keep the same blocks with `ContextBlocks`, but must keep the prompt stable itself | § Memory | ✅ | The `BareBlocks` agent in `verify/cloudflare-agents/examples/11-context-memory.ts` keeps its first rendering, and its checks pass. The [guide](https://github.com/laudebugs/buildanagent/blob/main/docs/reference/cloudflare-agents/guide.md#8-aichatagent-and-think-both-run-the-vercel-ai-sdk-loop-and-they-differ-in-who-calls-it), section 8, has the same code |
+| 158 | The replay shows the turn after the eviction with only a count of earlier messages, and its last two turns run the plain agent | § Memory | ✏️ | The draft said that the turn opens with the recorded prompt, which the replay doesn't print there. Read in the built page: "7 earlier messages sent again" before "Still there?", and the `BareBlocks` turns at the end. The example's check compares the two prompts |
+| 159 | Think's own text in the prompt mentions file tools although the model is offered only the two memory tools | § Memory, note | ✅ | `verify/cloudflare-agents/results/transcripts/11-context-memory.json`: the system prompt says "You can inspect and edit the agent workspace using the available file tools", and `tools` lists `set_context` and `search_context` |
+
 ## Tally
 
 | Verdict | Rows |
 | --- | --- |
-| ✅ confirmed | 132 |
-| ✏️ corrected | 6 (rows 11, 27, 36, 127, 145 and 146) |
+| ✅ confirmed | 138 |
+| ✏️ corrected | 11 (rows 11, 27, 36, 127, 145, 146, 149, 150, 154, 155 and 158) |
 | ⚠️ unverified: our inference or recommendation, marked as ours in the text, or an absence claim | 10 (rows 12, 13, 29, 42, 57, 89, 92, 103, 111 and 113) |
-| Total | 148 |
+| Total | 159 |
