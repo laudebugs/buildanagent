@@ -66,7 +66,7 @@ Finished or cancelled? [finished/cancelled, or f/c] f
 
 The CLI opens no browser itself. It also can't check your word, so after `finished` the agent reads that nobody confirmed the step. An app that runs the CLI from its own program can pass [`checkHandoff`](#run-the-cli-from-your-own-program) to find out. When nobody answers, and without `--json`, `run`, `chat` and `resume` print which site waits, such as `checkout waits for you at https://bank.example: login`, and `buildanagent resume <session>` asks again.
 
-When input ends while a turn waits, `chat` and `resume` stop the turn. Without `--json`, they then name every step that still waits, approvals and questions included. The stop can also cut off the last answer you gave. If its step waits again, the step's line ends with `Your answer was not used.` If you allowed a call and it was cancelled before it ran, you read `refund was not run. Your answer was not used.`, and nobody asks you about it again.
+When input ends while a turn waits, `chat` and `resume` stop the turn. Without `--json`, they then name every step that still waits, approvals and questions included. The stop can also cut off the last answer you gave. If its step waits again, the step's line ends with `Your answer was not used.` A call that you allowed and that still waits for an earlier question or handoff keeps your approval, and its line says so. If you allowed a call and it was cancelled before it ran, you read `refund was not run. Your answer was not used.`, and nobody asks you about it again.
 
 If you deny one tool three times in a row, the harness locks it. Your next answer about that tool is not used, and the chat offers to unlock it:
 

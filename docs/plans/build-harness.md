@@ -128,7 +128,7 @@ N8, N9 and N10 test the first rule, N25 the third, and B8 surfaces the 400 as a 
 
 **Evidence.** Pauses must be entries because a callback dies with its process, and approvals in production wait minutes or hours ([harness guide §2][hg2]; [agent guide §1][ag1]). LangChain's re-run predicate shows why re-evaluation must let a deny win and never skip a rejection ([harness guide §5][hg5]). The guide's settling rule ties the key to the deployment model: a multi-process host needs a shared key store ([harness guide §13, decision 5][hg13]). The owner kept the SDK's ephemeral default for library users, so `signer` stays optional there and the harness always sets it.
 
-**Revision (2026-12-31): an early approval waits.** The owner decided that an approval which comes while an earlier question or handoff is open stays valid and waits for that answer. The log keeps it, `Approvals.pending()` marks it `held`, and `turn_end` stores `stepOneAtATime`. The [SDK plan's D5](build-sdk.md#d5-a-pluggable-signer-with-key-ids-an-ephemeral-default-and-no-unsigned-resume-accepted-with-hd5) lists all five rules.
+**Revision (2026-12-31): an early approval waits.** The owner decided that an approval which comes while an earlier question or handoff is open stays valid and waits for that answer. The log keeps it, `Approvals.pending()` marks it `held`, and `turn_end` stores `stepOneAtATime`. The [SDK plan's D5](build-sdk.md#d5-a-pluggable-signer-with-key-ids-an-ephemeral-default-and-no-unsigned-resume-accepted-with-hd5) lists all five rules, and the five points that the owner still has to decide.
 
 ### HD6. Strict JSON-RPC 2.0, with the `jsonrpc` field and twelve v1 methods
 

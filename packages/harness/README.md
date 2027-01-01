@@ -1689,10 +1689,10 @@ A person can approve a call while an earlier question or handoff of its step is 
 
 - **You don't pass the approval again.** The log keeps it, also across a restart. The `resolve()` call that brings the answer uses it, once the quorum policy and the permission pipeline have checked it again.
 - **Nobody is asked twice.** `pending(session)` lists the request with `held: true`. The server neither sends it to a client again nor lists it in `initialize` and `approval/list`.
-- **The person can change their mind.** A later denial wins, and the model reads it at once.
-- **A handoff that wasn't done keeps the call from running.** That is one that the person cancels, or for which `checkHandoff` finds `not_done`. The model reads that the call didn't run and decides again.
+- **The person can change their mind.** A later denial wins, and the model reads it at once. Your own code can still deny the call through `resolve()`. A client of the server can't.
+- **A handoff that wasn't done keeps the call from running.** The person cancelled it, or `checkHandoff` found `not_done`. The model reads that the call didn't run and decides again.
 - **A `sticky` approval** covers later calls once its own call has run, and not before.
-- **The log says how the step ran.** A paused `turn_end` has `stepOneAtATime: true` when the step ran its calls one at a time. After a pause without it, the harness looks for a sequential tool in the step.
+- **The log says how the step ran.** A paused `turn_end` has `stepOneAtATime: true` when the step ran its calls one at a time. After a pause without it, the harness looks for a sequential tool in the step. If the process died before it wrote that entry, the step counts as one that ran its calls one at a time.
 
 `onHandoffEnd` hears of an ending before the call's result is in the log. If the process dies in between, or the log can't be written, the function can hear of one handoff twice, so write it so that a second call does no harm. If that happens after a person answered, the handoff waits again, and its next answer is reported too. If a turn dies before it could wait for the person, the session's next turn reports the ending. It is `unknown`, or `cancelled` when the person's latest answer in the log is a cancel.
 

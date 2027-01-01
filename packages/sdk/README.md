@@ -48,7 +48,7 @@ A failed model call or a failing tool never makes a run throw. The run ends with
 - **`no_progress`**: the default progress policy found the model repeating a failing call, or a `shouldStop` hook ended the run with `{ stop: "no_progress", reason }`. `result.reason` says why.
 - **`budget`**: the next call could have taken the run past `budgetUsd`, so the run ended without making it. `result.spentUsd`, `result.projectedUsd` and `result.budgetUsd` give the numbers.
 - **`awaiting_approval`**: a `beforeToolCall` gate returned `ask`, so the call waits for a person. `result.pending` holds one signed request for each waiting call, as [the pause section](#a-gate-that-asks-ends-the-run-with-a-signed-pending-request) explains.
-- **`awaiting_handoff`**: a tool asked a person to take over the browser, and no call waits for an approval that nobody has given yet. `result.pending` holds a signed request of kind `handoff` for each such call, as [the handoff section](#a-tool-can-hand-the-browser-to-a-person) explains.
+- **`awaiting_handoff`**: a tool asked a person to take over the browser. Every call that needs an approval already has one. `result.pending` holds a signed request of kind `handoff` for each such call, as [the handoff section](#a-tool-can-hand-the-browser-to-a-person) explains.
 - **`clarification_requested`**: a tool from `clarificationTool()` asked the user a question, and no call waits for an approval or a handoff. `result.pending` holds a signed request of kind `clarification` for each question, as [the clarification section](#end-the-run-with-outputtool-or-ask-with-clarificationtool) explains.
 
 `maxSteps` counts model calls, so an output call that fails its schema spends one of them. The tool calls of the last allowed response still run, so every call in the transcript has a result, except a paused call, which waits for a person.
@@ -393,7 +393,7 @@ const handoff: HandoffDetails = { site: "https://bank.example", obstacle: "login
 const result: ToolResult = { content: [], pause: { kind: "handoff", handoff } };
 ```
 
-The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. The calls that wait behind it [don't run](#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it). When the step also asked a question, the run still stops once, with both requests in `pending`. When a call waits for an approval that nobody has given yet, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
+The run signs the request, emits `approval_request` and ends `awaiting_handoff` once the step's other calls have their results. The calls that wait behind it [don't run](#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it). When the step also asked a question, the run still stops once, with both requests in `pending`. When a call still needs an approval, the run ends `awaiting_approval` instead. If the request can't be signed, for example because the site uses plain `http`, nobody is asked and the model reads an error.
 
 The handoff reaches the person whatever else the tool returned, a plain error included. It also does when an `afterToolCall` hook fails, and the model then never sees the tool's own result. When the tool also reported a write `outcome`, such as an order it placed before the login appeared, the request keeps the kind of that outcome in `outcome`. The kind is signed, so changing it makes the check fail, and the outcome's own texts stay out of the request.
 
@@ -687,7 +687,7 @@ Some calls wait for an earlier call of their step, and the model planned them wi
 
 ### An approval that comes before the answer keeps its call waiting
 
-A person can approve a call while an earlier question or handoff of its step is still open. If the call waits behind that one, by the rules above, it doesn't run yet. The run stops again with the call's request still in `pending` and the request's id in `heldApprovals`:
+A person can approve a call while an earlier question or handoff of its step is still open. If the call waits behind that question or handoff, by the rules above, it doesn't run yet. It also waits when the resume's `tools` no longer hold the earlier call's tool, because its `resourceKey` is then unknown. The run stops again with the call's request still in `pending` and the request's id in `heldApprovals`:
 
 ```ts
 const context = await store.load(id);
@@ -703,8 +703,9 @@ if (early.stopReason === "awaiting_handoff" && early.heldApprovals?.includes(req
 
 - **The app keeps the approval.** A stored context holds no approval, because anyone who can write to your store could add one. Without the resolution, the next resume ends `awaiting_approval`.
 - **The stop reason names what is missing.** A held approval doesn't count as missing. So the run ends `awaiting_handoff` or `clarification_requested`, unless another call still needs an approval.
-- **A handoff that wasn't done keeps the call from running.** That is one that the person cancels, or for which `checkHandoff` finds `not_done`. The model planned the call for the page that the person was to make ready. It reads the `person_asked` result and decides again. After `unknown`, the call runs.
+- **A handoff that wasn't done keeps the call from running.** The person cancelled it, or `checkHandoff` found `not_done`. The model planned the call for the page that the person was to make ready. It reads the `person_asked` result and decides again. After `unknown`, the call runs.
 - **Calls that are approved together follow the same rule.** If the first one then asks a question or hands over, the approvals of the calls behind it stay valid. If the question can't be signed, no answer will come, so those calls get the `person_asked` result.
+- **A call can start twice in the events.** When an approved call waits because another one now asks, its `tool_call_start` has already gone out. It gets no `tool_call_end` then, and the resume that runs it sends a second `tool_call_start`.
 
 ## `SdkError` marks a mistake in your code
 

@@ -123,6 +123,13 @@ Each decision answers one open decision in [guide §12][g12], in the same order,
 - If the person cancels the handoff, or `checkHandoff` finds that the step wasn't done, the approved call doesn't run. The model reads the not-run reason `person_asked` and decides again.
 - When calls are approved together and the first one then asks, the later ones keep their approvals and wait.
 
+The owner still has to decide five points. Until then, the code does what each one says:
+1. With `blockingApprovals()`, an approval is used up when an earlier call of the step then asks a question or hands over. The model has to make the call again.
+2. After a cancelled handoff, an approved call that wasn't settled with it can still run. A later approval runs it. If its tool was locked, it runs after the unlock without a new approval.
+3. When nobody can answer a question, because it can't be signed or its answer was invalid, the approvals of the calls behind it are used up.
+4. When a resume dies, a call that only waited counts as possibly run, and its approval is lost.
+5. Clients of the harness's server don't see the approvals that wait, so they can't take one back.
+
 ### D6. Our six moment-named interceptors, with run-level hooks as observers
 
 **Options.** Our names (`beforeModelCall`, `transformContext`, `afterModelCall`, `beforeToolCall`, `afterToolCall`, `shouldStop`) or LangChain's (`beforeModel`, `wrapToolCall`), and whether run-level hooks stay observers ([guide §12, decision 6][g12]).

@@ -174,20 +174,20 @@ export interface AwaitingApprovalResult extends PausedResultBase {
 
 /**
  * A run that paused because a tool returned a `pause` of kind `handoff`: a person must take over the browser, for
- * example to sign in. No call waits for an approval that nobody has given yet. `pending` holds one signed request of kind `handoff` for each such
- * call, in model order, with the site and what is in the way in `handoff`. The call has no result in the transcript.
- * Pass the person's report to `continueRun()` as `{ requestId, report: "finished" | "cancelled" }`, and the model reads
- * what `checkHandoff` found. When a tool asked a question in the same step, its request is in `pending` too.
+ * example to sign in. Every call that needs an approval already has one. `pending` holds one signed request of kind
+ * `handoff` for each such call, in model order, with the site and what is in the way in `handoff`. The call has no
+ * result in the transcript. Pass the person's report to `continueRun()` as
+ * `{ requestId, report: "finished" | "cancelled" }`, and the model reads what `checkHandoff` found. When a tool asked a question in the same step, its request is in `pending` too.
  */
 export interface AwaitingHandoffResult extends PausedResultBase {
   readonly stopReason: "awaiting_handoff";
 }
 
 /**
- * A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question and no call waits
- * for a handoff or for an approval that nobody has given yet. `pending` holds one signed request of kind `clarification` for each question, in model
- * order, with the question in `question`. The asking call has no result in the transcript. Pass the user's answer to
- * `continueRun()` as `{ requestId, answer }`, and the model reads the answer as the call's result.
+ * A run that paused because a tool, such as one from `clarificationTool()`, asked the user a question. No call waits
+ * for a handoff, and every call that needs an approval already has one. `pending` holds one signed request of kind
+ * `clarification` for each question, in model order, with the question in `question`. The asking call has no result in
+ * the transcript. Pass the user's answer to `continueRun()` as `{ requestId, answer }`, and the model reads the answer as the call's result.
  */
 export interface ClarificationRequestedResult extends PausedResultBase {
   readonly stopReason: "clarification_requested";

@@ -2,6 +2,7 @@
 "@buildanagent/sdk": minor
 "@buildanagent/harness": minor
 "@buildanagent/protocol": minor
+"@buildanagent/cli": patch
 ---
 
 Breaking Changes: two public types have a new value, so code that switches over every value needs a case for each.
@@ -16,11 +17,12 @@ Breaking Changes: two public types have a new value, so code that switches over 
 - In a step that runs one call at a time, every later call is held back, including a second question. In any other step, only the later calls with the same `resourceKey` are.
 - An approval holds nothing back.
 
-**An approval that comes before the answer now waits for it.** Before, an approved call ran although an earlier question or handoff of its step was still open. Now it runs once that has its answer, and its approval stays valid. The same holds for calls that are approved together when the first one then asks.
+**An approval that comes before the answer now waits for it.** Before, an approved call ran although an earlier question or handoff of its step was still open. Now it runs once the question is answered or the handoff has ended, and its approval stays valid. The same holds for calls that are approved together when the first one then asks.
 
 - If the person cancels the handoff, or `checkHandoff` finds that the step wasn't done, the approved call doesn't run. The model decides again.
 - In the SDK, a paused result lists such requests in `heldApprovals`. Pass the same resolution again at the next `continueRun()`.
 - In the harness, the log keeps the approval. `Approvals.pending()` lists the request with `held: true`, and the server doesn't ask its clients again.
+- In the CLI, a chat that ends says that such a call is approved and when it runs.
 - A paused context and the log's `turn_end` entry have `stepOneAtATime: true` when the step ran its calls one at a time.
 
 **A stop before your own `wrap` starts the tool now keeps the tool from running**, in a turn and in `invokeTool()`. Once `wrap` has called the tool, the call counts as not run, whatever `wrap` returns, and `afterToolCall` isn't called. The same holds when receipts are on and an input that `wrap` changed can't be saved. Before, a stop still let the tool run. A failed save was reported to `afterToolCall` as if the tool had run. Three limits:
