@@ -34,7 +34,7 @@ Make it safe to update the feature table. `docs/comparison/feature-table.md` is 
 - **Why nobody noticed.** No script in `package.json` and no workflow runs the generator or compares the two files.
 - **What the generator lacks.** Its tokens cover a guide's section, a whole fact-check page and a section of the gap report. They don't cover research reports or single sections of a fact-check. The four rows hold 17 links of the first kind and 5 of the second. The generator copies an ordinary Markdown link unchanged, so the source can hold these links without a new token.
 - **The cost.** Later updates, such as #592 and #595, edited the published table by hand, and their changes to the voice and A2A rows never reached the source.
-- `C6` adds a Strands column "through its generator". Running it today would delete the rows.
+- `C6` adds a Strands column "through its generator". Running the generator today would delete the rows.
 
 ## Scope
 
@@ -91,6 +91,8 @@ Ways 1 and 2: a test for each of the first three edge cases, in a temporary copy
 python3 scripts/comparison/build-feature-table.py # ways 1 and 2 only
 git diff --exit-code origin/main -- docs/comparison/feature-table.md
 node --test scripts/ci/*.test.mjs
+# way 3 only: must find nothing
+git grep -n -e build-feature-table -e 'feature-table\.src' -- . ':!docs/todos/done' ':!docs/plans/reviews' ':!docs/todos/*/C7-*'
 pnpm check
 pnpm check:todos
 pnpm check:links
