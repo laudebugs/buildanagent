@@ -152,10 +152,10 @@ export interface Approvals<H = unknown> {
    * leaves the call waiting, and the turn ends `awaiting_approval` again. Each approved call goes through the
    * permission pipeline again, and a deny now turns the approval into a denial. An approved call that waits behind an
    * open question or handoff runs only once that has its answer. Its approval stays valid, and the `resolve()` that
-   * brings the answer uses it. When the handoff is cancelled or wasn't done, the call doesn't run. Calling it with no answers evaluates
-   * the policy for every request of a paused turn, which is how such a request expires. It leaves a code call's request
-   * waiting: the policy decides that call when it is next answered, so a late allow for an expired call comes back
-   * `denied`.
+   * brings the answer uses it. When the handoff is cancelled or wasn't done, the call doesn't run. Calling it with no
+   * answers evaluates the policy for every request of a paused turn, which is how such a request expires. It leaves a
+   * code call's request waiting: the policy decides that call when it is next answered, so a late allow for an expired
+   * call comes back `denied`.
    *
    * An answer to a code call's request resolves that call alone and returns a `CodeCallResult`. The request is checked
    * against its signature, the host context it binds, the call's recorded input and its card before anything is
@@ -365,8 +365,8 @@ function outcomeOf(
  * What each waiting request gets once the quorum policy has looked at it. The policy never sees a handoff, which gets
  * its report or keeps waiting. Every other request gets the answer the SDK applies for `met`, a denial for `rejected`
  * and `expired`, and nothing for `pending`, whose new answers are marked as waited on so a crash of this resume never
- * counts them as given. `allowedInLog` holds the requests that the log already says were allowed. The records returned are the entries to write, denials by the policy included, so the log tells
- * an expiry from any other refusal.
+ * counts them as given. `allowedInLog` holds the requests that the log already says were allowed. The records returned
+ * are the entries to write, denials by the policy included, so the log tells an expiry from any other refusal.
  */
 export async function settled(
   policy: QuorumPolicy,

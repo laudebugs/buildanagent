@@ -189,9 +189,9 @@ export function crashedApprovals(path: readonly SessionEntry[]): Set<string> {
 }
 
 /**
- * Whether the calls of the last assistant message ran one at a time, as the end of a turn that paused on them says. When
- * the process died before it wrote such an end, nothing says so, and the step counts as one that did: an approved call
- * then waits for an open question or handoff instead of running beside it.
+ * Whether the calls of the last assistant message ran one at a time, as the end of a turn that paused on them says.
+ * When the process died before it wrote such an end, nothing says so, and the step counts as one that did: an approved
+ * call then waits for an open question or handoff instead of running beside it.
  */
 function lastMessageRanOneAtATime(path: readonly SessionEntry[]): boolean {
   const last = path.findLastIndex((entry) => entry.type === "message_block" && entry.role === "assistant");

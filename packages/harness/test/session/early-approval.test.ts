@@ -1,5 +1,5 @@
-// An approval that comes while an earlier call of its step still waits for a person: the call runs only after the answer,
-// the log keeps the approval until then, and nobody is asked for it twice.
+// An approval that comes while an earlier call of its step still waits for a person: the call runs only after the
+// answer, and the log keeps the approval until then.
 import assert from "node:assert/strict";
 import type { HarnessOptions } from "@buildanagent/harness/server";
 import {

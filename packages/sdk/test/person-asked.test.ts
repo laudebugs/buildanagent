@@ -53,7 +53,7 @@ interface Setup {
   readonly sequential?: readonly string[];
 }
 
-/** Runs one step whose calls are `entries`, one at a time unless `sequential` says otherwise, and then a text answer. */
+/** Runs one step of `entries`, one call at a time unless `sequential` says otherwise, and then a text answer. */
 async function step(entries: Entry[], { interceptors, approvalCard, ...setup }: Setup = {}) {
   const { checkout = checkoutTool("https://bank.example"), sequential = ["pay", "refund"] } = setup;
   const [pay, refund] = [recordingTool("pay"), recordingTool("refund")];
@@ -360,7 +360,7 @@ describe("an approval that comes before the answer", () => {
     assert.deepEqual([heldBy(early), paused.pay.inputs], [[], [{ order: 1 }]]);
   });
 
-  test("doesn't run its call while a question before it has to be asked again, also when calls ran together", async () => {
+  test("doesn't run its call behind a question whose check failed, also when calls ran together", async () => {
     const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay"), sequential: [] });
     const { context } = paused.result;
     const pendingInputs = { ...context.pendingInputs, [idOf(paused, "c1")]: { question: "Changed in storage?" } };

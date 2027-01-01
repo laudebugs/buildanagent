@@ -545,19 +545,19 @@ function recordResult(state: LoopState, entry: ToolCallResult): void {
 }
 
 /** A signed request that waits for a person, the input it signs, and the card it is bound to if it has one. */
-type Held = Pick<PausedCall, "request" | "input" | "card">;
+type WaitingRequest = Pick<PausedCall, "request" | "input" | "card">;
 
 /** Keeps a request in the run's pending list, with its input and its card by id. */
-function keepPending(state: LoopState, { request, input, card }: Held): void {
+function keepPending(state: LoopState, { request, input, card }: WaitingRequest): void {
   state.pending.push(request);
   state.pendingInputs[request.id] = input;
   if (card !== undefined) state.pendingCards[request.id] = card;
 }
 
 /** Holds a newly signed request for a person: it is kept pending, and `approval_request` announces it. */
-function holdPause(state: LoopState, held: Held): void {
-  keepPending(state, held);
-  const { request, input, card } = held;
+function holdPause(state: LoopState, waiting: WaitingRequest): void {
+  keepPending(state, waiting);
+  const { request, input, card } = waiting;
   state.send({ type: "approval_request", request, input, ...(card === undefined ? {} : { card }) });
 }
 
@@ -970,7 +970,7 @@ function keepRefused(state: LoopState, setup: ResumeSetup): void {
 /** What `runApproved()` returns. */
 interface ApprovedRun {
   /** The results of the calls that ran. */
-  readonly ran: readonly ToolCallResult[];
+  readonly results: readonly ToolCallResult[];
   /** The call ids of those whose card changed, which ask again. */
   readonly changed: ReadonlySet<string>;
   /** The calls that wait behind one that asked for a person. */
@@ -987,7 +987,7 @@ interface BehindAsking {
 
 type Approved = Extract<Verdict, { kind: "run" }>;
 
-const NONE_APPROVED: ApprovedRun = { ran: [], changed: new Set(), behind: [] };
+const NONE_APPROVED: ApprovedRun = { results: [], changed: new Set(), behind: [] };
 
 /**
  * Runs the approved calls of a resume. When a call's turn comes, `recheck` may block it. A call whose card has changed
@@ -1008,7 +1008,7 @@ async function runApproved(
     ...pipelineOf(state, asks),
     approved: true,
     stepOneAtATime: state.stepOneAtATime,
-    onHeldApproval: ({ callId }, asking) =>
+    onApprovedCallHeld: ({ callId }, asking) =>
       void behind.push({ verdict: verdictOf.get(callId) as Approved, askingId: asking.callId, hasStarted: true }),
     beforeRunOf: ({ callId }, tool) => {
       const verdict = verdictOf.get(callId);
@@ -1021,7 +1021,7 @@ async function runApproved(
         if (cause === undefined) return undefined;
         state.send({ type: "resolution_rejected", requestId: request.id, callId, cause });
         changed.add(callId);
-        return "held";
+        return "card_changed";
       };
     },
     ...(after === undefined ? {} : { after }),
@@ -1033,7 +1033,7 @@ async function runApproved(
   );
   try {
     const results = await runToolCalls(batch, state.setup.tools, ctx);
-    return { ran: asks.length > 0 ? await askPerson(state, results, asks) : results, changed, behind };
+    return { results: asks.length > 0 ? await askPerson(state, results, asks) : results, changed, behind };
   } finally {
     await endUnaskedHandoffs(state);
   }
@@ -1076,8 +1076,8 @@ function recordNotRun(state: LoopState, { call }: Approved): void {
 }
 
 /**
- * Sorts the approved calls of a resume: `free` may run now, and `behind` wait behind an open question or handoff. One
- * behind a handoff that wasn't done is in neither: the model reads at once that it didn't run.
+ * Sorts the approved calls of a resume: `free` may run now, `behind` wait behind an open question or handoff, and
+ * `undone` come behind a handoff that wasn't done, so they never run.
  */
 function sortApproved(state: LoopState, setup: ResumeSetup, verdicts: readonly Verdict[]) {
   const requestOf = new Map(setup.open.map(({ call, request }) => [call.callId, request]));
@@ -1087,18 +1087,16 @@ function sortApproved(state: LoopState, setup: ResumeSetup, verdicts: readonly V
   const holding = verdicts.filter((verdict) => isUndone(verdict) || isAsking(verdict));
   const free: Approved[] = [];
   const behind: BehindAsking[] = [];
+  const undone: Approved[] = [];
   for (const verdict of verdicts) {
     if (verdict.kind !== "run") continue;
     const before = holding.filter((earlier) => isBehind(state, setup, verdict, earlier));
     const asking = before.find(isAsking);
-    if (before.some(isUndone)) {
-      announceStart(state, verdict);
-      recordNotRun(state, verdict);
-    } else if (asking !== undefined) {
-      behind.push({ verdict, askingId: asking.call.callId, hasStarted: false });
-    } else free.push(verdict);
+    if (before.some(isUndone)) undone.push(verdict);
+    else if (asking !== undefined) behind.push({ verdict, askingId: asking.call.callId, hasStarted: false });
+    else free.push(verdict);
   }
-  return { free, behind };
+  return { free, behind, undone };
 }
 
 /**
@@ -1152,9 +1150,13 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
   }
   const asks: ToolCallResult[] = [];
   if (message === undefined) return undefined;
-  const { free, behind } = sortApproved(state, setup, verdicts);
-  const ranApproved = free.length === 0 ? NONE_APPROVED : await runApproved(state, message, free, asks, setup.recheck);
-  const { ran: results, changed } = ranApproved;
+  const { free, behind, undone } = sortApproved(state, setup, verdicts);
+  for (const verdict of undone) {
+    announceStart(state, verdict);
+    recordNotRun(state, verdict);
+  }
+  const approvedRun = free.length === 0 ? NONE_APPROVED : await runApproved(state, message, free, asks, setup.recheck);
+  const { results, changed } = approvedRun;
   for (const waiting of of("wait")) keepPending(state, waiting);
   const refused = new Set([...of("reissue").map(({ call }) => call.callId), ...changed]);
   // The model's own calls, not the approved ones, which carry the signed input.
@@ -1168,12 +1170,15 @@ async function settle(state: LoopState, setup: ResumeSetup): Promise<Outcome | u
     // default: a stored context can't get a new signed request for a tool the model is never sent.
     const offers = (call: ToolCall, tool: AnyTool) => changed.has(call.callId) || isDirect(tool);
     const questions = setup.open.filter(({ request }) => request.kind === "clarification");
-    const ran = new Set([...questions.map(({ call }) => call.callId), ...callsThatRanOf(state.setup.interceptors)]);
-    const hasRun = ({ callId }: ToolCall) => ran.has(callId);
+    const askedOrRan = new Set([
+      ...questions.map(({ call }) => call.callId),
+      ...callsThatRanOf(state.setup.interceptors),
+    ]);
+    const hasRun = ({ callId }: ToolCall) => askedOrRan.has(callId);
     const ctx: PipelineContext = { ...pipeline, onStart, gate: state.hooks.reissueGate(), offers, hasRun };
     await runToolCalls(batchOf(message, again), state.setup.tools, ctx);
   }
-  holdApproved(state, setup, [...behind, ...ranApproved.behind]);
+  holdApproved(state, setup, [...behind, ...approvedRun.behind]);
   if (state.pending.length > 0) return pausedOutcome(state, message);
   const ends = results.some(({ result }) => result.terminate === true && !result.isError);
   return ends ? { stopReason: "done", output: state.output } : undefined;

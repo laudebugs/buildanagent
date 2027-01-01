@@ -103,7 +103,7 @@ export interface PipelineContext {
    * Receives an approved call that didn't run because it waits behind `asking`, a call that asked for a person. It gets
    * no result, so the caller decides what becomes of it. Only a batch that is `approved` uses it.
    */
-  onHeldApproval?(call: ToolCall, asking: ToolCall): void;
+  onApprovedCallHeld?(call: ToolCall, asking: ToolCall): void;
   /** Called when the calls of a message start one at a time, because of a sequential tool or a last check. */
   onOneAtATime?(): void;
   /** The last check of an approved call, when it needs one. Only a batch that is `approved` uses it. */
@@ -119,10 +119,10 @@ export interface PipelineContext {
 
 /**
  * The last check of one call, made just before that call executes. `undefined` lets it run, `blocked` gives it a result
- * in its place, a pause holds it for a person as the gate's own would, and `"held"` leaves it without a result for the
- * caller to ask about again.
+ * in its place, a pause holds it for a person as the gate's own would, and `"card_changed"` leaves it without a result
+ * for the caller to ask about again.
  */
-export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "held" | undefined>;
+export type BeforeRun = () => Promise<{ readonly blocked: ToolResult } | PausedGate | "card_changed" | undefined>;
 
 /** What a gate decides besides letting a call run unchanged. */
 export type GateOutcome = { readonly blocked: ToolResult } | PausedGate | AllowedGate;
@@ -505,8 +505,9 @@ function batchController(runSignal: AbortSignal): { batch: AbortController; rele
   return { batch, release: () => runSignal.removeEventListener("abort", relay) };
 }
 
-// Runs one ready call under the batch's signal, or returns undefined when its last check held it. A programmer error
-// cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels nothing.
+// Runs one ready call under the batch's signal, or returns undefined when its last check left it without a result. A
+// programmer error cancels the siblings before it propagates; a model-caused failure is an ordinary result and cancels
+// nothing.
 async function runReady(item: Ready, ctx: PipelineContext, batch: AbortController): Promise<ToolResult | undefined> {
   const cancelled = () => notRun(item.call, item.tool, ctx.signal.aborted ? "run_aborted" : "sibling_failed");
   // After an abort, nothing may be saved for a call that won't run.
@@ -515,7 +516,7 @@ async function runReady(item: Ready, ctx: PipelineContext, batch: AbortControlle
     await ctx.beforeExecute?.(item.call, item.input);
     if (batch.signal.aborted) return cancelled();
     const stopped = await item.beforeRun?.();
-    if (stopped === "held") return undefined;
+    if (stopped === "card_changed") return undefined;
     if (stopped !== undefined && "paused" in stopped) {
       ctx.onPause?.(pausedCall(item.call, stopped));
       return undefined;
@@ -568,7 +569,7 @@ function start(
       const asking = askedPerson.find((earlier) => waitsBehind(item, earlier, stepOneAtATime));
       if (asking !== undefined && !controller.signal.aborted) {
         if (ctx.approved === true) {
-          ctx.onHeldApproval?.(item.call, asking.call);
+          ctx.onApprovedCallHeld?.(item.call, asking.call);
           return undefined;
         }
         // The model planned this call without the person's answer, so it decides about the call again once it has that.
@@ -618,13 +619,13 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
 /**
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
- * call at a time, even when that call itself fails a check, and so does a call with a last check. Approved calls run one
- * at a time when their own step did. Calls that share a `resourceKey` queue in model order. Results reach
+ * call at a time, even when that call itself fails a check, and so does a call with a last check. Approved calls also
+ * run one at a time when their own step did. Calls that share a `resourceKey` queue in model order. Results reach
  * `ctx.onResult` in model order, each as soon as every result before it is in, and a call that starts later waits until
  * `ctx.onResult` is done with those it has. A call whose result asks for a person keeps the calls that wait behind it
  * from running: every later one in a step that runs one call at a time, and otherwise the later ones with its
  * `resourceKey`. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order,
- * once every call is gated. A call its last check held is left out too.
+ * once every call is gated. A call whose card changed is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -686,7 +687,7 @@ async function deliver(
       failure ??= { error: settled.error };
       continue;
     }
-    if (settled.value === undefined) continue; // Its last check held the call.
+    if (settled.value === undefined) continue; // Its last check left the call without a result.
     const item = prepared[index] as Prepared;
     const replaced = item.kind === "ready" && item.replaced ? { input: item.input } : {};
     const ran = item.kind === "ready" ? { ranWith: item.input } : {};
