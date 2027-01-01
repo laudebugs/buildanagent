@@ -96,7 +96,7 @@ export interface PipelineContext {
   readonly approved?: boolean;
   /**
    * Whether the step that approved calls come from ran one call at a time. It then decides which later calls a question
-   * keeps waiting, and not how this batch runs. Only a batch that is `approved` uses it.
+   * keeps waiting, and this batch runs one call at a time too. Only a batch that is `approved` uses it.
    */
   readonly stepOneAtATime?: boolean;
   /**
@@ -555,7 +555,8 @@ function start(
   const ready = prepared.filter((item): item is Ready => item.kind === "ready");
   const unfinished = new Set<Prepared>(ready);
   const askedPerson: Ready[] = [];
-  // Approved calls that are checked again run one at a time, whatever their own step did.
+  // A last check makes approved calls run one at a time even when their own step didn't, so `sequential` says nothing
+  // about that step.
   const stepOneAtATime = ctx.approved === true ? ctx.stepOneAtATime === true : sequential;
   const run = async (item: Ready) => {
     // The run may fail to record a result, and then no further call may start. So this call first waits until every
@@ -617,12 +618,13 @@ async function settleUnstarted(prepared: readonly Prepared[], ctx: PipelineConte
 /**
  * Runs the calls of one step. Each call is checked and gated one at a time, in model order, before any call executes.
  * The calls that passed then start together, except that a call to a sequential tool makes the whole step run one
- * call at a time, even when that call itself fails a check, and so does a call with a last check. Calls that share a
- * `resourceKey` queue in model order. Results reach `ctx.onResult` in model order, each as soon as every result before
- * it is in, and a call that starts later waits until `ctx.onResult` is done with those it has. A call whose result asks
- * for a person keeps the calls that wait behind it from running: every later one in a step that runs one call at a time,
- * and otherwise the later ones with its `resourceKey`. A call the gate paused gets no result and is left out; each one
- * reaches `ctx.onPause`, in model order, once every call is gated. A call its last check held is left out too.
+ * call at a time, even when that call itself fails a check, and so does a call with a last check. Approved calls run one
+ * at a time when their own step did. Calls that share a `resourceKey` queue in model order. Results reach
+ * `ctx.onResult` in model order, each as soon as every result before it is in, and a call that starts later waits until
+ * `ctx.onResult` is done with those it has. A call whose result asks for a person keeps the calls that wait behind it
+ * from running: every later one in a step that runs one call at a time, and otherwise the later ones with its
+ * `resourceKey`. A call the gate paused gets no result and is left out; each one reaches `ctx.onPause`, in model order,
+ * once every call is gated. A call its last check held is left out too.
  *
  * A programmer error (an `SdkError`) in one call fires the signal the other calls hold, waits for them to stop, and
  * is then thrown, after every other call's result has been passed on: a call after the failing one may have run and
@@ -653,7 +655,8 @@ async function runCalls(
   }
   const sequential =
     calls.some((call) => byName.get(call.name)?.executionMode === "sequential") ||
-    prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined);
+    prepared.some((item) => item.kind === "ready" && item.beforeRun !== undefined) ||
+    (ctx.approved === true && ctx.stepOneAtATime === true);
   if (sequential) ctx.onOneAtATime?.();
   const { batch: controller, release } = batchController(ctx.signal);
   try {

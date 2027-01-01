@@ -11,7 +11,7 @@ import type { SessionEntry } from "@buildanagent/protocol";
 import type { CanonicalApprovalCard, Context, SignedPendingRequest } from "@buildanagent/sdk";
 import { HarnessError } from "../errors.js";
 import { ESCALATION_TOOL } from "./escalation-log.js";
-import { openCallsOf } from "./open-calls.js";
+import { openCallsOf, PAUSES } from "./open-calls.js";
 
 type Block = Extract<SessionEntry, { type: "message_block" }>;
 type Pending = { role: "user" | "assistant"; id: string; blocks: Block[]; firstId: string };
@@ -188,10 +188,18 @@ export function crashedApprovals(path: readonly SessionEntry[]): Set<string> {
   return allowedRequests(turn.mode === "continue" ? path : path.slice(start));
 }
 
-/** Whether a turn that paused on the last assistant message says that its step ran one call at a time. */
+/**
+ * Whether the calls of the last assistant message ran one at a time, as the end of a turn that paused on them says. When
+ * the process died before it wrote such an end, nothing says so, and the step counts as one that did: an approved call
+ * then waits for an open question or handoff instead of running beside it.
+ */
 function lastMessageRanOneAtATime(path: readonly SessionEntry[]): boolean {
   const last = path.findLastIndex((entry) => entry.type === "message_block" && entry.role === "assistant");
-  return path.slice(last + 1).some((entry) => entry.type === "turn_end" && entry.stepOneAtATime === true);
+  const pauses = path
+    .slice(last + 1)
+    .filter((entry) => entry.type === "turn_end")
+    .filter(({ stopReason }) => PAUSES.has(stopReason));
+  return pauses.length === 0 || pauses.some(({ stepOneAtATime }) => stepOneAtATime === true);
 }
 
 const isSignedReasoning = (entry: SessionEntry): boolean =>

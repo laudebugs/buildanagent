@@ -49,16 +49,17 @@ interface Setup {
   readonly interceptors?: Interceptors;
   readonly approvalCard?: ApprovalCardBuilder;
   readonly checkout?: AnyTool;
-  /** Whether every call of a step runs at once, with no sequential tool in it. */
-  readonly isParallel?: boolean;
+  /** The sequential tools among `pay` and `refund`. Any call to one makes the whole step run one call at a time. */
+  readonly sequential?: readonly string[];
 }
 
-/** Runs one step whose calls are `entries`, one at a time, and then a text answer. */
-async function step(entries: Entry[], { interceptors, approvalCard, isParallel, ...setup }: Setup = {}) {
-  const { checkout = checkoutTool("https://bank.example") } = setup;
+/** Runs one step whose calls are `entries`, one at a time unless `sequential` says otherwise, and then a text answer. */
+async function step(entries: Entry[], { interceptors, approvalCard, ...setup }: Setup = {}) {
+  const { checkout = checkoutTool("https://bank.example"), sequential = ["pay", "refund"] } = setup;
   const [pay, refund] = [recordingTool("pay"), recordingTool("refund")];
-  const mode = isParallel === true ? {} : { executionMode: "sequential" as const };
-  const tools = [clarificationTool(), checkout, { ...pay.tool, ...mode }, { ...refund.tool, ...mode }];
+  const withMode = ({ tool }: typeof pay) =>
+    sequential.includes(tool.name) ? { ...tool, executionMode: "sequential" as const } : tool;
+  const tools = [clarificationTool(), checkout, withMode(pay), withMode(refund)];
   const { model } = scripted([calls(...entries), text("Done.")]);
   const options = {
     tools,
@@ -169,7 +170,7 @@ test("an approval that a confirm asks for holds nothing back", async () => {
 });
 
 test("in a step whose calls run together, the calls beside a question run", async () => {
-  const { result, pay } = await step([QUESTION, PAY], { isParallel: true });
+  const { result, pay } = await step([QUESTION, PAY], { sequential: [] });
   assert.equal(result.stopReason, "clarification_requested");
   assert.deepEqual(pay.inputs, [{ order: 1 }]);
 });
@@ -343,7 +344,7 @@ describe("an approval that comes before the answer", () => {
           ? { decision: "ask", reason: "ask first" }
           : { decision: "allow", confirm: async () => undefined },
     };
-    const paused = await step([QUESTION, PAY], { interceptors, isParallel: true });
+    const paused = await step([QUESTION, PAY], { interceptors, sequential: [] });
     assert.equal(paused.result.context.stepOneAtATime, true);
     const early = await resume(paused, paused.options, [allowed(idOf(paused, "c2"))], []);
     assert.deepEqual([heldBy(early), paused.pay.inputs], [["c2"], []]);
@@ -351,7 +352,7 @@ describe("an approval that comes before the answer", () => {
   });
 
   test("runs its call beside the question when the step's calls ran together", async () => {
-    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay"), isParallel: true });
+    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay"), sequential: [] });
     assert.ok(!("stepOneAtATime" in paused.result.context));
     // A recheck makes approved calls run one at a time, which says nothing about their own step.
     const options = { ...paused.options, recheck: async () => "allow" as const };
@@ -387,6 +388,25 @@ describe("an approval that comes before the answer", () => {
       await resume(asked, paused.options, [{ requestId: idOf(asked, "c1"), report: "finished" }, second, third]);
       assert.deepEqual(paused.pay.inputs, [{ order: 1 }, { order: 2 }]);
     });
+
+    for (const [name, sequential, confirm] of [
+      ["a sequential tool", ["refund"], undefined],
+      ["only a confirm", [], async () => undefined],
+    ] as const) {
+      test(`stays valid in a step that ${name} made run one call at a time`, async () => {
+        const interceptors: Interceptors = {
+          beforeToolCall: async ({ tool }) =>
+            tool === "refund"
+              ? { decision: "allow", ...(confirm === undefined ? {} : { confirm }) }
+              : { decision: "ask", reason: "ask first" },
+        };
+        const paused = await step([["refund", { order: 1 }, "c0"], HANDOFF, PAY], { interceptors, sequential });
+        const answers = ["c1", "c2"].map((callId) => allowed(idOf(paused, callId)));
+        const asked = await resume(paused, paused.options, answers, []);
+        assert.equal(asked.result.stopReason, "awaiting_handoff");
+        assert.deepEqual([heldBy(asked), paused.pay.inputs], [["c2"], []]);
+      });
+    }
 
     test("is used up when that call's question can't be signed, because no answer will come", async () => {
       const paused = await step([HANDOFF, PAY], {
@@ -432,5 +452,33 @@ describe("an approval that comes before the answer", () => {
     const answers = ["same", "other"].map((callId) => allowed(idOf(paused, callId)));
     const early = await resume(paused, options, answers, []);
     assert.deepEqual([heldBy(early), ran], [["same"], ["other"]]);
+  });
+
+  test("waits for an earlier call whose tool the resume no longer has, since its resourceKey is unknown", async () => {
+    const ran: string[] = [];
+    const browserTool = (name: string, result: ToolResult) =>
+      defineTool({
+        name,
+        description: `The ${name} tool.`,
+        inputSchema: { type: "object" },
+        resourceKey: () => "browser",
+        async execute() {
+          ran.push(name);
+          return result;
+        },
+      });
+    const handoff = { site: "https://shop.example", obstacle: "login", partition: "auth" } as const;
+    const open = browserTool("open", { content: [], pause: { kind: "handoff", handoff } });
+    const click = browserTool("click", { content: [] });
+    const options = { signer: processSigner(), ...determinism(), interceptors: gateFor("click") };
+    const { model } = scripted([calls(["open", {}, "c1"], ["click", {}, "c2"])]);
+    const paused = await drive(run({ model, system: "You shop.", input: "Go.", ...options, tools: [open, click] }));
+    const allow = allowed(idOf(paused, "c2"));
+    const early = await resume(paused, { ...options, tools: [click] }, [allow], []);
+    assert.deepEqual([heldBy(early), ran], [["c2"], ["open"]]);
+
+    const answers = [{ requestId: idOf(early, "c1"), report: "cancelled" as const }, allow];
+    const after = await resume(early, { ...options, tools: [click] }, answers);
+    assert.deepEqual([notRunReasons(after.events), ran], [{ c2: "person_asked" }, ["open"]]);
   });
 });

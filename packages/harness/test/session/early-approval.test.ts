@@ -15,6 +15,7 @@ import type { Interceptors, Resolution } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { pendingApprovals } from "../../src/session/rebuild.js";
 import { calls, handoffHarness, type Steps } from "./handoff-fixture.js";
+import { cutBefore } from "./receipt-harness.js";
 import { BACKENDS, type Backend, KEY, memoryBackend, say } from "./session-helpers.js";
 
 /** Makes every step run one call at a time, as an app that checks a price right before a call does. */
@@ -93,6 +94,19 @@ test("the log and the context say that the step ran one call at a time, only whe
     await answer({ c2: ALLOW });
     assert.deepEqual(ran, expected === true ? ["checkout"] : ["checkout", "refund"]);
   }
+});
+
+test("a step whose turn died before its end counts as one that ran one call at a time", async () => {
+  const backend = memoryBackend();
+  const first = await processOn(backend, [calls("checkout", "refund")], { interceptors: ONE_AT_A_TIME });
+  await first.turn();
+  const crashed = await cutBefore(backend, ({ type }) => type === "turn_end");
+
+  const second = await processOn(crashed, [say("Done.")]);
+  assert.equal((await second.answer({ c2: ALLOW })).stopReason, "awaiting_handoff");
+  assert.deepEqual([second.ran, await second.waiting()], [[], { c1: false, c2: true }]);
+  await second.answer({ c1: FINISHED });
+  assert.deepEqual(second.ran, ["refund"]);
 });
 
 test("a cancelled handoff keeps the approved call from running, and the model reads why", async () => {

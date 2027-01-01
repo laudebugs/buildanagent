@@ -1054,7 +1054,9 @@ function isBehind(state: LoopState, setup: ResumeSetup, approved: Approved, earl
   if (state.stepOneAtATime || earlier.kind === "reissue") return true;
   const toolOf = ({ call }: Verdict) => state.setup.tools.find(({ name }) => name === call.name);
   const [tool, earlierTool] = [toolOf(approved), toolOf(earlier)];
-  if (tool === undefined || earlierTool === undefined) return false;
+  // Nothing says which key the earlier call had once its tool is gone, so the approved call waits to be safe.
+  if (earlierTool === undefined) return true;
+  if (tool === undefined) return false;
   const { request } = setup.open[indexOf(earlier)] as OpenCall;
   const earlierInput = storedFor(setup.inputs, request.id);
   return waitsBehind(queuedOf(tool, approved.call.input), queuedOf(earlierTool, earlierInput), false);
