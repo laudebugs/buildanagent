@@ -155,6 +155,7 @@ A run ended.
 | `runId` | string | The run that ended. |
 | `stopReason` | string | The SDK's stop reason: `done`, `max_steps`, `aborted`, `no_progress`, `budget`, `error`, `stopped`, `awaiting_approval`, `awaiting_handoff` or `clarification_requested`. |
 | `steps` | integer | How many model steps the run took. |
+| `stepOneAtATime` | `true`, optional | Set when the turn paused in a step that ran its calls one at a time. Every approved call after an open question or handoff of that step then waits for the answer. |
 
 ### `checkout`
 
@@ -263,6 +264,8 @@ An answer to a pending request, written before it takes effect. The answer of a 
 `resolution.by` says who answered. One that starts with `classifier:` is not a person's.
 
 A turn with no `turn_end` still runs or was cut off by a crash. If it holds an `allow`, that call may have run, so its request doesn't wait any more. A resume therefore gives a crashed turn its `turn_end` before it writes the answers.
+
+An allowed call can keep waiting, because an earlier question or handoff of its step has no answer yet. Its `allow` then stays valid and isn't written again. A resume is given it with the answer, so it counts as held by that turn too.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
