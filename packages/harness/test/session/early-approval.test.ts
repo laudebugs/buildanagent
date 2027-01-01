@@ -7,10 +7,12 @@ import {
   createApprovals,
   openSession,
   type QuorumPolicy,
+  quorumOf,
   type ResolveOptions,
   runTurn,
   type Session,
 } from "@buildanagent/harness/session";
+import type { SessionEntry } from "@buildanagent/protocol";
 import type { Interceptors, Resolution } from "@buildanagent/sdk";
 import { describe, test } from "vitest";
 import { pendingApprovals } from "../../src/session/rebuild.js";
@@ -42,7 +44,7 @@ async function processOn(backend: Backend, steps: Steps, options: Partial<Harnes
     assert.ok("stopReason" in result);
     return result;
   };
-  return { harness, ran, session, waiting, answer, turn: () => runTurn(session, harness, { input: "go" }) };
+  return { harness, ran, approvals, session, waiting, answer, turn: () => runTurn(session, harness, { input: "go" }) };
 }
 
 const allowsIn = async (session: Session) =>
@@ -191,4 +193,62 @@ test("a call that waited with its approval may have run when the process died in
   const start = path.findLastIndex((entry) => entry.type === "turn_start");
   const waiting = pendingApprovals(path.slice(0, start + 1)).map(({ request }) => request.callId);
   assert.deepEqual(waiting, ["c1"], "nobody may be asked to let c2 run again");
+});
+
+describe("a call counts as approved and waiting", () => {
+  /** A session where `refund` was approved while the handoff before it is open. */
+  const heldRefund = async () => {
+    const held = await processOn(memoryBackend(), [calls("checkout", "refund"), say("Done.")], {
+      interceptors: ONE_AT_A_TIME,
+    });
+    await held.turn();
+    await held.answer({ c2: ALLOW });
+    return held;
+  };
+  const heldIn = (path: readonly SessionEntry[]) =>
+    Object.fromEntries(pendingApprovals(path).map(({ request, held }) => [request.callId, held === true]));
+  /** The log as it was when the process died right before it started the last turn. */
+  const beforeLastTurn = (path: readonly SessionEntry[]) =>
+    path.slice(
+      0,
+      path.findLastIndex(({ type }) => type === "turn_start"),
+    );
+
+  test("also when the process dies right after a new message starts a turn", async () => {
+    const { session } = await heldRefund();
+    const path = await session.path();
+    const start = path.find((entry) => entry.type === "turn_start");
+    assert.ok(start?.type === "turn_start" && start.mode !== "continue");
+    assert.deepEqual(heldIn([...path, { ...start, id: "later", parentId: path.at(-1)?.id ?? null }]), {
+      c1: false,
+      c2: true,
+    });
+  });
+
+  test("not while a quorum still waits for another answer", async () => {
+    const { turn, approvals, session, waiting } = await processOn(memoryBackend(), [calls("checkout", "refund")], {
+      interceptors: ONE_AT_A_TIME,
+      quorum: quorumOf(2),
+    });
+    await turn();
+    const requestId = (await approvals.pending(session)).find(({ request }) => request.callId === "c2")?.request.id;
+    await approvals.resolve(session, [{ requestId: requestId ?? "", ...ALLOW, by: "ada" }]);
+    assert.equal((await allowsIn(session)).length, 1);
+    assert.deepEqual(await waiting(), { c1: false, c2: false });
+  });
+
+  test("not after a later denial, even when the process dies before it applies that", async () => {
+    const { answer, session } = await heldRefund();
+    await answer({ c2: { decision: "deny" } });
+    assert.deepEqual(heldIn(beforeLastTurn(await session.path())), { c1: false, c2: false });
+  });
+
+  test("not when no question or handoff is open", async () => {
+    const { turn, answer, session } = await processOn(memoryBackend(), [calls("refund"), say("Done.")]);
+    await turn();
+    await answer({ c1: ALLOW });
+    const path = beforeLastTurn(await session.path());
+    assert.equal(path.at(-1)?.type, "approval_resolved");
+    assert.deepEqual(heldIn(path), { c1: false });
+  });
 });

@@ -360,6 +360,15 @@ describe("an approval that comes before the answer", () => {
     assert.deepEqual([heldBy(early), paused.pay.inputs], [[], [{ order: 1 }]]);
   });
 
+  test("doesn't run its call while a question before it has to be asked again, also when calls ran together", async () => {
+    const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay"), sequential: [] });
+    const { context } = paused.result;
+    const pendingInputs = { ...context.pendingInputs, [idOf(paused, "c1")]: { question: "Changed in storage?" } };
+    const changed = { result: { ...paused.result, context: { ...context, pendingInputs } } };
+    await resume(changed, paused.options, [allowed(idOf(paused, "c2"))], []);
+    assert.deepEqual(paused.pay.inputs, []);
+  });
+
   test("waits in a context from an earlier release when the step has a sequential tool", async () => {
     const paused = await step([QUESTION, PAY], { interceptors: gateFor("pay") });
     const { stepOneAtATime, ...older } = paused.result.context;
@@ -421,6 +430,15 @@ describe("an approval that comes before the answer", () => {
         assert.deepEqual([heldBy(asked), paused.pay.inputs], [["c2"], []]);
       });
     }
+
+    test("lets its call run when the step's calls ran together, although a recheck runs these one by one", async () => {
+      const paused = await step([HANDOFF, PAY], { interceptors: gateFor("checkout", "pay"), sequential: [] });
+      const options = { ...paused.options, recheck: async () => "allow" as const };
+      const answers = ["c1", "c2"].map((callId) => allowed(idOf(paused, callId)));
+      const asked = await resume(paused, options, answers, []);
+      assert.equal(asked.result.stopReason, "awaiting_handoff");
+      assert.deepEqual([heldBy(asked), paused.pay.inputs], [[], [{ order: 1 }]]);
+    });
 
     test("is used up when that call's question can't be signed, because no answer will come", async () => {
       const paused = await step([HANDOFF, PAY], {

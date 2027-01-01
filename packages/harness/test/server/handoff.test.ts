@@ -198,7 +198,7 @@ test("a step that waits for an approval and a handoff sends both, and goes on on
 });
 
 test("a client isn't asked again about an approval that waits for the end of a handoff", async () => {
-  const { client, seen, session, ran } = await paused([calls("checkout", "refund"), reply("Done.")], {
+  const { client, dispatcher, seen, session, ran } = await paused([calls("checkout", "refund"), reply("Done.")], {
     interceptors: { beforeToolCall: () => ({ decision: "allow", confirm: async () => undefined }) },
   });
   const [asked] = requestsOf(seen, "approval/request");
@@ -211,6 +211,11 @@ test("a client isn't asked again about an approval that waits for the end of a h
   const { pending } = await client.request("approval/list", { session });
   assert.deepEqual(
     pending.map(({ kind }) => kind),
+    ["handoff"],
+  );
+  const reconnected = await init(inProcessTransport(dispatcher));
+  assert.deepEqual(
+    reconnected.pending.map(({ request }) => request.kind),
     ["handoff"],
   );
   assert.equal(requestsOf(seen, "approval/request").length, 1);
