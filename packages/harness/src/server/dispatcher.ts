@@ -312,6 +312,10 @@ function checkIdentity(identity: ConnectionIdentity | undefined): ConnectionIden
   return { userId };
 }
 
+/** The requests that nobody has answered. A client isn't asked about an approval that it gave and that only waits. */
+const unanswered = (waiting: readonly PendingApproval[]): PendingApproval[] =>
+  waiting.filter(({ held }) => held !== true);
+
 /** The server request that asks a client about `waiting`. Its method tells the kinds apart. */
 function serverRequestFor(id: string, session: string, { request, card }: PendingApproval): ServerRequest {
   if (request.kind === "approval") {
@@ -506,7 +510,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
           index: this.#options.index,
           key: this.key(summary.sessionId),
         });
-        for (const { request, card } of pendingApprovals(await session.path()))
+        for (const { request, card } of unanswered(pendingApprovals(await session.path())))
           pending.push({ session: summary.sessionId, request, ...(card === undefined ? {} : { card }) });
       } catch {
         // skipped
@@ -828,7 +832,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
     // client is never shown one.
     const waiting = await this.#approvals.pending(reader);
     const codeRequests = codeCallRequestIds(await reader.path());
-    const asked = waiting.filter(({ request }) => !codeRequests.has(request.id));
+    const asked = unanswered(waiting).filter(({ request }) => !codeRequests.has(request.id));
     const cards = asked.flatMap(({ request, card }) => (card === undefined ? [] : [[request.id, card] as const]));
     return {
       pending: asked.map(({ request }) => request),
@@ -889,7 +893,7 @@ class HarnessDispatcher<H> implements Dispatcher, ConnectionHost {
   }
 
   async #waiting(session: string): Promise<PendingApproval[]> {
-    return pendingApprovals(await this.#path(session));
+    return unanswered(pendingApprovals(await this.#path(session)));
   }
 
   /** The session's path as the log has it now, read without its lock. */

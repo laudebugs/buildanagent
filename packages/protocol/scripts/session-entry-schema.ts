@@ -192,6 +192,7 @@ export const SessionEntry = z.discriminatedUnion("type", [
       "clarification_requested",
     ]),
     steps: z.number().int().min(0),
+    stepOneAtATime: z.literal(true).optional(),
   }),
   entry("checkout", { headId: z.string() }),
   entry("compaction", {

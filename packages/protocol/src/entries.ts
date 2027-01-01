@@ -177,6 +177,11 @@ export interface TurnEndEntry {
   runId: string;
   stopReason: RunResult<unknown>["stopReason"];
   steps: number;
+  /**
+   * Whether the step that a paused turn ended in ran its calls one at a time. The resume then keeps every approved call
+   * after an open question or handoff waiting. Only a turn that waits for a person can have it.
+   */
+  stepOneAtATime?: true;
 }
 
 /** HEAD moved to another entry. The log persists HEAD as an entry, so a restart finds it. */

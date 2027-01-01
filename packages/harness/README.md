@@ -941,7 +941,7 @@ A run never touches your store of [receipts](#a-receipt-shows-what-a-turn-did-an
 
 **No tool runs before the log holds its call.** Right before a tool runs, the turn waits until the log has saved the model's message with the call, any answer that approved it, and the results it already has. If one of those writes fails, for example because the disk is full, the tool doesn't run and `runTurn()` throws the store's error. It works the same with and without a permission pipeline. Each tool therefore waits for your store before it starts. When calls run one after another, no further tool runs once a result can't be saved. Calls that already run side by side finish. One case stays open: results are saved in the order of the calls, so while an earlier, slower call still runs, a call that waited for its `resourceKey` starts without waiting for the results behind the slower one.
 
-**A question or a handoff holds back the calls that wait behind it.** They don't run, and the log holds a "not run" result for each. The model can make them again after the answer. If a person had approved such a call "for this session", that approval doesn't cover later calls, because the call never ran. The [SDK's README](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it) says which calls wait.
+**A question or a handoff holds back the calls that wait behind it.** They don't run, and the log holds a "not run" result for each. The model can make them again after the answer. A call that a person has approved isn't dropped: it [waits with its approval](#an-early-approval-waits-for-the-answer-to-an-open-question-or-handoff). The [SDK's README](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it) says which calls wait.
 
 **Stopping a turn before your `wrap` starts the tool keeps the tool from running.** What the log says then depends on your `wrap`:
 
@@ -1634,7 +1634,7 @@ With the SDK's [`blockingApprovals()`](https://github.com/laudebugs/buildanagent
 
 `createApprovals(harness)` from `@buildanagent/harness/session` reads and answers the pauses:
 
-- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs. In a turn that has no end yet, because it still runs or crashed, an allowed call isn't listed, because it may have run.
+- `pending(session)` lists the requests whose call has no result yet, each with its input and its card, if it has one. A request stays listed after an answer until its call runs. An entry with `held: true` is approved already, and its call [waits for another answer](#an-early-approval-waits-for-the-answer-to-an-open-question-or-handoff), so don't ask about it again. In a turn that has no end yet, because it still runs or crashed, an allowed call isn't listed, because it may have run.
 - `resolve(session, resolutions, options?)` returns the turn's result and `locked`, the answers it didn't apply because [their tool is locked](#once-an-app-names-its-owners-three-denials-in-a-row-lock-a-tool). It throws `approval_not_pending` for a request that doesn't wait, and `approval_unavailable` when the harness has no `signer`. It writes each answer as an `approval_resolved` entry, lets the quorum policy decide each request, then calls `continueRun()` with the harness's signer for the requests the policy settled. The SDK verifies each request's signature, call and input, so a tampered request runs nothing, writes a new `approval_requested` entry and asks again.
 - Each approved call goes through the permission pipeline once more before it runs. A deny rule added after the pause turns the approval into a denial result, and a question the pipeline would ask again does not stop a call a person approved.
 - `options` takes the same settings as a turn: `budgetUsd`, `signal`, `hostContext`, `clock`, `newId`, `maxSteps`, `output`, `turnRetries` and `modelOptions`, plus `model`. The log holds none of the settings except the tools, so the host passes them again.
@@ -1682,6 +1682,17 @@ if (handoff) await approvals.resolve(session, [{ requestId: handoff.request.id, 
 - **What never covers a handoff.** The denial lockout neither counts nor blocks one, and `sticky` and `group` leave it alone. A policy that expires old requests is never asked about one, so a handoff waits, with no denial in the log, until somebody reports.
 - **Code calls.** A call from `invokeTool()` has no turn that could wait, so its result is an error. The result keeps the outcome that the tool reported.
 - **How it ended.** Pass `onHandoffEnd` to `createHarness()` to hear how each handoff ended, [as in an SDK run](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-tool-can-hand-the-browser-to-a-person), for example to let the agent use the page again. It gets the same `handoffId` that the tool read from `ctx.handoffId()`, also after a restart. No other handoff has that id, unless your own id generator, `newId`, repeats one. A handoff from a code call ends `not_asked`.
+
+#### An early approval waits for the answer to an open question or handoff
+
+A person can approve a call while an earlier question or handoff of its step is open. If the call [waits behind that one](https://github.com/laudebugs/buildanagent/blob/main/packages/sdk/README.md#a-question-or-a-handoff-holds-back-the-calls-that-wait-behind-it), it runs only after the answer:
+
+- **You don't pass the approval again.** The log keeps it, also across a restart. The `resolve()` call that brings the answer uses it, once the quorum policy and the permission pipeline have checked it again.
+- **Nobody is asked twice.** `pending(session)` lists the request with `held: true`. The server neither sends it to a client again nor lists it in `initialize` and `approval/list`.
+- **The person can change their mind.** A later denial wins, and the model reads it at once.
+- **A handoff that wasn't done keeps the call from running.** That is one that the person cancels, or for which `checkHandoff` finds `not_done`. The model reads that the call didn't run and decides again.
+- **A `sticky` approval** covers later calls once its own call has run, and not before.
+- **The log says how the step ran.** A paused `turn_end` has `stepOneAtATime: true` when the step ran its calls one at a time. After a pause without it, the harness looks for a sequential tool in the step.
 
 `onHandoffEnd` hears of an ending before the call's result is in the log. If the process dies in between, or the log can't be written, the function can hear of one handoff twice, so write it so that a second call does no harm. If that happens after a person answered, the handoff waits again, and its next answer is reported too. If a turn dies before it could wait for the person, the session's next turn reports the ending. It is `unknown`, or `cancelled` when the person's latest answer in the log is a cancel.
 

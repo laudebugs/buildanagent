@@ -738,6 +738,7 @@ class EventRecorder {
             runId: event.runId,
             stopReason: event.result.stopReason,
             steps: event.result.steps,
+            ...(event.result.context.stepOneAtATime === true ? { stepOneAtATime: true } : {}),
           },
           { mustOutlastProcess: event.result.stopReason === "aborted" },
         );
