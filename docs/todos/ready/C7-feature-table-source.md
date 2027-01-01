@@ -102,7 +102,7 @@ pnpm test
 
 ## Docs to update
 
-The [comparison plan](../../plans/sdk-comparison.md), `C6`'s steps and `S11`'s target files if the generator goes away, and `AGENTS.md` if CI gains a check.
+The [comparison plan](../../plans/sdk-comparison.md), `C6`'s goal, context and steps, and `S11`'s target files, if the generator goes away, and `AGENTS.md` if CI gains a check.
 
 ## Risks and open questions
 

@@ -56,7 +56,7 @@ Name a current Claude model in our LangChain texts. They name `claude-sonnet-4-6
 - [ ] Run example 13 and confirm that it fails for Sonnet 5.6 because the request changed as F10 predicts. Stop and report any other failure.
 - [ ] Read the installed profiles again. List the Claude models for which a plain schema still forces a tool call.
 - [ ] Change the example's checks for Sonnet 5.6: a plain schema now sends an output format, no tool and no `tool_choice`. Keep the checks for Sonnet 5.5 if its request is unchanged.
-- [ ] Run `verify`, then commit only example 13's entry in `run-examples.json`, with its path rewritten to the `/home/runner/work/...` form of the other entries. Do this before the verification below, because its `git restore` discards any change to that file that isn't committed. The harness's README says to restore the whole file, but then the entry would stay failed and CI's drift check would fail.
+- [ ] Run `verify`, then commit only example 13's entry in `run-examples.json`, with its path rewritten to the `/home/runner/work/...` form of the other entries. Then drop what is left with `git restore verify/langchain/results`. Commit before you run the verification below, because its `git restore` discards any change in that folder that isn't committed. The harness's README says to restore the whole file, but then the entry would stay failed and CI's drift check would fail.
 - [ ] Move the snippets to `claude-sonnet-5-6`. Check on Anthropic's model page that the model is still served.
 - [ ] Rewrite the texts that explain why we stayed on Sonnet 4.6, and say from which version the plain schema works.
 - [ ] Log each changed claim in the update's fact-check file under `docs/plans/reviews/`.
@@ -96,7 +96,7 @@ pnpm check:todos
 pnpm check:links
 pnpm typecheck
 pnpm test
-git restore verify/langchain/results/run-examples.json
+git restore verify/langchain/results
 ```
 
 The drift check compares file paths, so it fails on a local `run-examples.json` although nothing is wrong. `git restore` puts the committed file back, and the `jq` line then checks the entry that the drift check no longer tests.

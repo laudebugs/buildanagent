@@ -60,7 +60,7 @@ Check LangChain's docs as they are now, not as they were on 2026-11-17. Since th
 - [ ] Run `fetch-docs`. Read the diff of the copied pages, and look for pages that now belong in the lists.
 - [ ] Run `verify`, and compare each result with the committed one, block by block.
 - [ ] Decide for each new failure whether the docs, the package or our harness is wrong.
-- [ ] Commit the results, with the paths rewritten to the `/home/runner/work/...` form of the committed ones. Leave `run-examples.json` out, unless you added an example: then commit only its entry. Do this before the verification below, because its `git restore` discards any change to that file that isn't committed.
+- [ ] Commit the results, with the paths rewritten to the `/home/runner/work/...` form of the committed ones. Leave `run-examples.json` out, unless you added an example: then commit only its entry. Then drop what is left with `git restore verify/langchain/results`. Commit before you run the verification below, because its `git restore` discards any change in that folder that isn't committed.
 - [ ] Check F1 to F10 and M1 to M3 again. Correct the line numbers they cite, and mark a finding that LangChain has fixed as fixed.
 - [ ] Update the texts, and search for the old counts and for `9d9747d`. Leave dated records as they are.
 - [ ] Log each changed claim in a fact-check file under `docs/plans/reviews/`.
@@ -99,7 +99,7 @@ pnpm check:todos
 pnpm check:links
 pnpm typecheck
 pnpm test
-git restore verify/langchain/results/run-examples.json
+git restore verify/langchain/results
 ```
 
 The drift check compares file paths, so it fails on a local `run-examples.json` although nothing is wrong. `git restore` puts the committed file back.
